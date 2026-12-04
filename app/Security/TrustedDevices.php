@@ -55,6 +55,15 @@ class TrustedDevices
     }
 
     /**
+     * Revoke every device the user trusted by deleting all of their tokens, so each device needs the second step
+     * again.
+     */
+    public function revokeAll(User $user): void
+    {
+        TrustedDevice::query()->where('user_id', $user->getKey())->delete();
+    }
+
+    /**
      * Hash a token the way it is stored.
      */
     private function hash(string $token): string

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Account\RecoveryCodeController;
 use App\Http\Controllers\Account\TotpController;
+use App\Http\Controllers\Account\TrustedDeviceController;
 use App\Http\Controllers\Account\WebAuthnCredentialController;
 use App\Http\Controllers\Auth\FactorSetupController;
 use App\Http\Controllers\Auth\LoginController;
@@ -41,4 +42,5 @@ Route::middleware('auth')->prefix('account/security')->name('account.')->group(f
     Route::post('/webauthn/options', [WebAuthnCredentialController::class, 'options'])->name('webauthn.options');
     Route::post('/webauthn', [WebAuthnCredentialController::class, 'store'])->name('webauthn.store');
     Route::delete('/webauthn/{credential}', [WebAuthnCredentialController::class, 'destroy'])->whereNumber('credential')->name('webauthn.destroy');
+    Route::delete('/trusted-devices', [TrustedDeviceController::class, 'destroy'])->name('trusted-devices.destroy');
 });
