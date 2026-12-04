@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Account;
 use App\Http\Controllers\Controller;
 use App\Models\RealmMembership;
 use App\Permissions\PermissionFilter;
+use App\Realms\ActiveRealmResolver;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -15,9 +16,12 @@ class DataController extends Controller
 {
     /**
      * @param PermissionFilter $filter the single rule for which notes a user may see
+     * @param ActiveRealmResolver $resolver resolves the realm the user is working in
      */
-    public function __construct(private readonly PermissionFilter $filter)
-    {
+    public function __construct(
+        private readonly PermissionFilter $filter,
+        private readonly ActiveRealmResolver $resolver,
+    ) {
     }
 
     /**
@@ -33,6 +37,7 @@ class DataController extends Controller
             ->values();
 
         return view('account.data', [
+            'activeRealmId' => $this->resolver->resolve($user)?->id,
             'sections' => $memberships->map(fn (RealmMembership $membership) => [
                 'realm' => $membership->realm,
                 'notes' => $this->filter->notes($user, $membership->realm)

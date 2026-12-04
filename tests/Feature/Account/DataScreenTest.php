@@ -50,7 +50,7 @@ it('lists the notes the user authored in each realm, shared and private, newest 
         ->assertSeeText('Work note')
         ->assertSee('href="'.route('notes.show', $older->id).'"', false)
         ->assertSee('href="'.route('notes.show', $newer->id).'"', false)
-        ->assertSee('href="'.route('notes.show', $workNote->id).'"', false)
+        ->assertSee('name="note_id" value="'.$workNote->id.'"', false)
         ->assertSeeInOrder(['Newer private family note', 'Older family note']);
 });
 
@@ -146,4 +146,25 @@ it('renders without inline styles, event handlers or scripts', function () {
         ->not->toContain('style="')
         ->not->toContain('onclick=')
         ->not->toContain('<script');
+});
+
+it('links a note of the active realm plainly and a note of another member realm through a switch form', function () {
+    $user = User::factory()->create();
+    $family = Realm::factory()->create(['name' => 'Family']);
+    $work = Realm::factory()->create(['name' => 'Work']);
+    app(MembershipManager::class)->add($user, $family, RealmRole::Contributor);
+    app(MembershipManager::class)->add($user, $work, RealmRole::Contributor);
+    $this->actingAs($user)->post('/realm', ['realm_id' => $family->id]);
+    $familyNote = Note::factory()->create(['realm_id' => $family->id, 'author_id' => $user->id, 'text' => 'Family note']);
+    $workNote = Note::factory()->create(['realm_id' => $work->id, 'author_id' => $user->id, 'text' => 'Work note']);
+
+    $html = $this->actingAs($user)->get('/account/data')->assertOk()->getContent();
+
+    expect($html)
+        ->toContain('href="'.route('notes.show', $familyNote->id).'"')
+        ->not->toContain('href="'.route('notes.show', $workNote->id).'"')
+        ->toContain('action="'.route('realm.switch').'"')
+        ->toContain('<input type="hidden" name="realm_id" value="'.$work->id.'">')
+        ->toContain('<input type="hidden" name="note_id" value="'.$workNote->id.'">')
+        ->toContain('<button class="notes__link" type="submit">');
 });

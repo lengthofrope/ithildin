@@ -11,7 +11,7 @@
             @if ($section['notes']->isEmpty())
                 <p class="shell__lede">{{ __('No notes of yours in :realm yet.', ['realm' => $section['realm']->name]) }}</p>
             @else
-                @include('notes._rows', ['notes' => $section['notes']])
+                @include('notes._rows', ['notes' => $section['notes'], 'switchRealm' => true, 'activeRealmId' => $activeRealmId])
             @endif
         </section>
     @empty
