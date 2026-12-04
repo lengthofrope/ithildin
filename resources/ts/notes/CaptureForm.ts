@@ -190,38 +190,45 @@ export class CaptureForm {
         const item = this.deps.window.document.createElement('li');
         const label = this.deps.window.document.createElement('span');
 
+        label.id = `capture-rejected-${note.clientId}`;
         label.textContent = `${note.text} (${note.rejection})`;
         item.append(
             label,
-            this.rejectedButton('Edit', () => this.editRejected(note)),
-            this.rejectedButton('Dismiss', () => this.dismissRejected(note)),
+            this.rejectedButton('Edit', label.id, () => this.editRejected(note)),
+            this.rejectedButton('Dismiss', label.id, () => this.dismissRejected(note)),
         );
 
         return item;
     }
 
     /**
-     * A small button inside a refused note's list item.
+     * A small button inside a refused note's list item, described by the note it acts on; a failing action is reported in the status line.
      */
-    private rejectedButton(caption: string, action: () => Promise<void>): HTMLButtonElement {
+    private rejectedButton(caption: string, describedBy: string, action: () => Promise<void>): HTMLButtonElement {
         const button = this.deps.window.document.createElement('button');
 
         button.type = 'button';
         button.className = 'capture__rejected-action';
         button.textContent = caption;
-        button.addEventListener('click', () => void action());
+        button.setAttribute('aria-describedby', describedBy);
+        button.addEventListener('click', () => void action().catch(() => this.say('Could not change this note on the device')));
 
         return button;
     }
 
     /**
-     * Put a refused note back into the textarea as the draft and take it out of the queue.
+     * Take a refused note out of the queue and put it back into the textarea as the draft with its visibility, after any text already typed.
      */
     private async editRejected(note: QueuedNote): Promise<void> {
-        this.text.value = note.text;
-        this.saveDraft();
         await this.deps.queue.remove(note.clientId);
+
+        const typed = this.text.value.trim() === '' ? '' : `${this.text.value}\n\n`;
+
+        this.text.value = `${typed}${note.text}`;
+        this.chooseVisibility(note.visibility);
+        this.saveDraft();
         await this.listRejected();
+        this.text.focus();
     }
 
     /**
@@ -239,6 +246,17 @@ export class CaptureForm {
         const chosen = this.form.querySelector<HTMLInputElement>('input[name="visibility"]:checked');
 
         return chosen?.value === 'private' ? 'private' : 'shared';
+    }
+
+    /**
+     * Check the visibility toggle that matches the given visibility.
+     */
+    private chooseVisibility(visibility: NoteVisibility): void {
+        const radio = this.form.querySelector<HTMLInputElement>(`input[name="visibility"][value="${visibility}"]`);
+
+        if (radio) {
+            radio.checked = true;
+        }
     }
 
     /**

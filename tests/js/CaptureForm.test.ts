@@ -246,6 +246,57 @@ describe('CaptureForm', () => {
         expect(rejected.querySelectorAll('li').length).toBe(0);
     });
 
+    it('restores the visibility of a refused private note when it is edited', async () => {
+        await queue.add({ clientId: 'p', text: 'Secret', visibility: 'private', realmId: 7, authorId: 1, capturedAt: 1 });
+        await queue.markRejected('p', 'No access.');
+
+        build().bind();
+        await flush();
+        await press('Edit');
+
+        expect((form.querySelector('[value="private"]') as HTMLInputElement).checked).toBe(true);
+    });
+
+    it('keeps text already typed when a refused note is edited', async () => {
+        await refuse('r', 'Refused text');
+
+        build().bind();
+        await flush();
+        text.value = 'Half typed';
+        await press('Edit');
+
+        expect(text.value).toBe('Half typed\n\nRefused text');
+        expect(storage.getItem('ithildin.capture.draft.1')).toBe('Half typed\n\nRefused text');
+    });
+
+    it('leaves the textarea alone when the refused note cannot be taken out of the queue', async () => {
+        await refuse('r', 'Refused text');
+
+        build().bind();
+        await flush();
+        vi.spyOn(queue, 'remove').mockRejectedValue(new Error('IDB closed'));
+        await press('Edit');
+
+        expect(feedback.textContent).toBe('Could not change this note on the device');
+        expect(text.value).toBe('');
+        expect(rejected.querySelectorAll('li').length).toBe(1);
+    });
+
+    it('names the refused note in the description of its buttons and focuses the textarea after Edit', async () => {
+        await refuse('r', 'Refused text');
+
+        build().bind();
+        await flush();
+        const button = rejected.querySelector('button') as HTMLButtonElement;
+        const description = document.getElementById(button.getAttribute('aria-describedby') as string);
+
+        expect(description?.textContent).toContain('Refused text');
+
+        await press('Edit');
+
+        expect(document.activeElement).toBe(text);
+    });
+
     it('never lists notes another user had rejected on this device', async () => {
         await queue.add({ clientId: 'o', text: 'Someone else', visibility: 'private', realmId: 7, authorId: 2, capturedAt: 1 });
         await queue.markRejected('o', 'No access.');
