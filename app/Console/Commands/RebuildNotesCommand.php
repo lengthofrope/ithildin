@@ -8,7 +8,7 @@ use App\Notes\RealmEmbedder;
 use Illuminate\Console\Command;
 
 /**
- * Recreates the Note and NoteChunk nodes and their embeddings from the notes in PostgreSQL.
+ * Rewrites the Note and NoteChunk nodes and their embeddings from the notes in PostgreSQL and prunes the leftovers.
  */
 class RebuildNotesCommand extends Command
 {
@@ -17,7 +17,7 @@ class RebuildNotesCommand extends Command
     protected $description = 'Recreate the Note nodes and embeddings in Neo4j from PostgreSQL';
 
     /**
-     * Clear the note nodes in scope and embed every note in scope again.
+     * Embed every note in scope again, then prune the nodes PostgreSQL no longer backs; failing notes keep their nodes.
      */
     public function handle(NoteGraphWriter $graph, RealmEmbedder $embedder): int
     {
@@ -37,7 +37,6 @@ class RebuildNotesCommand extends Command
             return self::FAILURE;
         }
 
-        $graph->clear($realmOption === null ? null : (int) $realmOption);
         $failed = 0;
 
         foreach ($realms as $realm) {
@@ -45,6 +44,8 @@ class RebuildNotesCommand extends Command
             $failed += $result['failed'];
             $this->line("{$realm->name}: {$result['embedded']} embedded, {$result['failed']} failed");
         }
+
+        $graph->prune($realmOption === null ? null : (int) $realmOption);
 
         return $failed === 0 ? self::SUCCESS : self::FAILURE;
     }

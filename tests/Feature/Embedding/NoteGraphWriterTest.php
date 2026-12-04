@@ -89,18 +89,38 @@ it('keeps the previous graph state when the write fails', function () {
     expect($this->graph()->run('MATCH (k:NoteChunk) RETURN count(k) AS c')->first()->get('c'))->toBe(2);
 });
 
-it('removes the note and chunk nodes of a scope', function () {
+it('prunes in-scope notes missing from PostgreSQL and chunks without a note, and keeps the rest', function () {
     [$a, $b] = [Note::factory()->create(), Note::factory()->create()];
     $writer = app(NoteGraphWriter::class);
     $writer->write($a, chunkPayloads(0), 1);
     $writer->write($b, chunkPayloads(0), 1);
+    $this->graph()->run("CREATE (:Note {id: 'ghost-a', realm_id: \$realm})<-[:CHUNK_OF]-(:NoteChunk {id: 'ghost-a:0', note_id: 'ghost-a', realm_id: \$realm})", ['realm' => $a->realm_id]);
+    $this->graph()->run("CREATE (:Note {id: 'ghost-b', realm_id: \$realm})", ['realm' => $b->realm_id]);
+    $this->graph()->run("CREATE (:NoteChunk {id: 'lost:0', note_id: 'lost', realm_id: \$realm})", ['realm' => $a->realm_id]);
 
-    $writer->clear($a->realm_id);
+    $writer->prune($a->realm_id);
 
-    expect($this->graph()->run('MATCH (n:Note) RETURN n.id AS id')->map(fn ($row) => $row->get('id'))->toArray())->toBe([$b->id])
-        ->and($this->graph()->run('MATCH (k:NoteChunk) RETURN count(k) AS c')->first()->get('c'))->toBe(1);
+    $ids = fn (string $label) => $this->graph()->run("MATCH (n:{$label}) RETURN n.id AS id ORDER BY id")->map(fn ($row) => $row->get('id'))->toArray();
+    expect($ids('Note'))->toEqualCanonicalizing([$a->id, $b->id, 'ghost-b'])
+        ->and($ids('NoteChunk'))->toEqualCanonicalizing(["{$a->id}:0", "{$b->id}:0"]);
+});
 
-    $writer->clear();
+it('prunes nodes of no realm only without a realm option', function () {
+    $note = Note::factory()->create();
+    $writer = app(NoteGraphWriter::class);
+    $writer->write($note, chunkPayloads(0), 1);
+    $this->graph()->run("CREATE (:Note {id: 'nowhere', realm_id: 999999})<-[:CHUNK_OF]-(:NoteChunk {id: 'nowhere:0', note_id: 'nowhere', realm_id: 999999})");
+    $this->graph()->run("CREATE (:Note {id: 'nullrealm'})");
+
+    $writer->prune($note->realm_id);
+    expect($this->graph()->run('MATCH (n:Note) RETURN count(n) AS c')->first()->get('c'))->toBe(3);
+
+    $writer->prune();
+    expect($this->graph()->run('MATCH (n) RETURN count(n) AS c')->first()->get('c'))->toBe(2);
+});
+
+it('prunes an empty graph without error', function () {
+    app(NoteGraphWriter::class)->prune();
 
     expect($this->graph()->run('MATCH (n) RETURN count(n) AS c')->first()->get('c'))->toBe(0);
 });

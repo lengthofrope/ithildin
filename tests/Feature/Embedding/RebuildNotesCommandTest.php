@@ -90,3 +90,30 @@ it('reports notes that fail to embed, marks them failed and exits with an error'
 
     expect($note->fresh()->embeddingStatus())->toBe(EmbeddingStatus::Failed);
 });
+
+it('keeps the old nodes of a note whose re-embed fails', function () {
+    $note = Note::factory()->create();
+    $this->artisan('ithildin:rebuild-notes')->assertSuccessful();
+    $before = graphSnapshot();
+    $this->fakeModels()->failEmbeddingsWith(new ModelHttpError(503));
+
+    $this->artisan('ithildin:rebuild-notes')->assertFailed();
+
+    expect(graphSnapshot())->toBe($before)->and($note->fresh()->embeddingStatus())->toBe(EmbeddingStatus::Failed);
+});
+
+it('prunes ghosts even when notes fail and still exits with an error', function () {
+    Note::factory()->create();
+    $this->graph()->run("CREATE (:Note {id: 'ghost', realm_id: 1})<-[:CHUNK_OF]-(:NoteChunk {id: 'ghost:0', realm_id: 1})");
+    $this->fakeModels()->failEmbeddingsWith(new ModelHttpError(503));
+
+    $this->artisan('ithildin:rebuild-notes')->assertFailed();
+
+    expect($this->graph()->run("MATCH (n {id: 'ghost'}) RETURN count(n) AS c")->first()->get('c'))->toBe(0);
+});
+
+it('rebuilds an empty graph', function () {
+    $this->artisan('ithildin:rebuild-notes')->assertSuccessful();
+
+    expect(graphSnapshot())->toBe([]);
+});

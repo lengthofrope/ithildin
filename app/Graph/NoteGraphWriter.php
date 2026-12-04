@@ -3,6 +3,7 @@
 namespace App\Graph;
 
 use App\Models\Note;
+use App\Models\Realm;
 
 /**
  * Writes notes and their embedded chunks to Neo4j; text never leaves PostgreSQL, chunks only hold offsets.
@@ -63,13 +64,30 @@ class NoteGraphWriter
     }
 
     /**
-     * Remove the note and chunk nodes of one realm, or of every realm.
+     * Remove what PostgreSQL no longer backs: in-scope Note nodes whose id is not a note there, chunks without a note and, without a realm, nodes of no realm.
      */
-    public function clear(?int $realmId = null): void
+    public function prune(?int $realmId = null): void
     {
-        $this->connection->client()->run(
-            'MATCH (n) WHERE (n:Note OR n:NoteChunk) AND ($realmId IS NULL OR n.realm_id = $realmId) DETACH DELETE n',
+        $client = $this->connection->client();
+        $noteIds = Note::query()
+            ->when($realmId !== null, fn ($query) => $query->where('realm_id', $realmId))
+            ->pluck('id')
+            ->all();
+
+        $client->run(
+            'MATCH (n:Note) WHERE ($realmId IS NULL OR n.realm_id = $realmId) AND NOT n.id IN $noteIds DETACH DELETE n',
+            ['realmId' => $realmId, 'noteIds' => $noteIds],
+        );
+        $client->run(
+            'MATCH (k:NoteChunk) WHERE ($realmId IS NULL OR k.realm_id = $realmId) AND NOT (k)-[:CHUNK_OF]->(:Note) DETACH DELETE k',
             ['realmId' => $realmId],
         );
+
+        if ($realmId === null) {
+            $client->run(
+                'MATCH (n) WHERE (n:Note OR n:NoteChunk) AND (n.realm_id IS NULL OR NOT n.realm_id IN $realmIds) DETACH DELETE n',
+                ['realmIds' => Realm::query()->pluck('id')->all()],
+            );
+        }
     }
 }
