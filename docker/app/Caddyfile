@@ -1,5 +1,7 @@
 {
-	frankenphp
+	frankenphp {
+		php_ini max_execution_time 300
+	}
 	auto_https disable_redirects
 }
 
