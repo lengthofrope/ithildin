@@ -143,3 +143,11 @@ it('refuses a signed-in user who is already a member, shows why on the invitatio
     expect(RealmMembership::where('user_id', $user->id)->where('realm_id', $family->id)->sole()->role)->toBe(RealmRole::ReaderOwn)
         ->and(Invitation::query()->sole()->isUsable())->toBeTrue();
 });
+
+it('throttles posts to the invitation routes to 20 requests a minute', function () {
+    foreach (range(1, 20) as $attempt) {
+        $this->post('/invitations/guessed-token-'.$attempt, acceptPageForm())->assertGone();
+    }
+
+    $this->post('/invitations/guessed-token-21', acceptPageForm())->assertTooManyRequests();
+});
