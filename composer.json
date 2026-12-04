@@ -9,7 +9,8 @@
         "php": "^8.5",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
-        "laudis/neo4j-php-client": "^3.7"
+        "laudis/neo4j-php-client": "^3.7",
+        "pragmarx/google2fa": "^9.1"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
