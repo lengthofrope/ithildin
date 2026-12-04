@@ -40,4 +40,5 @@ Route::middleware('auth')->prefix('account/security')->name('account.')->group(f
     Route::post('/recovery-codes', [RecoveryCodeController::class, 'store'])->name('recovery-codes.store');
     Route::post('/webauthn/options', [WebAuthnCredentialController::class, 'options'])->name('webauthn.options');
     Route::post('/webauthn', [WebAuthnCredentialController::class, 'store'])->name('webauthn.store');
+    Route::delete('/webauthn/{credential}', [WebAuthnCredentialController::class, 'destroy'])->whereNumber('credential')->name('webauthn.destroy');
 });

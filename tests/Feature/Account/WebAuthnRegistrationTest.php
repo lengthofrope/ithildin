@@ -64,3 +64,31 @@ it('rejects a registration that answers the challenge of another user in the sam
 it('sends a guest away from security key registration', function (string $uri) {
     $this->post($uri)->assertRedirect('/login');
 })->with(['/account/security/webauthn/options', '/account/security/webauthn']);
+
+it('removes a security key of the signed-in user but not one of another user', function () {
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    $this->actingAs($other);
+    $foreign = registeredCredential($other);
+    $this->actingAs($user);
+    $own = registeredCredential($user);
+
+    $this->deleteJson("/account/security/webauthn/{$foreign->id}")->assertNotFound();
+    $this->deleteJson("/account/security/webauthn/{$own->id}")->assertNoContent();
+
+    expect(WebAuthnCredential::query()->pluck('id')->all())->toBe([$foreign->id]);
+});
+
+/**
+ * Register a security key for the signed-in user through the endpoints and return the stored credential.
+ */
+function registeredCredential(User $user): WebAuthnCredential
+{
+    $options = test()->postJson('/account/security/webauthn/options')->json();
+    $id = test()->postJson('/account/security/webauthn', [
+        'name' => 'Key of '.$user->username,
+        'credential' => (new FakeAuthenticator())->attest($options),
+    ])->assertCreated()->json('id');
+
+    return WebAuthnCredential::query()->findOrFail($id);
+}

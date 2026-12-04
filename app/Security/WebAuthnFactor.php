@@ -81,6 +81,19 @@ class WebAuthnFactor
     }
 
     /**
+     * Remove one of the user's own credentials, so it no longer works as the second step.
+     *
+     * @return bool whether a credential with this id belonged to the user and was removed
+     */
+    public function remove(User $user, int $credentialId): bool
+    {
+        return WebAuthnCredential::query()
+            ->whereKey($credentialId)
+            ->where('user_id', $user->getKey())
+            ->delete() === 1;
+    }
+
+    /**
      * Start the second step for the user: store a fresh challenge bound to the user in the session and return
      * the request options, which allow only the user's own credentials, for `navigator.credentials.get()`.
      *
