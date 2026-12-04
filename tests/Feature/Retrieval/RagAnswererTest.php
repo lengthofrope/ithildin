@@ -171,12 +171,12 @@ it('gives a typed failure that keeps the cause when the realm has no usable quer
 });
 
 /**
- * A 20,000-character note in the test realm whose only words matching the question sit around the given offset.
+ * A 20,000-character note in the test realm whose only words matching the question, "Anna lives in Utrecht" three times, sit at the given offset.
  */
 function longAskNote(int $at): Note
 {
     $filler = implode(' ', array_map(fn (int $word): string => "f{$word}q", range(1, 4000)));
-    $text = mb_substr(mb_substr($filler, 0, $at).' Anna lives in Utrecht '.mb_substr($filler, $at), 0, 20000);
+    $text = mb_substr(mb_substr($filler, 0, $at).' '.str_repeat('Anna lives in Utrecht ', 3).mb_substr($filler, $at), 0, 20000);
 
     return embeddedAskNote($text);
 }
@@ -203,29 +203,42 @@ function askNoteContext(array $requests): string
 }
 
 it('keeps five 20,000-character notes within the character budget of a small query model context', function () {
-    config()->set('ithildin.retrieval.min_similarity', 0.1);
     askContextSize(16000);
     foreach ([2000, 6000, 10000, 14000, 18000] as $at) {
         longAskNote($at);
     }
     $this->fakeModels()->replyWith(json_encode(['answer' => 'Utrecht', 'cited_note_ids' => []]));
 
-    app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live in Utrecht');
+    app(RagAnswerer::class)->ask($this->member, $this->realm, 'Anna lives in Utrecht');
 
     expect(mb_strlen(askNoteContext($this->fakeModels()->chatRequests())))->toBeLessThanOrEqual(16000 * 3 - 4000 * 3);
 });
 
 it('leaves notes beyond the budget out of the prompt, the hits and the allowed citations', function () {
-    config()->set('ithildin.retrieval.min_similarity', 0.1);
     askContextSize(16000);
     $notes = collect([2000, 6000, 10000, 14000, 18000])->map(fn (int $at): Note => longAskNote($at));
     $this->fakeModels()->replyWith(json_encode(['answer' => 'Utrecht', 'cited_note_ids' => $notes->pluck('id')->all()]));
 
-    $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live in Utrecht');
+    $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Anna lives in Utrecht');
 
     $kept = array_map(fn (NoteHit $hit): string => $hit->noteId, $answer->hits);
     $dropped = $notes->pluck('id')->diff($kept)->all();
     expect($kept)->toHaveCount(2)
         ->and($answer->citedNoteIds)->toEqualCanonicalizing($kept)
         ->and(askPrompt($this->fakeModels()->chatRequests()))->not->toContain(...$dropped);
+});
+
+it('cuts the first note that does not fit to a window around its best chunk', function () {
+    askContextSize(16000);
+    $notes = collect([18500, 18700, 18900])->map(fn (int $at): Note => longAskNote($at))->keyBy('id');
+    $this->fakeModels()->replyWith(json_encode(['answer' => 'Utrecht', 'cited_note_ids' => []]));
+
+    $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Anna lives in Utrecht');
+
+    [$whole, $cut] = $answer->hits;
+    $context = askNoteContext($this->fakeModels()->chatRequests());
+    expect($cut->chunkStart)->toBeGreaterThan(16000)
+        ->and($context)->toContain($notes[$whole->noteId]->text)
+        ->toContain(mb_substr($notes[$cut->noteId]->text, $cut->chunkStart, $cut->chunkLength))
+        ->not->toContain($notes[$cut->noteId]->text);
 });
