@@ -1,0 +1,71 @@
+<?php
+
+use App\Eval\EvalFixtureLoader;
+use App\ModelProviders\ModelRole;
+use App\Models\EvalAnswer;
+use App\Models\EvalRun;
+use App\Models\ModelRoleDefault;
+use App\Models\Note;
+use App\Models\Realm;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\RefreshesGraph;
+
+uses(RefreshDatabase::class, RefreshesGraph::class);
+
+beforeEach(function () {
+    config()->set('ithildin.retrieval.top_k', 5);
+    config()->set('ithildin.retrieval.min_similarity', 0.1);
+    $this->owner = User::factory()->globalAdmin()->create();
+});
+
+/**
+ * Decode the eval questions the command asks.
+ *
+ * @return list<array<string, mixed>>
+ */
+function evalQuestions(): array
+{
+    return json_decode(file_get_contents(base_path('evals/questions.json')), true, flags: JSON_THROW_ON_ERROR);
+}
+
+/**
+ * Script one plain, uncited reply per eval question, enough for every question that retrieves notes.
+ */
+function scriptEvalReplies(): void
+{
+    test()->fakeModels()->replyWith(...array_fill(0, count(evalQuestions()), json_encode(['answer' => 'Not in the notes.', 'cited_note_ids' => []])));
+}
+
+/**
+ * The provider model that is the default for a role.
+ */
+function defaultModelId(ModelRole $role): int
+{
+    return ModelRoleDefault::where('role', $role)->sole()->provider_model_id;
+}
+
+it('stores a run in the Eval realm with its models, k, threshold and an answer per question', function () {
+    scriptEvalReplies();
+
+    $this->artisan('ithildin:eval')->assertSuccessful();
+
+    $run = EvalRun::sole();
+    $realm = Realm::where('name', EvalFixtureLoader::REALM_NAME)->sole();
+    expect($run->realm_id)->toBe($realm->id)
+        ->and($run->embedding_model_id)->toBe(defaultModelId(ModelRole::Embeddings))
+        ->and($run->query_model_id)->toBe(defaultModelId(ModelRole::Query))
+        ->and($run->k)->toBe(5)
+        ->and($run->min_similarity)->toBe(0.1)
+        ->and($run->started_at)->not->toBeNull()
+        ->and($run->finished_at)->not->toBeNull()
+        ->and($run->answers()->orderBy('question_id')->pluck('question_id')->all())->toBe(array_column(evalQuestions(), 'id'))
+        ->and($run->answers()->where('realm_id', '!=', $realm->id)->exists())->toBeFalse();
+
+    foreach (evalQuestions() as $question) {
+        $answer = $run->answers()->where('question_id', $question['id'])->sole();
+        expect($answer->question_type)->toBe($question['type'])
+            ->and($answer->answer)->not->toBeNull()
+            ->and($answer->judgement)->toBeNull();
+    }
+});
