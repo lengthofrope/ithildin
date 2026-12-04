@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\User;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Validator;
 
 /**
  * Creates a global admin account from interactive input.
@@ -27,7 +28,23 @@ class CreateAdminCommand extends Command
 
         $username = $this->ask('Username');
         $password = $this->secret('Password (min 12 characters)');
-        $this->secret('Confirm password');
+        $confirmation = $this->secret('Confirm password');
+
+        $validator = Validator::make(
+            ['username' => $username, 'password' => $password, 'password_confirmation' => $confirmation],
+            [
+                'username' => ['required', 'string', 'max:255', 'unique:users,username'],
+                'password' => ['required', 'string', 'min:12', 'confirmed'],
+            ],
+        );
+
+        if ($validator->fails()) {
+            foreach ($validator->errors()->all() as $message) {
+                $this->error($message);
+            }
+
+            return self::FAILURE;
+        }
 
         $user = new User(['username' => $username, 'password' => $password]);
         $user->is_global_admin = true;

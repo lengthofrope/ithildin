@@ -37,3 +37,44 @@ it('creates another global admin with --force', function () {
 
     expect(User::where('is_global_admin', true)->count())->toBe(2);
 });
+
+it('rejects a password shorter than 12 characters', function () {
+    $this->artisan('ithildin:create-admin')
+        ->expectsQuestion('Username', 'frodo')
+        ->expectsQuestion('Password (min 12 characters)', 'short')
+        ->expectsQuestion('Confirm password', 'short')
+        ->assertFailed();
+
+    expect(User::count())->toBe(0);
+});
+
+it('rejects a password confirmation that does not match', function () {
+    $this->artisan('ithildin:create-admin')
+        ->expectsQuestion('Username', 'frodo')
+        ->expectsQuestion('Password (min 12 characters)', 'a-long-secret-1')
+        ->expectsQuestion('Confirm password', 'a-long-secret-2')
+        ->assertFailed();
+
+    expect(User::count())->toBe(0);
+});
+
+it('rejects a username that is already taken', function () {
+    User::factory()->create(['username' => 'frodo']);
+
+    $this->artisan('ithildin:create-admin')
+        ->expectsQuestion('Username', 'frodo')
+        ->expectsQuestion('Password (min 12 characters)', 'a-long-secret-1')
+        ->expectsQuestion('Confirm password', 'a-long-secret-1')
+        ->assertFailed();
+
+    expect(User::where('is_global_admin', true)->count())->toBe(0);
+});
+
+it('never prints the password', function () {
+    $this->artisan('ithildin:create-admin')
+        ->expectsQuestion('Username', 'frodo')
+        ->expectsQuestion('Password (min 12 characters)', 'a-long-secret-1')
+        ->expectsQuestion('Confirm password', 'a-long-secret-1')
+        ->doesntExpectOutputToContain('a-long-secret-1')
+        ->assertSuccessful();
+});
