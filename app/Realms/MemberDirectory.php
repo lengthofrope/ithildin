@@ -1,0 +1,90 @@
+<?php
+
+namespace App\Realms;
+
+use App\Models\Realm;
+use App\Models\RealmMembership;
+use App\Models\User;
+use App\Notes\NoteVisibility;
+use App\Permissions\PermissionFilter;
+use Illuminate\Support\Collection;
+
+/**
+ * Builds the members list of a realm for an admin: roles, sign-in method, note counts and last activity.
+ */
+class MemberDirectory
+{
+    /**
+     * @param PermissionFilter $filter the single rule for which notes the viewer may count
+     */
+    public function __construct(private readonly PermissionFilter $filter)
+    {
+    }
+
+    /**
+     * Every member of the realm, ordered by name.
+     *
+     * @return Collection<int, MemberRow>
+     */
+    public function members(User $viewer, Realm $realm): Collection
+    {
+        $counts = $this->noteCounts($viewer, $realm);
+
+        return RealmMembership::query()
+            ->where('realm_id', $realm->id)
+            ->with(['user' => fn ($users) => $users->withExists('webAuthnCredentials')])
+            ->get()
+            ->map(fn (RealmMembership $membership): MemberRow => $this->row($membership, $counts))
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
+    }
+
+    /**
+     * Shared and private note counts per author, through the permission filter.
+     *
+     * @return Collection<int, Collection<string, int>>
+     */
+    private function noteCounts(User $viewer, Realm $realm): Collection
+    {
+        return $this->filter->notes($viewer, $realm)
+            ->selectRaw('author_id, visibility, count(*) as total')
+            ->groupBy('author_id', 'visibility')
+            ->get()
+            ->groupBy('author_id')
+            ->map(fn (Collection $rows) => $rows->mapWithKeys(fn ($row) => [$row->visibility->value => (int) $row->total]));
+    }
+
+    /**
+     * @param Collection<int, Collection<string, int>> $counts
+     */
+    private function row(RealmMembership $membership, Collection $counts): MemberRow
+    {
+        $user = $membership->user;
+        $own = $counts->get($user->id, collect());
+
+        return new MemberRow(
+            $user->id,
+            $user->name,
+            $membership->relation,
+            $membership->role,
+            $this->signIn($user),
+            $user->username === null && $user->password === null,
+            $own->get(NoteVisibility::Shared->value, 0),
+            $own->get(NoteVisibility::Private->value, 0),
+            $user->last_active_at,
+        );
+    }
+
+    /**
+     * The sign-in method in words: a security key outranks an authenticator app, which outranks a password alone.
+     */
+    private function signIn(User $user): string
+    {
+        return match (true) {
+            $user->password === null => __('No login'),
+            $user->web_authn_credentials_exists => __('Security key'),
+            $user->totp_confirmed_at !== null => __('Password and authenticator app'),
+            default => __('Password'),
+        };
+    }
+}
