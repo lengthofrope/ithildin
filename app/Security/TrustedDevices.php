@@ -36,7 +36,8 @@ class TrustedDevices
     }
 
     /**
-     * Tell whether the request comes from a device the user trusted.
+     * Tell whether the request comes from a device the user trusted: its cookie holds a token of this user
+     * that has not expired.
      */
     public function isTrusted(User $user, Request $request): bool
     {
@@ -46,7 +47,11 @@ class TrustedDevices
             return false;
         }
 
-        return TrustedDevice::query()->where('token_hash', $this->hash($token))->exists();
+        return TrustedDevice::query()
+            ->where('user_id', $user->getKey())
+            ->where('token_hash', $this->hash($token))
+            ->where('expires_at', '>', now())
+            ->exists();
     }
 
     /**

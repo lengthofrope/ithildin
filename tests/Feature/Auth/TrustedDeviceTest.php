@@ -78,3 +78,36 @@ it('skips the second step on the next sign-in with a valid trusted-device cookie
     expect(session()->has(PendingSecondStep::SESSION_KEY))->toBeFalse()
         ->and(session()->getId())->not->toBe($sessionId);
 });
+
+it('asks for the second step on a sign-in without a trusted-device cookie or with an unknown token', function (?string $token) {
+    trustedDeviceToken('sam', userWithTotp('sam'));
+
+    $request = $token === null ? $this : $this->withCookie(TrustedDevices::COOKIE, $token);
+    $request->post('/login', ['username' => 'sam', 'password' => 'password'])->assertRedirect('/login/verify');
+
+    $this->assertGuest();
+})->with(['no cookie' => null, 'unknown token' => 'not-a-trusted-device-token']);
+
+it('asks for the second step when the trusted-device cookie belongs to another user', function () {
+    $token = trustedDeviceToken('sam', userWithTotp('sam'));
+    userWithTotp('rosie');
+
+    $this->withCookie(TrustedDevices::COOKIE, $token)
+        ->post('/login', ['username' => 'rosie', 'password' => 'password'])
+        ->assertRedirect('/login/verify');
+
+    $this->assertGuest();
+});
+
+it('asks for the second step once the trusted-device token has expired', function () {
+    $token = trustedDeviceToken('sam', userWithTotp('sam'));
+
+    $this->travel(TrustedDevices::LIFETIME_DAYS)->days();
+    $this->travel(1)->seconds();
+
+    $this->withCookie(TrustedDevices::COOKIE, $token)
+        ->post('/login', ['username' => 'sam', 'password' => 'password'])
+        ->assertRedirect('/login/verify');
+
+    $this->assertGuest();
+});
