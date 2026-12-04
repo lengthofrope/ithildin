@@ -175,10 +175,10 @@ Every read stays: controller → `ActiveRealmResolver` → `PermissionFilter` (E
 - **Depends on:** Phase 1
 - **PRD criteria:** #10, PRD second factor policy
 - **Specs:**
-  - [ ] `SecondFactors::isRequired()` is true for global admins and for users who are `realm_admin` in at least one realm, false otherwise
-  - [ ] A user promoted to `realm_admin` without a confirmed factor is sent to forced factor setup at sign-in, and every other page redirects there until a factor is confirmed
-  - [ ] `keepingOneWhenRequired` (renamed from `keepingOneForGlobalAdmin`) refuses removing the last factor of a realm admin as it does for a global admin, and allows it for other members
-  - [ ] A member who does not need a factor and has none is redirected once after sign-in to Account › Security with a prompt to set one up and a "Skip for now" link to the page they were going to; with a factor, or after skipping, no prompt until the next sign-in
+  - [x] `SecondFactors::isRequired()` is true for global admins and for users who are `realm_admin` in at least one realm, false otherwise
+  - [x] A user promoted to `realm_admin` without a confirmed factor is sent to forced factor setup at sign-in, and every other page redirects there until a factor is confirmed
+  - [x] `keepingOneWhenRequired` (renamed from `keepingOneForGlobalAdmin`) refuses removing the last factor of a realm admin as it does for a global admin, and allows it for other members
+  - [x] A member who does not need a factor and has none is redirected once after sign-in to Account › Security with a prompt to set one up and a "Skip for now" link to the page they were going to; with a factor, or after skipping, no prompt until the next sign-in
 - **Files:** `app/Security/SecondFactors.php`, `app/Http/Controllers/Auth/LoginController.php`, `app/Http/Controllers/Account/SecurityController.php`, `app/Http/Controllers/Account/TotpController.php`, `app/Http/Controllers/Account/WebAuthnCredentialController.php`, `resources/views/account/security.blade.php`, `resources/scss/_auth.scss`, `tests/Feature/Auth/FactorSetupGateTest.php`, `tests/Feature/Auth/LoginTest.php`, `tests/Feature/Account/LastFactorTest.php`, `tests/Feature/Account/FactorPromptTest.php`
 
 ### Phase 5: Account › Data
@@ -275,6 +275,9 @@ None at approval; the Oracle settles questions during the build.
 | 10 | 2 | Which files does `NoteQueryAudit` allow besides `app/Permissions/`? | Allowlist: `Retrieval/NoteSearch.php` (applies `PermissionFilter::cypher()`, which a token scan cannot see), `Eval/EvalRunner.php`, `Models/Note.php`, `Models/NoteEmbedding.php`, `Backups/` | Needed for the audit to pass on current code; rejected: proving the filter is applied by static analysis (too fragile) | detail | Builder | |
 | 11 | 2 | How to avoid false positives in the audit | Token-based scan that ignores comments and the `'notes' =>` array key passed to views | Docblocks and view data are not queries; rejected: plain substring grep | detail | Builder | |
 | 12 | 2 | Read-path matrix setup | Reuses the `roleMatrixScene` dataset from Phase 1; the non-member HTTP case skips the other-realm note, because their active realm falls back to the realm they administer, where it is legitimately visible | One table for every read path; not a leak | detail | Builder | |
+| 13 | 4 | How is the one-time factor prompt carried to Account › Security? | `LoginController` flashes `factorPromptSkipUrl`; `SecurityController` reads it and shows the "Skip for now" link to the intended page | Shows exactly once without a middleware; rejected: a middleware with a persisted flag | detail | Builder | |
+| 14 | 4 | Wording of the last-factor refusal | "Global admins and realm admins must keep at least one second factor." | Covers both roles that need a factor | detail | Builder | |
+| 15 | 4 | Existing sign-in tests expected the intended page after sign-in | `LoginTest`, `LoginLockoutTest` and `PendingSecondStepTest` now expect the redirect to `/account/security` for members without a factor; skip link styled as `.account__skip` in `_auth.scss` | New behaviour of the one-time prompt; `_shell.scss` is outside the phase's files | detail | Builder | |
 
 ## Amendment Log
 
