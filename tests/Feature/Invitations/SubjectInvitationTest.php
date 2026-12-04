@@ -13,6 +13,7 @@ use App\Realms\RealmRole;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
 
@@ -147,4 +148,24 @@ it('refuses a subject invitation once the member was removed from the realm and 
         ->and($subject->password)->toBeNull()
         ->and(RealmMembership::where('user_id', $subject->id)->exists())->toBeFalse()
         ->and(Invitation::sole()->accepted_at)->toBeNull();
+});
+
+it('turns a username taken while giving a subject credentials into a validation error and leaves the invitation usable', function () {
+    $realm = Realm::factory()->create();
+    $subject = subjectOnlyMember($realm);
+    $token = subjectInvitationToken($subject, $realm);
+    User::updating(function (User $user): void {
+        if ($user->username === 'mila' && ! User::where('username', 'mila')->exists()) {
+            User::factory()->create(['username' => 'mila']);
+        }
+    });
+
+    expect(fn () => app(Invitations::class)->accept($token, 'mila', 'correct horse battery'))
+        ->toThrow(ValidationException::class);
+
+    $subject->refresh();
+    expect($subject->username)->toBeNull()
+        ->and($subject->password)->toBeNull()
+        ->and(RealmMembership::where('user_id', $subject->id)->sole()->role)->toBe(RealmRole::ReaderOwn)
+        ->and(Invitation::sole()->isUsable())->toBeTrue();
 });
