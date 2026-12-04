@@ -35,7 +35,7 @@
 
             <section class="ask ask--card" aria-labelledby="home-ask-title">
                 <h2 class="capture__title" id="home-ask-title">{{ __('Ask the :realm realm', ['realm' => $realm->name]) }}</h2>
-                <form class="ask__form" method="POST" action="{{ route('ask.store') }}">
+                <form class="ask__form" method="POST" action="{{ route('ask.store') }}" data-message-busy="{{ __('Searching your notes…') }}">
                     @csrf
                     <label class="capture__label" for="home-ask-question">{{ __('Question') }}</label>
                     <textarea class="capture__text" id="home-ask-question" name="question" rows="2" maxlength="{{ \App\Http\Controllers\AskController::MAX_QUESTION_LENGTH }}" required>{{ old('question') }}</textarea>

@@ -8,7 +8,7 @@ export class AskForm {
     private busy = false;
 
     /**
-     * @param form An `.ask__form` element; without this class the form posts as plain HTML.
+     * @param form An `.ask__form` element, optionally carrying a translated busy message in `data-message-busy`; without this class the form posts as plain HTML.
      */
     constructor(private readonly form: HTMLFormElement) {
         this.status = form.ownerDocument.createElement('p');
@@ -17,11 +17,16 @@ export class AskForm {
     }
 
     /**
-     * Add the status line and listen for submits.
+     * Add the status line, listen for submits and return to idle when the page comes back from the back-forward cache.
      */
     bind(): void {
         this.form.append(this.status);
         this.form.addEventListener('submit', (event) => this.onSubmit(event));
+        this.form.ownerDocument.defaultView?.addEventListener('pageshow', (event) => {
+            if (event.persisted) {
+                this.setBusy(false);
+            }
+        });
     }
 
     /**
@@ -36,11 +41,25 @@ export class AskForm {
             return;
         }
 
-        this.busy = true;
-        this.form.setAttribute('aria-busy', 'true');
+        this.setBusy(true);
+    }
+
+    /**
+     * Switch the button, `aria-busy` and the status line between the busy and the idle state.
+     *
+     * @param busy Whether the form is waiting for an answer.
+     */
+    private setBusy(busy: boolean): void {
+        this.busy = busy;
+        if (busy) {
+            this.form.setAttribute('aria-busy', 'true');
+        } else {
+            this.form.removeAttribute('aria-busy');
+        }
+
         this.form.querySelectorAll<HTMLButtonElement>('button[type="submit"]').forEach((button) => {
-            button.disabled = true;
+            button.disabled = busy;
         });
-        this.status.textContent = AskForm.STATUS_TEXT;
+        this.status.textContent = busy ? (this.form.dataset.messageBusy ?? AskForm.STATUS_TEXT) : '';
     }
 }

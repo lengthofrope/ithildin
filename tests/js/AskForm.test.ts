@@ -59,4 +59,26 @@ describe('AskForm', () => {
 
         expect(preventedBeforeUs).toEqual([false, true]);
     });
+
+    it('uses the translated busy message from the form when present', () => {
+        form.dataset.messageBusy = 'Notities doorzoeken…';
+        question.value = 'Who wrote the notes on graphs?';
+        form.requestSubmit();
+
+        expect(status()?.textContent).toBe('Notities doorzoeken…');
+    });
+
+    it('returns to idle when the page is restored from the back-forward cache', () => {
+        question.value = 'Who wrote the notes on graphs?';
+        form.requestSubmit();
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+
+        expect(button.disabled).toBe(false);
+        expect(form.hasAttribute('aria-busy')).toBe(false);
+        expect(status()?.textContent).toBe('');
+
+        form.requestSubmit();
+
+        expect(preventedBeforeUs).toEqual([false, false]);
+    });
 });

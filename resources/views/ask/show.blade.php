@@ -12,7 +12,7 @@
 
         <section class="ask" aria-labelledby="ask-title">
             <h2 class="capture__title" id="ask-title">{{ __('Ask the :realm realm', ['realm' => $realm->name]) }}</h2>
-            <form class="ask__form" method="POST" action="{{ route('ask.store') }}">
+            <form class="ask__form" method="POST" action="{{ route('ask.store') }}" data-message-busy="{{ __('Searching your notes…') }}">
                 @csrf
                 <label class="capture__label" for="ask-question">{{ __('Question') }}</label>
                 <textarea class="capture__text" id="ask-question" name="question" rows="3" maxlength="{{ \App\Http\Controllers\AskController::MAX_QUESTION_LENGTH }}" required>{{ old('question', $question) }}</textarea>
