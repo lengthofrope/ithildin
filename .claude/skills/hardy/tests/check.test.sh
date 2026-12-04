@@ -199,3 +199,52 @@ test_oracle_prompt_carries_the_query_verbatim() {
     assert_contains "$OUT" "$PLAN" "The plan is named"
     assert_not_contains "$OUT" "{{" "No placeholders are left"
 }
+
+test_branch_creates_the_plan_feature_branch_from_develop() {
+    git checkout -q -b elsewhere
+    echo "unrelated" > other.txt && git add other.txt && git commit -q -m "Elsewhere"
+    check branch "$PLAN"
+    assert_eq "0" "$CODE" "branch succeeds. Output: $OUT"
+    assert_eq "feature/PLAN-001-sample" "$(git branch --show-current)" "The run moves to the plan's feature branch"
+    assert_eq "$(git rev-parse develop)" "$(git rev-parse HEAD)" "A new feature branch starts on develop, not on the current branch"
+}
+
+test_branch_reuses_an_existing_feature_branch() {
+    git checkout -q -b feature/PLAN-001-sample
+    echo "work" > work.txt && git add work.txt && git commit -q -m "Earlier work"
+    local head
+    head=$(git rev-parse HEAD)
+    git checkout -q develop
+    check branch "$PLAN"
+    assert_eq "0" "$CODE" "branch succeeds. Output: $OUT"
+    assert_eq "feature/PLAN-001-sample" "$(git branch --show-current)" "A resumed run continues on its branch"
+    assert_eq "$head" "$(git rev-parse HEAD)" "Earlier work on the branch is kept"
+}
+
+test_branch_uses_the_git_flow_develop_branch() {
+    git branch -m develop dev
+    git config gitflow.branch.develop dev
+    check branch "$PLAN"
+    assert_eq "0" "$CODE" "branch succeeds with a renamed develop. Output: $OUT"
+    assert_eq "$(git rev-parse dev)" "$(git rev-parse HEAD)" "The git flow develop branch is the base"
+}
+
+test_branch_fails_without_a_develop_branch() {
+    git branch -m develop trunk
+    check branch "$PLAN"
+    assert_eq "2" "$CODE" "Without develop there is no base for a feature branch"
+    assert_contains "$OUT" "develop" "The message names the missing branch"
+}
+
+test_commit_prefix_reads_the_current_branch() {
+    git checkout -q -b release/0.4.0
+    check commit-prefix
+    assert_eq "0" "$CODE" "commit-prefix succeeds"
+    assert_eq "RELEASE 0.4.0 |" "$OUT" "The prefix follows the current branch"
+}
+
+test_prompt_carries_the_commit_prefix_of_the_current_branch() {
+    git checkout -q -b feature/PLAN-001-sample
+    check prompt "$PLAN" "$RUN_DIR"
+    assert_contains "$OUT" "PLAN-001 |" "Builders prefix their commits with the plan key"
+}
