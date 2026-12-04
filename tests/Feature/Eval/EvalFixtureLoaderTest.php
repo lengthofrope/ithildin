@@ -107,3 +107,13 @@ it('refuses a fixture with an unknown author key before inserting anything', fun
         File::delete(base_path($path));
     }
 });
+
+it('refuses a fixture note id that already exists in another realm instead of skipping it', function () {
+    $owner = User::factory()->globalAdmin()->create();
+    $loader = app(EvalFixtureLoader::class);
+    $old = $loader->load($owner);
+    $old->update(['name' => 'Eval old']);
+
+    expect(fn () => $loader->load($owner))->toThrow(InvalidArgumentException::class, fixtureNotes()[0]['id'])
+        ->and(Realm::where('name', EvalFixtureLoader::REALM_NAME)->exists())->toBeFalse();
+});

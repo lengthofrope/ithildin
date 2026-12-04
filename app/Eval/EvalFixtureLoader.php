@@ -40,7 +40,7 @@ class EvalFixtureLoader
      *
      * @throws AuthorizationException when the owner is not a global admin
      * @throws \JsonException when the fixture file is not valid JSON
-     * @throws InvalidArgumentException when a fixture note names an author key other than the owner
+     * @throws InvalidArgumentException when a fixture note names an author key other than the owner, or its id already exists in another realm
      */
     public function load(User $owner, string $path = self::DEFAULT_PATH): Realm
     {
@@ -58,6 +58,11 @@ class EvalFixtureLoader
 
         return DB::transaction(function () use ($owner, $fixtures): Realm {
             $realm = $this->realm($owner);
+
+            $elsewhere = Note::whereKey(array_column($fixtures, 'id'))->where('realm_id', '!=', $realm->id)->pluck('id')->all();
+            if ($elsewhere !== []) {
+                throw new InvalidArgumentException('Fixture notes already exist in another realm: '.implode(', ', $elsewhere));
+            }
 
             $existing = Note::whereKey(array_column($fixtures, 'id'))->pluck('id')->all();
 
