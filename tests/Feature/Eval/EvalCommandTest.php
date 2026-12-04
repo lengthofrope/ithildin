@@ -11,6 +11,7 @@ use App\Models\Note;
 use App\Models\Realm;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Tests\Support\RefreshesGraph;
 
 uses(RefreshDatabase::class, RefreshesGraph::class);
@@ -136,4 +137,22 @@ it('embeds every fixture note on the first run and none again on the next', func
     $realm = Realm::where('name', EvalFixtureLoader::REALM_NAME)->sole();
     expect($afterFirst)->toBe(Note::where('realm_id', $realm->id)->count())
         ->and($documentRequests())->toBe($afterFirst);
+});
+
+it('prints k, the threshold, both models and the stored recall@k per type with n/a for types without expected notes', function () {
+    scriptEvalReplies();
+
+    expect(Artisan::call('ithildin:eval'))->toBe(0);
+
+    $output = Artisan::output();
+    $run = EvalRun::sole();
+    expect($output)->toContain("Run {$run->id} (baseline)", 'k 5', 'min similarity 0.1', "Embeddings: {$run->embeddingModel->provider->name} / {$run->embeddingModel->name}", "Query: {$run->queryModel->provider->name} / {$run->queryModel->name}");
+
+    $perType = (new RecallAtK(5))->averagePerType($run->answers()->orderBy('question_id')->get()->map(fn (EvalAnswer $answer): array => ['type' => $answer->question_type, 'recall' => $answer->recall]));
+    expect($perType)->toHaveCount(8);
+    foreach ($perType as $type => $recall) {
+        $shown = $recall === null ? 'n/a' : number_format($recall, 2);
+        expect($output)->toMatch('/\|\s*'.preg_quote($type, '/').'\s*\|\s*'.preg_quote($shown, '/').'\s*\|/');
+    }
+    expect($output)->toMatch('/\|\s*discovery\s*\|\s*n\/a\s*\|/');
 });
