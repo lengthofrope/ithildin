@@ -55,6 +55,19 @@ it('skips the second step on the next sign-in with a valid trusted-device cookie
         ->and(session()->getId())->not->toBe($sessionId);
 });
 
+it('skips the second step for a global admin with a confirmed factor on a trusted device', function () {
+    $secret = userWithTotp('ada');
+    User::firstWhere('username', 'ada')->forceFill(['is_global_admin' => true])->save();
+    $token = trustedDeviceToken('ada', $secret);
+
+    $this->withCookie(TrustedDevices::COOKIE, $token)
+        ->post('/login', ['username' => 'ada', 'password' => 'password'])
+        ->assertRedirect('/');
+
+    $this->assertAuthenticatedAs(User::firstWhere('username', 'ada'));
+    expect(session()->has(PendingSecondStep::SESSION_KEY))->toBeFalse();
+});
+
 it('asks for the second step on a sign-in without a trusted-device cookie or with an unknown token', function (?string $token) {
     trustedDeviceToken('sam', userWithTotp('sam'));
 

@@ -70,13 +70,15 @@ class LoginController extends Controller
 
         $request->session()->regenerate();
 
-        if ($this->factors->hasConfirmed($user) && ! $this->trustedDevices->isTrusted($user, $request)) {
+        $hasConfirmedFactor = $this->factors->hasConfirmed($user);
+
+        if ($hasConfirmedFactor && ! $this->trustedDevices->isTrusted($user, $request)) {
             $this->pendingSecondStep->start($user);
 
             return redirect()->route('login.verify');
         }
 
-        if ($user->is_global_admin) {
+        if (! $hasConfirmedFactor && $user->is_global_admin) {
             $this->pendingSecondStep->start($user, setupRequired: true);
 
             return redirect()->route('login.setup');
