@@ -36,7 +36,7 @@ class NoteListController extends Controller
         return view('notes.index', [
             'realm' => $realm,
             'notes' => $realm
-                ? $this->filter->notes($user, $realm)->with('author')->latest('created_at')->simplePaginate(self::PER_PAGE)
+                ? $this->filter->notes($user, $realm)->with(['author', 'embedding'])->latest('created_at')->simplePaginate(self::PER_PAGE)
                 : null,
         ]);
     }

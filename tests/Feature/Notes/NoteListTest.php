@@ -1,6 +1,9 @@
 <?php
 
 use App\Models\Note;
+use App\Models\NoteEmbedding;
+use App\Notes\EmbeddingStatus;
+use Illuminate\Support\Facades\DB;
 use App\Notes\NoteCapture;
 use App\Models\Realm;
 use App\Models\User;
@@ -153,4 +156,33 @@ it('marks the capture page without inline styles, handlers or scripts', function
     expect($html)->not->toMatch('/\sstyle\s*=/i')
         ->and($html)->not->toMatch('/\son[a-z]+\s*=/i')
         ->and($html)->not->toMatch('/<script(?![^>]*\ssrc=)/i');
+});
+
+it('shows Embedding for a note without a status row, Searchable when embedded and Failed when failed', function () {
+    [$user, $realm] = listMember();
+    $pending = Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $user->id, 'text' => 'Pending note']);
+    $embedded = Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $user->id, 'text' => 'Embedded note']);
+    $failed = Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $user->id, 'text' => 'Failed note']);
+    NoteEmbedding::create(['note_id' => $embedded->id, 'realm_id' => $realm->id, 'status' => EmbeddingStatus::Embedded]);
+    NoteEmbedding::create(['note_id' => $failed->id, 'realm_id' => $realm->id, 'status' => EmbeddingStatus::Failed]);
+
+    foreach (['/notes', '/'] as $path) {
+        $this->actingAs($user)->get($path)
+            ->assertOk()
+            ->assertSeeInOrder(['Failed note', 'Failed', 'Embedded note', 'Searchable', 'Pending note', 'Embedding']);
+    }
+});
+
+it('loads the embedding statuses of the listed notes in one query', function () {
+    [$user, $realm] = listMember();
+    foreach (range(1, 5) as $number) {
+        $note = Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $user->id, 'created_at' => now()->subMinutes($number)]);
+        NoteEmbedding::create(['note_id' => $note->id, 'realm_id' => $realm->id, 'status' => EmbeddingStatus::Embedded]);
+    }
+
+    DB::enableQueryLog();
+    $this->actingAs($user)->get('/notes')->assertOk();
+    $statusQueries = collect(DB::getQueryLog())->filter(fn ($query) => str_contains($query['query'], 'note_embeddings'));
+
+    expect($statusQueries)->toHaveCount(1);
 });

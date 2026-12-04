@@ -5,6 +5,7 @@
                 <th scope="col">{{ __('Note') }}</th>
                 <th scope="col">{{ __('By') }}</th>
                 <th scope="col">{{ __('Date') }}</th>
+                <th scope="col">{{ __('Status') }}</th>
             </tr>
         </thead>
         <tbody>
@@ -18,6 +19,7 @@
                     </td>
                     <td>{{ $note->author->username }}</td>
                     <td><time datetime="{{ $note->created_at->toIso8601String() }}">{{ $note->created_at->format('j M Y') }}</time></td>
+                    <td><span class="notes__status notes__status--{{ $note->embeddingStatus()->value }}" data-embedding-status="{{ $note->embeddingStatus()->value }}">{{ $note->embeddingStatus()->label() }}</span></td>
                 </tr>
             @endforeach
         </tbody>
