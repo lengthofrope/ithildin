@@ -184,14 +184,14 @@ sequenceDiagram
 - **Depends on:** Phase 1, 2
 - **PRD criteria:** 7, 8 (command), re-embedding
 - **Specs:**
-  - [ ] Tests that touch Neo4j use a helper that empties the `neo4j-test` graph before each test.
-  - [ ] `Chunker` returns one chunk for a short text and overlapping chunks on word boundaries (configured size and overlap) for a long one, each with position, start and length that cover the whole text.
-  - [ ] Migration `note_embeddings` (realm-scoped) and `NoteEmbedding` model; a note without a row counts as `pending`.
-  - [ ] `NoteGraphWriter` merges `(:Note)` with id, `realm_id`, `author_id`, visibility, `created_at`, and replaces its `(:NoteChunk)-[:CHUNK_OF]->` nodes (offsets, copied `realm_id`/`author_id`/visibility, embedding, `embedding_model_id`) in one transaction; writing the same note twice leaves one note node and one set of chunks.
-  - [ ] `NoteEmbedder` embeds a note's chunks with the realm's embeddings client (document prefix) and writes them, setting status `embedded`, the model and `embedded_at`.
-  - [ ] Capturing a note dispatches `EmbedNote` after commit; the job retries a failing call (3 tries, backoff) and after the last try sets status `failed` with the error.
-  - [ ] `php artisan ithildin:rebuild-notes [--realm=]` removes the `Note` and `NoteChunk` nodes in scope and re-embeds every note in scope from PostgreSQL; running it twice gives the same graph.
-  - [ ] `php artisan ithildin:reembed {model}` re-embeds every note of the realms whose embeddings client resolves to that provider model, and reports the count per realm.
+  - [x] Tests that touch Neo4j use a helper that empties the `neo4j-test` graph before each test.
+  - [x] `Chunker` returns one chunk for a short text and overlapping chunks on word boundaries (configured size and overlap) for a long one, each with position, start and length that cover the whole text.
+  - [x] Migration `note_embeddings` (realm-scoped) and `NoteEmbedding` model; a note without a row counts as `pending`.
+  - [x] `NoteGraphWriter` merges `(:Note)` with id, `realm_id`, `author_id`, visibility, `created_at`, and replaces its `(:NoteChunk)-[:CHUNK_OF]->` nodes (offsets, copied `realm_id`/`author_id`/visibility, embedding, `embedding_model_id`) in one transaction; writing the same note twice leaves one note node and one set of chunks.
+  - [x] `NoteEmbedder` embeds a note's chunks with the realm's embeddings client (document prefix) and writes them, setting status `embedded`, the model and `embedded_at`.
+  - [x] Capturing a note dispatches `EmbedNote` after commit; the job retries a failing call (3 tries, backoff) and after the last try sets status `failed` with the error.
+  - [x] `php artisan ithildin:rebuild-notes [--realm=]` removes the `Note` and `NoteChunk` nodes in scope and re-embeds every note in scope from PostgreSQL; running it twice gives the same graph.
+  - [x] `php artisan ithildin:reembed {model}` re-embeds every note of the realms whose embeddings client resolves to that provider model, and reports the count per realm.
 - **Files:** `database/migrations/2026_12_04_300000_create_note_embeddings_table.php`, `app/Models/NoteEmbedding.php`, `app/Notes/Chunker.php`, `app/Notes/NoteEmbedder.php`, `app/Notes/EmbedNote.php`, `app/Notes/NoteCapture.php`, `app/Graph/NoteGraphWriter.php`, `app/Console/Commands/RebuildNotesCommand.php`, `app/Console/Commands/ReembedCommand.php`, `tests/Support/RefreshesGraph.php`, `tests/Feature/Embedding/`
 
 ### Phase 5: Permission-filtered vector search and Ask
@@ -296,6 +296,13 @@ Every phase builds on the previous ones (notes → embeddings → search → Ask
 | 17 | 2 | Fake driver and registry in tests | `FakeModelDriver` records requests, `failEmbeddingsWith()`, unscripted chat throws; `TestCase::fakeModels()`; `DriverRegistry::names()` maps every driver to the fake | Phases 4 and 5 need failing embeddings and a no-chat check; covers future drivers | detail | Builder | |
 | 18 | 2 | Provider records in tests | Created directly, no model factories | `database/factories/` was outside the phase's files | detail | Builder | |
 | 19 | 2 | Wave 1 review: override fallback, log-write masking, model_calls FKs, immutability outside Eloquent | Keep the fallback for every role (BL-006 for the admin warning); fix spec for `ModelCallLog::record()`; keep restrict FKs (disable only); keep the Eloquent guard (BL-007 for a trigger) | PRD-007 prescribes the fallback and the local-only guard; the log bug breaks Phase 2's "rethrows unchanged" contract. Rejected: refusing embeddings fallback, which turns a model switch into an outage | detail | Oracle | |
+| 20 | 4 | Chunk offsets | Counted in multibyte characters; length excludes trailing whitespace | Text is sliced with `mb_substr`; Phase 5 must read chunks the same way | detail | Builder | |
+| 21 | 4 | Chunker configuration | Built by `NoteEmbedder` from `config('ithildin.chunking')` (size 1500, overlap 200) | Avoids a container binding outside the phase's files | detail | Builder | |
+| 22 | 4 | Chunk node id | `{note_id}:{position}` | Stable and unique, keeps rewrites idempotent | detail | Builder | |
+| 23 | 4 | Shared embedding code | `EmbeddingStatus` enum and `RealmEmbedder` (embeds a realm's notes, marks failures, continues), plus `Note::embedding()`/`embeddingStatus()` | Shared by rebuild and reembed; no row means pending | detail | Builder | |
+| 24 | 4 | Rebuild scope | `NoteGraphWriter::clear(?realmId)` removes nodes in scope, orphans included; an unknown `--realm` fails before touching the graph | Safety and a clean rebuild | detail | Builder | |
+| 25 | 4 | Failures in rebuild and reembed | A failing note is marked failed, the command continues and exits non-zero | One bad note must not block the rest | detail | Builder | |
+| 26 | 4 | Reembed argument | Provider model name or numeric id; realms whose client cannot resolve are skipped | Plan silent | detail | Builder | |
 
 ## Amendment Log
 
