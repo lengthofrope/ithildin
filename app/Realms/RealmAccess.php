@@ -39,6 +39,14 @@ class RealmAccess
     }
 
     /**
+     * Whether the user may manage the members of the realm: its realm admins and global admins.
+     */
+    public function mayManageMembers(User $user, Realm $realm): bool
+    {
+        return $user->is_global_admin || $this->role($user, $realm) === RealmRole::RealmAdmin;
+    }
+
+    /**
      * The query for the user's membership of the realm.
      *
      * @return Builder<RealmMembership>
