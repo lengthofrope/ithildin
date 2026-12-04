@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Note;
 use App\Models\Realm;
 use App\Models\User;
 use App\Realms\MembershipManager;
@@ -86,4 +87,38 @@ it('sends a guest to sign-in instead of switching', function () {
     $realm = Realm::factory()->create();
 
     $this->post('/realm', ['realm_id' => $realm->id])->assertRedirect('/login');
+});
+
+it('switches to the realm of a note and opens that note when the switch carries a note id', function () {
+    $user = memberOfRealms(['Music', 'Movies']);
+    $movies = Realm::firstWhere('name', 'Movies');
+    $note = Note::factory()->create(['realm_id' => $movies->id, 'author_id' => $user->id]);
+
+    $this->actingAs($user)->from('/account/data')
+        ->post('/realm', ['realm_id' => $movies->id, 'note_id' => $note->id])
+        ->assertRedirect(route('notes.show', $note->id));
+
+    expect($user->fresh()->active_realm_id)->toBe($movies->id);
+    $this->actingAs($user->fresh())->get(route('notes.show', $note->id))->assertOk();
+});
+
+it('rejects a switch whose note id is not a UUID, such as a URL, and switches nothing', function () {
+    $user = memberOfRealms(['Music', 'Movies']);
+    $movies = Realm::firstWhere('name', 'Movies');
+
+    $this->actingAs($user)->post('/realm', ['realm_id' => $movies->id, 'note_id' => 'https://example.test/'])
+        ->assertSessionHasErrors('note_id');
+
+    expect($user->fresh()->active_realm_id)->toBeNull();
+});
+
+it('answers 403 for a note switch to a realm the user is no member of, and switches nothing', function () {
+    $user = memberOfRealms(['Music']);
+    $foreign = Realm::factory()->create();
+    $note = Note::factory()->create(['realm_id' => $foreign->id]);
+
+    $this->actingAs($user)->post('/realm', ['realm_id' => $foreign->id, 'note_id' => $note->id])
+        ->assertForbidden();
+
+    expect($user->fresh()->active_realm_id)->toBeNull();
 });
