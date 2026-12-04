@@ -6,6 +6,7 @@ use App\Models\ModelCall;
 use App\Models\ProviderModel;
 use App\Models\Realm;
 use Closure;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -39,9 +40,21 @@ class ModelCallLog
     }
 
     /**
-     * Write the row for a call that started at the given hrtime, with the failure if there was one.
+     * Write the row for a call that started at the given hrtime, with the failure if there was one, inside its own transaction (a savepoint when nested) so a failing write is rolled back and reported, never thrown.
      */
     private function write(Realm $realm, ModelRole $role, ProviderModel $model, string $operation, int|float $started, ?Throwable $failure = null): void
+    {
+        try {
+            DB::transaction(fn () => $this->insert($realm, $role, $model, $operation, $started, $failure));
+        } catch (Throwable $writeFailure) {
+            report($writeFailure);
+        }
+    }
+
+    /**
+     * Insert the model_calls row.
+     */
+    private function insert(Realm $realm, ModelRole $role, ProviderModel $model, string $operation, int|float $started, ?Throwable $failure): void
     {
         ModelCall::query()->create([
             'realm_id' => $realm->id,

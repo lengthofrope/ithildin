@@ -2,11 +2,15 @@
 
 use App\ModelProviders\Exceptions\ModelResponseInvalid;
 use App\ModelProviders\Exceptions\ModelTimeout;
+use App\ModelProviders\ModelCallLog;
 use App\ModelProviders\ModelClientFactory;
 use App\ModelProviders\ModelRole;
 use App\Models\ModelCall;
 use App\Models\Realm;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 
 uses(RefreshDatabase::class);
 
@@ -84,4 +88,41 @@ it('embeds an empty list of documents without calling or logging the model', fun
     expect($this->factory->embeddings($this->realm)->embedDocuments([]))->toBe([])
         ->and($this->fakeModels()->embedRequests())->toBe([])
         ->and(ModelCall::query()->count())->toBe(0);
+});
+
+it('returns a successful result and reports the log write failure when the row cannot be written', function () {
+    Exceptions::fake();
+    $model = $this->factory->embeddings($this->realm)->model();
+    $unknownRealm = Realm::factory()->make(['id' => 999_999]);
+
+    $result = app(ModelCallLog::class)->record($unknownRealm, ModelRole::Embeddings, $model, 'embed', fn () => 'answer');
+
+    expect($result)->toBe('answer')
+        ->and(ModelCall::query()->count())->toBe(0);
+    Exceptions::assertReported(QueryException::class);
+});
+
+it('rethrows a model failure unchanged when its log row cannot be written', function () {
+    Exceptions::fake();
+    $model = $this->factory->embeddings($this->realm)->model();
+    $unknownRealm = Realm::factory()->make(['id' => 999_999]);
+    $failure = new ModelTimeout('Ollama did not answer within 120 seconds.');
+
+    expect(fn () => app(ModelCallLog::class)->record($unknownRealm, ModelRole::Query, $model, 'chat', fn () => throw $failure))
+        ->toThrow($failure);
+    Exceptions::assertReported(QueryException::class);
+});
+
+it('keeps an outer transaction usable after a failed log write', function () {
+    Exceptions::fake();
+    $model = $this->factory->embeddings($this->realm)->model();
+    $unknownRealm = Realm::factory()->make(['id' => 999_999]);
+
+    $count = DB::transaction(function () use ($unknownRealm, $model) {
+        app(ModelCallLog::class)->record($unknownRealm, ModelRole::Embeddings, $model, 'embed', fn () => 'answer');
+
+        return Realm::query()->count();
+    });
+
+    expect($count)->toBe(1);
 });
