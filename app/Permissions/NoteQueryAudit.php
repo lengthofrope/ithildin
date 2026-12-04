@@ -29,7 +29,7 @@ class NoteQueryAudit
         'Models/NoteEmbedding.php',
     ];
 
-    private const PATTERN = '/\bNote::|\bNoteEmbedding::|NoteChunk|:Note\b|[\'"`]notes[\'"`](?!\s*=>)|note_embeddings|\bfrom\s+notes\b|\bjoin\s+notes\b/i';
+    private const PATTERN = '/\bNote::|\bNoteEmbedding::|\bnew\s+(Note|NoteEmbedding)\b|NoteChunk|:Note\b|[\'"`]notes[\'"`](?!\s*=>)|note_embeddings|\bfrom\s+notes\b|\bjoin\s+notes\b/i';
 
     /**
      * @param string $root the directory to scan
