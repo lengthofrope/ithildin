@@ -131,7 +131,7 @@ Every read stays: controller → `ActiveRealmResolver` → `PermissionFilter` (E
 - **PRD criteria:** #5, #6, #7, #4 (cannot sign in), constraint on existing data
 - **Specs:**
   - [x] A migration adds `users.name` (filled from `username` for existing users, then not null), makes `users.username` and `users.password` nullable, and adds `users.last_active_at` and `realm_memberships.relation` (nullable); existing users, memberships and notes are unchanged after it runs
-  - [ ] A migration creates `membership_events` (realm, actor, subject user, `MembershipAction` value, old role, new role, `created_at`) with a `MembershipEvent` model and a `MembershipAction` enum with `subject_added`, `invited`, `invitation_revoked`, `joined`, `role_changed`, `removed`
+  - [x] A migration creates `membership_events` (realm, actor, subject user, `MembershipAction` value, old role, new role, `created_at`) with a `MembershipEvent` model and a `MembershipAction` enum with `subject_added`, `invited`, `invitation_revoked`, `joined`, `role_changed`, `removed`
   - [ ] `RealmAccess::role()` returns the user's role in a realm, or null without a membership
   - [ ] `RealmAccess::mayWrite()` is true for `contributor`, `realm_admin` and global admins, false for `reader_own`, `reader_all` and non-members
   - [ ] `RealmAccess::mayManageMembers()` is true for `realm_admin` of that realm and global admins, false for every other role and for a realm admin of another realm
@@ -266,6 +266,8 @@ None at approval; the Oracle settles questions during the build.
 | 1 | 1 | `CreateAdminCommand` saves users without a name, which the not-null `users.name` rejects; how to keep it working without touching a file outside Phase 1? | `User` fills `name` from `username` on creating when no name is given | Same rule as the migration backfill, kept in one place inside the phase's files; rejected: editing `CreateAdminCommand` (outside `**Files:**`) | detail | Builder | |
 | 2 | 1 | How to prove existing rows survive the migration? | The schema test runs the migration's `down()`, inserts users, memberships and a note, runs `up()` and compares every row | Exercises the real upgrade path inside the test transaction; rejected: a separate rollback/migrate command run | detail | Builder | |
 | 3 | 1 | Migration file name | `2026_12_04_600000_add_member_details_to_users_and_memberships.php`; `down()` fails while subject-only members exist | Follows the existing date-block naming; restoring not-null on credentials cannot succeed with credential-less rows | detail | Builder | |
+| 4 | 1 | Column names and delete behaviour of `membership_events` | `realm_id` (cascade on realm delete, like memberships), `actor_id` (nullable, null on delete, so the log survives a deleted actor), `subject_id` (the member whose membership changed, cascade on user delete), `action`, nullable `old_role`/`new_role`, `created_at` only (`UPDATED_AT = null`, as `ModelCall`), index on `realm_id, created_at` for the last-10 list | Log rows are append-only and the screen reads them per realm newest first; rejected: `subject_user_id` (longer, no other user column carries `_user`) | detail | Builder | |
+| 5 | 1 | Migration file name | `2026_12_04_600001_create_membership_events_table.php`; model test in the new `tests/Feature/Realms/MembershipEventTest.php` | Follows the date-block naming after the member details migration | detail | Builder | |
 
 ## Amendment Log
 
