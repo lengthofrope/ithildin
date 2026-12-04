@@ -28,6 +28,13 @@ export class SecurityKeySignIn extends SecurityKeyCeremony {
 
         try {
             const options = await this.post(this.root.dataset.optionsUrl ?? '', {});
+
+            if (options.status !== 200) {
+                this.finish(options);
+
+                return;
+            }
+
             const credential = await this.win.navigator.credentials.get({
                 publicKey: (this.credentialApi() as JsonCapablePublicKeyCredential).parseRequestOptionsFromJSON(options.body),
             });

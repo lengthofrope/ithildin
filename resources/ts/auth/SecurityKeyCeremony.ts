@@ -25,7 +25,8 @@ export abstract class SecurityKeyCeremony {
     ) {}
 
     /**
-     * Post a JSON body with the CSRF token and return the status and decoded JSON answer.
+     * Post a JSON body with the CSRF token and return the status and decoded JSON answer; a body that is not JSON,
+     * such as an expired-session page, decodes to an empty object.
      */
     protected async post(url: string, body: unknown): Promise<{ status: number; body: WebAuthnJsonResponse & Record<string, unknown> }> {
         const response = await this.win.fetch(url, {
@@ -35,7 +36,9 @@ export abstract class SecurityKeyCeremony {
             body: JSON.stringify(body),
         });
 
-        return { status: response.status, body: await response.json() };
+        const answer = await response.json().catch(() => ({}));
+
+        return { status: response.status, body: answer };
     }
 
     /**

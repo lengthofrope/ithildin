@@ -29,6 +29,13 @@ export class SecurityKeySetup extends SecurityKeyCeremony {
 
         try {
             const options = await this.post(this.root.dataset.optionsUrl ?? '', {});
+
+            if (options.status !== 200) {
+                this.finish(options);
+
+                return;
+            }
+
             const credential = await this.win.navigator.credentials.create({
                 publicKey: this.credentialApi()!.parseCreationOptionsFromJSON(options.body),
             });
