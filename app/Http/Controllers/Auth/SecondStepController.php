@@ -37,6 +37,7 @@ class SecondStepController extends Controller
 
         return view('auth.verify', [
             'username' => $user->username,
+            'totpConfirmed' => $user->totp_confirmed_at !== null,
             'remainingRecoveryCodes' => $this->recoveryCodes->remaining($user),
             'securityKeys' => WebAuthnCredential::query()->where('user_id', $user->getKey())->orderBy('name')->get(['id', 'name', 'created_at']),
         ]);
