@@ -243,3 +243,32 @@
         font-size: 1.0625rem;
     }
 }
+
+.realm-switch {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+
+    &__label {
+        position: absolute;
+        width: 0.0625rem;
+        height: 0.0625rem;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    &__select {
+        min-height: 2.5rem;
+        max-width: 11rem;
+        padding: 0 var(--space-3);
+        border: 0.0625rem solid var(--border-default);
+        border-radius: var(--radius-lg);
+        background: var(--surface-card);
+        color: var(--text-strong);
+        font: 500 0.875rem/1.2 var(--font-sans);
+    }
+
+    &__submit {
+        min-height: 2.5rem;
+    }
+}
