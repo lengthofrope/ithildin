@@ -13,3 +13,9 @@ it('ignores expected notes retrieved below the top k', function () {
 
     expect($recall)->toBe(0.5);
 });
+
+it('gives no recall for a question without expected notes', function () {
+    $recall = (new RecallAtK(5))->forQuestion([], ['a', 'b']);
+
+    expect($recall)->toBeNull();
+});
