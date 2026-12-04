@@ -1,0 +1,93 @@
+<?php
+
+use App\Models\Note;
+use App\Models\Realm;
+use App\Models\User;
+use App\Notes\NoteEmbedder;
+use App\Realms\MembershipManager;
+use App\Realms\RealmRole;
+use App\Retrieval\NoteHit;
+use App\Retrieval\RagAnswerer;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\RefreshesGraph;
+
+uses(RefreshDatabase::class, RefreshesGraph::class);
+
+beforeEach(function () {
+    config()->set('ithildin.retrieval', ['top_k' => 5, 'min_similarity' => 0.2]);
+    $this->realm = Realm::factory()->create();
+    $this->member = User::factory()->create();
+    app(MembershipManager::class)->add($this->member, $this->realm, RealmRole::Contributor);
+});
+
+/**
+ * Capture and embed a note in the test realm, shared and by the test member unless the attributes say otherwise.
+ *
+ * @param array<string, mixed> $attributes
+ */
+function embeddedAskNote(string $text, array $attributes = []): Note
+{
+    $note = Note::factory()->create(['realm_id' => test()->realm->id, 'author_id' => test()->member->id, 'text' => $text, ...$attributes]);
+    app(NoteEmbedder::class)->embed($note);
+
+    return $note;
+}
+
+/**
+ * Everything the query model was sent in the only chat request, as one string.
+ *
+ * @param list<array{messages: list<array{role: string, content: string}>}> $requests
+ */
+function askPrompt(array $requests): string
+{
+    expect($requests)->toHaveCount(1);
+
+    return collect($requests[0]['messages'])->pluck('content')->implode("\n");
+}
+
+it('sends the query model the retrieved notes with their ids, the question and a JSON schema, and nothing else from the realm', function () {
+    $anna = embeddedAskNote('Anna lives in Utrecht');
+    $moved = embeddedAskNote('Anna moved to Utrecht last spring');
+    $garden = embeddedAskNote('The garden needs water');
+    $this->fakeModels()->replyWith(json_encode(['answer' => 'Utrecht', 'cited_note_ids' => [$anna->id]]));
+
+    app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live in Utrecht');
+
+    expect(askPrompt($this->fakeModels()->chatRequests()))->toContain($anna->id, 'Anna lives in Utrecht', $moved->id, 'Anna moved to Utrecht last spring', 'Where does Anna live in Utrecht')
+        ->not->toContain($garden->id)
+        ->not->toContain('The garden needs water')
+        ->and($this->fakeModels()->chatRequests()[0]['format'])->toMatchArray([
+            'type' => 'object',
+            'required' => ['answer', 'cited_note_ids'],
+        ]);
+});
+
+it('returns the answer with the cited ids that were retrieved and drops the others', function () {
+    $anna = embeddedAskNote('Anna lives in Utrecht');
+    $garden = embeddedAskNote('The garden needs water');
+    $this->fakeModels()->replyWith(json_encode([
+        'answer' => 'Anna lives in Utrecht.',
+        'cited_note_ids' => [$garden->id, $anna->id, '00000000-0000-0000-0000-000000000000'],
+    ]));
+
+    $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live');
+
+    expect($answer->text)->toBe('Anna lives in Utrecht.')
+        ->and($answer->citedNoteIds)->toBe([$anna->id])
+        ->and(array_map(fn (NoteHit $hit): string => $hit->noteId, $answer->hits))->toBe([$anna->id]);
+});
+
+it('never sends or cites a retrieved note the permission filter hides, such as a private note behind a stale graph', function () {
+    $author = User::factory()->create();
+    app(MembershipManager::class)->add($author, $this->realm, RealmRole::Contributor);
+    $private = embeddedAskNote('Anna lives in Utrecht', ['author_id' => $author->id, 'visibility' => 'private']);
+    $this->graph()->run('MATCH (k:NoteChunk {note_id: $id}) SET k.visibility = "shared"', ['id' => $private->id]);
+    $shared = embeddedAskNote('Anna moved to Utrecht last spring');
+    $this->fakeModels()->replyWith(json_encode(['answer' => 'Utrecht', 'cited_note_ids' => [$private->id, $shared->id]]));
+
+    $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Anna lives in Utrecht');
+
+    expect(askPrompt($this->fakeModels()->chatRequests()))->not->toContain($private->id)
+        ->and($answer->citedNoteIds)->toBe([$shared->id])
+        ->and(array_map(fn (NoteHit $hit): string => $hit->noteId, $answer->hits))->toBe([$shared->id]);
+});
