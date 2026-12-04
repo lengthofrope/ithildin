@@ -100,7 +100,7 @@ class NoteCapture
     /**
      * The author's note for the client id, if one was captured before.
      */
-    protected function existing(User $author, ?string $clientId): ?Note
+    private function existing(User $author, ?string $clientId): ?Note
     {
         return $clientId === null
             ? null

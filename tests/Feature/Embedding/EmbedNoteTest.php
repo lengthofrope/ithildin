@@ -9,10 +9,11 @@ use App\Notes\EmbedNote;
 use App\Notes\EmbeddingStatus;
 use App\Notes\NoteCapture;
 use App\Realms\MembershipManager;
-use App\Realms\RealmAccess;
 use App\Realms\RealmRole;
 use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\RefreshesGraph;
@@ -114,15 +115,13 @@ it('dispatches nothing for a replayed note that is embedded or failed', function
 it('dispatches again when the unique-violation fallback finds a pending note', function () {
     Queue::fake();
     [$user, $realm] = embeddingMember();
-    $existing = Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $user->id, 'client_id' => 'c1']);
-    $capture = new class(app(RealmAccess::class)) extends NoteCapture {
-        private int $lookups = 0;
-
-        protected function existing(User $author, ?string $clientId): ?Note
-        {
-            return $this->lookups++ === 0 ? null : parent::existing($author, $clientId);
+    $existing = null;
+    DB::listen(function (QueryExecuted $query) use (&$existing, $realm, $user): void {
+        if ($existing === null && str_starts_with($query->sql, 'select') && str_contains($query->sql, '"notes"')) {
+            $existing = Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $user->id, 'client_id' => 'c1']);
         }
-    };
+    });
+    $capture = app(NoteCapture::class);
 
     $result = $capture->capture($user, $realm, 'Hello', clientId: 'c1');
 
