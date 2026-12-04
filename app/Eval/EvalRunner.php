@@ -38,7 +38,7 @@ class EvalRunner
     ) {}
 
     /**
-     * Run every question as the owner in the realm "Eval" and return the stored run; it becomes the realm's only baseline when asked to or when the realm has no baseline yet. An unexpected failure while asking removes the unfinished run and is rethrown.
+     * Run every question as the owner in the realm "Eval" and return the stored run; it becomes the realm's only baseline when asked to, or when the realm has no baseline yet and the run is clean. An unexpected failure while asking removes the unfinished run and is rethrown.
      *
      * @throws Throwable when a question fails with anything other than CouldNotAnswer
      */
@@ -74,7 +74,7 @@ class EvalRunner
         }
 
         DB::transaction(function () use ($run, $realm, $baseline): void {
-            $makeBaseline = $baseline || ! EvalRun::where('realm_id', $realm->id)->where('is_baseline', true)->exists();
+            $makeBaseline = $baseline || ($this->isClean($run) && ! EvalRun::where('realm_id', $realm->id)->where('is_baseline', true)->exists());
             if ($makeBaseline) {
                 EvalRun::where('realm_id', $realm->id)->where('is_baseline', true)->update(['is_baseline' => false]);
             }
@@ -126,6 +126,14 @@ class EvalRunner
     private function noteIds(array $hits): array
     {
         return array_map(fn (NoteHit $hit): string => $hit->noteId, $hits);
+    }
+
+    /**
+     * Whether every answer of the run succeeded and every fixture note is embedded with the run's embeddings model, so the run can serve as a baseline.
+     */
+    private function isClean(EvalRun $run): bool
+    {
+        return ! $run->answers()->whereNotNull('error')->exists() && $this->unembeddedCount($run) === 0;
     }
 
     /**

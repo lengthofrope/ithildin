@@ -126,6 +126,52 @@ it('marks a later run as the only baseline with --baseline', function () {
         ->and($second->is_baseline)->toBeTrue();
 });
 
+it('leaves a run with failing embeddings unflagged when there is no baseline and makes the next clean run the baseline', function () {
+    $this->fakeModels()->failEmbeddingsWith(new ModelTimeout('Embeddings model timed out.'));
+    $this->artisan('ithildin:eval')->assertFailed();
+    $this->fakeModels()->failEmbeddingsWith(null);
+    scriptEvalReplies();
+
+    $this->artisan('ithildin:eval')->assertSuccessful();
+
+    [$failed, $clean] = EvalRun::orderBy('id')->get()->all();
+    expect($failed->finished_at)->not->toBeNull()
+        ->and($failed->is_baseline)->toBeFalse()
+        ->and($clean->is_baseline)->toBeTrue();
+});
+
+it('leaves a run unflagged when a fixture note stays unembedded even though every answer succeeded', function () {
+    $this->fakeModels()->failEmbeddingsWith(new ModelTimeout('Embeddings model timed out.'), EmbeddingPurpose::Document);
+    scriptEvalReplies();
+
+    $this->artisan('ithildin:eval')->assertFailed();
+
+    $run = EvalRun::sole();
+    expect($run->answers()->whereNotNull('error')->exists())->toBeFalse()
+        ->and($run->is_baseline)->toBeFalse();
+});
+
+it('leaves a run unflagged when one answer could not be given', function () {
+    config()->set('ithildin.retrieval.min_similarity', -1.0);
+    $usable = json_encode(['answer' => 'Not in the notes.', 'cited_note_ids' => []]);
+    $this->fakeModels()->replyWith('{"answer": "", "cited_note_ids": []}', ...array_fill(0, count(evalQuestions()) - 1, $usable));
+
+    $this->artisan('ithildin:eval')->assertFailed();
+
+    $run = EvalRun::sole();
+    expect($run->answers()->whereNotNull('error')->count())->toBe(1)
+        ->and($run->is_baseline)->toBeFalse();
+});
+
+it('still makes a run with errors the baseline with --baseline', function () {
+    config()->set('ithildin.retrieval.min_similarity', -1.0);
+    $this->fakeModels()->failWith(new ModelTimeout('Query model timed out.'));
+
+    $this->artisan('ithildin:eval', ['--baseline' => true])->assertFailed();
+
+    expect(EvalRun::sole()->is_baseline)->toBeTrue();
+});
+
 it('embeds every fixture note on the first run and none again on the next', function () {
     scriptEvalReplies();
     $this->artisan('ithildin:eval')->assertSuccessful();

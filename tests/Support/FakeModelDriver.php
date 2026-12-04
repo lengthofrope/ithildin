@@ -20,6 +20,8 @@ class FakeModelDriver implements ModelDriver
 
     private ?Throwable $embeddingsFailure = null;
 
+    private ?EmbeddingPurpose $failingPurpose = null;
+
     /** @var list<array{model: string, messages: list<array{role: string, content: string}>, format: array<string, mixed>|null}> */
     private array $chatRequests = [];
 
@@ -47,11 +49,12 @@ class FakeModelDriver implements ModelDriver
     }
 
     /**
-     * Make every following embedding call throw the exception.
+     * Make every following embedding call throw the exception, only those for the given purpose when one is given; null makes them succeed again.
      */
-    public function failEmbeddingsWith(Throwable $failure): self
+    public function failEmbeddingsWith(?Throwable $failure, ?EmbeddingPurpose $purpose = null): self
     {
         $this->embeddingsFailure = $failure;
+        $this->failingPurpose = $purpose;
 
         return $this;
     }
@@ -86,7 +89,7 @@ class FakeModelDriver implements ModelDriver
     {
         $this->embedRequests[] = ['model' => $model->name, 'inputs' => $inputs, 'purpose' => $purpose];
 
-        if ($this->embeddingsFailure !== null) {
+        if ($this->embeddingsFailure !== null && ($this->failingPurpose === null || $this->failingPurpose === $purpose)) {
             throw $this->embeddingsFailure;
         }
 
