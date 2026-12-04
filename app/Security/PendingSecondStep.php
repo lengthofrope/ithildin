@@ -32,4 +32,25 @@ class PendingSecondStep
             'expires_at' => now()->addMinutes(self::LIFETIME_MINUTES)->getTimestamp(),
         ]);
     }
+
+    /**
+     * Return the user of the pending second step, or null when there is none or it has expired;
+     * an expired pending second step is removed.
+     */
+    public function user(): ?User
+    {
+        $pending = $this->session->get(self::SESSION_KEY);
+
+        if (! is_array($pending)) {
+            return null;
+        }
+
+        if (now()->getTimestamp() > $pending['expires_at']) {
+            $this->session->forget(self::SESSION_KEY);
+
+            return null;
+        }
+
+        return User::find($pending['user_id']);
+    }
 }

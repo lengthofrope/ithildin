@@ -27,3 +27,19 @@ it('leaves a user with a confirmed factor signed out and sends them to the secon
 
     $this->assertGuest();
 });
+
+it('sends a visitor without a pending second step from the second step back to sign-in', function () {
+    $this->get('/login/verify')->assertRedirect('/login');
+});
+
+it('keeps the pending second step for 10 minutes and then sends the user back to sign-in', function () {
+    userWithConfirmedTotp();
+    $this->post('/login', ['username' => 'frodo', 'password' => 'password']);
+
+    $this->travel(10)->minutes();
+    $this->get('/login/verify')->assertOk();
+
+    $this->travel(1)->seconds();
+    $this->get('/login/verify')->assertRedirect('/login');
+    $this->assertGuest();
+});
