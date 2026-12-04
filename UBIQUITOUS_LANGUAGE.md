@@ -3,7 +3,7 @@
 The canonical glossary for this project. Every role and every team member uses these terms with these meanings. When a term in code, conversation, or documentation diverges from this glossary, one of them is wrong.
 
 **Last audited:** 2026-12-04
-**Last audited commit:** 99a88e4
+**Last audited commit:** 228fcf1
 
 ---
 
@@ -31,6 +31,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Definition:** The `YYYYMMDD-HHMMSS` prefix that names one backup: an encrypted PostgreSQL dump plus an encrypted Neo4j Cypher file. `ithildin:restore` takes it as its argument, and retention is judged by it.
 **Related:** none
 
+### Capture queue
+
+**Slug:** `capture-queue`
+**Aliases:** offline queue
+**Definition:** The IndexedDB store on a device that holds notes captured there, each with its client id and author, until the server has accepted them.
+**Related:** [[note]], [[sync-round]], [[rejected-note]]
+
 ### Default realm
 
 **Slug:** `default-realm`
@@ -44,6 +51,20 @@ The canonical glossary for this project. Every role and every team member uses t
 **Aliases:** none
 **Definition:** Code that talks to one kind of model API (`ollama`, `openai_compatible`, `anthropic`) and implements the role interfaces it supports. A new service with an existing API kind needs a provider record, not a new driver.
 **Related:** [[provider]]
+
+### Embedding purpose
+
+**Slug:** `embedding-purpose`
+**Aliases:** none
+**Definition:** Document or Query: whether a text is embedded to be stored or to search with, which decides the prefix the embedding model gets.
+**Related:** [[provider-model]]
+
+### Embedding status
+
+**Slug:** `embedding-status`
+**Aliases:** none
+**Definition:** The state of a note's embedding, kept in `note_embeddings`: pending (no row yet), embedded or failed.
+**Related:** [[note]], [[note-chunk]]
 
 ### Enrichment
 
@@ -87,12 +108,33 @@ The canonical glossary for this project. Every role and every team member uses t
 **Definition:** A saved mapping from the columns of a CSV or Excel layout to ontology labels, properties and constant edges, reused for later uploads of the same layout (for example "Discogs collection").
 **Related:** [[import-batch]], [[ontology]]
 
+### Model call
+
+**Slug:** `model-call`
+**Aliases:** none
+**Definition:** One logged call to a model in `model_calls`, with realm, role, operation, provider, model, duration and outcome.
+**Related:** [[provider]], [[model-role]]
+
+### Model role
+
+**Slug:** `model-role`
+**Aliases:** role (of a model)
+**Definition:** What the app asks a model to do: `embeddings`, `query` or `extraction`. Each role requires one capability of the model that serves it.
+**Related:** [[role-default]], [[realm-model-setting]]
+
 ### Note
 
 **Slug:** `note`
 **Aliases:** raw note
 **Definition:** Immutable raw text captured by a person or produced by an import, belonging to exactly one realm with an author and a visibility. Notes are the source of truth from which the graph can be rebuilt.
 **Related:** [[realm]], [[visibility]], [[provenance]]
+
+### Note chunk
+
+**Slug:** `note-chunk`
+**Aliases:** chunk
+**Definition:** An overlapping slice of a note, stored as a `NoteChunk` node with offsets into the note text and its embedding; search ranks notes by their best chunk.
+**Related:** [[note]], [[embedding-status]]
 
 ### Ontology
 
@@ -143,6 +185,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Definition:** An admin-managed record for a model service: name, driver, base URL, encrypted API key, enabled flag and data location, with its models and their capabilities. "Ollama local" is the seeded default.
 **Related:** [[driver]]
 
+### Provider model
+
+**Slug:** `provider-model`
+**Aliases:** model
+**Definition:** A model a provider offers, with its capabilities (embeddings with dimensions, structured output, tool calling, context size) and optional document and query prefixes.
+**Related:** [[provider]], [[model-role]]
+
 ### Realm
 
 **Slug:** `realm`
@@ -157,6 +206,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Definition:** A user's link to a realm, with a role (`realm_admin` or `member`) and an `is_default` flag. A user can switch only to realms they are a member of, unless they are a global admin.
 **Related:** [[realm]], [[default-realm]], [[global-admin]]
 
+### Realm model setting
+
+**Slug:** `realm-model-setting`
+**Aliases:** override
+**Definition:** A realm's choice of model for one role, used instead of the role default while its provider is enabled.
+**Related:** [[role-default]], [[realm]]
+
 ### Recovery code
 
 **Slug:** `recovery-code`
@@ -164,12 +220,26 @@ The canonical glossary for this project. Every role and every team member uses t
 **Definition:** One of 10 single-use codes shown once, stored only as hashes, that can replace the second factor. Regenerating them invalidates all previous codes.
 **Related:** [[second-factor]], [[second-step]]
 
+### Rejected note
+
+**Slug:** `rejected-note`
+**Aliases:** refused note
+**Definition:** A queued note the server refused (403 or 422). It stays on the device with the reason until its author edits or dismisses it, and is never posted again.
+**Related:** [[capture-queue]]
+
 ### Review
 
 **Slug:** `review`
 **Aliases:** none
 **Definition:** The human step in which the note's author or an admin approves, edits, links, merges or rejects proposals before they reach the graph. Imports are reviewed per batch.
 **Related:** [[proposal]], [[import-batch]]
+
+### Role default
+
+**Slug:** `role-default`
+**Aliases:** none
+**Definition:** The provider model that serves a role in every realm without its own realm model setting.
+**Related:** [[model-role]], [[realm-model-setting]]
 
 ### Second factor
 
@@ -205,6 +275,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Aliases:** none
 **Definition:** The person a fact is about. A member's own data is the notes they authored plus the facts with them as subject.
 **Related:** [[visibility]]
+
+### Sync round
+
+**Slug:** `sync-round`
+**Aliases:** none
+**Definition:** One pass that posts the signed-in user's pending notes from the capture queue; it ends at the first failure that can be retried.
+**Related:** [[capture-queue]]
 
 ### Trusted device
 
