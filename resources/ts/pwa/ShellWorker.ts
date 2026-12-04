@@ -15,6 +15,7 @@ interface ViteManifestEntry {
  */
 export class ShellWorker {
     private static readonly HOME_URL = '/';
+    private static readonly LOGOUT_URL = '/logout';
     private static readonly OFFLINE_URL = '/offline';
     private static readonly WORKER_FILE = 'sw.js';
 
@@ -75,13 +76,20 @@ export class ShellWorker {
      * Try the network first; fall back to the last cached home page for `/`, otherwise to the offline page.
      */
     private async navigate(request: Request): Promise<Response> {
-        const isHome = new URL(request.url).pathname === ShellWorker.HOME_URL;
+        const path = new URL(request.url).pathname;
+        const isHome = path === ShellWorker.HOME_URL;
+
+        if (request.method === 'POST' && path === ShellWorker.LOGOUT_URL) {
+            await this.forgetHome();
+        }
 
         try {
             const response = await fetch(request);
 
             if (isHome && response.ok && !response.redirected) {
                 await this.rememberHome(response.clone());
+            } else if (isHome && response.redirected) {
+                await this.forgetHome();
             }
 
             return response;
@@ -101,6 +109,19 @@ export class ShellWorker {
             const cache = await this.scope.caches.open(this.cacheName());
 
             await cache.put(ShellWorker.HOME_URL, response);
+        } catch {
+            return;
+        }
+    }
+
+    /**
+     * Drop the cached home page so the next user of the device never sees the previous one's notes; a failing cache delete never fails the navigation.
+     */
+    private async forgetHome(): Promise<void> {
+        try {
+            const cache = await this.scope.caches.open(this.cacheName());
+
+            await cache.delete(ShellWorker.HOME_URL);
         } catch {
             return;
         }

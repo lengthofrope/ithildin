@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { IDBFactory } from 'fake-indexeddb';
+import { OfflineCaptureQueue } from '../../resources/ts/notes/OfflineCaptureQueue';
 import { ShellWorker } from '../../resources/ts/pwa/ShellWorker';
 
 class FakeCache {
@@ -10,6 +12,10 @@ class FakeCache {
 
     async match(request: RequestInfo): Promise<Response | undefined> {
         return this.entries.get(this.key(request))?.clone();
+    }
+
+    async delete(request: RequestInfo): Promise<boolean> {
+        return this.entries.delete(this.key(request));
     }
 
     private key(request: RequestInfo): string {
@@ -43,7 +49,14 @@ class FakeCaches {
     }
 }
 
-const navigation = (path: string) => ({ mode: 'navigate', url: `https://ithildin.test${path}` }) as Request;
+const navigation = (path: string, method = 'GET') => ({ mode: 'navigate', method, url: `https://ithildin.test${path}` }) as Request;
+
+const redirectedPage = (): Response => {
+    const response = new Response('<html>sign in</html>', { status: 200 });
+    Object.defineProperty(response, 'redirected', { value: true });
+
+    return response;
+};
 
 describe('ShellWorker navigations', () => {
     let caches: FakeCaches;
@@ -51,9 +64,9 @@ describe('ShellWorker navigations', () => {
     let online: boolean;
     let page: Response;
 
-    const navigate = async (path: string): Promise<Response> => {
+    const navigate = async (path: string, method = 'GET'): Promise<Response> => {
         let answer: Promise<Response> | null = null;
-        fetchHandler({ request: navigation(path), respondWith: (response: Promise<Response>) => (answer = response) });
+        fetchHandler({ request: navigation(path, method), respondWith: (response: Promise<Response>) => (answer = response) });
 
         return answer ?? Promise.reject(new Error('not handled'));
     };
@@ -130,5 +143,55 @@ describe('ShellWorker navigations', () => {
         const response = await navigate('/');
 
         expect(await response.text()).toBe('<html>capture</html>');
+    });
+
+    it('drops the cached home page when a POST navigation to /logout starts, before the request goes out', async () => {
+        await navigate('/');
+        let cachedWhenSent: Response | undefined;
+        vi.stubGlobal('fetch', async () => {
+            cachedWhenSent = await caches.match('/');
+
+            return new Response('', { status: 200 });
+        });
+
+        await navigate('/logout', 'POST');
+
+        expect(cachedWhenSent).toBeUndefined();
+    });
+
+    it('serves the offline page for / after logout', async () => {
+        await navigate('/');
+        await navigate('/logout', 'POST');
+        online = false;
+
+        expect(await (await navigate('/')).text()).toBe('offline page');
+    });
+
+    it('keeps the cached home page for a GET navigation to /logout', async () => {
+        await navigate('/');
+        await navigate('/logout');
+        online = false;
+
+        expect(await (await navigate('/')).text()).toBe('<html>capture</html>');
+    });
+
+    it('drops the cached home page when an online / comes back redirected', async () => {
+        await navigate('/');
+        vi.stubGlobal('fetch', async () => redirectedPage());
+        await navigate('/');
+        vi.stubGlobal('fetch', async () => {
+            throw new TypeError('Failed to fetch');
+        });
+
+        expect(await (await navigate('/')).text()).toBe('offline page');
+    });
+
+    it('leaves the offline capture queue untouched on logout', async () => {
+        const queue = new OfflineCaptureQueue(new IDBFactory());
+        await queue.add({ clientId: 'a', text: 'Unsynced', visibility: 'shared', realmId: 7, capturedAt: 1 });
+
+        await navigate('/logout', 'POST');
+
+        expect((await queue.pending()).map((entry) => entry.clientId)).toEqual(['a']);
     });
 });
