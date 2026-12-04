@@ -47,6 +47,31 @@ class PermissionFilter
     }
 
     /**
+     * The same rule as a Cypher condition on a node alias that carries `realm_id`, `visibility` and `author_id`, such as a note chunk.
+     */
+    public function cypher(User $user, Realm $realm, string $alias): CypherCondition
+    {
+        if (! $this->access->allows($user, $realm)) {
+            return new CypherCondition('(false)', []);
+        }
+
+        if ($user->is_global_admin) {
+            return new CypherCondition("({$alias}.realm_id = \$permission_realm_id)", [
+                'permission_realm_id' => $realm->id,
+            ]);
+        }
+
+        return new CypherCondition(
+            "({$alias}.realm_id = \$permission_realm_id AND ({$alias}.visibility = \$permission_shared OR {$alias}.author_id = \$permission_user_id))",
+            [
+                'permission_realm_id' => $realm->id,
+                'permission_shared' => NoteVisibility::Shared->value,
+                'permission_user_id' => $user->id,
+            ],
+        );
+    }
+
+    /**
      * Add the realm and visibility constraints, or match nothing when the user may not be in the realm.
      *
      * @param Builder<Note> $query
