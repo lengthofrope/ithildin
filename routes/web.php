@@ -66,6 +66,7 @@ Route::middleware('auth')->prefix('admin/realms')->name('admin.realms.')->group(
 
 Route::middleware('throttle:20,1')->prefix('invitations')->name('invitations.')->group(function () {
     Route::get('/{token}', [InvitationController::class, 'show'])->name('show');
+    Route::post('/{token}', [InvitationController::class, 'store'])->name('store');
 });
 
 Route::post('/logout', [LogoutController::class, 'destroy'])->name('logout');

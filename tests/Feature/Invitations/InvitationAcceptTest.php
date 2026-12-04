@@ -1,0 +1,50 @@
+<?php
+
+use App\Invitations\Invitations;
+use App\Models\Realm;
+use App\Models\RealmMembership;
+use App\Models\User;
+use App\Realms\RealmRole;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
+
+/**
+ * Invite Sam to a realm named Family with the role through a global admin and return the plain token.
+ */
+function acceptPageToken(RealmRole $role = RealmRole::Contributor): string
+{
+    return app(Invitations::class)->create(
+        User::factory()->globalAdmin()->create(),
+        Realm::query()->firstOrCreate(['name' => 'Family']),
+        $role,
+        'Sam Jansen',
+        'brother',
+    );
+}
+
+/**
+ * The form fields a visitor posts to accept an invitation.
+ *
+ * @return array<string, string>
+ */
+function acceptPageForm(string $username = 'sam'): array
+{
+    return [
+        'username' => $username,
+        'password' => 'a-long-enough-password',
+        'password_confirmation' => 'a-long-enough-password',
+    ];
+}
+
+it('creates the user, signs them in and prompts once for a second factor with a skip link to home', function () {
+    $token = acceptPageToken();
+
+    $this->post("/invitations/{$token}", acceptPageForm())
+        ->assertRedirect('/account/security')
+        ->assertSessionHas('factorPromptSkipUrl', url('/'));
+
+    $user = User::query()->where('username', 'sam')->sole();
+    $this->assertAuthenticatedAs($user);
+    expect(RealmMembership::where('user_id', $user->id)->sole()->role)->toBe(RealmRole::Contributor);
+});

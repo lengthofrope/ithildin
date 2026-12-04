@@ -4,18 +4,24 @@ namespace App\Http\Controllers;
 
 use App\Invitations\InvitationUnavailable;
 use App\Invitations\Invitations;
+use App\Security\SignInCompletion;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
- * Shows the page behind an invitation link.
+ * Shows the page behind an invitation link and accepts the invitation.
  */
 class InvitationController extends Controller
 {
     /**
-     * @param Invitations $invitations finds the invitation behind a token
+     * @param Invitations $invitations finds and accepts the invitation behind a token
+     * @param SignInCompletion $signInCompletion logs in the new user
      */
-    public function __construct(private readonly Invitations $invitations)
-    {
+    public function __construct(
+        private readonly Invitations $invitations,
+        private readonly SignInCompletion $signInCompletion,
+    ) {
     }
 
     /**
@@ -27,9 +33,34 @@ class InvitationController extends Controller
         try {
             $invitation = $this->invitations->findUsable($token);
         } catch (InvitationUnavailable $unavailable) {
-            return response()->view('invitations.unavailable', ['message' => $unavailable->getMessage()], Response::HTTP_GONE);
+            return $this->unavailable($unavailable);
         }
 
         return response()->view('invitations.show', ['invitation' => $invitation, 'token' => $token]);
+    }
+
+    /**
+     * Accept the invitation with the posted username and password and sign the new user in.
+     */
+    public function store(Request $request, string $token): RedirectResponse
+    {
+        $credentials = $request->validate([
+            'username' => ['required', 'string'],
+            'password' => ['required', 'string'],
+        ]);
+
+        $user = $this->invitations->accept($token, trim($credentials['username']), $credentials['password']);
+
+        $this->signInCompletion->complete($user);
+
+        return redirect()->route('account.security.show')->with('factorPromptSkipUrl', url('/'));
+    }
+
+    /**
+     * The one "no longer valid" page for every unusable token.
+     */
+    private function unavailable(InvitationUnavailable $unavailable): Response
+    {
+        return response()->view('invitations.unavailable', ['message' => $unavailable->getMessage()], Response::HTTP_GONE);
     }
 }
