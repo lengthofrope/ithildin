@@ -14,6 +14,13 @@ Ideas that came up during development but are not part of a plan yet. Promote an
 **Dropped:** {reason, only when dropped}
 -->
 
+### BL-008: Thinking as a per-model setting
+
+**Status:** Open
+**Added:** 2026-12-04
+**Source:** build; during PLAN-002
+**Idea:** Make "thinking" a capability and setting on provider models (default off) that `OllamaDriver` reads instead of always sending `think: false` (PLAN-002 decision 72). Build it with the PRD-007 model settings, so a stronger model can think where answer time allows it.
+
 ### BL-007: Enforce note immutability in PostgreSQL
 
 **Status:** Open
