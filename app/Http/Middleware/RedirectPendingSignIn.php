@@ -19,7 +19,7 @@ class RedirectPendingSignIn
      *
      * @var list<string>
      */
-    private const array SETUP_ROUTES = ['login.setup', 'logout'];
+    private const array SETUP_ROUTES = ['login.setup', 'login.setup.totp', 'login.setup.totp.confirm', 'logout'];
 
     /**
      * Routes a visitor pending the second step may still reach.

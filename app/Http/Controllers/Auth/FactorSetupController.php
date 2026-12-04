@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Security\PendingSecondStep;
+use App\Security\TotpFactor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -15,20 +16,31 @@ class FactorSetupController extends Controller
 {
     /**
      * @param PendingSecondStep $pendingSecondStep holds the user between the password step and the second step
+     * @param TotpFactor $totp knows the unconfirmed TOTP secret and its authenticator link
      */
-    public function __construct(private readonly PendingSecondStep $pendingSecondStep)
-    {
+    public function __construct(
+        private readonly PendingSecondStep $pendingSecondStep,
+        private readonly TotpFactor $totp,
+    ) {
     }
 
     /**
-     * Show factor setup, or send the visitor back to sign-in when no unexpired password step is pending.
+     * Show factor setup with the unconfirmed TOTP secret, if any, or send the visitor back to sign-in
+     * when no unexpired password step is pending.
      */
     public function create(): View|RedirectResponse
     {
-        if ($this->pendingSecondStep->user() === null) {
+        $user = $this->pendingSecondStep->user();
+
+        if ($user === null) {
             return redirect()->route('login');
         }
 
-        return view('auth.setup');
+        $secret = $this->totp->unconfirmedSecret($user);
+
+        return view('auth.setup', [
+            'secret' => $secret,
+            'provisioningUri' => $secret === null ? null : $this->totp->provisioningUri($user, $secret),
+        ]);
     }
 }

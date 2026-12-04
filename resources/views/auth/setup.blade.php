@@ -8,6 +8,10 @@
     <body>
         <main>
             <h1>{{ __('Set up a second factor') }}</h1>
+            @include('account.partials.totp-setup', [
+                'setUpAction' => route('login.setup.totp'),
+                'confirmAction' => route('login.setup.totp.confirm'),
+            ])
         </main>
     </body>
 </html>
