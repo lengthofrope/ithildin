@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Security\LoginThrottle;
 use App\Security\PendingSecondStep;
 use App\Security\TotpFactor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -82,6 +83,38 @@ it('keeps a global admin in forced setup away from TOTP verification', function 
     $this->post('/login', ['username' => 'galadriel', 'password' => 'password']);
 
     $this->post('/login/verify/totp', ['code' => '123456'])->assertRedirect('/login/setup');
+
+    $this->assertGuest();
+});
+
+it('counts an invalid or reused TOTP code as a failed attempt for the username and the IP', function (string $kind) {
+    $secret = pendingTotpSecondStep();
+
+    if ($kind === 'reused') {
+        $this->post('/login/verify/totp', ['code' => totpCode($secret)]);
+        $this->post('/logout');
+        $this->post('/login', ['username' => 'pippin', 'password' => 'password']);
+    }
+
+    $code = $kind === 'reused' ? totpCode($secret) : totpCode($secret, -10);
+    $this->post('/login/verify/totp', ['code' => $code]);
+
+    $throttle = app(LoginThrottle::class);
+    expect($throttle->usernameFailures('pippin'))->toBe(1)
+        ->and($throttle->ipFailures('127.0.0.1'))->toBe(1);
+})->with(['invalid', 'reused']);
+
+it('locks out the password step after 5 failed TOTP codes', function () {
+    $secret = pendingTotpSecondStep();
+
+    foreach (range(1, 5) as $attempt) {
+        $this->post('/login/verify/totp', ['code' => totpCode($secret, -10)]);
+    }
+
+    $this->from('/login')
+        ->post('/login', ['username' => 'pippin', 'password' => 'password'])
+        ->assertRedirect('/login')
+        ->assertSessionHasErrors('username');
 
     $this->assertGuest();
 });
