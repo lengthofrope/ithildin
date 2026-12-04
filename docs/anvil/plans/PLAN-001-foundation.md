@@ -143,7 +143,7 @@ sequenceDiagram
   - [x] Migrations for `users` (username unique, `is_global_admin`, `active_realm_id`, TOTP columns), `realms` (unique name), `realm_memberships` (`role`, `is_default`, unique user and realm, partial unique default per user).
   - [x] Schema test: every table outside the global allowlist in `config/ithildin.php` has a non-null `realm_id` with a foreign key to `realms`; a test table without it makes the check fail.
   - [x] A global admin can create a realm (becomes its member with role `realm_admin`) and rename it; a non-admin cannot; a duplicate name is rejected.
-  - [ ] The first membership of a user becomes the default; setting another default unsets the previous one; a user never has two defaults.
+  - [x] The first membership of a user becomes the default; setting another default unsets the previous one; a user never has two defaults.
   - [ ] Switching the active realm persists `active_realm_id`, so it survives a new session; switching to a realm without membership as a non-admin throws an authorization error and leaves the active realm unchanged; a global admin may switch to every realm.
   - [ ] Resolving the active realm falls back to the default realm when `active_realm_id` is null or no longer allowed.
   - [ ] `php artisan ithildin:create-admin` asks username and password (min 12 characters), creates a global admin; with an existing global admin it exits non-zero unless `--force`.
@@ -254,6 +254,7 @@ Security-sensitive work (sign-in, factors, backups) and a foundation every later
 | 5 | 2 | Which role values does `realm_memberships.role` hold? | A plain string column; values `reader_own`, `reader_all`, `contributor`, `realm_admin` from the briefing's roles table, enforced by a PHP enum in a later spec. | Avoids a database check constraint that every new role would need a migration for. | detail | Builder | |
 | 6 | 2 | Which tables does the global allowlist hold, and where does the check live? | `config/ithildin.php` `global_tables` lists the tables that exist now (`users`, `realms`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, `migrations`); `App\Realms\RealmColumnAudit` inspects the live schema. `realm_memberships` carries `realm_id` and passes without listing. WebAuthn, recovery-code and trusted-device tables are added to the list by the phase that creates them. | Avoids listing tables whose names are not yet fixed. | detail | Builder | |
 | 7 | 2 | Where do realm creation and renaming live, and how is authorization expressed? | `App\Realms\RealmManager` with `create` and `rename`; a non-global-admin actor gets an `AuthorizationException`, a blank or duplicate name a `ValidationException`. `Realm`, `RealmMembership` and the `RealmRole` enum (decision 5) are added now because the spec needs them. | Keeps authorization in the domain class until routes exist in Phase 6; rejected: a policy with no caller yet. | detail | Builder | |
+| 8 | 2 | Where do membership creation and default switching live? | `App\Realms\MembershipManager` with `add` (first membership becomes the default) and `setDefault` (one transaction, unsets the previous default, `ModelNotFoundException` without membership); `RealmManager::create` delegates to it. | One path for every membership (DRY); rejected: logic in a model observer. | detail | Builder | |
 
 ## Amendment Log
 

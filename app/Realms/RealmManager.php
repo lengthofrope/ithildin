@@ -3,7 +3,6 @@
 namespace App\Realms;
 
 use App\Models\Realm;
-use App\Models\RealmMembership;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +15,13 @@ use Illuminate\Validation\ValidationException;
  */
 class RealmManager
 {
+    /**
+     * @param MembershipManager $memberships the single path for creating memberships
+     */
+    public function __construct(private readonly MembershipManager $memberships)
+    {
+    }
+
     /**
      * Create a realm and make the acting global admin its realm admin.
      *
@@ -30,11 +36,7 @@ class RealmManager
         return DB::transaction(function () use ($actor, $name): Realm {
             $realm = Realm::create(['name' => $name]);
 
-            RealmMembership::create([
-                'user_id' => $actor->id,
-                'realm_id' => $realm->id,
-                'role' => RealmRole::RealmAdmin,
-            ]);
+            $this->memberships->add($actor, $realm, RealmRole::RealmAdmin);
 
             return $realm;
         });
