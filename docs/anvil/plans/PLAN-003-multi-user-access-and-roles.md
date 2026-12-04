@@ -130,7 +130,7 @@ Every read stays: controller → `ActiveRealmResolver` → `PermissionFilter` (E
 - **Depends on:** none
 - **PRD criteria:** #5, #6, #7, #4 (cannot sign in), constraint on existing data
 - **Specs:**
-  - [ ] A migration adds `users.name` (filled from `username` for existing users, then not null), makes `users.username` and `users.password` nullable, and adds `users.last_active_at` and `realm_memberships.relation` (nullable); existing users, memberships and notes are unchanged after it runs
+  - [x] A migration adds `users.name` (filled from `username` for existing users, then not null), makes `users.username` and `users.password` nullable, and adds `users.last_active_at` and `realm_memberships.relation` (nullable); existing users, memberships and notes are unchanged after it runs
   - [ ] A migration creates `membership_events` (realm, actor, subject user, `MembershipAction` value, old role, new role, `created_at`) with a `MembershipEvent` model and a `MembershipAction` enum with `subject_added`, `invited`, `invitation_revoked`, `joined`, `role_changed`, `removed`
   - [ ] `RealmAccess::role()` returns the user's role in a realm, or null without a membership
   - [ ] `RealmAccess::mayWrite()` is true for `contributor`, `realm_admin` and global admins, false for `reader_own`, `reader_all` and non-members
@@ -263,6 +263,9 @@ None at approval; the Oracle settles questions during the build.
 
 | # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
 |---|-------|----------|----------|---------------------------|-------|----|-----|
+| 1 | 1 | `CreateAdminCommand` saves users without a name, which the not-null `users.name` rejects; how to keep it working without touching a file outside Phase 1? | `User` fills `name` from `username` on creating when no name is given | Same rule as the migration backfill, kept in one place inside the phase's files; rejected: editing `CreateAdminCommand` (outside `**Files:**`) | detail | Builder | |
+| 2 | 1 | How to prove existing rows survive the migration? | The schema test runs the migration's `down()`, inserts users, memberships and a note, runs `up()` and compares every row | Exercises the real upgrade path inside the test transaction; rejected: a separate rollback/migrate command run | detail | Builder | |
+| 3 | 1 | Migration file name | `2026_12_04_600000_add_member_details_to_users_and_memberships.php`; `down()` fails while subject-only members exist | Follows the existing date-block naming; restoring not-null on credentials cannot succeed with credential-less rows | detail | Builder | |
 
 ## Amendment Log
 
