@@ -37,3 +37,15 @@ it('never returns a user with a username but no password, whatever password is p
     'empty password' => [''],
     'any password' => ['password'],
 ]);
+
+it('checks a user without a password against the dummy hash, so timing matches an unknown username', function () {
+    User::factory()->create(['username' => 'samwise', 'password' => null]);
+    $hasher = Mockery::mock(app('hash'));
+    Hash::swap($hasher);
+    $hasher->shouldReceive('check')
+        ->once()
+        ->withArgs(fn (string $value, ?string $hashed) => $value === 'password' && password_get_info((string) $hashed)['algoName'] !== 'unknown')
+        ->andReturnFalse();
+
+    expect(app(PasswordVerifier::class)->verify('samwise', 'password'))->toBeNull();
+});
