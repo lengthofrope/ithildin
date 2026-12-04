@@ -1,0 +1,15 @@
+.account-data {
+    &__realm {
+        margin-top: var(--space-6);
+    }
+
+    &__heading {
+        margin: 0 0 var(--space-3);
+        font-family: var(--font-heading);
+        font-weight: 700;
+        font-size: 1.25rem;
+        line-height: 1.2;
+        letter-spacing: 0.02em;
+        color: var(--text-strong);
+    }
+}
