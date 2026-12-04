@@ -26,7 +26,7 @@ class RedirectPendingSignIn
      *
      * @var list<string>
      */
-    private const array SECOND_STEP_ROUTES = ['login', 'login.store', 'login.verify', 'login.verify.totp', 'logout'];
+    private const array SECOND_STEP_ROUTES = ['login', 'login.store', 'login.verify', 'login.verify.totp', 'login.verify.recovery-code', 'logout'];
 
     /**
      * @param PendingSecondStep $pendingSecondStep holds the user between the password step and the second step
