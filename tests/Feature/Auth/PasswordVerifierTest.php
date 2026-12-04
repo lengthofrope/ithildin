@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use App\Security\PasswordVerifier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -16,3 +17,23 @@ it('still checks the password against a hash for an unknown username, so timing 
 
     expect(app(PasswordVerifier::class)->verify('sauron', 'not-the-password'))->toBeNull();
 });
+
+it('never returns a subject-only member, whatever username and password are posted', function (string $username, string $password) {
+    User::factory()->create(['name' => 'Frodo', 'username' => null, 'password' => null]);
+
+    expect(app(PasswordVerifier::class)->verify($username, $password))->toBeNull();
+})->with([
+    'empty username and password' => ['', ''],
+    'empty username, any password' => ['', 'password'],
+    'their name as username, empty password' => ['Frodo', ''],
+    'their name as username, any password' => ['Frodo', 'password'],
+]);
+
+it('never returns a user with a username but no password, whatever password is posted', function (string $password) {
+    User::factory()->create(['username' => 'samwise', 'password' => null]);
+
+    expect(app(PasswordVerifier::class)->verify('samwise', $password))->toBeNull();
+})->with([
+    'empty password' => [''],
+    'any password' => ['password'],
+]);
