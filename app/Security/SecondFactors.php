@@ -41,7 +41,7 @@ class SecondFactors
 
     /**
      * Run a change that may take away one of the user's confirmed factors, and undo it when it would leave
-     * a global admin who had a confirmed factor without one. The user's row stays locked meanwhile, so two
+     * a user who must have a second factor and had a confirmed one without one. The user's row stays locked meanwhile, so two
      * concurrent removals cannot each leave the other's factor as the last one and then both succeed. After a
      * refusal the user model is reloaded, so it shows the stored factors rather than the undone change.
      *
@@ -52,9 +52,9 @@ class SecondFactors
      *
      * @return TResult what the change returned
      *
-     * @throws ValidationException when the change would leave a global admin without a confirmed factor
+     * @throws ValidationException when the change would leave a user who must have a factor without a confirmed one
      */
-    public function keepingOneForGlobalAdmin(User $user, string $field, Closure $change): mixed
+    public function keepingOneWhenRequired(User $user, string $field, Closure $change): mixed
     {
         try {
             return DB::transaction(function () use ($user, $field, $change) {
@@ -64,9 +64,9 @@ class SecondFactors
 
                 $result = $change();
 
-                if ($user->is_global_admin && $hadConfirmed && ! $this->hasConfirmed($user->refresh())) {
+                if ($hadConfirmed && $this->isRequired($user) && ! $this->hasConfirmed($user->refresh())) {
                     throw ValidationException::withMessages([
-                        $field => __('A global admin must keep at least one second factor.'),
+                        $field => __('Global admins and realm admins must keep at least one second factor.'),
                     ]);
                 }
 

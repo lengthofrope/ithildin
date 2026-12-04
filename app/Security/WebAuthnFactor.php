@@ -92,7 +92,7 @@ class WebAuthnFactor
      */
     public function remove(User $user, int $credentialId): bool
     {
-        return $this->secondFactors->keepingOneForGlobalAdmin($user, 'credential', fn () => WebAuthnCredential::query()
+        return $this->secondFactors->keepingOneWhenRequired($user, 'credential', fn () => WebAuthnCredential::query()
             ->whereKey($credentialId)
             ->where('user_id', $user->getKey())
             ->delete() === 1);
