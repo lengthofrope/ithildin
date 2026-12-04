@@ -10,7 +10,8 @@
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
         "laudis/neo4j-php-client": "^3.7",
-        "pragmarx/google2fa": "^9.1"
+        "pragmarx/google2fa": "^9.1",
+        "web-auth/webauthn-lib": "^5.3"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
