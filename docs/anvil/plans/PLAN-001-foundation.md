@@ -171,7 +171,7 @@ sequenceDiagram
 - **PRD criteria:** 7, 8, 9, 10, 11
 - **Specs:**
   - [x] TOTP setup stores an encrypted secret and becomes a factor only after a valid confirmation code; resetting TOTP requires a new confirmation.
-  - [ ] TOTP verification accepts a valid code, rejects an invalid one, and rejects a reused code or one from an older time step than the last accepted.
+  - [x] TOTP verification accepts a valid code, rejects an invalid one, and rejects a reused code or one from an older time step than the last accepted.
   - [ ] Generating recovery codes returns 10 codes once and stores only hashes; each works once (case and whitespace normalised); the verify screen data reports the remaining count; regenerating invalidates all previous codes.
   - [ ] WebAuthn registration stores a named credential for the signed-in user; assertion with that credential completes the second step; an assertion with a removed credential or another user's credential is rejected.
   - [ ] Removing the last confirmed factor of a global admin is refused.
@@ -272,6 +272,7 @@ Security-sensitive work (sign-in, factors, backups) and a foundation every later
 | 23 | 4 | How are TOTP codes checked and replay prevented? | `TotpFactor::verify` requires a confirmed secret and shares the private `acceptableStep` check with `confirm`; both store the accepted step through the conditional `claimStep` update (`WHERE totp_last_used_step IS NULL OR < step`), so a time step is accepted at most once, also under concurrent requests. | Rejected: `forceFill()->save()`, which lets two parallel requests replay one code. | detail | Builder | |
 | 24 | 4 | Where is completing the sign-in implemented? | `App\Security\SignInCompletion::complete(User)` (clear pending step, regenerate session, `Auth::login`) is used by the password step, forced setup and TOTP verification; recovery codes, WebAuthn and trusted devices reuse it. | DRY; rejected: a copy per controller. | detail | Builder | |
 | 25 | 4 | Are failed second-step attempts throttled? | Yes: `TotpVerificationController::store` checks `LoginThrottle::isLockedOut(username, ip)` before `TotpFactor::verify` (`auth.throttle` on `code`, valid codes rejected during lockout and not counted) and calls `recordFailure` on an invalid, reused or older code. Shared counter and lockout with the password step; the pending step is kept; counters are not cleared on success (decision 14). Recovery codes (4.3) and WebAuthn assertions (4.4) use the same check-then-record pattern. | Without it anyone with the password can brute-force the code (AC 7); rejected: no throttle, and clearing the pending step after N failures (a second policy the shared lockout already covers). | scope | Oracle | |
+| 26 | 4 | Where does the lockout check that decision 25 adds to the second step live? | `LoginThrottle::ensureNotLockedOut(username, ip, field)` throws the `auth.throttle` `ValidationException` on the given field; the password step (`username`) and TOTP verification (`code`) call it, and recovery codes (4.3) and WebAuthn (4.4) reuse it before `recordFailure`. | DRY; rejected: a private copy per controller. | detail | Builder | |
 
 ## Amendment Log
 
