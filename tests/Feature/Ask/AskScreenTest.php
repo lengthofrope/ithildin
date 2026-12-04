@@ -111,6 +111,12 @@ it('shows an Ask card on Home that posts the question to the Ask screen', functi
         ->assertSee('Ask the Family realm');
 });
 
+it('shows the field error on Home when a question posted from Home is rejected', function () {
+    $this->actingAs($this->member)->from('/')->followingRedirects()->post('/ask', ['question' => '   '])
+        ->assertOk()
+        ->assertSee('id="home-ask-error"', false);
+});
+
 it('shows no Ask card on Home to a user without a realm', function () {
     $this->actingAs(User::factory()->create())->get('/')
         ->assertOk()

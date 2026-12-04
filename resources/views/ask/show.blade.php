@@ -36,7 +36,7 @@
                     <ul class="ask__sources">
                         @foreach ($sources as $note)
                             <li class="ask__source">
-                                <a href="{{ url('/notes/'.$note->id) }}">
+                                <a href="{{ route('notes.show', $note->id) }}">
                                     <time datetime="{{ $note->created_at->toIso8601String() }}">{{ $note->created_at->format('j M Y') }}</time>
                                     <span>{{ \Illuminate\Support\Str::limit($note->text, 140) }}</span>
                                 </a>

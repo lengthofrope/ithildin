@@ -72,6 +72,10 @@ it('returns 404 for an unknown note', function () {
     $this->actingAs($this->member)->get('/notes/'.fake()->uuid())->assertNotFound();
 });
 
+it('returns 404 for an id that is not a UUID', function () {
+    $this->actingAs($this->member)->get('/notes/not-a-uuid')->assertNotFound();
+});
+
 it('redirects guests to the login', function () {
     $note = Note::factory()->create(['realm_id' => $this->realm->id, 'author_id' => $this->member->id]);
 

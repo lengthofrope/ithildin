@@ -48,7 +48,7 @@ Route::middleware('guest')->group(function () {
 
 Route::post('/notes', [NoteController::class, 'store'])->middleware('auth')->name('notes.store');
 Route::get('/notes', [NoteListController::class, 'index'])->middleware('auth')->name('notes.index');
-Route::get('/notes/{note}', [NoteShowController::class, 'show'])->middleware('auth')->name('notes.show');
+Route::get('/notes/{note}', [NoteShowController::class, 'show'])->whereUuid('note')->middleware('auth')->name('notes.show');
 
 Route::get('/ask', [AskController::class, 'show'])->middleware('auth')->name('ask.show');
 Route::post('/ask', [AskController::class, 'store'])->middleware('auth')->name('ask.store');
