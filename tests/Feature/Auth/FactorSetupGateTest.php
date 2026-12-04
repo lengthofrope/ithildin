@@ -56,3 +56,13 @@ it('keeps the health check reachable while factor setup is pending', function ()
 
     $this->get('/up')->assertOk();
 });
+
+it('ends the forced factor setup once the global admin has a confirmed factor', function () {
+    $admin = adminPastPasswordStepWithoutFactor();
+
+    $admin->forceFill(['totp_secret' => 'JBSWY3DPEHPK3PXP', 'totp_confirmed_at' => now()])->save();
+
+    $this->get('/login/setup')->assertRedirect('/login/verify');
+    $this->get('/login/verify')->assertOk();
+    $this->assertGuest();
+});
