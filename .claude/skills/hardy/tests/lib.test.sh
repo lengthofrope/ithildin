@@ -109,3 +109,27 @@ test_parse_result_no_longer_accepts_blocked() {
     assert_eq "unknown" "$(hardy_parse_result "$log")" "Questions go to the Oracle; 'blocked' is not a builder result"
     rm -f "$log"
 }
+
+test_feature_branch_is_named_after_the_plan_file() {
+    assert_eq "feature/PLAN-001-sample" "$(hardy_feature_branch "docs/anvil/plans/PLAN-001-sample.md")" \
+        "A plan is built on feature/<plan file name without .md>"
+}
+
+test_commit_prefix_takes_the_plan_or_ticket_key_from_feature_and_bugfix_branches() {
+    assert_eq "PLAN-001 |" "$(hardy_commit_prefix "feature/PLAN-001-foundation")" "Feature branch of a plan"
+    assert_eq "PLAN-012 |" "$(hardy_commit_prefix "bugfix/PLAN-012-fix-undo")" "Bugfix branch of a plan"
+    assert_eq "ICE-704 |" "$(hardy_commit_prefix "feature/ICE-704")" "Jira-style key without a description"
+}
+
+test_commit_prefix_names_release_hotfix_and_support_branches_by_version() {
+    assert_eq "RELEASE 0.4.0 |" "$(hardy_commit_prefix "release/0.4.0")" "Release branch"
+    assert_eq "HOTFIX 0.4.1 |" "$(hardy_commit_prefix "hotfix/0.4.1")" "Hotfix branch named by version"
+    assert_eq "SD-923 |" "$(hardy_commit_prefix "hotfix/SD-923-login")" "Hotfix branch named by ticket"
+    assert_eq "SUPPORT 0.3 |" "$(hardy_commit_prefix "support/0.3")" "Support branch"
+}
+
+test_commit_prefix_is_empty_on_branches_without_a_key() {
+    assert_eq "" "$(hardy_commit_prefix "develop")" "develop has no prefix"
+    assert_eq "" "$(hardy_commit_prefix "main")" "main has no prefix"
+    assert_eq "" "$(hardy_commit_prefix "feature/hardy-git-flow-branches")" "A feature without a key has no prefix"
+}
