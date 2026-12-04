@@ -40,6 +40,21 @@
         color: var(--brand-500);
     }
 
+    &__signout-button {
+        padding: var(--space-2) var(--space-3);
+        border: 0.0625rem solid var(--vine);
+        border-radius: 0.5rem;
+        background: transparent;
+        color: var(--text-body);
+        font: inherit;
+        cursor: pointer;
+
+        &:hover,
+        &:focus-visible {
+            color: var(--text-strong);
+        }
+    }
+
     &__realm:empty {
         display: none;
     }
