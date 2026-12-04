@@ -5,7 +5,7 @@ APP := $(COMPOSE) exec app
 TEST := $(COMPOSE) --profile test run --rm test
 TEST_DB ?= ithildin_test
 
-.PHONY: help init-env certs build up down restart ps logs shell artisan migrate create-admin composer test test-filter test-lane test-lane-dbs test-down gpu
+.PHONY: help init-env certs build up down restart ps logs shell artisan migrate create-admin composer test test-filter test-lane test-lane-dbs test-down gpu backup restore
 
 help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -65,6 +65,13 @@ test-lane-dbs: ## Create the lane test databases ithildin_test_1 up to _N if mis
 
 test-down: ## Stop the test containers
 	$(COMPOSE) --profile test stop neo4j-test redis-test
+
+backup: ## Write an encrypted PostgreSQL and Neo4j backup to the backups volume
+	$(APP) php artisan ithildin:backup
+
+restore: ## Restore a backup into empty databases (TS=20261204-030000, FORCE=1 to replace existing data)
+	@test -n "$(TS)" || { echo "Usage: make restore TS=<timestamp> [FORCE=1]"; exit 1; }
+	$(APP) php artisan ithildin:restore $(TS) $(if $(FORCE),--force)
 
 gpu: ## Check that Ollama sees the GPU
 	$(COMPOSE) exec ollama nvidia-smi
