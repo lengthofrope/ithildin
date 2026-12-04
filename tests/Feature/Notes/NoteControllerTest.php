@@ -73,6 +73,26 @@ it('answers 403 for a realm the user may not be in', function () {
     expect(Note::count())->toBe(0);
 });
 
+it('answers 403 to a reader of the active realm and creates nothing', function (RealmRole $role, bool $json) {
+    $reader = User::factory()->create();
+    $realm = Realm::factory()->create();
+    app(MembershipManager::class)->add($reader, $realm, $role);
+    app(ActiveRealmSwitcher::class)->switch($reader, $realm);
+
+    $response = $json
+        ? $this->actingAs($reader->refresh())->postJson('/notes', ['text' => 'x', 'realm_id' => $realm->id])
+        : $this->actingAs($reader->refresh())->from('/')->post('/notes', ['text' => 'x']);
+
+    $response->assertForbidden();
+    expect(Note::count())->toBe(0);
+})->with([
+    'reader_own' => [RealmRole::ReaderOwn],
+    'reader_all' => [RealmRole::ReaderAll],
+])->with([
+    'JSON' => [true],
+    'form post' => [false],
+]);
+
 it('answers 422 for invalid JSON input', function (array $payload) {
     [$user, $realm] = memberInActiveRealm();
 
