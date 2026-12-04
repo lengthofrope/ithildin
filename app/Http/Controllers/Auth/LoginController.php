@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Security\LoginThrottle;
 use App\Security\PasswordVerifier;
+use App\Security\PendingSecondStep;
+use App\Security\SecondFactors;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,10 +21,14 @@ class LoginController extends Controller
     /**
      * @param PasswordVerifier $verifier checks the submitted credentials
      * @param LoginThrottle $throttle counts failed attempts per IP address and username
+     * @param SecondFactors $factors tells whether the user must pass a second step
+     * @param PendingSecondStep $pendingSecondStep holds the user between the password step and the second step
      */
     public function __construct(
         private readonly PasswordVerifier $verifier,
         private readonly LoginThrottle $throttle,
+        private readonly SecondFactors $factors,
+        private readonly PendingSecondStep $pendingSecondStep,
     ) {
     }
 
@@ -57,8 +63,15 @@ class LoginController extends Controller
             throw ValidationException::withMessages(['username' => __('auth.failed')]);
         }
 
-        Auth::login($user);
         $request->session()->regenerate();
+
+        if ($this->factors->hasConfirmed($user)) {
+            $this->pendingSecondStep->start($user);
+
+            return redirect()->route('login.verify');
+        }
+
+        Auth::login($user);
 
         return redirect('/');
     }
