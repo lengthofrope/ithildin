@@ -134,7 +134,7 @@ Every read stays: controller → `ActiveRealmResolver` → `PermissionFilter` (E
   - [x] A migration creates `membership_events` (realm, actor, subject user, `MembershipAction` value, old role, new role, `created_at`) with a `MembershipEvent` model and a `MembershipAction` enum with `subject_added`, `invited`, `invitation_revoked`, `joined`, `role_changed`, `removed`
   - [x] `RealmAccess::role()` returns the user's role in a realm, or null without a membership
   - [x] `RealmAccess::mayWrite()` is true for `contributor`, `realm_admin` and global admins, false for `reader_own`, `reader_all` and non-members
-  - [ ] `RealmAccess::mayManageMembers()` is true for `realm_admin` of that realm and global admins, false for every other role and for a realm admin of another realm
+  - [x] `RealmAccess::mayManageMembers()` is true for `realm_admin` of that realm and global admins, false for every other role and for a realm admin of another realm
   - [ ] `PermissionFilter::notes()` returns exactly the allowed notes in a table-driven test: every role (`reader_own`, `reader_all`, `contributor`, `realm_admin`, global admin with and without membership, non-member) against own shared, own private, others' shared, others' private and other-realm notes
   - [ ] `PermissionFilter::cypher()` matches exactly the same chunks as the Eloquent rule for the same table, run against the test Neo4j
   - [ ] `NoteCapture` refuses `reader_own` and `reader_all` with an `AuthorizationException`; `POST /notes` answers 403 for them as JSON and as a form post, and creates no note; `contributor` still captures
