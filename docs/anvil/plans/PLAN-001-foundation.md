@@ -1,7 +1,7 @@
 # PLAN-001: Foundation: stack, sign-in and realms
 
 **Created:** 2026-12-04
-**Status:** Approved
+**Status:** In Progress
 **Author:** Bas de Kort
 **PRDs:** PRD-001
 

@@ -16,5 +16,11 @@
     "index": "docs/anvil/.private/index",
     "handoff": "docs/anvil/.private/session-handoff.md",
     "backlog": "docs/anvil/BACKLOG.md"
+  },
+  "stack": {
+    "test_command": "docker compose --profile test run --rm test"
+  },
+  "git": {
+    "commit_format_example": "PLAN-001 | Add realm switcher"
   }
 }
