@@ -11,7 +11,6 @@ use App\ModelProviders\ModelDriver;
 use App\Models\ProviderModel;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
-use LogicException;
 
 /**
  * Speaks the Ollama HTTP API: /api/embed for embeddings and /api/chat for chat.
@@ -45,7 +44,20 @@ class OllamaDriver implements ModelDriver
      */
     public function chat(ProviderModel $model, array $messages, ?array $format = null): string
     {
-        throw new LogicException('Not implemented yet.');
+        $body = $this->post($model, '/api/chat', [
+            'model' => $model->name,
+            'messages' => $messages,
+            'stream' => false,
+            ...($format === null ? [] : ['format' => $format]),
+        ]);
+
+        $content = $body['message']['content'] ?? null;
+
+        if (! is_string($content)) {
+            throw new ModelResponseInvalid('Ollama answered /api/chat without message content.');
+        }
+
+        return $content;
     }
 
     /**
