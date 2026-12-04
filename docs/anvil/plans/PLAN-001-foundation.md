@@ -226,6 +226,7 @@ sequenceDiagram
   - [x] `ithildin:restore {timestamp}` restores both into empty databases; it refuses non-empty targets unless `--force`; a round-trip test (seed, backup, wipe, restore) yields the same row and node counts against the test databases.
   - [x] `Makefile` targets `backup` and `restore` (`TS=`), listed in `CLAUDE.md`.
   - [x] `docs/operations/backup-restore.md` documents key handling, the restore procedure and the restore drill log; the drill is executed once on the dev stack (manual).
+  - [ ] `ithildin:restore` treats a Neo4j graph with no nodes but leftover user constraints or non-lookup indexes as not empty (the same schema set `--force` drops) and refuses it before PostgreSQL is touched; the round-trip and `--force` tests stay green; the backup-restore runbook drops the leftover-constraint example (decision 52).
 - **Files:** `app/Backups/`, `app/Console/Commands/BackupCommand.php`, `app/Console/Commands/RestoreCommand.php`, `routes/console.php`, `config/ithildin.php`, `config/filesystems.php`, `tests/Feature/Backups/`, `docs/operations/backup-restore.md`, `Makefile`, `CLAUDE.md`
 
 ## Parallelization
@@ -308,6 +309,7 @@ Security-sensitive work (sign-in, factors, backups) and a foundation every later
 | 49 | 7 | How is retention judged? | By the timestamp in the file name, only for files matching the backup name pattern; `BACKUP_RETENTION_DAYS` defaults to 14; pruning runs only after a successful backup. | Independent of file mtime and leaves other files alone; rejected: mtime-based pruning. | detail | Builder | |
 | 50 | 7 | Which disk and config keys? | Filesystem disk `backups` (root `BACKUP_PATH`, default the backups volume mount) and `config('ithildin.backups')` with `disk`, `key` and `retention_days`. | Follows the existing `config/ithildin.php`; rejected: hard-coded paths. | detail | Builder | |
 | 51 | 7 | How do the backup tests isolate themselves? | A temp dir as the backups disk, and `migrate:fresh` around the round-trip tests instead of `RefreshDatabase`, because `pg_dump` needs committed data. They wipe the shared `neo4j-test` (see decision 44). | A transaction-wrapped test cannot be dumped; rejected: `RefreshDatabase` for these tests. | detail | Builder | |
+| 52 | 7 | The wave review found that an empty Neo4j with leftover constraints or indexes passes the emptiness check, so PostgreSQL is restored and the Neo4j replay then fails, leaving a half state that only `--force` recovers. Stricter check or docs only? | `Neo4jGraph::isEmpty` is true only with no nodes, no `SHOW CONSTRAINTS` rows and no non-lookup indexes, sharing the queries `wipe()` uses; a test proves a node-less graph with a leftover constraint is refused while PostgreSQL stays empty; the runbook keeps the non-transactional note and `FORCE=1` recovery. | PRD 14 restores into empty databases and the export recreates the schema; checking up front follows decision 48; rejected: docs only (a cheaply preventable half state) and restoring Neo4j first (moves the half state). | detail | Oracle | |
 
 ## Amendment Log
 
