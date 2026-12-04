@@ -2,6 +2,8 @@
 
 namespace App\Eval;
 
+use App\ModelProviders\Exceptions\ModelCapabilityMissing;
+use App\ModelProviders\Exceptions\ModelNotConfigured;
 use App\ModelProviders\ModelClientFactory;
 use App\ModelProviders\ModelRole;
 use App\Models\EvalRun;
@@ -15,6 +17,7 @@ use App\Retrieval\NoteHit;
 use App\Retrieval\RagAnswerer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -40,19 +43,24 @@ class EvalRunner
     /**
      * Run every question as the owner in the realm "Eval" and return the stored run; it becomes the realm's only baseline when asked to, or when the realm has no baseline yet and the run is clean. An unexpected failure while asking removes the unfinished run and is rethrown.
      *
+     * @throws ModelNotConfigured when the realm "Eval" has no embeddings or query model, before anything is embedded
+     * @throws ModelCapabilityMissing when a resolved model lacks its role's capability, before anything is embedded
+     * @throws InvalidArgumentException when the fixture cannot be loaded into the realm "Eval"
      * @throws Throwable when a question fails with anything other than CouldNotAnswer
      */
     public function run(User $owner, bool $baseline = false): EvalRun
     {
         $realm = $this->fixtures->load($owner);
-        $this->embedMissing($realm);
+        $embeddingModelId = $this->models->embeddings($realm)->model()->id;
+        $queryModelId = $this->models->chat(ModelRole::Query, $realm)->model()->id;
+        $this->embedMissing($realm, $embeddingModelId);
 
         $k = (int) config('ithildin.retrieval.top_k');
         $recall = new RecallAtK($k);
         $run = EvalRun::create([
             'realm_id' => $realm->id,
-            'embedding_model_id' => $this->models->embeddings($realm)->model()->id,
-            'query_model_id' => $this->models->chat(ModelRole::Query, $realm)->model()->id,
+            'embedding_model_id' => $embeddingModelId,
+            'query_model_id' => $queryModelId,
             'k' => $k,
             'min_similarity' => (float) config('ithildin.retrieval.min_similarity'),
             'started_at' => now(),
@@ -157,11 +165,11 @@ class EvalRunner
     }
 
     /**
-     * Embed the realm's notes that are not yet embedded with its current embeddings model; a failing note is marked failed and the rest continue.
+     * Embed the realm's notes that are not yet embedded with the given embeddings model; a failing note is marked failed and the rest continue.
      */
-    private function embedMissing(Realm $realm): void
+    private function embedMissing(Realm $realm, int $modelId): void
     {
-        $notes = $this->unembedded($realm->id, $this->models->embeddings($realm)->model()->id)
+        $notes = $this->unembedded($realm->id, $modelId)
             ->orderBy('created_at')
             ->orderBy('id')
             ->get();

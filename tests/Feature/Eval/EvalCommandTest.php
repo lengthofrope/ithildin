@@ -264,11 +264,23 @@ it('fails without touching anything when there is no global admin', function () 
         ->and(Realm::where('name', EvalFixtureLoader::REALM_NAME)->exists())->toBeFalse();
 });
 
-it('fails with the message on one line and stores no run when no query model is enabled', function () {
+it('fails with the message on one line, embeds nothing and stores no run when no query model is enabled', function () {
     ModelRoleDefault::where('role', ModelRole::Query)->delete();
 
     $this->artisan('ithildin:eval')
         ->expectsOutput('No enabled model is configured for the query role.')
+        ->assertFailed();
+
+    expect(EvalRun::count())->toBe(0)
+        ->and($this->fakeModels()->embedRequests())->toBe([]);
+});
+
+it('fails with the message on one line and stores no run when the Eval realm holds a note that is not in the fixture', function () {
+    $realm = Realm::factory()->create(['name' => EvalFixtureLoader::REALM_NAME]);
+    $foreign = Note::factory()->create(['realm_id' => $realm->id]);
+
+    $this->artisan('ithildin:eval')
+        ->expectsOutputToContain($foreign->id)
         ->assertFailed();
 
     expect(EvalRun::count())->toBe(0);

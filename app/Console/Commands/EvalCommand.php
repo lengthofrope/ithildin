@@ -9,6 +9,7 @@ use App\ModelProviders\Exceptions\ModelNotConfigured;
 use App\Models\EvalRun;
 use App\Models\User;
 use Illuminate\Console\Command;
+use InvalidArgumentException;
 
 /**
  * Runs the eval set against the realm "Eval" and prints recall@k per question type.
@@ -20,7 +21,7 @@ class EvalCommand extends Command
     protected $description = 'Run the eval questions through RAG and store the run';
 
     /**
-     * Run the eval as the first global admin and print the run's settings and recall@k per type; exits non-zero when there is no global admin, no usable model serves a role, a fixture note could not be embedded or a question could not be answered.
+     * Run the eval as the first global admin and print the run's settings and recall@k per type; exits non-zero when there is no global admin, no usable model serves a role, the fixture cannot be loaded, a fixture note could not be embedded or a question could not be answered.
      */
     public function handle(EvalRunner $runner): int
     {
@@ -33,7 +34,7 @@ class EvalCommand extends Command
 
         try {
             $run = $runner->run($owner, (bool) $this->option('baseline'));
-        } catch (ModelNotConfigured | ModelCapabilityMissing $failure) {
+        } catch (ModelNotConfigured | ModelCapabilityMissing | InvalidArgumentException $failure) {
             $this->error($failure->getMessage());
 
             return self::FAILURE;

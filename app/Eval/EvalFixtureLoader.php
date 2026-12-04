@@ -103,7 +103,7 @@ class EvalFixtureLoader
 
         $foreign = Note::where('realm_id', $realm->id)->whereKeyNot($fixtureIds)->pluck('id')->all();
         if ($foreign !== []) {
-            throw new InvalidArgumentException('The realm "'.self::REALM_NAME.'" holds notes that are not in the fixture: '.implode(', ', $foreign));
+            throw new InvalidArgumentException('The realm "'.self::REALM_NAME.'" holds notes that are not in the fixture: '.implode(', ', $foreign).'. Notes are immutable; rename that realm so the next run starts a fresh one.');
         }
 
         if (! RealmMembership::where('realm_id', $realm->id)->where('user_id', $owner->id)->exists()) {
