@@ -78,7 +78,7 @@ class LoginController extends Controller
             return redirect()->route('login.verify');
         }
 
-        if (! $hasConfirmedFactor && $user->is_global_admin) {
+        if (! $hasConfirmedFactor && $this->factors->isRequired($user)) {
             $this->pendingSecondStep->start($user, setupRequired: true);
 
             return redirect()->route('login.setup');
