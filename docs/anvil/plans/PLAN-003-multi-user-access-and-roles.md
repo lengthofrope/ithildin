@@ -135,7 +135,7 @@ Every read stays: controller → `ActiveRealmResolver` → `PermissionFilter` (E
   - [x] `RealmAccess::role()` returns the user's role in a realm, or null without a membership
   - [x] `RealmAccess::mayWrite()` is true for `contributor`, `realm_admin` and global admins, false for `reader_own`, `reader_all` and non-members
   - [x] `RealmAccess::mayManageMembers()` is true for `realm_admin` of that realm and global admins, false for every other role and for a realm admin of another realm
-  - [ ] `PermissionFilter::notes()` returns exactly the allowed notes in a table-driven test: every role (`reader_own`, `reader_all`, `contributor`, `realm_admin`, global admin with and without membership, non-member) against own shared, own private, others' shared, others' private and other-realm notes
+  - [x] `PermissionFilter::notes()` returns exactly the allowed notes in a table-driven test: every role (`reader_own`, `reader_all`, `contributor`, `realm_admin`, global admin with and without membership, non-member) against own shared, own private, others' shared, others' private and other-realm notes
   - [ ] `PermissionFilter::cypher()` matches exactly the same chunks as the Eloquent rule for the same table, run against the test Neo4j
   - [ ] `NoteCapture` refuses `reader_own` and `reader_all` with an `AuthorizationException`; `POST /notes` answers 403 for them as JSON and as a form post, and creates no note; `contributor` still captures
   - [ ] `PasswordVerifier` never returns a user without a username or password, whatever username and password are posted
@@ -268,6 +268,8 @@ None at approval; the Oracle settles questions during the build.
 | 3 | 1 | Migration file name | `2026_12_04_600000_add_member_details_to_users_and_memberships.php`; `down()` fails while subject-only members exist | Follows the existing date-block naming; restoring not-null on credentials cannot succeed with credential-less rows | detail | Builder | |
 | 4 | 1 | Column names and delete behaviour of `membership_events` | `realm_id` (cascade on realm delete, like memberships), `actor_id` (nullable, null on delete, so the log survives a deleted actor), `subject_id` (the member whose membership changed, cascade on user delete), `action`, nullable `old_role`/`new_role`, `created_at` only (`UPDATED_AT = null`, as `ModelCall`), index on `realm_id, created_at` for the last-10 list | Log rows are append-only and the screen reads them per realm newest first; rejected: `subject_user_id` (longer, no other user column carries `_user`) | detail | Builder | |
 | 5 | 1 | Migration file name | `2026_12_04_600001_create_membership_events_table.php`; model test in the new `tests/Feature/Realms/MembershipEventTest.php` | Follows the date-block naming after the member details migration | detail | Builder | |
+| 6 | 1 | How to set up the role matrix test for spec 6 | One Pest dataset in `PermissionFilterTest.php`; the global admin "with membership" row holds `reader_own`, so a role check that wins over the global admin flag fails; the caller is `realm_admin` of the other realm and authors the other-realm note, so only the realm condition can hide it | Strongest cases for the realistic bugs; rejected: a separate test file | detail | Builder | |
+| 7 | 1 | Spec 6 changes only the Eloquent rule; may `cypher()` lag behind until spec 7? | Yes; `cypher()` keeps the old shared-or-own rule until spec 7 aligns it with its own test against Neo4j | Keeps one behaviour per spec; the branch is not merged between specs | detail | Builder | |
 
 ## Amendment Log
 
