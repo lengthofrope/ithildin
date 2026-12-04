@@ -8,6 +8,15 @@
     <body>
         <main>
             <h1>{{ __('Second step') }}</h1>
+            <form method="POST" action="{{ route('login.verify.totp') }}">
+                @csrf
+                <label for="code">{{ __('Code') }}</label>
+                <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" required autofocus>
+                @error('code')
+                    <p>{{ $message }}</p>
+                @enderror
+                <button type="submit">{{ __('Verify') }}</button>
+            </form>
         </main>
     </body>
 </html>

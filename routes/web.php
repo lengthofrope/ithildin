@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Auth\SecondStepController;
 use App\Http\Controllers\Auth\TotpSetupController;
+use App\Http\Controllers\Auth\TotpVerificationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -16,6 +17,7 @@ Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
     Route::get('/login/verify', [SecondStepController::class, 'create'])->name('login.verify');
+    Route::post('/login/verify/totp', [TotpVerificationController::class, 'store'])->name('login.verify.totp');
     Route::get('/login/setup', [FactorSetupController::class, 'create'])->name('login.setup');
     Route::post('/login/setup/totp', [TotpSetupController::class, 'store'])->name('login.setup.totp');
     Route::post('/login/setup/totp/confirm', [TotpSetupController::class, 'confirm'])->name('login.setup.totp.confirm');
