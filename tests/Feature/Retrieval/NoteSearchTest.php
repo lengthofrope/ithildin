@@ -150,3 +150,33 @@ it('returns only the realm\'s own notes when another realm holds the exact quest
 
     expect(searchHitIds(app(NoteSearch::class)->search($user, $this->realm, 'Anna lives in Utrecht')))->toBe([$own->id]);
 })->with(['member of both realms' => false, 'global admin' => true]);
+
+/**
+ * Capture and embed a private note of another member of the test realm, with that author returned alongside it.
+ *
+ * @return array{0: Note, 1: User}
+ */
+function embeddedPrivateNoteOfOtherMember(string $text): array
+{
+    $author = User::factory()->create();
+    app(MembershipManager::class)->add($author, test()->realm, RealmRole::Contributor);
+    $note = Note::factory()->private()->create(['realm_id' => test()->realm->id, 'author_id' => $author->id, 'text' => $text]);
+    app(NoteEmbedder::class)->embed($note);
+
+    return [$note, $author];
+}
+
+it('never returns another user\'s private note, also when it matches best', function () {
+    embeddedPrivateNoteOfOtherMember('Anna lives in Utrecht');
+    [$shared] = embeddedSearchNotes('Anna moved to Utrecht last spring');
+
+    expect(searchHitIds(app(NoteSearch::class)->search($this->member, $this->realm, 'Anna lives in Utrecht')))->toBe([$shared->id]);
+});
+
+it('returns a private note first to its author and to a global admin', function (bool $globalAdmin) {
+    [$private, $author] = embeddedPrivateNoteOfOtherMember('Anna lives in Utrecht');
+    [$shared] = embeddedSearchNotes('Anna moved to Utrecht last spring');
+    $user = $globalAdmin ? User::factory()->globalAdmin()->create() : $author;
+
+    expect(searchHitIds(app(NoteSearch::class)->search($user, $this->realm, 'Anna lives in Utrecht')))->toBe([$private->id, $shared->id]);
+})->with(['author' => false, 'global admin' => true]);
