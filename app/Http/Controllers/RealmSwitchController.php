@@ -8,7 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
- * Switches the signed-in user's active realm from the realm switcher in the app shell.
+ * Switches the signed-in user's active realm from the realm switcher in the app shell or a note link on Account › Data.
  */
 class RealmSwitchController extends Controller
 {
