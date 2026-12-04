@@ -22,7 +22,7 @@ The map of this system. Manual prose explains intent and trade-offs; fenced auto
 ## Overview
 
 <!-- anvil:auto-start:overview -->
-Laravel 13 on PHP 8.5 (FrankenPHP in Docker Compose), organised as a layered monolith: thin HTTP controllers and console commands delegate to small domain services grouped per concern under `app/`, with Eloquent models for PostgreSQL and one Neo4j connection for the graph. Ten modules: three domain modules (`Realms`, `Security`, `Backups`), the delivery layers (`Http`, `Console`, `View`), and infrastructure (`Models`, `Graph`, `Health`, `Providers`). The frontend is server-rendered Blade with TypeScript and SCSS built by Vite into a PWA shell.
+Laravel 13 on PHP 8.5 (FrankenPHP in Docker Compose), organised as a layered monolith: thin HTTP controllers and console commands delegate to small domain services grouped per concern under `app/`, with Eloquent models for PostgreSQL and one Neo4j connection for the graph. Fifteen modules: domain modules (`Realms`, `Security`, `Backups`, `Notes`, `Permissions`, `Retrieval`, `Eval`), every model call through `ModelProviders`, the delivery layers (`Http`, `Console`, `View`), and infrastructure (`Models`, `Graph`, `Health`, `Providers`). The frontend is server-rendered Blade with TypeScript and SCSS built by Vite into a PWA shell with offline capture.
 <!-- anvil:auto-end -->
 
 ## Modules
@@ -31,13 +31,18 @@ Laravel 13 on PHP 8.5 (FrankenPHP in Docker Compose), organised as a layered mon
 | Module | Responsibility | Exports |
 |--------|----------------|---------|
 | Backups | Encrypts, writes, prunes and restores PostgreSQL and Neo4j backups under `BACKUP_KEY`. | 25 |
-| Console | Artisan commands for creating the first global admin, backing up and restoring. | 6 |
-| Graph | Opens the Neo4j connection from config. | 4 |
+| Console | Artisan commands for the first global admin, backup and restore, rebuilding and re-embedding notes, listing Ollama models, and running, judging and reporting the eval. | 18 |
+| Eval | Loads the eval fixture into the realm "Eval", runs the questions through `RagAnswerer`, scores recall@k and stores, judges and compares runs. | 19 |
+| Graph | Opens the Neo4j connection and writes, prunes and replaces `Note` and `NoteChunk` nodes. | 8 |
 | Health | Checks PostgreSQL, Redis and Neo4j for the `/up` endpoint. | 3 |
-| Http | Controllers and middleware for sign-in, the second step, Account › Security, realm admin, the realm switch and the PWA manifest and service worker. | 70 |
-| Models | Eloquent models for users, realms, memberships, recovery codes, trusted devices and WebAuthn credentials. | 13 |
-| Providers | Registers the Neo4j connection, the health check and the realm switcher view composer. | 3 |
+| Http | Controllers and middleware for sign-in, the second step, Account › Security, realm admin, the realm switch, capture, notes lists and pages, Ask and the PWA manifest and service worker. | 86 |
+| ModelProviders | Resolves a model client by role and realm, drives Ollama embeddings and chat, and logs every call in `model_calls`. | 48 |
+| Models | Eloquent models for users, realms, memberships, security records, notes, embeddings, providers, model calls and eval runs. | 42 |
+| Notes | Captures immutable notes idempotently, chunks them, embeds them through the factory and tracks the embedding status. | 24 |
+| Permissions | Applies the realm, visibility and global admin rule to Eloquent note queries and renders it as a Cypher condition. | 7 |
+| Providers | Registers the Neo4j connection, the health check, the driver registry and the realm switcher view composer. | 3 |
 | Realms | Realm creation and renaming, memberships with one default per user, and resolving and switching the active realm. | 20 |
+| Retrieval | Exact cosine search over permitted chunks of the realm's current model, and RAG answers within a context budget citing only retrieved notes. | 19 |
 | Security | Password check, login throttling, the pending second step, TOTP, recovery codes, WebAuthn, trusted devices and sign-in completion. | 46 |
 | View | Feeds the realm switcher with the user's realms. | 3 |
 <!-- anvil:auto-end -->
@@ -49,16 +54,46 @@ Laravel 13 on PHP 8.5 (FrankenPHP in Docker Compose), organised as a layered mon
 graph LR
   Backups --> Graph
   Console --> Backups
+  Console --> Eval
+  Console --> Graph
+  Console --> ModelProviders
   Console --> Models
+  Console --> Notes
+  Eval --> ModelProviders
+  Eval --> Models
+  Eval --> Notes
+  Eval --> Realms
+  Eval --> Retrieval
+  Graph --> Models
   Health --> Graph
+  Http --> ModelProviders
   Http --> Models
+  Http --> Notes
+  Http --> Permissions
   Http --> Realms
+  Http --> Retrieval
   Http --> Security
+  ModelProviders --> Models
+  Models --> Eval
+  Models --> ModelProviders
+  Models --> Notes
   Models --> Realms
+  Notes --> Graph
+  Notes --> ModelProviders
+  Notes --> Models
+  Notes --> Realms
+  Permissions --> Models
+  Permissions --> Notes
+  Permissions --> Realms
   Providers --> Graph
   Providers --> Health
+  Providers --> ModelProviders
   Providers --> View
   Realms --> Models
+  Retrieval --> Graph
+  Retrieval --> ModelProviders
+  Retrieval --> Models
+  Retrieval --> Permissions
   Security --> Models
   View --> Realms
 ```
