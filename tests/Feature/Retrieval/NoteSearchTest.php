@@ -122,3 +122,31 @@ it('embeds the question as a query with the realm embeddings model', function ()
     expect($request['inputs'])->toBe(['Where does Anna live'])
         ->and($request['purpose'])->toBe(EmbeddingPurpose::Query);
 });
+
+/**
+ * Capture and embed a shared note of the test member in another realm the member also belongs to.
+ */
+function embeddedNoteInOtherRealm(string $text): Note
+{
+    $other = Realm::factory()->create();
+    app(MembershipManager::class)->add(test()->member, $other, RealmRole::Contributor);
+    $note = Note::factory()->create(['realm_id' => $other->id, 'author_id' => test()->member->id, 'text' => $text]);
+    app(NoteEmbedder::class)->embed($note);
+
+    return $note;
+}
+
+it('never returns a note from another realm, also when the realm has no notes of its own', function (bool $globalAdmin) {
+    $user = $globalAdmin ? User::factory()->globalAdmin()->create() : $this->member;
+    embeddedNoteInOtherRealm('Anna lives in Utrecht');
+
+    expect(app(NoteSearch::class)->search($user, $this->realm, 'Anna lives in Utrecht'))->toBe([]);
+})->with(['member of both realms' => false, 'global admin' => true]);
+
+it('returns only the realm\'s own notes when another realm holds the exact question text', function (bool $globalAdmin) {
+    $user = $globalAdmin ? User::factory()->globalAdmin()->create() : $this->member;
+    embeddedNoteInOtherRealm('Anna lives in Utrecht');
+    [$own] = embeddedSearchNotes('Anna moved to Utrecht last spring');
+
+    expect(searchHitIds(app(NoteSearch::class)->search($user, $this->realm, 'Anna lives in Utrecht')))->toBe([$own->id]);
+})->with(['member of both realms' => false, 'global admin' => true]);
