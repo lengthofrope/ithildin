@@ -197,7 +197,7 @@ sequenceDiagram
   - [x] `php artisan ithildin:reembed {model}` re-embeds every note of the realms whose embeddings client resolves to that provider model, and reports the count per realm.
   - [x] `NoteCapture` catches and `report()`s a failing `EmbedNote` dispatch and still returns the committed note; a replay (early lookup or unique-violation fallback) of a note whose status is still pending dispatches `EmbedNote` again, an embedded or failed note dispatches nothing.
   - [x] `ithildin:rebuild-notes` no longer clears first: it re-embeds note by note (a failing note keeps its nodes and is marked failed), then `NoteGraphWriter::prune(?realmId)` removes in-scope `Note` nodes missing from PostgreSQL, chunks without a note and, without `--realm`, nodes of no realm; it prunes even after failures and exits non-zero; with the provider failing the old nodes survive; twice or on an empty graph gives the same graph ([ADR-008](../adrs/ADR-008-rebuild-notes-by-re-embedding-then-pruning.md)).
-  - [ ] `EmbedNote::failed()` records `$this->attempts()`, `RealmEmbedder` records 1, and a successful embed resets `attempts` to 0.
+  - [x] `EmbedNote::failed()` records `$this->attempts()`, `RealmEmbedder` records 1, and a successful embed resets `attempts` to 0.
 - **Files:** `database/migrations/2026_12_04_300000_create_note_embeddings_table.php`, `app/Models/NoteEmbedding.php`, `app/Notes/Chunker.php`, `app/Notes/NoteEmbedder.php`, `app/Notes/EmbedNote.php`, `app/Notes/NoteCapture.php`, `app/Graph/NoteGraphWriter.php`, `app/Console/Commands/RebuildNotesCommand.php`, `app/Console/Commands/ReembedCommand.php`, `tests/Support/RefreshesGraph.php`, `tests/Feature/Embedding/`
 
 ### Phase 5: Permission-filtered vector search and Ask
