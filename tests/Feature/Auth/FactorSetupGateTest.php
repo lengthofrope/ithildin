@@ -3,6 +3,7 @@
 use App\Models\User;
 use App\Security\PendingSecondStep;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 
 uses(RefreshDatabase::class);
 
@@ -65,4 +66,12 @@ it('ends the forced factor setup once the global admin has a confirmed factor', 
     $this->get('/login/setup')->assertRedirect('/login/verify');
     $this->get('/login/verify')->assertOk();
     $this->assertGuest();
+});
+
+it('sends a global admin pending factor setup from any route in the web group back to setup', function () {
+    Route::middleware('web')->get('/gate-probe', fn () => 'reached');
+
+    adminPastPasswordStepWithoutFactor();
+
+    $this->get('/gate-probe')->assertRedirect('/login/setup');
 });
