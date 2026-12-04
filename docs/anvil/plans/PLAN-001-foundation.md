@@ -247,6 +247,9 @@ Security-sensitive work (sign-in, factors, backups) and a foundation every later
 
 | # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
 |---|-------|----------|----------|---------------------------|-------|----|-----|
+| 1 | 1 | How does the test run prove it cannot reach development data? | The `test` service uses its own PostgreSQL role `ithildin_test` (owner of `ithildin_test`, `CONNECT` on the development database revoked from `PUBLIC`) and its own `test` network with `neo4j-test` and `redis-test`; only `postgres` joins both networks. | Makes "cannot reach" true by construction instead of by configuration; rejected: same DB user with only a different database name, which can still connect to the development database. | detail | Session | |
+| 2 | 1 | Where do the important commands live? | A root `Makefile` holds every important command and is kept current; CLAUDE.md and `docs/operations/` refer to `make` targets. | Requested by the user during the run; rejected: raw `docker compose` commands in the docs only. | detail | User | |
+| 3 | 1 | How is `.env` filled with secrets? | `bin/init-env.sh` (`make init-env`) writes `.env` from `.env.example` with fresh secrets and refuses to overwrite without `--force`; `.env.example` keeps empty placeholders. | Secrets never pass through the assistant or the repository; rejected: hand-editing only. | detail | Session | |
 
 ## Amendment Log
 
