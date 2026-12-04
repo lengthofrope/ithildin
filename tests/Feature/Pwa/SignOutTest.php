@@ -15,3 +15,11 @@ it('offers a CSRF protected sign-out form in the signed-in app shell', function 
     expect($html)->toMatch('#<form[^>]*method="POST"[^>]*action="'.preg_quote(route('logout'), '#').'"[^>]*>\s*<input type="hidden" name="_token"#')
         ->and($html)->toMatch('#<button[^>]*type="submit"[^>]*>.*Sign out.*</button>#s');
 });
+
+it('leaves the sign-out form out of the offline page, which the service worker caches with a session token', function () {
+    $this->actingAs(User::factory()->create());
+
+    $this->get('/offline')
+        ->assertOk()
+        ->assertDontSee('action="'.route('logout').'"', false);
+});
