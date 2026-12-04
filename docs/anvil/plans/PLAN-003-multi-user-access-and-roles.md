@@ -132,7 +132,7 @@ Every read stays: controller → `ActiveRealmResolver` → `PermissionFilter` (E
 - **Specs:**
   - [x] A migration adds `users.name` (filled from `username` for existing users, then not null), makes `users.username` and `users.password` nullable, and adds `users.last_active_at` and `realm_memberships.relation` (nullable); existing users, memberships and notes are unchanged after it runs
   - [x] A migration creates `membership_events` (realm, actor, subject user, `MembershipAction` value, old role, new role, `created_at`) with a `MembershipEvent` model and a `MembershipAction` enum with `subject_added`, `invited`, `invitation_revoked`, `joined`, `role_changed`, `removed`
-  - [ ] `RealmAccess::role()` returns the user's role in a realm, or null without a membership
+  - [x] `RealmAccess::role()` returns the user's role in a realm, or null without a membership
   - [ ] `RealmAccess::mayWrite()` is true for `contributor`, `realm_admin` and global admins, false for `reader_own`, `reader_all` and non-members
   - [ ] `RealmAccess::mayManageMembers()` is true for `realm_admin` of that realm and global admins, false for every other role and for a realm admin of another realm
   - [ ] `PermissionFilter::notes()` returns exactly the allowed notes in a table-driven test: every role (`reader_own`, `reader_all`, `contributor`, `realm_admin`, global admin with and without membership, non-member) against own shared, own private, others' shared, others' private and other-realm notes
