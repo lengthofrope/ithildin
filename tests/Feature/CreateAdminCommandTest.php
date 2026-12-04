@@ -78,3 +78,13 @@ it('never prints the password', function () {
         ->doesntExpectOutputToContain('a-long-secret-1')
         ->assertSuccessful();
 });
+
+it('stores the username without surrounding whitespace', function () {
+    $this->artisan('ithildin:create-admin')
+        ->expectsQuestion('Username', '  merry  ')
+        ->expectsQuestion('Password (min 12 characters)', 'a-long-secret-1')
+        ->expectsQuestion('Confirm password', 'a-long-secret-1')
+        ->assertSuccessful();
+
+    expect(User::where('username', 'merry')->exists())->toBeTrue();
+});

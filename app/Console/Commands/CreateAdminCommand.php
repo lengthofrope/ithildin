@@ -26,7 +26,7 @@ class CreateAdminCommand extends Command
             return self::FAILURE;
         }
 
-        $username = $this->ask('Username');
+        $username = trim((string) $this->ask('Username'));
         $password = $this->secret('Password (min 12 characters)');
         $confirmation = $this->secret('Confirm password');
 
