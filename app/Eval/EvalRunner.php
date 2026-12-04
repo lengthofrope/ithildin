@@ -76,7 +76,7 @@ class EvalRunner
     }
 
     /**
-     * Ask one question and return the answer columns; a question the answerer cannot answer is stored with its error and nothing retrieved.
+     * Ask one question and return the answer columns; a question the answerer cannot answer is stored with its error and the notes the query model was sent, none when no model reply was received.
      *
      * @param  array{question: string, expected_note_ids: list<string>}  $question
      * @return array<string, mixed>
@@ -86,16 +86,18 @@ class EvalRunner
         try {
             $answer = $this->answerer->ask($owner, $realm, $question['question']);
         } catch (CouldNotAnswer $failure) {
+            $retrieved = $this->noteIds($failure->hits);
+
             return [
                 'answer' => null,
                 'error' => $failure->getMessage(),
-                'retrieved_note_ids' => [],
+                'retrieved_note_ids' => $retrieved,
                 'cited_note_ids' => [],
-                'recall' => $recall->forQuestion($question['expected_note_ids'], []),
+                'recall' => $recall->forQuestion($question['expected_note_ids'], $retrieved),
             ];
         }
 
-        $retrieved = array_map(fn (NoteHit $hit): string => $hit->noteId, $answer->hits);
+        $retrieved = $this->noteIds($answer->hits);
 
         return [
             'answer' => $answer->text,
@@ -104,6 +106,17 @@ class EvalRunner
             'cited_note_ids' => $answer->citedNoteIds,
             'recall' => $recall->forQuestion($question['expected_note_ids'], $retrieved),
         ];
+    }
+
+    /**
+     * The note ids of the hits, in retrieval order.
+     *
+     * @param  list<NoteHit>  $hits
+     * @return list<string>
+     */
+    private function noteIds(array $hits): array
+    {
+        return array_map(fn (NoteHit $hit): string => $hit->noteId, $hits);
     }
 
     /**
