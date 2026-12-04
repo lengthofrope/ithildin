@@ -210,7 +210,7 @@ sequenceDiagram
   - [x] Account › Security lists and removes security keys by name, sets up or resets TOTP, regenerates recovery codes (shown once) and revokes trusted devices.
   - [x] Realm switcher in the app shell posts the switch and shows the active realm; a 403 shows an error without changing realm.
   - [x] Realm admin as in Admin-Graphs: list, create and rename realms; set the own default realm.
-  - [ ] The second step leads with the security key when the pending user has keys but no confirmed TOTP: `SecondStepController` passes `totpConfirmed`; the key button and trust checkbox replace the TOTP form, which is not rendered, and other ways hold only the recovery code; every other case is unchanged; feature tests for key-only, TOTP-only and both (decision 60).
+  - [x] The second step leads with the security key when the pending user has keys but no confirmed TOTP: `SecondStepController` passes `totpConfirmed`; the key button and trust checkbox replace the TOTP form, which is not rendered, and other ways hold only the recovery code; every other case is unchanged; feature tests for key-only, TOTP-only and both (decision 60).
   - [x] End-to-end check on the phone: install the PWA, sign in with password and security key, under 15 seconds (manual). Deferred to Finish as "Manual verification needed" (decision 56); not yet performed.
 - **Files:** `Makefile`, `CLAUDE.md`, `docs/operations/setup.md`, `resources/views/auth/`, `resources/views/account/`, `resources/views/realms/`, `resources/ts/`, `resources/scss/`, `app/Http/Controllers/`, `routes/web.php`, `tests/Feature/`
 
