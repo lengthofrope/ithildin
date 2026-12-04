@@ -18,12 +18,12 @@ class QrCodeSvg
     private const int SIZE = 256;
 
     /**
-     * Render the data as an SVG document.
+     * Render the data as an SVG element without the XML declaration, ready to inline in HTML.
      */
     public function render(string $data): string
     {
         $renderer = new ImageRenderer(new RendererStyle(self::SIZE, 2), new SvgImageBackEnd());
 
-        return (new Writer($renderer))->writeString($data);
+        return trim(preg_replace('/^<\?xml[^>]*\?>/', '', (new Writer($renderer))->writeString($data)));
     }
 }

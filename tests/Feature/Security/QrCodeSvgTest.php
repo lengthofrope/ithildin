@@ -2,10 +2,10 @@
 
 use App\Security\QrCodeSvg;
 
-it('renders the data as an inline SVG without style attributes or a script', function () {
+it('renders the data as an inline SVG element without style attributes or a script', function () {
     $svg = app(QrCodeSvg::class)->render('otpauth://totp/Ithildin:galadriel?secret=ABCDEFGH&issuer=Ithildin');
 
-    expect($svg)->toStartWith('<?xml')
+    expect($svg)->toStartWith('<svg')
         ->and($svg)->toContain('<svg')
         ->and($svg)->not->toContain('style=')
         ->and($svg)->not->toContain('<script');
