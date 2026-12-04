@@ -10,6 +10,10 @@ use Throwable;
  */
 final class Neo4jGraph
 {
+    private const CONSTRAINTS_QUERY = 'SHOW CONSTRAINTS YIELD name';
+
+    private const INDEXES_QUERY = "SHOW INDEXES YIELD name, type WHERE type <> 'LOOKUP'";
+
     private const EXPORT_QUERY = "CALL apoc.export.cypher.all(null, {stream: true, format: 'plain'}) YIELD cypherStatements RETURN cypherStatements";
 
     /**
@@ -42,14 +46,19 @@ final class Neo4jGraph
     }
 
     /**
-     * Tells whether the database holds no nodes.
+     * Tells whether the database holds no nodes and no user constraints or non-lookup indexes,
+     * the same set that wipe() removes.
      *
      * @throws BackupException When Neo4j cannot be reached.
      */
     public function isEmpty(): bool
     {
         try {
-            return $this->connection->client()->run('MATCH (n) RETURN count(n) AS count')->first()->get('count') === 0;
+            $client = $this->connection->client();
+
+            return $client->run('MATCH (n) RETURN count(n) AS count')->first()->get('count') === 0
+                && count($client->run(self::CONSTRAINTS_QUERY)) === 0
+                && count($client->run(self::INDEXES_QUERY)) === 0;
         } catch (Throwable $exception) {
             throw new BackupException('Neo4j cannot be reached: '.$exception->getMessage(), 0, $exception);
         }
@@ -66,11 +75,11 @@ final class Neo4jGraph
             $client = $this->connection->client();
             $client->run('MATCH (n) CALL { WITH n DETACH DELETE n } IN TRANSACTIONS OF 10000 ROWS');
 
-            foreach ($client->run('SHOW CONSTRAINTS YIELD name') as $row) {
+            foreach ($client->run(self::CONSTRAINTS_QUERY) as $row) {
                 $client->run('DROP CONSTRAINT '.$this->quote($row->get('name')));
             }
 
-            foreach ($client->run("SHOW INDEXES YIELD name, type WHERE type <> 'LOOKUP'") as $row) {
+            foreach ($client->run(self::INDEXES_QUERY) as $row) {
                 $client->run('DROP INDEX '.$this->quote($row->get('name')));
             }
         } catch (Throwable $exception) {

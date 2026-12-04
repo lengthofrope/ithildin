@@ -142,3 +142,29 @@ test('the restore fails and changes nothing when one backup file is truncated', 
 test('the restore fails for an unknown timestamp', function () {
     $this->artisan('ithildin:restore', ['timestamp' => '19990101-000000'])->assertFailed();
 });
+
+test('the restore refuses a Neo4j database without nodes but with a leftover constraint before touching PostgreSQL', function () {
+    $timestamp = seededBackup();
+    Schema::dropAllTables();
+    $this->graph->run('MATCH (n) DETACH DELETE n');
+
+    $this->artisan('ithildin:restore', ['timestamp' => $timestamp])->assertFailed();
+
+    expect(Schema::hasTable('users'))->toBeFalse();
+
+    $this->artisan('ithildin:restore', ['timestamp' => $timestamp, '--force' => true])->assertSuccessful();
+    expect(counts())->toBe(['users' => 3, 'nodes' => 3, 'relationships' => 1]);
+});
+
+test('the restore refuses a Neo4j database without nodes but with a leftover index', function () {
+    $timestamp = seededBackup();
+    wipeBoth();
+    $this->graph->run('CREATE INDEX person_name IF NOT EXISTS FOR (p:Person) ON (p.name)');
+
+    try {
+        $this->artisan('ithildin:restore', ['timestamp' => $timestamp])->assertFailed();
+        expect(Schema::hasTable('users'))->toBeFalse();
+    } finally {
+        $this->graph->run('DROP INDEX person_name IF EXISTS');
+    }
+});
