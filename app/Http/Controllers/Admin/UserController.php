@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Realms\ActiveRealmResolver;
+use App\Realms\MemberDirectory;
 use App\Realms\RealmAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
@@ -17,10 +18,12 @@ class UserController extends Controller
     /**
      * @param ActiveRealmResolver $resolver resolves the realm the user is working in
      * @param RealmAccess $access the single rule for who may manage members
+     * @param MemberDirectory $directory builds the members list
      */
     public function __construct(
         private readonly ActiveRealmResolver $resolver,
         private readonly RealmAccess $access,
+        private readonly MemberDirectory $directory,
     ) {
     }
 
@@ -38,6 +41,6 @@ class UserController extends Controller
             throw new AuthorizationException('Only an admin of the active realm can manage its users.');
         }
 
-        return view('admin.users.index', ['realm' => $realm]);
+        return view('admin.users.index', ['realm' => $realm, 'members' => $this->directory->members($user, $realm)]);
     }
 }
