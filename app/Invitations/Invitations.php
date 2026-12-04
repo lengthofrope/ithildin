@@ -7,6 +7,7 @@ use App\Models\Realm;
 use App\Models\User;
 use App\Realms\MembershipAction;
 use App\Realms\MembershipLog;
+use App\Realms\MembershipManager;
 use App\Realms\RealmAccess;
 use App\Realms\RealmRole;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -25,10 +26,12 @@ class Invitations
     /**
      * @param RealmAccess $access the rule for who may manage the members of a realm
      * @param MembershipLog $log the single writer of membership events
+     * @param MembershipManager $memberships the single writer of memberships
      */
     public function __construct(
         private readonly RealmAccess $access,
         private readonly MembershipLog $log,
+        private readonly MembershipManager $memberships,
     ) {
     }
 
@@ -93,6 +96,42 @@ class Invitations
                 $invitation->role,
                 $invitation,
             );
+        });
+    }
+
+    /**
+     * Accept an invitation as a new person: create their user named after the invitation with the chosen username and password,
+     * add them to the realm with the invited role and relation, mark the invitation accepted and log it, all with the invitation row locked.
+     */
+    public function accept(string $token, string $username, string $password): User
+    {
+        return DB::transaction(function () use ($token, $username, $password): User {
+            $invitation = Invitation::query()
+                ->where('token_hash', $this->hash($token))
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $user = User::create([
+                'name' => $invitation->name,
+                'username' => $username,
+                'password' => $password,
+            ]);
+
+            $this->memberships->add($user, $invitation->realm, $invitation->role, $invitation->relation);
+
+            $invitation->update(['accepted_at' => now(), 'accepted_by_id' => $user->id]);
+
+            $this->log->record(
+                $invitation->realm,
+                $user,
+                MembershipAction::Joined,
+                $user,
+                null,
+                $invitation->role,
+                $invitation,
+            );
+
+            return $user;
         });
     }
 
