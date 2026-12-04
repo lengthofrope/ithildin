@@ -47,6 +47,28 @@ it('shows a signed-in user a button to join the realm with their account instead
         ->assertDontSee('name="password"', false);
 });
 
+it('tells a signed-in user which account will join and offers to sign out', function () {
+    $token = invitationPageToken();
+
+    $this->actingAs(User::factory()->create(['username' => 'kim']))
+        ->get("/invitations/{$token}")
+        ->assertOk()
+        ->assertSee('You are signed in as kim.')
+        ->assertSee('This invitation is for Sam Jansen.')
+        ->assertSee('action="'.route('logout').'"', false)
+        ->assertSee('Not you? Sign out, then open the link again to accept with a new account.');
+});
+
+it('shows a visitor neither a signed-in account nor a sign-out form', function () {
+    $token = invitationPageToken();
+
+    $this->get("/invitations/{$token}")
+        ->assertOk()
+        ->assertDontSee('You are signed in as')
+        ->assertDontSee('action="'.route('logout').'"', false)
+        ->assertDontSee('Not you?');
+});
+
 /**
  * The page body without the per-session CSRF token, so pages from different requests can be compared.
  */

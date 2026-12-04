@@ -5,7 +5,7 @@
 @section('content')
     <h1 class="guest__title">{{ __('Join :realm', ['realm' => $invitation->realm->name]) }}</h1>
     @auth
-        <p class="guest__lede">{{ __('This invitation is for :name. Join with the account you are signed in with.', ['name' => $invitation->name]) }}</p>
+        <p class="guest__lede">{{ __('You are signed in as :username.', ['username' => auth()->user()->username]) }} {{ __('This invitation is for :name.', ['name' => $invitation->name]) }}</p>
 
         <form class="form" method="POST" action="{{ route('invitations.store', $token) }}">
             @csrf
@@ -15,6 +15,14 @@
             @enderror
 
             <button class="button button--primary" type="submit">{{ __('Join :realm', ['realm' => $invitation->realm->name]) }}</button>
+        </form>
+
+        <form class="form alternatives" method="POST" action="{{ route('logout') }}">
+            @csrf
+
+            <p class="alternatives__title">{{ __('Not you? Sign out, then open the link again to accept with a new account.') }}</p>
+
+            <button class="button" type="submit">{{ __('Sign out') }}</button>
         </form>
     @else
         <p class="guest__lede">{{ __('Choose a username and password to accept the invitation for :name.', ['name' => $invitation->name]) }}</p>
