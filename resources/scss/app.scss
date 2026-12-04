@@ -1,0 +1,14 @@
+@use 'fonts';
+@use 'tokens';
+@use 'shell';
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+body {
+    background: var(--surface-page);
+    color: var(--text-body);
+}
