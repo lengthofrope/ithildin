@@ -55,7 +55,7 @@ class LoginController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        $this->ensureNotLockedOut($credentials['username'], (string) $request->ip());
+        $this->throttle->ensureNotLockedOut($credentials['username'], (string) $request->ip(), 'username');
 
         $user = $this->verifier->verify(trim($credentials['username']), $credentials['password']);
 
@@ -82,21 +82,5 @@ class LoginController extends Controller
         $this->signInCompletion->complete($user);
 
         return redirect()->intended('/');
-    }
-
-    /**
-     * Reject the attempt before the password is checked while the IP address or username is locked out.
-     *
-     * @throws ValidationException when the IP address or username is locked out
-     */
-    private function ensureNotLockedOut(string $username, string $ip): void
-    {
-        if (! $this->throttle->isLockedOut($username, $ip)) {
-            return;
-        }
-
-        throw ValidationException::withMessages([
-            'username' => __('auth.throttle', ['seconds' => $this->throttle->secondsUntilUnlocked($username, $ip)]),
-        ]);
     }
 }

@@ -4,10 +4,11 @@ namespace App\Security;
 
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
- * Counts failed password steps per IP address and per username, each within its own window,
- * and locks the IP address or username out once it reaches the failure limit.
+ * Counts failed sign-in attempts (password steps and second steps) per IP address and per username, each
+ * within its own window, and locks the IP address or username out once it reaches the failure limit.
  */
 class LoginThrottle
 {
@@ -40,6 +41,24 @@ class LoginThrottle
     public function isLockedOut(string $username, string $ip): bool
     {
         return $this->secondsUntilUnlocked($username, $ip) > 0;
+    }
+
+    /**
+     * Reject the attempt before its credential is checked while the IP address or username is locked out.
+     *
+     * @param string $field the form field that receives the lockout message
+     *
+     * @throws ValidationException when the IP address or username is locked out
+     */
+    public function ensureNotLockedOut(string $username, string $ip, string $field): void
+    {
+        if (! $this->isLockedOut($username, $ip)) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            $field => __('auth.throttle', ['seconds' => $this->secondsUntilUnlocked($username, $ip)]),
+        ]);
     }
 
     /**
