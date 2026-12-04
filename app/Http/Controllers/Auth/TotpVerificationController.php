@@ -31,7 +31,7 @@ class TotpVerificationController extends Controller
     }
 
     /**
-     * Sign the user of the pending second step in with a valid code, or send a visitor without an unexpired
+     * Sign the user of the pending second step in with a valid code, trusting the device when asked, or send a visitor without an unexpired
      * pending step back to sign-in.
      *
      * @throws ValidationException when the username or IP address is locked out, or when the code is invalid,
@@ -45,7 +45,7 @@ class TotpVerificationController extends Controller
             return redirect()->route('login');
         }
 
-        $validated = $request->validate(['code' => ['required', 'string']]);
+        $validated = $request->validate(['code' => ['required', 'string'], 'trust_device' => ['boolean']]);
 
         $this->throttle->ensureNotLockedOut($user->username, (string) $request->ip(), 'code');
 
@@ -55,7 +55,7 @@ class TotpVerificationController extends Controller
             throw ValidationException::withMessages(['code' => __('The code is not valid.')]);
         }
 
-        $this->signInCompletion->complete($user);
+        $this->signInCompletion->complete($user, $request->boolean('trust_device'));
 
         return redirect()->intended('/');
     }

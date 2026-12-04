@@ -14,6 +14,7 @@ return [
         'migrations',
         'recovery_codes',
         'webauthn_credentials',
+        'trusted_devices',
     ],
 
     'login_lockout_seconds' => 300,

@@ -1,0 +1,52 @@
+<?php
+
+use App\Models\TrustedDevice;
+use App\Models\User;
+use App\Security\TotpFactor;
+use App\Security\TrustedDevices;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
+
+/**
+ * Create a user with confirmed TOTP and return the TOTP secret.
+ */
+function userWithTotp(string $username): string
+{
+    $user = User::factory()->create(['username' => $username]);
+    $secret = app(TotpFactor::class)->setUp($user);
+    app(TotpFactor::class)->confirm($user, totpCode($secret, -1));
+
+    return $secret;
+}
+
+it('sets a trusted-device cookie whose hashed token is stored for 30 days when the device is trusted', function () {
+    $this->freezeSecond();
+    $secret = userWithTotp('sam');
+    $this->post('/login', ['username' => 'sam', 'password' => 'password']);
+
+    $response = $this->post('/login/verify/totp', ['code' => totpCode($secret), 'trust_device' => '1'])
+        ->assertRedirect('/')
+        ->assertCookie(TrustedDevices::COOKIE);
+
+    $cookie = $response->getCookie(TrustedDevices::COOKIE, decrypt: false);
+    $token = $response->getCookie(TrustedDevices::COOKIE)->getValue();
+    $device = TrustedDevice::sole();
+
+    expect($device->user_id)->toBe(User::firstWhere('username', 'sam')->id)
+        ->and($device->token_hash)->toBe(hash('sha256', $token))
+        ->and($device->expires_at->equalTo(now()->addDays(30)))->toBeTrue()
+        ->and($cookie->getExpiresTime())->toBe(now()->addDays(30)->getTimestamp())
+        ->and($cookie->isHttpOnly())->toBeTrue();
+});
+
+it('sets no trusted-device cookie and stores no token when the device is not trusted', function () {
+    $secret = userWithTotp('sam');
+    $this->post('/login', ['username' => 'sam', 'password' => 'password']);
+
+    $this->post('/login/verify/totp', ['code' => totpCode($secret)])
+        ->assertRedirect('/')
+        ->assertCookieMissing(TrustedDevices::COOKIE);
+
+    expect(TrustedDevice::count())->toBe(0);
+});
