@@ -1,0 +1,48 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project status
+
+Ithildin is a self-hosted personal knowledge graph: free-text notes are captured, turned into a Neo4j graph through LLM extraction plus human review, and queried in natural language with cited sources.
+
+The repository is **pre-code**: it holds only the briefing and the design export. There are no build, lint or test commands yet. When the Laravel app is scaffolded, replace this section with the real commands (Docker Compose, artisan, test runner, single-test invocation, eval command).
+
+- [docs/briefing/ithildin-project-briefing.md](docs/briefing/ithildin-project-briefing.md) is the source of truth for scope, data model, roles and roadmap. Read the relevant section before designing anything.
+- [docs/design/](docs/design/) is an exported design canvas (13 artboards: mobile Capture/Review/Ask/Import, desktop Home/Review, admin Users/Models/Realms, sign-in with MFA and security keys). View it with `python3 -I -m http.server` inside that folder and open a `.dc.html` file. `_runtime/` is the viewer, not design.
+- Design system: [docs/design/theme.css](docs/design/theme.css) is the Ithildin night-only palette layered on the Mithril design system ([docs/design/ds/mithril/tokens.json](docs/design/ds/mithril/tokens.json), Philosopher headings, Outfit body). Reuse these tokens; do not invent new colours.
+
+## Planned stack
+
+Laravel on PHP 8.5, PostgreSQL for relational app data (users, realms, notes table, import batches, settings), PWA (manifest + service worker, offline capture, HTTPS also on the LAN), Redis queues, Neo4j Community (graph and vector index) via `laudis/neo4j-php-client`, PhpSpreadsheet / PhpWord for imports, Ollama for local embeddings, extraction and query LLMs. Everything runs in Docker Compose, first on a Fedora workstation (RTX A1000, 6 GB VRAM, so 3 to 8B quantized models), later on a VPN-only Ubuntu VPS with the same stack.
+
+Goal 1 of the project is learning graph and RAG by hand: **no GraphRAG/agent frameworks** (Graphiti explicitly rejected). Build each layer in own code.
+
+## Architecture invariants
+
+These span multiple components and must hold everywhere:
+
+- **One-way write path**: Capture → Extract (queued LLM job, JSON schema) → Review (human approve/edit/merge/reject) → Write to Neo4j → Enrich. Nothing reaches the graph without review (structured imports use a column mapping instead of the LLM, but are still reviewed per batch).
+- **Notes are immutable** and the source of truth; the whole graph must be rebuildable from notes and import rows.
+- **Provenance on every edge**: `source_note_id` (or import row), `valid_from`/`valid_to`, `confidence`, `status`, `origin` (`user` vs `enrichment`). Facts are closed with `valid_to`, never overwritten or deleted. Imported items carry `import_batch_id` so a batch can be undone; imports are idempotent (external ID or row hash).
+- **Realms are partitions in one Neo4j database** (Community has no multi-db): every node and edge carries `realm_id`. No edges cross realms except reviewed `SAME_AS` links between admin-linked realms, and traversal never enters a realm the caller is not a member of.
+- **Permissions live in the query layer, never in the prompt**: every agent tool and vector search filters on realm, role and note visibility (`shared`/`private`) before the LLM sees data. Edges inherit visibility from their source note. `run_cypher` is admin-only, read-only DB user, row-limited. v1 is single-user, but the data model carries author, subject, realm and visibility from day one.
+- **Fixed core ontology** (node labels and relationship types in the briefing's Data model). Synonyms map to existing types; new types need approval and live in a version-controlled ontology config file.
+- **Entity resolution happens before extraction**: fulltext + vector candidate lookup, candidates passed to the LLM with their ids.
+- **One provider factory for every model call**, Ollama included (no special-casing local models). Code asks for a client by role (embeddings, extraction, query) and realm, never by vendor. Providers and their models (with capabilities) are database records managed in the admin; drivers are code and stay few. v1 ships three: `ollama`, `openai_compatible` (OpenRouter EU and similar) and `anthropic` (Claude); `voyage` is a possible later driver. Local Ollama is the seeded default; external providers are opt-in, keys encrypted, every call logs provider and model. Changing the embedding model requires re-embedding all notes.
+- **Only enrichment talks to the outside** (TMDB, MusicBrainz, Discogs): titles and external IDs only, never note text; depth limited to 1 hop.
+- **Agent tools**: `find_entity`, `get_neighbors`, `shortest_path`, `common_neighbors`, `search_notes` (hybrid vector + fulltext merged with RRF), `run_cypher`. Keep them few and simple; a fixed search + 1-hop pipeline is the fallback when local tool calling is unreliable.
+
+## Testing and DRY
+
+- **TDD with Pest for core components**: write the test first. Core means permission/realm filtering, the extraction pipeline, entity resolution, graph writes (provenance, `realm_id`, temporal closing), bulk import (mapping, idempotency, undo), the provider factory and drivers, the six agent tools and enrichment. The briefing's Engineering principles section has the full table.
+- **No test required** for thin layers without their own logic (views, simple admin CRUD, config, wiring). When such a layer gains logic, move it into a tested class.
+- **Quality over coverage**: no coverage target. Test behaviour, not implementation; prioritise unhappy paths (permission leaks across realms or private notes, malformed LLM JSON, unknown types, duplicate rows, provider timeouts). Fake only what is outside the app; don't mock the app's own classes. Every core bug gets a reproducing test before the fix. Delete tests that only restate the code.
+- Unit tests never hit a real LLM or external API: fake HTTP for drivers, a fake client from the factory elsewhere. Neo4j and PostgreSQL tests use throwaway databases in the Compose stack. LLM quality belongs to the eval set, not unit tests.
+- **DRY**: one provider factory, one permission filter for every tool/search/screen, one graph write path for notes, imports and enrichment, and the ontology defined once in its config file. Extract shared code when it is actually repeated, not in advance.
+
+## Roadmap and evaluation
+
+Six phases, each must pass its eval questions before moving on: (1) notes + RAG baseline, (2) hand-built graph + CSV/Excel import (Discogs export first), (3) LLM extraction + review + Word import, (4) entity resolution + temporal edges, (5) agentic querying + provider settings, (6) enrichment (Discogs first) + discovery.
+
+The eval set is 30 questions across the eight question types in the briefing, stored as a file in the repo and run by an artisan command; it is the yardstick for any change to prompts, ontology or retrieval.

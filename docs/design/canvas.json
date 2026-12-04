@@ -1,0 +1,174 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Capture",
+      "is_interactive": true,
+      "radius": 28
+    },
+    {
+      "file": "Review.dc.html",
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Review proposals",
+      "is_interactive": true,
+      "radius": 28
+    },
+    {
+      "file": "Ask.dc.html",
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Ask with sources",
+      "is_interactive": true,
+      "radius": 28
+    },
+    {
+      "file": "Import.dc.html",
+      "x": 1410,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Import batch",
+      "is_interactive": true,
+      "radius": 28
+    },
+    {
+      "file": "Desktop-Home.dc.html",
+      "x": 0,
+      "y": 1200,
+      "w": 1440,
+      "h": 900,
+      "title": "Desktop · Home",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Desktop-Review.dc.html",
+      "x": 1520,
+      "y": 1200,
+      "w": 1440,
+      "h": 960,
+      "title": "Desktop · Review",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-Users.dc.html",
+      "x": 0,
+      "y": 2280,
+      "w": 1440,
+      "h": 900,
+      "title": "Admin · Users and roles",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-Models.dc.html",
+      "x": 1520,
+      "y": 2280,
+      "w": 1440,
+      "h": 1140,
+      "title": "Admin · Model providers",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Admin-Graphs.dc.html",
+      "x": 3040,
+      "y": 2280,
+      "w": 1440,
+      "h": 900,
+      "title": "Admin · Realms",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Login.dc.html",
+      "x": 0,
+      "y": 3540,
+      "w": 1440,
+      "h": 900,
+      "title": "Sign in",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Login-MFA.dc.html",
+      "x": 1520,
+      "y": 3540,
+      "w": 1440,
+      "h": 900,
+      "title": "Sign in · Code",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Login-Key.dc.html",
+      "x": 3040,
+      "y": 3540,
+      "w": 1440,
+      "h": 900,
+      "title": "Sign in · Security key",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Login-Mobile.dc.html",
+      "x": 4560,
+      "y": 3540,
+      "w": 390,
+      "h": 844,
+      "title": "Sign in · Mobile",
+      "is_interactive": true,
+      "radius": 28
+    }
+  ],
+  "annotations": [
+    {
+      "id": "title",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 1800,
+      "text": "Ithildin · PWA v1, night theme",
+      "kind": "title1"
+    },
+    {
+      "id": "flow",
+      "x": 1880,
+      "y": 0,
+      "w": 300,
+      "text": "Write path: Capture → Review → realm graph. Read path: Ask, with every answer citing its notes. Import: CSV, Excel and Word, reviewed per batch. Realms (Family, Work, Friends) are isolated graphs, switched from the header; an admin can link them. Tap the tab bar in Play to move between screens.",
+      "fill": "blue"
+    },
+    {
+      "id": "desktop",
+      "x": 0,
+      "y": 900,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Desktop and admin",
+      "kind": "title1"
+    },
+    {
+      "id": "signin",
+      "x": 0,
+      "y": 3240,
+      "w": 240,
+      "maxW": 4950,
+      "text": "Sign in, MFA and security keys",
+      "kind": "title1"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}
