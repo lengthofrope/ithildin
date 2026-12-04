@@ -152,13 +152,13 @@ sequenceDiagram
 - **Depends on:** none
 - **PRD criteria:** 4, 5, 6
 - **Specs:**
-  - [ ] Migrations for `model_providers`, `provider_models`, `model_role_defaults` (global, added to `config('ithildin.global_tables')`), `realm_model_settings` and `model_calls` (realm-scoped); the realm column schema test stays green. API keys are encrypted casts.
-  - [ ] A data migration seeds "Ollama local" (`ollama`, `http://ollama:11434`, local, enabled) with the embeddings model (`embeddings`, `dimensions`, `document_prefix` `search_document: `, `query_prefix` `search_query: `) and the chat model (`structured_output`, `tool_calling`, `context_size`) from `config('ithildin.ollama')`, and makes it the default for `embeddings`, `query` and `extraction`; running it on a database that already has the provider adds nothing.
-  - [ ] `ModelClientFactory` returns the default model's client for a realm without override, the override's client when set, and the default when the override's provider is disabled; `ModelNotConfigured` without a default; `ModelCapabilityMissing` (naming role, model, capability) when the resolved model lacks the role's capability.
-  - [ ] `OllamaDriver` embeddings: `POST {base}/api/embed` with model and inputs (document or query prefix applied), returns one vector per input; a wrong count or dimension raises `ModelResponseInvalid` (tested with `Http::fake`).
-  - [ ] `OllamaDriver` chat: `POST {base}/api/chat` with model, messages, `stream: false` and an optional JSON schema `format`, returns the message content; a timeout raises `ModelTimeout`, a non-2xx response `ModelHttpError` with status, a missing message `ModelResponseInvalid`.
-  - [ ] Every call through a factory client writes exactly one `model_calls` row (realm, role, provider, model, duration in ms, success, error class and message on failure) and rethrows failures unchanged.
-  - [ ] In the test suite `DriverRegistry` resolves every driver to `Tests\Support\FakeModelDriver` (deterministic token-hash embeddings of the model's dimension, scripted or failing chat replies) and stray HTTP requests fail the test; driver tests can still build the real `OllamaDriver`.
+  - [x] Migrations for `model_providers`, `provider_models`, `model_role_defaults` (global, added to `config('ithildin.global_tables')`), `realm_model_settings` and `model_calls` (realm-scoped); the realm column schema test stays green. API keys are encrypted casts.
+  - [x] A data migration seeds "Ollama local" (`ollama`, `http://ollama:11434`, local, enabled) with the embeddings model (`embeddings`, `dimensions`, `document_prefix` `search_document: `, `query_prefix` `search_query: `) and the chat model (`structured_output`, `tool_calling`, `context_size`) from `config('ithildin.ollama')`, and makes it the default for `embeddings`, `query` and `extraction`; running it on a database that already has the provider adds nothing.
+  - [x] `ModelClientFactory` returns the default model's client for a realm without override, the override's client when set, and the default when the override's provider is disabled; `ModelNotConfigured` without a default; `ModelCapabilityMissing` (naming role, model, capability) when the resolved model lacks the role's capability.
+  - [x] `OllamaDriver` embeddings: `POST {base}/api/embed` with model and inputs (document or query prefix applied), returns one vector per input; a wrong count or dimension raises `ModelResponseInvalid` (tested with `Http::fake`).
+  - [x] `OllamaDriver` chat: `POST {base}/api/chat` with model, messages, `stream: false` and an optional JSON schema `format`, returns the message content; a timeout raises `ModelTimeout`, a non-2xx response `ModelHttpError` with status, a missing message `ModelResponseInvalid`.
+  - [x] Every call through a factory client writes exactly one `model_calls` row (realm, role, provider, model, duration in ms, success, error class and message on failure) and rethrows failures unchanged.
+  - [x] In the test suite `DriverRegistry` resolves every driver to `Tests\Support\FakeModelDriver` (deterministic token-hash embeddings of the model's dimension, scripted or failing chat replies) and stray HTTP requests fail the test; driver tests can still build the real `OllamaDriver`.
 - **Files:** `database/migrations/2026_12_04_200000_create_model_provider_tables.php`, `database/migrations/2026_12_04_200001_seed_ollama_local_provider.php`, `app/Models/ModelProvider.php`, `app/Models/ProviderModel.php`, `app/Models/ModelRoleDefault.php`, `app/Models/RealmModelSetting.php`, `app/Models/ModelCall.php`, `app/ModelProviders/`, `app/Providers/AppServiceProvider.php`, `config/ithildin.php`, `tests/Support/FakeModelDriver.php`, `tests/TestCase.php`, `tests/Feature/ModelProviders/`
 
 ### Phase 3: Capture screen and offline capture
@@ -283,6 +283,17 @@ Every phase builds on the previous ones (notes → embeddings → search → Ask
 | 5 | 1 | JSON without `realm_id` | Falls back to the active realm | Plan silent | detail | Builder | |
 | 6 | 1 | Text trimming | `TrimStrings` trims on HTTP; `NoteCapture` stores text verbatim | Framework default | detail | Builder | |
 | 7 | 1 | `PermissionFilter` API | `notes(User, Realm): Builder` and `apply(Builder, User, Realm): Builder` | Phase 5 adds the Cypher rendering to the same class | detail | Builder | |
+| 8 | 2 | Driver and client contract | `ModelDriver::embed(ProviderModel, list, EmbeddingPurpose)` and `chat(ProviderModel, messages, ?format)`; the factory hands out `EmbeddingsClient` (`embedDocuments`, `embedQuery`, `model()`) and `ChatClient` (`chat`, `model()`) | `model()` gives Phase 4 the `embedding_model_id`; `EmbeddingPurpose` applies the prefix | detail | Builder | |
+| 9 | 2 | Where logging lives | In the two factory clients, delegating to one `ModelCallLog::record()` | Same behaviour as decorator classes, two fewer classes | detail | Builder | |
+| 10 | 2 | `model_calls` columns | Adds `operation` (`embed`/`chat`); provider and model FKs restrict on delete; index on (`realm_id`, `created_at`) | Distinguishes query embedding from chat; a provider in use is disabled, never deleted | detail | Builder | |
+| 11 | 2 | Default whose provider is disabled | `ModelNotConfigured` | A disabled provider must not be called and there is nothing to fall back to | detail | Builder | |
+| 12 | 2 | `chat()` on the embeddings role | `InvalidArgumentException` | The embeddings role only has `embeddings()` | detail | Builder | |
+| 13 | 2 | Connection refused or DNS failure | Base `ModelCallFailed`; `ModelTimeout` only for cURL error 28 | A refusal is not a timeout | detail | Builder | |
+| 14 | 2 | Ollama timeout and config keys | `ithildin.ollama.*` (`base_url`, `timeout` 120 s, models, dimensions, prefixes, `chat_context_size` 32768) with env overrides | Everything the seed reads comes from one place | detail | Builder | |
+| 15 | 2 | Seed migration `down()` and idempotency | `down()` is a no-op; skip when "Ollama local" exists; role defaults via `insertOrIgnore` | Never overrides an admin's choice or drops served data | detail | Builder | |
+| 16 | 2 | `DataLocation` enum | `local`, `eu`, `us` on `model_providers.data_location` | Values from the briefing | detail | Builder | |
+| 17 | 2 | Fake driver and registry in tests | `FakeModelDriver` records requests, `failEmbeddingsWith()`, unscripted chat throws; `TestCase::fakeModels()`; `DriverRegistry::names()` maps every driver to the fake | Phases 4 and 5 need failing embeddings and a no-chat check; covers future drivers | detail | Builder | |
+| 18 | 2 | Provider records in tests | Created directly, no model factories | `database/factories/` was outside the phase's files | detail | Builder | |
 
 ## Amendment Log
 
