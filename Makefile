@@ -4,7 +4,7 @@ COMPOSE := docker compose
 APP := $(COMPOSE) exec app
 TEST := $(COMPOSE) --profile test run --rm test
 
-.PHONY: help init-env certs build up down restart ps logs shell artisan migrate composer test test-filter test-down gpu
+.PHONY: help init-env certs build up down restart ps logs shell artisan migrate create-admin composer test test-filter test-down gpu
 
 help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -42,6 +42,9 @@ artisan: ## Run an artisan command (CMD="migrate:status")
 
 migrate: ## Run the database migrations
 	$(APP) php artisan migrate --force
+
+create-admin: ## Create a global admin (asks username and password; FORCE=1 when one exists)
+	$(APP) php artisan ithildin:create-admin $(if $(FORCE),--force)
 
 composer: ## Run a Composer command in the app container (CMD="require foo/bar")
 	$(APP) composer $(CMD)
