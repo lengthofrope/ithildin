@@ -42,3 +42,35 @@ it('lets a global admin revoke an invitation and logs it without a subject user'
         ->and($event->old_role)->toBeNull()
         ->and($event->new_role)->toBe(RealmRole::Contributor);
 });
+
+it('lets a realm admin revoke an invitation to their own realm', function () {
+    $realm = Realm::factory()->create();
+    $invitation = openInvitation($realm);
+    $realmAdmin = User::factory()->create();
+    RealmMembership::factory()->for($realmAdmin)->for($realm)->create(['role' => RealmRole::RealmAdmin]);
+
+    app(Invitations::class)->revoke($realmAdmin, $invitation);
+
+    expect($invitation->fresh()->revoked_at)->not->toBeNull()
+        ->and(MembershipEvent::sole()->actor_id)->toBe($realmAdmin->id);
+});
+
+it('refuses any other actor and changes nothing', function (?RealmRole $role) {
+    $realm = Realm::factory()->create();
+    $invitation = openInvitation($realm);
+    $actor = User::factory()->create();
+    RealmMembership::factory()->for($actor)->for(Realm::factory())->create(['role' => RealmRole::RealmAdmin]);
+    if ($role !== null) {
+        RealmMembership::factory()->for($actor)->for($realm)->create(['role' => $role]);
+    }
+
+    expect(fn () => app(Invitations::class)->revoke($actor, $invitation))
+        ->toThrow(AuthorizationException::class);
+    expect($invitation->fresh()->revoked_at)->toBeNull()
+        ->and(MembershipEvent::count())->toBe(0);
+})->with([
+    'contributor' => [RealmRole::Contributor],
+    'reader_all' => [RealmRole::ReaderAll],
+    'reader_own' => [RealmRole::ReaderOwn],
+    'realm admin of another realm only' => [null],
+]);

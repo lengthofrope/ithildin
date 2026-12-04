@@ -71,6 +71,10 @@ class Invitations
     {
         $realm = $invitation->realm;
 
+        if (! $this->access->mayManageMembers($actor, $realm)) {
+            throw new AuthorizationException('You may not revoke invitations to this realm.');
+        }
+
         DB::transaction(function () use ($actor, $invitation, $realm): void {
             $invitation->update(['revoked_at' => now()]);
 
