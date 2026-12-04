@@ -85,6 +85,25 @@ it('returns the answer with the cited ids that were retrieved and drops the othe
         ->and(array_map(fn (NoteHit $hit): string => $hit->noteId, $answer->hits))->toBe([$anna->id]);
 });
 
+it('normalises differently formatted cited ids to the retrieved ids, once each, and still drops unretrieved ones', function () {
+    $anna = embeddedAskNote('Anna lives in Utrecht');
+    $moved = embeddedAskNote('Anna moved to Utrecht last spring');
+    $this->fakeModels()->replyWith(json_encode([
+        'answer' => 'Anna lives in Utrecht.',
+        'cited_note_ids' => [
+            ' ['.strtoupper($moved->id).'] ',
+            "\t{$anna->id}\n",
+            '['.$moved->id.']',
+            strtoupper($anna->id),
+            '[00000000-0000-0000-0000-000000000000]',
+        ],
+    ]));
+
+    $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live in Utrecht');
+
+    expect($answer->citedNoteIds)->toBe([$moved->id, $anna->id]);
+});
+
 it('never sends or cites a retrieved note the permission filter hides, such as a private note behind a stale graph', function () {
     $author = User::factory()->create();
     app(MembershipManager::class)->add($author, $this->realm, RealmRole::Contributor);

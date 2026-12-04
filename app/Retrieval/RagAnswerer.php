@@ -91,9 +91,30 @@ class RagAnswerer
 
         return new Answer(
             $reply['answer'],
-            array_values(array_intersect(array_unique($reply['cited_note_ids']), $ids)),
+            $this->citations($reply['cited_note_ids'], $ids),
             $hits,
         );
+    }
+
+    /**
+     * Map the cited ids onto the retrieved ids, ignoring surrounding whitespace, surrounding square brackets and case; unretrieved ids are dropped and each note is cited once, in citation order.
+     *
+     * @param list<string> $cited The ids as the query model wrote them.
+     * @param list<string> $retrieved The ids of the notes the query model was sent.
+     * @return list<string>
+     */
+    private function citations(array $cited, array $retrieved): array
+    {
+        $byKey = array_combine(array_map(mb_strtolower(...), $retrieved), $retrieved);
+        $citations = [];
+        foreach ($cited as $id) {
+            $key = mb_strtolower(trim(preg_replace('/^\s*\[(.*)\]\s*$/s', '$1', $id)));
+            if (isset($byKey[$key])) {
+                $citations[$byKey[$key]] = true;
+            }
+        }
+
+        return array_keys($citations);
     }
 
     /**
