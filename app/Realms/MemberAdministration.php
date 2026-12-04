@@ -6,6 +6,7 @@ use App\Models\MembershipEvent;
 use App\Models\Realm;
 use App\Models\RealmMembership;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -25,9 +26,13 @@ class MemberAdministration
 
     /**
      * Give a member another role in the realm and log the change.
+     *
+     * @throws AuthorizationException when the actor may not change this member's membership
      */
     public function changeRole(User $actor, User $member, Realm $realm, RealmRole $role): RealmMembership
     {
+        $this->authorise($actor, $member, $realm);
+
         return DB::transaction(function () use ($actor, $member, $realm, $role): RealmMembership {
             $oldRole = $this->access->role($member, $realm);
             $membership = $this->memberships->changeRole($member, $realm, $role);
@@ -35,6 +40,31 @@ class MemberAdministration
 
             return $membership;
         });
+    }
+
+    /**
+     * Allow realm admins and global admins to manage members, but never let a realm admin touch
+     * their own membership or that of a global admin.
+     *
+     * @throws AuthorizationException when the actor may not change this member's membership
+     */
+    private function authorise(User $actor, User $member, Realm $realm): void
+    {
+        if (! $this->access->mayManageMembers($actor, $realm)) {
+            throw new AuthorizationException('You may not manage the members of this realm.');
+        }
+
+        if ($actor->is_global_admin) {
+            return;
+        }
+
+        if ($actor->is($member)) {
+            throw new AuthorizationException('You may not change your own membership.');
+        }
+
+        if ($member->is_global_admin) {
+            throw new AuthorizationException('You may not change the membership of a global admin.');
+        }
     }
 
     /**

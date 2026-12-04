@@ -8,6 +8,7 @@ use App\Realms\MemberAdministration;
 use App\Realms\MembershipAction;
 use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -71,3 +72,34 @@ it('lets a global admin change their own role', function () {
 
     expect(storedRole($admin, $realm))->toBe(RealmRole::ReaderAll);
 });
+
+dataset('refused member changes', [
+    'a contributor' => [fn (Realm $realm) => [memberWithRole($realm, RealmRole::Contributor), memberWithRole($realm, RealmRole::ReaderAll)]],
+    'a reader of all notes' => [fn (Realm $realm) => [memberWithRole($realm, RealmRole::ReaderAll), memberWithRole($realm, RealmRole::ReaderOwn)]],
+    'a reader of own notes' => [fn (Realm $realm) => [memberWithRole($realm, RealmRole::ReaderOwn), memberWithRole($realm, RealmRole::ReaderAll)]],
+    'a non-member' => [fn (Realm $realm) => [User::factory()->create(), memberWithRole($realm, RealmRole::ReaderAll)]],
+    'a realm admin of another realm' => [fn (Realm $realm) => [memberWithRole(Realm::factory()->create(), RealmRole::RealmAdmin), memberWithRole($realm, RealmRole::ReaderAll)]],
+    'a realm admin acting on themselves' => [function (Realm $realm) {
+        $realmAdmin = memberWithRole($realm, RealmRole::RealmAdmin);
+
+        return [$realmAdmin, $realmAdmin];
+    }],
+    'a realm admin acting on a global admin' => [function (Realm $realm) {
+        $globalAdmin = User::factory()->globalAdmin()->create();
+        app(MembershipManager::class)->add($globalAdmin, $realm, RealmRole::ReaderAll);
+
+        return [memberWithRole($realm, RealmRole::RealmAdmin), $globalAdmin];
+    }],
+]);
+
+it('refuses a role change by an actor who may not make it, changing and logging nothing', function (Closure $scene) {
+    $realm = Realm::factory()->create();
+    [$actor, $member] = $scene($realm);
+    $before = storedRole($member, $realm);
+
+    expect(fn () => app(MemberAdministration::class)->changeRole($actor, $member, $realm, RealmRole::Contributor))
+        ->toThrow(AuthorizationException::class);
+
+    expect(storedRole($member, $realm))->toBe($before);
+    expect(MembershipEvent::count())->toBe(0);
+})->with('refused member changes');
