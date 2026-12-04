@@ -41,6 +41,12 @@ These span multiple components and must hold everywhere:
 - Unit tests never hit a real LLM or external API: fake HTTP for drivers, a fake client from the factory elsewhere. Neo4j and PostgreSQL tests use throwaway databases in the Compose stack. LLM quality belongs to the eval set, not unit tests.
 - **DRY**: one provider factory, one permission filter for every tool/search/screen, one graph write path for notes, imports and enrichment, and the ontology defined once in its config file. Extract shared code when it is actually repeated, not in advance.
 
+## Branching and versioning
+
+- **Git flow** (initialised with `git flow init`): `main` holds releases, `develop` is the integration branch, work happens on `feature/*` and `bugfix/*` off `develop`, releases go through `release/*`, urgent fixes on `hotfix/*` off `main`. The version tag prefix is empty, so tags are plain `0.4.1`, not `v0.4.1`.
+- **Semver, but pre-1.0 for as long as it takes**: until the project deliberately declares 1.0.0, versions stay `0.x.y` indefinitely (`0.9.0` is followed by `0.10.0`, never by an automatic `1.0.0`). Bump the minor for new features or breaking changes, the patch for fixes.
+- **No backwards compatibility in 0.x**, with one exception: **database migrations**. Code, APIs, config and internal contracts may change freely, but an existing install must always upgrade by running the new migrations without data loss. Never edit or delete a migration that has been in a release; add a new forward migration instead.
+
 ## Roadmap and evaluation
 
 Six phases, each must pass its eval questions before moving on: (1) notes + RAG baseline, (2) hand-built graph + CSV/Excel import (Discogs export first), (3) LLM extraction + review + Word import, (4) entity resolution + temporal edges, (5) agentic querying + provider settings, (6) enrichment (Discogs first) + discovery.
