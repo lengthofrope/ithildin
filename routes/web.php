@@ -20,6 +20,7 @@ use App\Http\Controllers\DefaultRealmController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Notes\NoteController;
 use App\Http\Controllers\Notes\NoteListController;
+use App\Http\Controllers\Notes\NoteShowController;
 use App\Http\Controllers\Pwa\ManifestController;
 use App\Http\Controllers\Pwa\ServiceWorkerController;
 use App\Http\Controllers\RealmSwitchController;
@@ -47,6 +48,7 @@ Route::middleware('guest')->group(function () {
 
 Route::post('/notes', [NoteController::class, 'store'])->middleware('auth')->name('notes.store');
 Route::get('/notes', [NoteListController::class, 'index'])->middleware('auth')->name('notes.index');
+Route::get('/notes/{note}', [NoteShowController::class, 'show'])->middleware('auth')->name('notes.show');
 
 Route::get('/ask', [AskController::class, 'show'])->middleware('auth')->name('ask.show');
 Route::post('/ask', [AskController::class, 'store'])->middleware('auth')->name('ask.store');

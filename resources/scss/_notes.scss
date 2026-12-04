@@ -53,3 +53,23 @@
         margin-top: var(--space-4, 1rem);
     }
 }
+
+.note {
+    margin-bottom: var(--space-4, 1rem);
+    padding: var(--space-4, 1rem);
+    border: 0.0625rem solid var(--border-default);
+    border-radius: var(--radius-2xl);
+    background: var(--surface-card);
+
+    &__text {
+        color: var(--text-primary);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    &__meta {
+        margin-top: var(--space-3);
+        font-size: 0.875rem;
+        color: var(--text-secondary);
+    }
+}
