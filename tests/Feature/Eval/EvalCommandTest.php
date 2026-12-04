@@ -2,6 +2,7 @@
 
 use App\Eval\EvalFixtureLoader;
 use App\Eval\RecallAtK;
+use App\ModelProviders\EmbeddingPurpose;
 use App\ModelProviders\ModelRole;
 use App\Models\EvalAnswer;
 use App\Models\EvalRun;
@@ -121,4 +122,18 @@ it('marks a later run as the only baseline with --baseline', function () {
     [$first, $second] = EvalRun::orderBy('id')->get()->all();
     expect($first->is_baseline)->toBeFalse()
         ->and($second->is_baseline)->toBeTrue();
+});
+
+it('embeds every fixture note on the first run and none again on the next', function () {
+    scriptEvalReplies();
+    $this->artisan('ithildin:eval')->assertSuccessful();
+    $documentRequests = fn (): int => count(array_filter($this->fakeModels()->embedRequests(), fn (array $request): bool => $request['purpose'] === EmbeddingPurpose::Document));
+    $afterFirst = $documentRequests();
+    scriptEvalReplies();
+
+    $this->artisan('ithildin:eval')->assertSuccessful();
+
+    $realm = Realm::where('name', EvalFixtureLoader::REALM_NAME)->sole();
+    expect($afterFirst)->toBe(Note::where('realm_id', $realm->id)->count())
+        ->and($documentRequests())->toBe($afterFirst);
 });
