@@ -19,6 +19,12 @@ return [
 
     'login_lockout_seconds' => 300,
 
+    'backups' => [
+        'disk' => 'backups',
+        'key' => env('BACKUP_KEY'),
+        'retention_days' => (int) env('BACKUP_RETENTION_DAYS', 14),
+    ],
+
     'neo4j' => [
         'uri' => env('NEO4J_URI', 'bolt://neo4j:7687'),
         'username' => env('NEO4J_USERNAME', 'neo4j'),
