@@ -43,6 +43,22 @@ class MemberAdministration
     }
 
     /**
+     * Remove a member from the realm and log it; their notes in the realm stay.
+     *
+     * @throws AuthorizationException when the actor may not change this member's membership
+     */
+    public function remove(User $actor, User $member, Realm $realm): void
+    {
+        $this->authorise($actor, $member, $realm);
+
+        DB::transaction(function () use ($actor, $member, $realm): void {
+            $oldRole = $this->access->role($member, $realm);
+            $this->memberships->remove($member, $realm);
+            $this->log($actor, $member, $realm, MembershipAction::Removed, $oldRole, null);
+        });
+    }
+
+    /**
      * Allow realm admins and global admins to manage members, but never let a realm admin touch
      * their own membership or that of a global admin.
      *

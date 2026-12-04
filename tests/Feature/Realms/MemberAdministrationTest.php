@@ -1,9 +1,11 @@
 <?php
 
 use App\Models\MembershipEvent;
+use App\Models\Note;
 use App\Models\Realm;
 use App\Models\RealmMembership;
 use App\Models\User;
+use App\Notes\NoteVisibility;
 use App\Realms\MemberAdministration;
 use App\Realms\MembershipAction;
 use App\Realms\MembershipManager;
@@ -98,6 +100,48 @@ it('refuses a role change by an actor who may not make it, changing and logging 
     $before = storedRole($member, $realm);
 
     expect(fn () => app(MemberAdministration::class)->changeRole($actor, $member, $realm, RealmRole::Contributor))
+        ->toThrow(AuthorizationException::class);
+
+    expect(storedRole($member, $realm))->toBe($before);
+    expect(MembershipEvent::count())->toBe(0);
+})->with('refused member changes');
+
+it('removes a member, logs it and keeps their notes in the realm', function () {
+    $realm = Realm::factory()->create();
+    $realmAdmin = memberWithRole($realm, RealmRole::RealmAdmin);
+    $member = memberWithRole($realm, RealmRole::Contributor);
+    $notes = Note::factory()->count(2)->sequence([], ['visibility' => NoteVisibility::Private])
+        ->create(['realm_id' => $realm->id, 'author_id' => $member->id]);
+
+    app(MemberAdministration::class)->remove($realmAdmin, $member, $realm);
+
+    expect(storedRole($member, $realm))->toBeNull();
+    expect(Note::whereKey($notes->modelKeys())->count())->toBe(2);
+    $event = MembershipEvent::sole();
+    expect($event->action)->toBe(MembershipAction::Removed)
+        ->and($event->realm_id)->toBe($realm->id)
+        ->and($event->actor_id)->toBe($realmAdmin->id)
+        ->and($event->subject_id)->toBe($member->id)
+        ->and($event->old_role)->toBe(RealmRole::Contributor)
+        ->and($event->new_role)->toBeNull();
+});
+
+it('lets a global admin remove themselves', function () {
+    $realm = Realm::factory()->create();
+    $admin = User::factory()->globalAdmin()->create();
+    app(MembershipManager::class)->add($admin, $realm, RealmRole::RealmAdmin);
+
+    app(MemberAdministration::class)->remove($admin, $admin, $realm);
+
+    expect(storedRole($admin, $realm))->toBeNull();
+});
+
+it('refuses a removal by an actor who may not make it, changing and logging nothing', function (Closure $scene) {
+    $realm = Realm::factory()->create();
+    [$actor, $member] = $scene($realm);
+    $before = storedRole($member, $realm);
+
+    expect(fn () => app(MemberAdministration::class)->remove($actor, $member, $realm))
         ->toThrow(AuthorizationException::class);
 
     expect(storedRole($member, $realm))->toBe($before);
