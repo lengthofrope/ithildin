@@ -46,15 +46,9 @@ class TotpFactor
      */
     public function confirm(User $user, string $code): bool
     {
-        $code = preg_replace('/\s+/', '', $code);
+        $step = $this->acceptableStep($user, $code);
 
-        if ($user->totp_secret === null || preg_match('/^\d{6}$/', $code) !== 1) {
-            return false;
-        }
-
-        $step = $this->google2fa->verifyKeyNewer($user->totp_secret, $code, $user->totp_last_used_step ?? 0);
-
-        if ($step === false) {
+        if ($step === null) {
             return false;
         }
 
@@ -62,6 +56,29 @@ class TotpFactor
             'totp_confirmed_at' => now(),
             'totp_last_used_step' => $step,
         ])->save();
+
+        return true;
+    }
+
+    /**
+     * Verify a code from the user's authenticator app as the second step; only a confirmed secret counts,
+     * and the code's time step is remembered so neither it nor a code from an earlier time step works again.
+     *
+     * @return bool whether the code was valid for the confirmed secret
+     */
+    public function verify(User $user, string $code): bool
+    {
+        if ($user->totp_confirmed_at === null) {
+            return false;
+        }
+
+        $step = $this->acceptableStep($user, $code);
+
+        if ($step === null) {
+            return false;
+        }
+
+        $user->forceFill(['totp_last_used_step' => $step])->save();
 
         return true;
     }
@@ -80,5 +97,22 @@ class TotpFactor
     public function provisioningUri(User $user, string $secret): string
     {
         return $this->google2fa->getQRCodeUrl((string) config('app.name'), $user->username, $secret);
+    }
+
+    /**
+     * Return the time step of a code that is valid for the user's secret and newer than the last used
+     * time step, or null when the code is malformed, wrong, reused or older; whitespace in the code is ignored.
+     */
+    private function acceptableStep(User $user, string $code): ?int
+    {
+        $code = preg_replace('/\s+/', '', $code);
+
+        if ($user->totp_secret === null || preg_match('/^\d{6}$/', $code) !== 1) {
+            return null;
+        }
+
+        $step = $this->google2fa->verifyKeyNewer($user->totp_secret, $code, $user->totp_last_used_step ?? 0);
+
+        return $step === false ? null : $step;
     }
 }

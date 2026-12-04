@@ -91,3 +91,50 @@ it('keeps the secret out of the serialised user', function () {
 
     expect($user->refresh()->toArray())->not->toHaveKey('totp_secret');
 });
+
+it('verifies a valid code for a confirmed secret and remembers its time step', function () {
+    $user = User::factory()->create();
+    $secret = app(TotpFactor::class)->setUp($user);
+    app(TotpFactor::class)->confirm($user, totpCode($secret, -1));
+    $step = (new Google2FA())->getTimestamp();
+
+    expect(app(TotpFactor::class)->verify($user, totpCode($secret)))->toBeTrue()
+        ->and($user->refresh()->totp_last_used_step)->toBe($step);
+});
+
+it('rejects a code whose time step was already accepted, even within the window', function () {
+    $user = User::factory()->create();
+    $secret = app(TotpFactor::class)->setUp($user);
+    app(TotpFactor::class)->confirm($user, totpCode($secret, -1));
+    app(TotpFactor::class)->verify($user, totpCode($secret));
+
+    expect(app(TotpFactor::class)->verify($user, totpCode($secret)))->toBeFalse();
+});
+
+it('rejects a code from an older time step than the last accepted one, even within the window', function () {
+    $user = User::factory()->create();
+    $secret = app(TotpFactor::class)->setUp($user);
+    app(TotpFactor::class)->confirm($user, totpCode($secret, -1));
+    app(TotpFactor::class)->verify($user, totpCode($secret, 1));
+
+    expect(app(TotpFactor::class)->verify($user, totpCode($secret)))->toBeFalse()
+        ->and($user->refresh()->totp_last_used_step)->toBe((new Google2FA())->getTimestamp() + 1);
+});
+
+it('rejects an invalid code without remembering a time step', function (string $code) {
+    $user = User::factory()->create();
+    $secret = app(TotpFactor::class)->setUp($user);
+    app(TotpFactor::class)->confirm($user, totpCode($secret, -1));
+    $lastUsedStep = $user->refresh()->totp_last_used_step;
+
+    expect(app(TotpFactor::class)->verify($user, $code === 'old code' ? totpCode($secret, -10) : $code))->toBeFalse()
+        ->and($user->refresh()->totp_last_used_step)->toBe($lastUsedStep);
+})->with(['old code', 'abcdef', '']);
+
+it('does not verify a code for a secret that is not confirmed', function () {
+    $user = User::factory()->create();
+    $secret = app(TotpFactor::class)->setUp($user);
+
+    expect(app(TotpFactor::class)->verify($user, totpCode($secret)))->toBeFalse()
+        ->and($user->refresh()->totp_last_used_step)->toBeNull();
+});
