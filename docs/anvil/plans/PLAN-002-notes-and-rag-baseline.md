@@ -136,13 +136,13 @@ sequenceDiagram
 - **Depends on:** none
 - **PRD criteria:** 1, 2, 3 (server side), 10 (list)
 - **Specs:**
-  - [ ] Migration `notes` (uuid primary key, `realm_id` non-null FK, `author_id` FK to users, `text`, `visibility`, `origin`, `client_id`, `created_at`; unique `(author_id, client_id)`) passes the realm column schema test; `NoteVisibility` (`shared`, `private`) and `NoteOrigin` (`capture`) enums.
-  - [ ] The `Note` model throws on save of an existing note and on delete; creating a note works.
-  - [ ] `NoteCapture` creates one note in the given realm with author, visibility (default `shared`) and origin `capture`; empty, whitespace-only and over-20,000-character text are rejected with a validation error.
-  - [ ] `NoteCapture` returns the existing note, without creating a second one, when the same author sends a known `client_id` (also with different text); another author with the same `client_id` gets a new note.
-  - [ ] `NoteCapture` refuses a realm the user may not be in (by `RealmAccess`) and creates nothing.
-  - [ ] `POST /notes` (auth) accepts form posts (redirect back with a status message, realm = active realm) and JSON (`client_id`, `text`, `visibility`, `realm_id`; `201` new, `200` replay, `403` foreign realm, `422` invalid); there are no update or delete routes for notes.
-  - [ ] `PermissionFilter` constrains an Eloquent note query to the realm when the user may be in it (none otherwise), returning shared notes plus the user's own private notes, and every note for a global admin.
+  - [x] Migration `notes` (uuid primary key, `realm_id` non-null FK, `author_id` FK to users, `text`, `visibility`, `origin`, `client_id`, `created_at`; unique `(author_id, client_id)`) passes the realm column schema test; `NoteVisibility` (`shared`, `private`) and `NoteOrigin` (`capture`) enums.
+  - [x] The `Note` model throws on save of an existing note and on delete; creating a note works.
+  - [x] `NoteCapture` creates one note in the given realm with author, visibility (default `shared`) and origin `capture`; empty, whitespace-only and over-20,000-character text are rejected with a validation error.
+  - [x] `NoteCapture` returns the existing note, without creating a second one, when the same author sends a known `client_id` (also with different text); another author with the same `client_id` gets a new note.
+  - [x] `NoteCapture` refuses a realm the user may not be in (by `RealmAccess`) and creates nothing.
+  - [x] `POST /notes` (auth) accepts form posts (redirect back with a status message, realm = active realm) and JSON (`client_id`, `text`, `visibility`, `realm_id`; `201` new, `200` replay, `403` foreign realm, `422` invalid); there are no update or delete routes for notes.
+  - [x] `PermissionFilter` constrains an Eloquent note query to the realm when the user may be in it (none otherwise), returning shared notes plus the user's own private notes, and every note for a global admin.
 - **Files:** `database/migrations/2026_12_04_100000_create_notes_table.php`, `app/Models/Note.php`, `database/factories/NoteFactory.php`, `app/Notes/`, `app/Permissions/`, `app/Http/Controllers/Notes/NoteController.php`, `routes/web.php`, `tests/Feature/Notes/`, `tests/Feature/Permissions/`
 
 ### Phase 2: Provider factory and the ollama driver
@@ -276,6 +276,13 @@ Every phase builds on the previous ones (notes → embeddings → search → Ask
 
 | # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
 |---|-------|----------|----------|---------------------------|-------|----|-----|
+| 1 | 1 | Model guard scope | Eloquent `updating`/`deleting` events throw `LogicException` | Spec names save and delete on the model; query-builder bulk updates stay unguarded | detail | Builder | |
+| 2 | 1 | Capture API shape | `NoteCapture::capture(User, Realm, text, visibility, clientId)` returns `CaptureResult(note, created)` | The controller needs created vs replay for 201/200 | detail | Builder | |
+| 3 | 1 | Race on `client_id` | A unique-constraint violation on insert falls back to the existing note | Concurrent syncs of one note stay idempotent | detail | Builder | |
+| 4 | 1 | Form post without active realm | 422 with a `realm_id` error | Plan silent | detail | Builder | |
+| 5 | 1 | JSON without `realm_id` | Falls back to the active realm | Plan silent | detail | Builder | |
+| 6 | 1 | Text trimming | `TrimStrings` trims on HTTP; `NoteCapture` stores text verbatim | Framework default | detail | Builder | |
+| 7 | 1 | `PermissionFilter` API | `notes(User, Realm): Builder` and `apply(Builder, User, Realm): Builder` | Phase 5 adds the Cypher rendering to the same class | detail | Builder | |
 
 ## Amendment Log
 
