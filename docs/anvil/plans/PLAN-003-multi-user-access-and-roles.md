@@ -160,12 +160,12 @@ Every read stays: controller → `ActiveRealmResolver` → `PermissionFilter` (E
 - **Depends on:** Phase 1
 - **PRD criteria:** #3, #4, #9, #11 (logging)
 - **Specs:**
-  - [ ] `MembershipManager::changeRole()` changes a membership's role; `MembershipManager::remove()` deletes it and makes the user's oldest remaining membership the default when the removed one was the default
-  - [ ] `MemberAdministration::changeRole()` lets a global admin change a role in any realm and a realm admin in their own realm (granting `realm_admin` included), and logs `role_changed` with actor, old and new role
-  - [ ] `MemberAdministration` refuses with an `AuthorizationException`, changes nothing and logs nothing when: the actor is not realm admin or global admin; a realm admin acts in another realm; a realm admin changes their own role or removes themselves; a realm admin changes or removes a global admin's membership
-  - [ ] `MemberAdministration::remove()` removes the membership and logs `removed`; the user's notes in that realm stay
-  - [ ] After removal, the user's capture into that realm and a switch to it answer 403, the realm switcher no longer lists it, and the active realm falls back to the new default
-  - [ ] `MemberAdministration::addSubject()` creates a user with a name and no username or password, plus a `reader_own` membership with the given relation, and logs `subject_added`; that user cannot sign in
+  - [x] `MembershipManager::changeRole()` changes a membership's role; `MembershipManager::remove()` deletes it and makes the user's oldest remaining membership the default when the removed one was the default
+  - [x] `MemberAdministration::changeRole()` lets a global admin change a role in any realm and a realm admin in their own realm (granting `realm_admin` included), and logs `role_changed` with actor, old and new role
+  - [x] `MemberAdministration` refuses with an `AuthorizationException`, changes nothing and logs nothing when: the actor is not realm admin or global admin; a realm admin acts in another realm; a realm admin changes their own role or removes themselves; a realm admin changes or removes a global admin's membership
+  - [x] `MemberAdministration::remove()` removes the membership and logs `removed`; the user's notes in that realm stay
+  - [x] After removal, the user's capture into that realm and a switch to it answer 403, the realm switcher no longer lists it, and the active realm falls back to the new default
+  - [x] `MemberAdministration::addSubject()` creates a user with a name and no username or password, plus a `reader_own` membership with the given relation, and logs `subject_added`; that user cannot sign in
 - **Files:** `app/Realms/MembershipManager.php`, `app/Realms/MemberAdministration.php`, `tests/Feature/Realms/MembershipManagerTest.php`, `tests/Feature/Realms/MemberAdministrationTest.php`, `tests/Feature/Realms/MemberRemovalTest.php`
 
 ### Phase 4: Second factor policy for realm admins
@@ -278,6 +278,10 @@ None at approval; the Oracle settles questions during the build.
 | 13 | 4 | How is the one-time factor prompt carried to Account › Security? | `LoginController` flashes `factorPromptSkipUrl`; `SecurityController` reads it and shows the "Skip for now" link to the intended page | Shows exactly once without a middleware; rejected: a middleware with a persisted flag | detail | Builder | |
 | 14 | 4 | Wording of the last-factor refusal | "Global admins and realm admins must keep at least one second factor." | Covers both roles that need a factor | detail | Builder | |
 | 15 | 4 | Existing sign-in tests expected the intended page after sign-in | `LoginTest`, `LoginLockoutTest` and `PendingSecondStepTest` now expect the redirect to `/account/security` for members without a factor; skip link styled as `.account__skip` in `_auth.scss` | New behaviour of the one-time prompt; `_shell.scss` is outside the phase's files | detail | Builder | |
+| 16 | 3 | Shape of the new `MembershipManager` methods | `changeRole(User, Realm, RealmRole): RealmMembership` and `remove(User, Realm): void`, throwing `ModelNotFoundException` without a membership and locking the user row like `add`/`setDefault`; "oldest remaining membership" orders by `created_at`, then `id` | Matches the existing methods; deterministic with equal timestamps | detail | Builder | |
+| 17 | 3 | How the relation reaches a membership | `MembershipManager::add()` gains an optional `?string $relation = null`; Phase 6 accept passes the invited relation the same way | Keeps `MembershipManager` the only writer of memberships | detail | Builder | |
+| 18 | 3 | Shape and authorisation order of `MemberAdministration` | Actor first: `changeRole(actor, member, realm, role)`, `remove(actor, member, realm)`, `addSubject(actor, realm, name, ?relation): User`; authorised before the transaction; a global admin may act on anyone including themselves, a realm admin never on themselves or a global admin | A refusal writes nothing; follows the plan's edge cases | detail | Builder | |
+| 19 | 3 | What the log holds per action | `role_changed`: old and new role; `removed`: old role, new null; `subject_added`: old null, new `reader_own` | The log shows each change before and after | detail | Builder | |
 
 ## Amendment Log
 
