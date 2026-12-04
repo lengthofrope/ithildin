@@ -15,6 +15,9 @@
             <p class="account__notice" role="status">{{ __('Default realm updated.') }}</p>
         @endif
 
+        @if ($realms->isEmpty())
+            <p class="account__lede">{{ __('No realms yet. Create the first one below.') }}</p>
+        @else
         <ul class="account__list">
             @foreach ($realms as $realm)
                 <li class="account__item account__item--stack">
@@ -44,6 +47,7 @@
                 </li>
             @endforeach
         </ul>
+        @endif
 
         <section class="account__section" aria-labelledby="new-realm-title">
             <h2 class="account__heading" id="new-realm-title">{{ __('Create a realm') }}</h2>

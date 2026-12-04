@@ -126,3 +126,22 @@ it('shows a blank rename error at that realm only and keeps the other realms unt
         ->assertDontSee("id=\"realm-error-{$music->id}\"", false)
         ->assertDontSee('id="new-realm-error"', false);
 });
+
+it('shows an empty state instead of an empty list when a global admin has no realms yet', function () {
+    $admin = User::factory()->globalAdmin()->create();
+
+    $this->actingAs($admin)->get('/admin/realms')
+        ->assertOk()
+        ->assertSeeText('No realms yet. Create the first one below.')
+        ->assertDontSee('account__list', false)
+        ->assertSeeText('Create a realm');
+});
+
+it('does not show the empty state once a realm exists', function () {
+    $admin = User::factory()->globalAdmin()->create();
+    Realm::factory()->create(['name' => 'Music']);
+
+    $this->actingAs($admin)->get('/admin/realms')
+        ->assertOk()
+        ->assertDontSeeText('No realms yet.');
+});
