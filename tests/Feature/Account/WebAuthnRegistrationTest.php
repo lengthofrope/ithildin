@@ -79,20 +79,6 @@ it('removes a security key of the signed-in user but not one of another user', f
     expect(WebAuthnCredential::query()->pluck('id')->all())->toBe([$foreign->id]);
 });
 
-/**
- * Register a security key for the signed-in user through the endpoints and return the stored credential.
- */
-function registeredCredential(User $user): WebAuthnCredential
-{
-    $options = test()->postJson('/account/security/webauthn/options')->json();
-    $id = test()->postJson('/account/security/webauthn', [
-        'name' => 'Key of '.$user->username,
-        'credential' => (new FakeAuthenticator())->attest($options),
-    ])->assertCreated()->json('id');
-
-    return WebAuthnCredential::query()->findOrFail($id);
-}
-
 it('rejects malformed credential JSON at registration instead of failing the request', function (array $credential) {
     $this->actingAs(User::factory()->create())->postJson('/account/security/webauthn/options');
 
