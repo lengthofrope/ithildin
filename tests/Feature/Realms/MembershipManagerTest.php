@@ -89,3 +89,77 @@ it('makes the realm created by a global admin their default when it is their fir
     expect(RealmMembership::where('realm_id', $first->id)->sole()->is_default)->toBeTrue();
     expect(RealmMembership::where('realm_id', $second->id)->sole()->is_default)->toBeFalse();
 });
+
+it('changes the role of a membership', function () {
+    $user = User::factory()->create();
+    $realm = Realm::factory()->create();
+    $manager = app(MembershipManager::class);
+    $manager->add($user, $realm, RealmRole::ReaderAll);
+
+    $membership = $manager->changeRole($user, $realm, RealmRole::RealmAdmin);
+
+    expect($membership->role)->toBe(RealmRole::RealmAdmin);
+    expect(RealmMembership::where('user_id', $user->id)->where('realm_id', $realm->id)->sole()->role)
+        ->toBe(RealmRole::RealmAdmin);
+});
+
+it('leaves other memberships alone when changing a role', function () {
+    $user = User::factory()->create();
+    $realm = Realm::factory()->create();
+    $manager = app(MembershipManager::class);
+    $manager->add($user, $realm, RealmRole::ReaderAll);
+    $elsewhere = $manager->add($user, Realm::factory()->create(), RealmRole::ReaderAll);
+    $colleague = $manager->add(User::factory()->create(), $realm, RealmRole::ReaderAll);
+
+    $manager->changeRole($user, $realm, RealmRole::Contributor);
+
+    expect($elsewhere->fresh()->role)->toBe(RealmRole::ReaderAll);
+    expect($colleague->fresh()->role)->toBe(RealmRole::ReaderAll);
+});
+
+it('refuses to change the role in a realm without membership', function () {
+    expect(fn () => app(MembershipManager::class)->changeRole(User::factory()->create(), Realm::factory()->create(), RealmRole::Contributor))
+        ->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class);
+});
+
+it('removes a membership that was not the default and keeps the default', function () {
+    $user = User::factory()->create();
+    $manager = app(MembershipManager::class);
+    $default = $manager->add($user, Realm::factory()->create(), RealmRole::ReaderOwn);
+    $other = $manager->add($user, Realm::factory()->create(), RealmRole::ReaderOwn);
+
+    $manager->remove($user, $other->realm);
+
+    expect(RealmMembership::find($other->id))->toBeNull();
+    expect($default->fresh()->is_default)->toBeTrue();
+});
+
+it('makes the oldest remaining membership the default when the default is removed', function () {
+    $user = User::factory()->create();
+    $manager = app(MembershipManager::class);
+    $default = $manager->add($user, Realm::factory()->create(), RealmRole::ReaderOwn);
+    $oldest = $manager->add($user, Realm::factory()->create(), RealmRole::ReaderOwn);
+    $newest = $manager->add($user, Realm::factory()->create(), RealmRole::ReaderOwn);
+    $oldest->forceFill(['created_at' => now()->subDays(2)])->save();
+    $newest->forceFill(['created_at' => now()->subDay()])->save();
+
+    $manager->remove($user, $default->realm);
+
+    expect($oldest->fresh()->is_default)->toBeTrue();
+    expect($newest->fresh()->is_default)->toBeFalse();
+});
+
+it('leaves a user without memberships when their only one is removed', function () {
+    $user = User::factory()->create();
+    $manager = app(MembershipManager::class);
+    $only = $manager->add($user, Realm::factory()->create(), RealmRole::ReaderOwn);
+
+    $manager->remove($user, $only->realm);
+
+    expect(RealmMembership::where('user_id', $user->id)->exists())->toBeFalse();
+});
+
+it('refuses to remove a membership that does not exist', function () {
+    expect(fn () => app(MembershipManager::class)->remove(User::factory()->create(), Realm::factory()->create()))
+        ->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class);
+});

@@ -41,9 +41,7 @@ class MembershipManager
         return DB::transaction(function () use ($user, $realm): RealmMembership {
             $this->lockMemberships($user);
 
-            $membership = RealmMembership::where('user_id', $user->id)
-                ->where('realm_id', $realm->id)
-                ->firstOrFail();
+            $membership = $this->membership($user, $realm);
 
             RealmMembership::where('user_id', $user->id)
                 ->where('is_default', true)
@@ -54,6 +52,60 @@ class MembershipManager
 
             return $membership;
         });
+    }
+
+    /**
+     * Give the user another role in a realm they are a member of.
+     *
+     * @throws \Illuminate\Database\Eloquent\ModelNotFoundException when the user is not a member of the realm
+     */
+    public function changeRole(User $user, Realm $realm, RealmRole $role): RealmMembership
+    {
+        return DB::transaction(function () use ($user, $realm, $role): RealmMembership {
+            $this->lockMemberships($user);
+
+            $membership = $this->membership($user, $realm);
+            $membership->update(['role' => $role]);
+
+            return $membership;
+        });
+    }
+
+    /**
+     * Remove the user from a realm; when it was their default, their oldest remaining membership becomes the default.
+     *
+     * @throws \Illuminate\Database\Eloquent\ModelNotFoundException when the user is not a member of the realm
+     */
+    public function remove(User $user, Realm $realm): void
+    {
+        DB::transaction(function () use ($user, $realm): void {
+            $this->lockMemberships($user);
+
+            $membership = $this->membership($user, $realm);
+            $membership->delete();
+
+            if (! $membership->is_default) {
+                return;
+            }
+
+            RealmMembership::where('user_id', $user->id)
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->first()
+                ?->update(['is_default' => true]);
+        });
+    }
+
+    /**
+     * The user's membership of the realm.
+     *
+     * @throws \Illuminate\Database\Eloquent\ModelNotFoundException when the user is not a member of the realm
+     */
+    private function membership(User $user, Realm $realm): RealmMembership
+    {
+        return RealmMembership::where('user_id', $user->id)
+            ->where('realm_id', $realm->id)
+            ->firstOrFail();
     }
 
     /**
