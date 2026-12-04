@@ -38,3 +38,21 @@ it('shows factor setup to a global admin who passed the password step without a 
 it('sends a visitor without a pending password step from factor setup back to sign-in', function () {
     $this->get('/login/setup')->assertRedirect('/login');
 });
+
+it('sends a global admin pending factor setup from every other route back to setup', function (string $method, string $uri) {
+    adminPastPasswordStepWithoutFactor();
+
+    $this->call($method, $uri)->assertRedirect('/login/setup');
+    $this->assertGuest();
+})->with([
+    'home' => ['GET', '/'],
+    'sign-in form' => ['GET', '/login'],
+    'second step' => ['GET', '/login/verify'],
+    'password step' => ['POST', '/login'],
+]);
+
+it('keeps the health check reachable while factor setup is pending', function () {
+    adminPastPasswordStepWithoutFactor();
+
+    $this->get('/up')->assertOk();
+});
