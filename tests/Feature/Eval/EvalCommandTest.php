@@ -218,6 +218,16 @@ it('fails without touching anything when there is no global admin', function () 
         ->and(Realm::where('name', EvalFixtureLoader::REALM_NAME)->exists())->toBeFalse();
 });
 
+it('fails with the message on one line and stores no run when no query model is enabled', function () {
+    ModelRoleDefault::where('role', ModelRole::Query)->delete();
+
+    $this->artisan('ithildin:eval')
+        ->expectsOutput('No enabled model is configured for the query role.')
+        ->assertFailed();
+
+    expect(EvalRun::count())->toBe(0);
+});
+
 it('fails and names the fixture notes that could not be embedded', function () {
     $this->fakeModels()->failEmbeddingsWith(new ModelTimeout('Embeddings model timed out.'));
 

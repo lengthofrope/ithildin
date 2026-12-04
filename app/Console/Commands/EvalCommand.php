@@ -4,6 +4,8 @@ namespace App\Console\Commands;
 
 use App\Eval\EvalRunner;
 use App\Eval\EvalRunSummary;
+use App\ModelProviders\Exceptions\ModelCapabilityMissing;
+use App\ModelProviders\Exceptions\ModelNotConfigured;
 use App\Models\EvalRun;
 use App\Models\User;
 use Illuminate\Console\Command;
@@ -18,7 +20,7 @@ class EvalCommand extends Command
     protected $description = 'Run the eval questions through RAG and store the run';
 
     /**
-     * Run the eval as the first global admin and print the run's settings and recall@k per type; exits non-zero when there is no global admin, a fixture note could not be embedded or a question could not be answered.
+     * Run the eval as the first global admin and print the run's settings and recall@k per type; exits non-zero when there is no global admin, no usable model serves a role, a fixture note could not be embedded or a question could not be answered.
      */
     public function handle(EvalRunner $runner): int
     {
@@ -29,7 +31,13 @@ class EvalCommand extends Command
             return self::FAILURE;
         }
 
-        $run = $runner->run($owner, (bool) $this->option('baseline'));
+        try {
+            $run = $runner->run($owner, (bool) $this->option('baseline'));
+        } catch (ModelNotConfigured | ModelCapabilityMissing $failure) {
+            $this->error($failure->getMessage());
+
+            return self::FAILURE;
+        }
 
         $this->print($run);
 
