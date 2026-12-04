@@ -15,6 +15,9 @@ return [
         'recovery_codes',
         'webauthn_credentials',
         'trusted_devices',
+        'model_providers',
+        'provider_models',
+        'model_role_defaults',
     ],
 
     'login_lockout_seconds' => 300,
