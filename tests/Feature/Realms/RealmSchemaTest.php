@@ -175,3 +175,40 @@ it('defaults the relation of a membership to null', function () {
 
     expect(DB::table('realm_memberships')->value('relation'))->toBeNull();
 });
+
+it('keeps a membership event when its actor is deleted, clearing the actor', function () {
+    $actor = insertUser('bas');
+    $subject = insertUser('sam');
+    $realm = insertRealm('Family');
+    DB::table('membership_events')->insert([
+        'realm_id' => $realm,
+        'actor_id' => $actor,
+        'subject_id' => $subject,
+        'action' => 'role_changed',
+        'old_role' => 'reader_all',
+        'new_role' => 'contributor',
+    ]);
+
+    DB::table('users')->where('id', $actor)->delete();
+
+    $event = DB::table('membership_events')->first();
+
+    expect($event->actor_id)->toBeNull()
+        ->and($event->subject_id)->toBe($subject)
+        ->and($event->created_at)->not->toBeNull();
+});
+
+it('removes the membership events of a deleted realm', function () {
+    $realm = insertRealm('Family');
+    DB::table('membership_events')->insert([
+        'realm_id' => $realm,
+        'actor_id' => insertUser('bas'),
+        'subject_id' => insertUser('sam'),
+        'action' => 'removed',
+        'old_role' => 'contributor',
+    ]);
+
+    DB::table('realms')->where('id', $realm)->delete();
+
+    expect(DB::table('membership_events')->count())->toBe(0);
+});
