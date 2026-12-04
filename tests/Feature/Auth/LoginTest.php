@@ -38,8 +38,10 @@ it('does not flash the password back to the form', function () {
     expect(session()->getOldInput('password'))->toBeNull();
 });
 
-it('signs in with the correct password', function () {
+it('signs a non-admin without factors in directly with a new session', function () {
     $user = User::factory()->create(['username' => 'frodo']);
+    $this->withSession(['visited' => true]);
+    $sessionIdBefore = session()->getId();
 
     $this->post('/login', [
         'username' => 'frodo',
@@ -47,4 +49,5 @@ it('signs in with the correct password', function () {
     ])->assertRedirect('/');
 
     $this->assertAuthenticatedAs($user);
+    expect(session()->getId())->not->toBe($sessionIdBefore);
 });
