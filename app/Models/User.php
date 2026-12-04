@@ -11,12 +11,25 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['username', 'password'])]
+/**
+ * A person known to the app: a member who signs in with a username and password, or a subject-only member with only a name.
+ */
+#[Fillable(['name', 'username', 'password'])]
 #[Hidden(['password', 'remember_token', 'totp_secret'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    /**
+     * Name a user without a name after their username, as the migration did for existing users.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (User $user): void {
+            $user->name ??= $user->username;
+        });
+    }
 
     /**
      * The security keys and passkeys the user registered, oldest first.
@@ -37,6 +50,7 @@ class User extends Authenticatable
     {
         return [
             'is_global_admin' => 'boolean',
+            'last_active_at' => 'datetime',
             'totp_secret' => 'encrypted',
             'totp_confirmed_at' => 'datetime',
             'totp_last_used_step' => 'integer',
