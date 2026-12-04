@@ -6,7 +6,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Ithildin is a self-hosted personal knowledge graph: free-text notes are captured, turned into a Neo4j graph through LLM extraction plus human review, and queried in natural language with cited sources.
 
-The repository is **pre-code**: it holds only the briefing and the design export. There are no build, lint or test commands yet. When the Laravel app is scaffolded, replace this section with the real commands (Docker Compose, artisan, test runner, single-test invocation, eval command).
+Laravel 13 on PHP 8.5 at the repository root, run in Docker Compose (FrankenPHP serves HTTPS on the LAN). Setup from scratch: [docs/operations/setup.md](docs/operations/setup.md). Every command goes through the `Makefile` (`make help` lists them):
+
+| Task | Command |
+|------|---------|
+| Start / stop the stack | `make up` / `make down`; health with `make ps` |
+| Logs, shell | `make logs S=app`, `make shell` |
+| Artisan, migrations | `make artisan CMD="migrate:status"`, `make migrate` |
+| Full test suite (Pest, throwaway `ithildin_test` + `neo4j-test`) | `make test` (= `docker compose --profile test run --rm test`) |
+| Single test or file | `make test-filter F="HealthTest"` |
+| New `.env`, LAN certificate | `make init-env HOST=lpt-bdk.local IP=192.168.1.52`, `make certs` |
+| GPU check | `make gpu` |
+
+Never run Pest on the host: the suite only works inside the `test` profile, which cannot reach the development database or the `neo4j` host. The eval command arrives with roadmap phase 1 (PRD-002).
 
 - [docs/briefing/ithildin-project-briefing.md](docs/briefing/ithildin-project-briefing.md) is the source of truth for scope, data model, roles and roadmap. Read the relevant section before designing anything.
 - [docs/design/](docs/design/) is an exported design canvas (13 artboards: mobile Capture/Review/Ask/Import, desktop Home/Review, admin Users/Models/Realms, sign-in with MFA and security keys). View it with `python3 -I -m http.server` inside that folder and open a `.dc.html` file. `_runtime/` is the viewer, not design.
