@@ -19,10 +19,10 @@ class CouldNotAnswer extends RuntimeException
     }
 
     /**
-     * A model call needed for the answer failed.
+     * A model needed for the answer is not configured or could not be called.
      */
     public static function callFailed(Throwable $failure): self
     {
-        return new self('A model call failed while answering: '.$failure->getMessage(), previous: $failure);
+        return new self('A model needed for the answer is unavailable: '.$failure->getMessage(), previous: $failure);
     }
 }

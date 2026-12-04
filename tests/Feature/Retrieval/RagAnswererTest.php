@@ -1,9 +1,11 @@
 <?php
 
 use App\ModelProviders\Exceptions\ModelHttpError;
+use App\ModelProviders\Exceptions\ModelNotConfigured;
 use App\ModelProviders\Exceptions\ModelTimeout;
 use App\ModelProviders\ModelRole;
 use App\Models\ModelCall;
+use App\Models\ModelRoleDefault;
 use App\Models\Note;
 use App\Models\Realm;
 use App\Models\User;
@@ -159,3 +161,11 @@ it('gives a typed failure when the question cannot be embedded', function () {
 
     app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live');
 })->throws(CouldNotAnswer::class);
+
+it('gives a typed failure that keeps the cause when the realm has no usable query model', function () {
+    embeddedAskNote('Anna lives in Utrecht');
+    ModelRoleDefault::query()->where('role', ModelRole::Query)->delete();
+
+    expect(fn () => app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live'))
+        ->toThrow(fn (CouldNotAnswer $failure) => expect($failure->getPrevious())->toBeInstanceOf(ModelNotConfigured::class));
+});

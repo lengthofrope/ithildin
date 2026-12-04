@@ -3,6 +3,8 @@
 namespace App\Retrieval;
 
 use App\ModelProviders\Exceptions\ModelCallFailed;
+use App\ModelProviders\Exceptions\ModelCapabilityMissing;
+use App\ModelProviders\Exceptions\ModelNotConfigured;
 use App\ModelProviders\ModelClientFactory;
 use App\ModelProviders\ModelRole;
 use App\Models\Note;
@@ -47,20 +49,22 @@ class RagAnswerer
     /**
      * Retrieve the notes for the question, send only those (read through the permission filter) to the realm's query model and keep only the citations among them; with no visible note above the threshold, answer "no matching notes" without calling the query model.
      *
-     * @throws CouldNotAnswer when the question cannot be embedded, the query model cannot be called or it replies without a usable answer
+     * @throws CouldNotAnswer when the realm has no usable embeddings or query model, the question cannot be embedded, the query model cannot be called or it replies without a usable answer
      */
     public function ask(User $user, Realm $realm, string $question): Answer
     {
         try {
             return $this->answer($user, $realm, $question);
-        } catch (ModelCallFailed $failure) {
+        } catch (ModelCallFailed|ModelNotConfigured|ModelCapabilityMissing $failure) {
             throw CouldNotAnswer::callFailed($failure);
         }
     }
 
     /**
-     * Retrieve, filter and ask as described on ask(), letting a failed model call through.
+     * Retrieve, filter and ask as described on ask(), letting a missing model or a failed model call through.
      *
+     * @throws ModelNotConfigured when the realm has no embeddings or query model
+     * @throws ModelCapabilityMissing when the resolved model lacks the role's capability
      * @throws ModelCallFailed when a model call fails
      * @throws CouldNotAnswer when the query model replies without a usable answer
      */
