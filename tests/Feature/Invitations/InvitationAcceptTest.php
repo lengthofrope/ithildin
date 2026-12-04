@@ -74,3 +74,29 @@ it('answers an unusable token with the no longer valid page and creates nothing'
     $this->assertGuest();
     expect(User::query()->where('username', 'sam')->exists())->toBeFalse();
 });
+
+it('refuses a password confirmation that does not match and leaves the invitation usable', function () {
+    $token = acceptPageToken();
+
+    $this->from("/invitations/{$token}")
+        ->post("/invitations/{$token}", [...acceptPageForm(), 'password_confirmation' => 'something-else-entirely'])
+        ->assertRedirect("/invitations/{$token}")
+        ->assertSessionHasErrors('password');
+
+    $this->assertGuest();
+    expect(User::query()->where('username', 'sam')->exists())->toBeFalse()
+        ->and(Invitation::query()->sole()->isUsable())->toBeTrue();
+});
+
+it('shows a taken username as a form error and leaves the invitation usable', function () {
+    $token = acceptPageToken();
+    User::factory()->create(['username' => 'sam']);
+
+    $this->from("/invitations/{$token}")
+        ->post("/invitations/{$token}", acceptPageForm())
+        ->assertRedirect("/invitations/{$token}")
+        ->assertSessionHasErrors('username');
+
+    $this->assertGuest();
+    expect(Invitation::query()->sole()->isUsable())->toBeTrue();
+});

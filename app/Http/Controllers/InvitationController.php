@@ -53,7 +53,7 @@ class InvitationController extends Controller
     {
         $credentials = $request->validate([
             'username' => ['required', 'string'],
-            'password' => ['required', 'string'],
+            'password' => ['required', 'string', 'confirmed'],
         ]);
 
         try {
