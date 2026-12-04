@@ -214,7 +214,7 @@ sequenceDiagram
 - **Specs:**
   - [x] `PermissionFilter` renders a Cypher condition with parameters for a chunk alias (realm, visibility, author, global admin) that matches the Eloquent rule, and a match-nothing condition for a realm the user may not be in.
   - [x] `NoteSearch` returns the top-k notes in the active realm by exact cosine similarity over permitted chunks of the realm's current embeddings model (best chunk per note, threshold applied), with score and chunk; ADR for exact search instead of a vector index.
-  - [ ] Realm isolation: a realm B note with exactly the question's text is never returned in realm A, also when realm A has no other notes.
+  - [x] Realm isolation: a realm B note with exactly the question's text is never returned in realm A, also when realm A has no other notes.
   - [ ] Private notes: another user's private note that matches best is not returned; its author and a global admin do get it.
   - [ ] Chunks embedded with a model other than the realm's current one are ignored.
   - [ ] After `ithildin:rebuild-notes`, a fixed question returns the same top-k ids in the same order as before.
