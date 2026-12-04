@@ -48,7 +48,7 @@ return [
         'document_prefix' => 'search_document: ',
         'query_prefix' => 'search_query: ',
         'chat_model' => env('OLLAMA_CHAT_MODEL', 'qwen3:4b'),
-        'chat_context_size' => (int) env('OLLAMA_CHAT_CONTEXT_SIZE', 32768),
+        'chat_context_size' => (int) env('OLLAMA_CHAT_CONTEXT_SIZE', 8192),
     ],
 
     'retrieval' => [
