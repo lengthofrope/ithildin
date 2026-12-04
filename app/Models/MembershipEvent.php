@@ -9,9 +9,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * One logged membership change: who changed whose membership in which realm, how, and the role before and after.
+ * One logged membership change: who changed whose membership in which realm, how, through which invitation, and the role before and after.
  */
-#[Fillable(['realm_id', 'actor_id', 'subject_id', 'action', 'old_role', 'new_role'])]
+#[Fillable(['realm_id', 'actor_id', 'subject_id', 'invitation_id', 'action', 'old_role', 'new_role'])]
 class MembershipEvent extends Model
 {
     public const UPDATED_AT = null;
@@ -37,13 +37,23 @@ class MembershipEvent extends Model
     }
 
     /**
-     * The user whose membership changed.
+     * The user whose membership changed, or null for an invitation to a person without a user row yet.
      *
      * @return BelongsTo<User, $this>
      */
     public function subject(): BelongsTo
     {
         return $this->belongsTo(User::class, 'subject_id');
+    }
+
+    /**
+     * The invitation the change belongs to, or null for changes outside an invitation.
+     *
+     * @return BelongsTo<Invitation, $this>
+     */
+    public function invitation(): BelongsTo
+    {
+        return $this->belongsTo(Invitation::class);
     }
 
     /**

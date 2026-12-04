@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Invitation;
 use App\Models\MembershipEvent;
 use App\Models\Realm;
 use App\Models\User;
@@ -48,4 +49,50 @@ it('stores an event without roles', function () {
 it('names the six membership actions as the log stores them', function () {
     expect(array_map(fn (MembershipAction $action) => $action->value, MembershipAction::cases()))
         ->toBe(['subject_added', 'invited', 'invitation_revoked', 'joined', 'role_changed', 'removed']);
+});
+
+it('stores an invitation event without a subject user and links it to the invitation', function () {
+    $realm = Realm::factory()->create();
+    $actor = User::factory()->create();
+    $invitation = Invitation::create([
+        'realm_id' => $realm->id,
+        'role' => RealmRole::Contributor,
+        'name' => 'Sam',
+        'inviter_id' => $actor->id,
+        'token_hash' => hash('sha256', 'plain-token'),
+        'expires_at' => now()->addDays(7),
+    ]);
+
+    $event = MembershipEvent::create([
+        'realm_id' => $realm->id,
+        'actor_id' => $actor->id,
+        'subject_id' => null,
+        'invitation_id' => $invitation->id,
+        'action' => MembershipAction::Invited,
+        'new_role' => RealmRole::Contributor,
+    ])->fresh();
+
+    expect($event->subject)->toBeNull()
+        ->and($event->invitation->is($invitation))->toBeTrue();
+});
+
+it('keeps the event when its invitation is deleted', function () {
+    $realm = Realm::factory()->create();
+    $invitation = Invitation::create([
+        'realm_id' => $realm->id,
+        'role' => RealmRole::Contributor,
+        'name' => 'Sam',
+        'token_hash' => hash('sha256', 'plain-token'),
+        'expires_at' => now()->addDays(7),
+    ]);
+    $event = MembershipEvent::create([
+        'realm_id' => $realm->id,
+        'invitation_id' => $invitation->id,
+        'action' => MembershipAction::Invited,
+        'new_role' => RealmRole::Contributor,
+    ]);
+
+    $invitation->delete();
+
+    expect($event->fresh()->invitation_id)->toBeNull();
 });
