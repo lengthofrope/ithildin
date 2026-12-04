@@ -21,19 +21,19 @@ use Throwable;
  */
 class EvalRunner
 {
-    public const QUESTIONS_PATH = 'evals/questions.json';
-
     /**
      * @param  EvalFixtureLoader  $fixtures  puts the fixture notes into the realm "Eval"
      * @param  NoteEmbedder  $embedder  embeds a single note
      * @param  RagAnswerer  $answerer  answers a question from the retrieved notes
      * @param  ModelClientFactory  $models  the single entry point for model clients
+     * @param  EvalQuestions  $questions  the questions to ask
      */
     public function __construct(
         private readonly EvalFixtureLoader $fixtures,
         private readonly NoteEmbedder $embedder,
         private readonly RagAnswerer $answerer,
         private readonly ModelClientFactory $models,
+        private readonly EvalQuestions $questions,
     ) {}
 
     /**
@@ -55,7 +55,7 @@ class EvalRunner
             'started_at' => now(),
         ]);
 
-        foreach ($this->questions() as $question) {
+        foreach ($this->questions->all() as $question) {
             $run->answers()->create([
                 'realm_id' => $realm->id,
                 'question_id' => $question['id'],
@@ -126,17 +126,5 @@ class EvalRunner
                 $this->embedder->markFailed($note, $failure, 1);
             }
         }
-    }
-
-    /**
-     * Decode the eval questions.
-     *
-     * @return list<array{id: string, type: string, question: string, expected_answer: string, expected_note_ids: list<string>}>
-     *
-     * @throws \JsonException when the questions file is not valid JSON
-     */
-    private function questions(): array
-    {
-        return json_decode(file_get_contents(base_path(self::QUESTIONS_PATH)), true, flags: JSON_THROW_ON_ERROR);
     }
 }
