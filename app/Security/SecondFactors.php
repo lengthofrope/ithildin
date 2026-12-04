@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Security;
+
+use App\Models\User;
+use App\Models\WebAuthnCredential;
+use Closure;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Knows which second factors a user has confirmed; the one place that decides whether
+ * the password step must be followed by a second step, and that a global admin keeps one.
+ */
+class SecondFactors
+{
+    /**
+     * Tell whether the user has at least one confirmed second factor: confirmed TOTP or a registered
+     * security key.
+     */
+    public function hasConfirmed(User $user): bool
+    {
+        return $user->totp_confirmed_at !== null
+            || WebAuthnCredential::query()->where('user_id', $user->getKey())->exists();
+    }
+
+    /**
+     * Run a change that may take away one of the user's confirmed factors, and undo it when it would leave
+     * a global admin who had a confirmed factor without one. The user's row stays locked meanwhile, so two
+     * concurrent removals cannot each leave the other's factor as the last one and then both succeed. After a
+     * refusal the user model is reloaded, so it shows the stored factors rather than the undone change.
+     *
+     * @template TResult
+     *
+     * @param Closure(): TResult $change the removal or reset to run
+     * @param string $field the input field the refusal is reported on
+     *
+     * @return TResult what the change returned
+     *
+     * @throws ValidationException when the change would leave a global admin without a confirmed factor
+     */
+    public function keepingOneForGlobalAdmin(User $user, string $field, Closure $change): mixed
+    {
+        try {
+            return DB::transaction(function () use ($user, $field, $change) {
+                User::query()->whereKey($user->getKey())->lockForUpdate()->first();
+                $user->refresh();
+                $hadConfirmed = $this->hasConfirmed($user);
+
+                $result = $change();
+
+                if ($user->is_global_admin && $hadConfirmed && ! $this->hasConfirmed($user->refresh())) {
+                    throw ValidationException::withMessages([
+                        $field => __('A global admin must keep at least one second factor.'),
+                    ]);
+                }
+
+                return $result;
+            });
+        } catch (ValidationException $refusal) {
+            $user->refresh();
+
+            throw $refusal;
+        }
+    }
+}

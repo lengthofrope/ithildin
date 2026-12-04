@@ -1,0 +1,66 @@
+<?php
+
+use App\Http\Controllers\Account\RecoveryCodeController;
+use App\Http\Controllers\Account\SecurityController;
+use App\Http\Controllers\Account\TotpController;
+use App\Http\Controllers\Account\TrustedDeviceController;
+use App\Http\Controllers\Account\WebAuthnCredentialController;
+use App\Http\Controllers\Admin\RealmController;
+use App\Http\Controllers\Auth\FactorSetupController;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\LogoutController;
+use App\Http\Controllers\Auth\RecoveryCodeVerificationController;
+use App\Http\Controllers\Auth\SecondStepController;
+use App\Http\Controllers\Auth\TotpSetupController;
+use App\Http\Controllers\Auth\TotpVerificationController;
+use App\Http\Controllers\Auth\WebAuthnSetupController;
+use App\Http\Controllers\Auth\WebAuthnVerificationController;
+use App\Http\Controllers\DefaultRealmController;
+use App\Http\Controllers\Pwa\ManifestController;
+use App\Http\Controllers\Pwa\ServiceWorkerController;
+use App\Http\Controllers\RealmSwitchController;
+use Illuminate\Support\Facades\Route;
+
+Route::view('/', 'home')->name('home');
+Route::view('/offline', 'offline')->name('offline');
+Route::get('/manifest.webmanifest', [ManifestController::class, 'show'])->name('pwa.manifest');
+Route::get('/sw.js', [ServiceWorkerController::class, 'show'])->name('pwa.service-worker');
+
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [LoginController::class, 'create'])->name('login');
+    Route::post('/login', [LoginController::class, 'store'])->name('login.store');
+    Route::get('/login/verify', [SecondStepController::class, 'create'])->name('login.verify');
+    Route::post('/login/verify/totp', [TotpVerificationController::class, 'store'])->name('login.verify.totp');
+    Route::post('/login/verify/recovery-code', [RecoveryCodeVerificationController::class, 'store'])->name('login.verify.recovery-code');
+    Route::post('/login/verify/webauthn/options', [WebAuthnVerificationController::class, 'options'])->name('login.verify.webauthn.options');
+    Route::post('/login/verify/webauthn', [WebAuthnVerificationController::class, 'store'])->name('login.verify.webauthn');
+    Route::get('/login/setup', [FactorSetupController::class, 'create'])->name('login.setup');
+    Route::post('/login/setup/totp', [TotpSetupController::class, 'store'])->name('login.setup.totp');
+    Route::post('/login/setup/totp/confirm', [TotpSetupController::class, 'confirm'])->name('login.setup.totp.confirm');
+    Route::post('/login/setup/webauthn/options', [WebAuthnSetupController::class, 'options'])->name('login.setup.webauthn.options');
+    Route::post('/login/setup/webauthn', [WebAuthnSetupController::class, 'store'])->name('login.setup.webauthn');
+});
+
+Route::post('/realm', [RealmSwitchController::class, 'store'])->middleware('auth')->name('realm.switch');
+Route::put('/realm/default', [DefaultRealmController::class, 'update'])->middleware('auth')->name('realm.default');
+
+Route::middleware('auth')->prefix('admin/realms')->name('admin.realms.')->group(function () {
+    Route::get('/', [RealmController::class, 'index'])->name('index');
+    Route::post('/', [RealmController::class, 'store'])->name('store');
+    Route::patch('/{realm}', [RealmController::class, 'update'])->whereNumber('realm')->name('update');
+});
+
+Route::post('/logout', [LogoutController::class, 'destroy'])->name('logout');
+
+Route::middleware('auth')->prefix('account/security')->name('account.')->group(function () {
+    Route::get('/', [SecurityController::class, 'show'])->name('security.show');
+    Route::get('/totp', [TotpController::class, 'show'])->name('totp.show');
+    Route::post('/totp', [TotpController::class, 'store'])->name('totp.store');
+    Route::post('/totp/confirm', [TotpController::class, 'confirm'])->name('totp.confirm');
+    Route::get('/recovery-codes', [RecoveryCodeController::class, 'show'])->name('recovery-codes.show');
+    Route::post('/recovery-codes', [RecoveryCodeController::class, 'store'])->name('recovery-codes.store');
+    Route::post('/webauthn/options', [WebAuthnCredentialController::class, 'options'])->name('webauthn.options');
+    Route::post('/webauthn', [WebAuthnCredentialController::class, 'store'])->name('webauthn.store');
+    Route::delete('/webauthn/{credential}', [WebAuthnCredentialController::class, 'destroy'])->whereNumber('credential')->name('webauthn.destroy');
+    Route::delete('/trusted-devices', [TrustedDeviceController::class, 'destroy'])->name('trusted-devices.destroy');
+});

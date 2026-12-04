@@ -6,4 +6,4 @@ This directory contains implementation plans for the project. Each plan captures
 
 | # | Title | Status | Date |
 |---|-------|--------|------|
-| [PLAN-001](PLAN-001-foundation.md) | Foundation: stack, sign-in and realms | Approved | 2026-12-04 |
+| [PLAN-001](archive/PLAN-001-foundation.md) | Foundation: stack, sign-in and realms | Complete | 2026-12-04 |

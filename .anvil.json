@@ -16,5 +16,19 @@
     "index": "docs/anvil/.private/index",
     "handoff": "docs/anvil/.private/session-handoff.md",
     "backlog": "docs/anvil/BACKLOG.md"
+  },
+  "stack": {
+    "test_command": "docker compose --profile test run --rm test"
+  },
+  "git": {
+    "commit_format_example": "PLAN-001 | Add realm switcher"
+  },
+  "lanes": {
+    "test_command": "make test-lane SLOT={slot} F={filter}",
+    "setup": "make test-lane-dbs && docker compose --profile test run --rm --no-deps test composer install -q",
+    "copy": [
+      ".env"
+    ],
+    "max": 3
   }
 }

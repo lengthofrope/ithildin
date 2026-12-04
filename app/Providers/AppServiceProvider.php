@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Providers;
+
+use App\Graph\Neo4jConnection;
+use App\Health\ServiceHealthCheck;
+use App\View\Composers\RealmSwitcherComposer;
+use Illuminate\Foundation\Events\DiagnosingHealth;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\View;
+use Illuminate\Support\ServiceProvider;
+
+/**
+ * Registers the application's own services and listeners.
+ */
+class AppServiceProvider extends ServiceProvider
+{
+    /**
+     * Register any application services.
+     */
+    public function register(): void
+    {
+        $this->app->singleton(Neo4jConnection::class, fn () => new Neo4jConnection(
+            (string) config('ithildin.neo4j.uri'),
+            (string) config('ithildin.neo4j.username'),
+            (string) config('ithildin.neo4j.password'),
+            (float) config('ithildin.neo4j.timeout'),
+        ));
+    }
+
+    /**
+     * Bootstrap any application services.
+     */
+    public function boot(): void
+    {
+        Event::listen(DiagnosingHealth::class, ServiceHealthCheck::class);
+        View::composer('layouts.partials.realm-switcher', RealmSwitcherComposer::class);
+    }
+}

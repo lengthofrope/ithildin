@@ -1,0 +1,15 @@
+@use 'fonts';
+@use 'tokens';
+@use 'shell';
+@use 'auth';
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+body {
+    background: var(--surface-page);
+    color: var(--text-body);
+}

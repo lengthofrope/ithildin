@@ -6,7 +6,23 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Ithildin is a self-hosted personal knowledge graph: free-text notes are captured, turned into a Neo4j graph through LLM extraction plus human review, and queried in natural language with cited sources.
 
-The repository is **pre-code**: it holds only the briefing and the design export. There are no build, lint or test commands yet. When the Laravel app is scaffolded, replace this section with the real commands (Docker Compose, artisan, test runner, single-test invocation, eval command).
+Laravel 13 on PHP 8.5 at the repository root, run in Docker Compose (FrankenPHP serves HTTPS on the LAN). Setup from scratch: [docs/operations/setup.md](docs/operations/setup.md). Every command goes through the `Makefile` (`make help` lists them):
+
+| Task | Command |
+|------|---------|
+| Start / stop the stack | `make up` / `make down`; health with `make ps` |
+| Logs, shell | `make logs S=app`, `make shell` |
+| Artisan, Composer, npm | `make artisan migrate:status`, `make composer require foo/bar`, `make npm install`; options after `--` (`make artisan -- migrate --seed`); anything with `=` only through `CMD="route:list --path=up"` |
+| Migrations | `make migrate` |
+| Frontend assets (Vite; `/`, `/offline` and `/sw.js` need `public/build`) | `make assets` installs and builds; `make npm run build` for any other npm command |
+| Full test suite (Pest, throwaway `ithildin_test` + `neo4j-test`) | `make test` (= `docker compose --profile test run --rm test`) |
+| Single test or file | `make test-filter F="HealthTest"` |
+| ANVIL lane tests (own database `ithildin_test_{SLOT}`, never recreates shared containers) | `make test-lane-dbs` once, then `make test-lane SLOT=1 F="HealthTest"` |
+| Encrypted backup, restore | `make backup`, `make restore TS=20261204-030000` (`FORCE=1` replaces non-empty databases); see [docs/operations/backup-restore.md](docs/operations/backup-restore.md) |
+| New `.env`, LAN certificate | `make init-env HOST=lpt-bdk.local IP=192.168.1.52`, `make certs` |
+| GPU check | `make gpu` |
+
+Never run Pest on the host: the suite only works inside the `test` profile, which cannot reach the development database or the `neo4j` host. The eval command arrives with roadmap phase 1 (PRD-002).
 
 - [docs/briefing/ithildin-project-briefing.md](docs/briefing/ithildin-project-briefing.md) is the source of truth for scope, data model, roles and roadmap. Read the relevant section before designing anything.
 - [docs/design/](docs/design/) is an exported design canvas (13 artboards: mobile Capture/Review/Ask/Import, desktop Home/Review, admin Users/Models/Realms, sign-in with MFA and security keys). View it with `python3 -I -m http.server` inside that folder and open a `.dc.html` file. `_runtime/` is the viewer, not design.
@@ -41,14 +57,18 @@ These span multiple components and must hold everywhere:
 - Unit tests never hit a real LLM or external API: fake HTTP for drivers, a fake client from the factory elsewhere. Neo4j and PostgreSQL tests use throwaway databases in the Compose stack. LLM quality belongs to the eval set, not unit tests.
 - **DRY**: one provider factory, one permission filter for every tool/search/screen, one graph write path for notes, imports and enrichment, and the ontology defined once in its config file. Extract shared code when it is actually repeated, not in advance.
 
+## Makefile
+
+A `Makefile` at the repository root holds every important command (stack up/down, logs, shell, migrations, tests, a single test, certificates, env bootstrap, backup and restore, eval). Keep it current: whenever a command is added, renamed or removed, update the `Makefile` in the same change, and document commands in this file and `docs/operations/` through their `make` target.
+
 ## Workflow
 
-Feature work runs through the project skill `/hardy` ([.claude/skills/hardy/SKILL.md](.claude/skills/hardy/SKILL.md)), a lightweight variant of ANVIL: PRDs, plans, ADRs, `UBIQUITOUS_LANGUAGE.md` and `ARCHITECTURE.md` in ANVIL's format under `docs/anvil/`, so `/anvil` can take over at any point. `/hardy build` runs a plan back-to-back: phases marked `**Ralph:** yes` are built by a fresh subagent per spec, an Oracle settles open questions (recorded in the plan's decisions table), and every phase ends with `/code-review`. An open plan (`**Status:** In Progress`) shows where work stands. `git push` is denied in [.claude/settings.json](.claude/settings.json).
+Feature work runs through the global skill `/anvil` (`~/.claude/skills/anvil/`): PRDs, plans, ADRs, `UBIQUITOUS_LANGUAGE.md` and `ARCHITECTURE.md` under `docs/anvil/`. `/anvil build` runs a plan back-to-back: phases marked `**Ralph:** yes` are built by a fresh subagent per spec, an Oracle settles open questions (recorded in the plan's decisions table), and every phase ends with `/code-review`. An open plan (`**Status:** In Progress`) shows where work stands. `git push` is denied in [.claude/settings.json](.claude/settings.json).
 
 ## Branching and versioning
 
 - **Git flow** (initialised with `git flow init`): `main` holds releases, `develop` is the integration branch, work happens on `feature/*` and `bugfix/*` off `develop`, releases go through `release/*`, urgent fixes on `hotfix/*` off `main`. The version tag prefix is empty, so tags are plain `0.4.1`, not `v0.4.1`.
-- **Plans get their own feature branch** off `develop`, named after the plan file: `feature/PLAN-001-foundation` (English kebab-case). HARDY creates or reuses it with `.claude/skills/hardy/scripts/check.sh branch {plan}` and, once the run is complete and you chose "Merge into develop", merges it back with `check.sh finish {plan}` (merge commit, branch deleted). `/hardy commit` commits open work in small, prefixed commits. Never push.
+- **Plans get their own feature branch** off `develop`, named after the plan file: `feature/PLAN-001-foundation` (English kebab-case). ANVIL creates or reuses it with `~/.claude/skills/anvil/scripts/check.sh branch {plan}` and, once the run is complete and you chose "Merge into develop", merges it back with `check.sh finish {plan}` (merge commit, branch deleted). `/anvil commit` commits open work in small, prefixed commits. Never push.
 - **Commit prefix from the branch** (`check.sh commit-prefix` prints it): `feature/PLAN-001-...` and `bugfix/PLAN-001-...` give `PLAN-001 | Add realm switcher`; a ticket key works the same (`ICE-704 | ...`); `release/0.4.0` gives `RELEASE 0.4.0 | ...`, `hotfix/0.4.1` gives `HOTFIX 0.4.1 | ...`, `support/0.3` gives `SUPPORT 0.3 | ...`; `develop`, `main` and branches without a key get no prefix.
 - **Many small commits** over a few large ones: one commit per green TDD cycle, status change or fix.
 - **Semver, but pre-1.0 for as long as it takes**: until the project deliberately declares 1.0.0, versions stay `0.x.y` indefinitely (`0.9.0` is followed by `0.10.0`, never by an automatic `1.0.0`). Bump the minor for new features or breaking changes, the patch for fixes.

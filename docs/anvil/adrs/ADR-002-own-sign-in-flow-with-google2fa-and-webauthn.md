@@ -1,7 +1,7 @@
 # ADR-002: Own sign-in flow with google2fa and laragear/webauthn
 
 **Date:** 2026-12-04
-**Status:** Accepted
+**Status:** Accepted (WebAuthn part superseded by [ADR-005](ADR-005-webauthn-on-web-auth-webauthn-lib.md))
 **Tags:** auth
 **Phase:** PLAN-001 Phases 3 and 4
 

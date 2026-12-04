@@ -7,9 +7,11 @@ This directory contains ADRs for the project. Each ADR captures a significant ar
 | # | Tag | Title | Phase | Status | Date |
 |---|-----|-------|-------|--------|------|
 | [ADR-001](ADR-001-frankenphp-with-mkcert.md) | infra | FrankenPHP with mkcert certificates for HTTPS on the LAN | PLAN-001 Phase 1 | Accepted | 2026-12-04 |
-| [ADR-002](ADR-002-own-sign-in-flow-with-google2fa-and-webauthn.md) | auth | Own sign-in flow with google2fa and laragear/webauthn | PLAN-001 Phases 3 and 4 | Accepted | 2026-12-04 |
+| [ADR-002](ADR-002-own-sign-in-flow-with-google2fa-and-webauthn.md) | auth | Own sign-in flow with google2fa and laragear/webauthn | PLAN-001 Phases 3 and 4 | Accepted (WebAuthn part superseded by ADR-005) | 2026-12-04 |
 | [ADR-003](ADR-003-apoc-streamed-export-for-neo4j-backups.md) | data | APOC streamed Cypher export for Neo4j backups | PLAN-001 Phase 7 | Accepted | 2026-12-04 |
 | [ADR-004](ADR-004-separate-neo4j-test-container.md) | infra | Separate neo4j-test container for the test suite | PLAN-001 Phase 1 | Accepted | 2026-12-04 |
+| [ADR-005](ADR-005-webauthn-on-web-auth-webauthn-lib.md) | auth | WebAuthn on web-auth/webauthn-lib with an own wrapper | PLAN-001 Phase 4 | Accepted | 2026-12-04 |
+| [ADR-006](ADR-006-forced-setup-with-qr-svg-and-security-keys.md) | auth | Forced factor setup with a server-side QR SVG and security keys | PLAN-001 Phase 6 | Accepted | 2026-12-04 |
 
 ## Tags
 
