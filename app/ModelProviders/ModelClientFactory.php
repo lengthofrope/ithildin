@@ -16,9 +16,9 @@ use InvalidArgumentException;
 class ModelClientFactory
 {
     /**
-     * Create the factory on top of the driver registry.
+     * Create the factory on top of the driver registry and the call log.
      */
-    public function __construct(private readonly DriverRegistry $drivers)
+    public function __construct(private readonly DriverRegistry $drivers, private readonly ModelCallLog $log)
     {
     }
 
@@ -32,7 +32,7 @@ class ModelClientFactory
     {
         $model = $this->resolve(ModelRole::Embeddings, $realm);
 
-        return new ModelEmbeddingsClient($this->drivers->driver($model->provider->driver), $model);
+        return new ModelEmbeddingsClient($this->drivers->driver($model->provider->driver), $model, $realm, $this->log);
     }
 
     /**
@@ -49,7 +49,7 @@ class ModelClientFactory
 
         $model = $this->resolve($role, $realm);
 
-        return new ModelChatClient($this->drivers->driver($model->provider->driver), $model);
+        return new ModelChatClient($this->drivers->driver($model->provider->driver), $model, $role, $realm, $this->log);
     }
 
     /**

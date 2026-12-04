@@ -3,17 +3,22 @@
 namespace App\ModelProviders;
 
 use App\Models\ProviderModel;
+use App\Models\Realm;
 
 /**
- * The embeddings client the factory hands out: the resolved model's driver, bound to that model.
+ * The embeddings client the factory hands out: the resolved model's driver, bound to that model and logging every call for the realm.
  */
 final class ModelEmbeddingsClient implements EmbeddingsClient
 {
     /**
-     * Bind the driver to the model.
+     * Bind the driver to the model, the realm and the call log.
      */
-    public function __construct(private readonly ModelDriver $driver, private readonly ProviderModel $model)
-    {
+    public function __construct(
+        private readonly ModelDriver $driver,
+        private readonly ProviderModel $model,
+        private readonly Realm $realm,
+        private readonly ModelCallLog $log,
+    ) {
     }
 
     /**
@@ -21,7 +26,7 @@ final class ModelEmbeddingsClient implements EmbeddingsClient
      */
     public function embedDocuments(array $texts): array
     {
-        return $this->driver->embed($this->model, $texts, EmbeddingPurpose::Document);
+        return $this->embed($texts, EmbeddingPurpose::Document);
     }
 
     /**
@@ -29,7 +34,7 @@ final class ModelEmbeddingsClient implements EmbeddingsClient
      */
     public function embedQuery(string $text): array
     {
-        return $this->driver->embed($this->model, [$text], EmbeddingPurpose::Query)[0];
+        return $this->embed([$text], EmbeddingPurpose::Query)[0];
     }
 
     /**
@@ -38,5 +43,22 @@ final class ModelEmbeddingsClient implements EmbeddingsClient
     public function model(): ProviderModel
     {
         return $this->model;
+    }
+
+    /**
+     * Embed the texts through the driver as one logged call.
+     *
+     * @param  list<string>  $texts
+     * @return list<list<float>>
+     */
+    private function embed(array $texts, EmbeddingPurpose $purpose): array
+    {
+        return $this->log->record(
+            $this->realm,
+            ModelRole::Embeddings,
+            $this->model,
+            'embed',
+            fn () => $this->driver->embed($this->model, $texts, $purpose),
+        );
     }
 }
