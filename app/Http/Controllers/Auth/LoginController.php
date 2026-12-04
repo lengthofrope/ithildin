@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Security\LoginThrottle;
 use App\Security\PasswordVerifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,9 +18,12 @@ class LoginController extends Controller
 {
     /**
      * @param PasswordVerifier $verifier checks the submitted credentials
+     * @param LoginThrottle $throttle counts failed attempts per IP address and username
      */
-    public function __construct(private readonly PasswordVerifier $verifier)
-    {
+    public function __construct(
+        private readonly PasswordVerifier $verifier,
+        private readonly LoginThrottle $throttle,
+    ) {
     }
 
     /**
@@ -45,6 +49,8 @@ class LoginController extends Controller
         $user = $this->verifier->verify(trim($credentials['username']), $credentials['password']);
 
         if ($user === null) {
+            $this->throttle->recordFailure($credentials['username'], (string) $request->ip());
+
             throw ValidationException::withMessages(['username' => __('auth.failed')]);
         }
 
