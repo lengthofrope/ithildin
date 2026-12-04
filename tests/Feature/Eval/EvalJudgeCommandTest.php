@@ -69,3 +69,38 @@ it('asks a judgement for every unjudged answer, showing the question, the expect
     expect(EvalAnswer::where('question_id', 'q01')->sole()->judgement)->toBe(EvalJudgement::Correct)
         ->and(EvalAnswer::where('question_id', 'q02')->sole()->judgement)->toBe(EvalJudgement::PartiallyCorrect);
 });
+
+it('skips answers that already have a judgement and keeps them', function () {
+    $run = runToJudge(['q01' => EvalJudgement::Wrong, 'q02' => null]);
+
+    $this->artisan('ithildin:eval-judge', ['run' => $run->id])
+        ->doesntExpectOutputToContain('Answer to q01.')
+        ->expectsOutputToContain('Answer to q02.')
+        ->expectsChoice('Judgement', 'correct', ['correct', 'partially_correct', 'wrong'])
+        ->assertSuccessful();
+
+    expect(EvalAnswer::where('question_id', 'q01')->sole()->judgement)->toBe(EvalJudgement::Wrong)
+        ->and(EvalAnswer::where('question_id', 'q02')->sole()->judgement)->toBe(EvalJudgement::Correct);
+});
+
+it('shows the error of an answer the query model could not give', function () {
+    $run = runToJudge(['q01' => null]);
+    $run->answers()->sole()->update(['answer' => null, 'error' => 'Query model timed out.']);
+
+    $this->artisan('ithildin:eval-judge', ['run' => $run->id])
+        ->expectsOutputToContain('Could not answer: Query model timed out.')
+        ->expectsChoice('Judgement', 'wrong', ['correct', 'partially_correct', 'wrong'])
+        ->assertSuccessful();
+
+    expect($run->answers()->sole()->judgement)->toBe(EvalJudgement::Wrong);
+});
+
+it('fails for an unknown run without judging anything', function () {
+    $run = runToJudge(['q01' => null]);
+
+    $this->artisan('ithildin:eval-judge', ['run' => $run->id + 1])
+        ->expectsOutputToContain('does not exist')
+        ->assertFailed();
+
+    expect($run->answers()->sole()->judgement)->toBeNull();
+});
