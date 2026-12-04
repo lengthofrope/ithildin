@@ -6,6 +6,7 @@ use App\Http\Controllers\Account\TotpController;
 use App\Http\Controllers\Account\TrustedDeviceController;
 use App\Http\Controllers\Account\WebAuthnCredentialController;
 use App\Http\Controllers\Admin\RealmController;
+use App\Http\Controllers\AskController;
 use App\Http\Controllers\Auth\FactorSetupController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
@@ -16,12 +17,16 @@ use App\Http\Controllers\Auth\TotpVerificationController;
 use App\Http\Controllers\Auth\WebAuthnSetupController;
 use App\Http\Controllers\Auth\WebAuthnVerificationController;
 use App\Http\Controllers\DefaultRealmController;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\Notes\NoteController;
+use App\Http\Controllers\Notes\NoteListController;
+use App\Http\Controllers\Notes\NoteShowController;
 use App\Http\Controllers\Pwa\ManifestController;
 use App\Http\Controllers\Pwa\ServiceWorkerController;
 use App\Http\Controllers\RealmSwitchController;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'home')->name('home');
+Route::get('/', [HomeController::class, 'show'])->name('home');
 Route::view('/offline', 'offline')->name('offline');
 Route::get('/manifest.webmanifest', [ManifestController::class, 'show'])->name('pwa.manifest');
 Route::get('/sw.js', [ServiceWorkerController::class, 'show'])->name('pwa.service-worker');
@@ -40,6 +45,13 @@ Route::middleware('guest')->group(function () {
     Route::post('/login/setup/webauthn/options', [WebAuthnSetupController::class, 'options'])->name('login.setup.webauthn.options');
     Route::post('/login/setup/webauthn', [WebAuthnSetupController::class, 'store'])->name('login.setup.webauthn');
 });
+
+Route::post('/notes', [NoteController::class, 'store'])->middleware('auth')->name('notes.store');
+Route::get('/notes', [NoteListController::class, 'index'])->middleware('auth')->name('notes.index');
+Route::get('/notes/{note}', [NoteShowController::class, 'show'])->whereUuid('note')->middleware('auth')->name('notes.show');
+
+Route::get('/ask', [AskController::class, 'show'])->middleware('auth')->name('ask.show');
+Route::post('/ask', [AskController::class, 'store'])->middleware('auth')->name('ask.store');
 
 Route::post('/realm', [RealmSwitchController::class, 'store'])->middleware('auth')->name('realm.switch');
 Route::put('/realm/default', [DefaultRealmController::class, 'update'])->middleware('auth')->name('realm.default');

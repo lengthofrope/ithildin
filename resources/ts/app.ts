@@ -1,6 +1,10 @@
+import { AskForm } from './ask/AskForm';
 import { SecurityKeyRemoval } from './auth/SecurityKeyRemoval';
 import { SecurityKeySignIn } from './auth/SecurityKeySignIn';
 import { SecurityKeySetup } from './auth/SecurityKeySetup';
+import { CaptureForm } from './notes/CaptureForm';
+import { NoteSync } from './notes/NoteSync';
+import { OfflineCaptureQueue } from './notes/OfflineCaptureQueue';
 import { ServiceWorkerRegistrar } from './pwa/ServiceWorkerRegistrar';
 
 new ServiceWorkerRegistrar(navigator).register(window);
@@ -17,4 +21,23 @@ document.querySelectorAll<HTMLElement>('[data-security-key-setup]').forEach((roo
 
 document.querySelectorAll<HTMLElement>('[data-security-key-manager]').forEach((root) => {
     new SecurityKeyRemoval(root, csrfToken, window).bind();
+});
+
+document.querySelectorAll<HTMLFormElement>('[data-capture-form]').forEach((form) => {
+    const queue = new OfflineCaptureQueue(window.indexedDB);
+    const userId = form.dataset.userId ? Number(form.dataset.userId) : null;
+
+    new CaptureForm(form, {
+        queue,
+        sync: new NoteSync(queue, (input, init) => window.fetch(input, init), csrfToken, userId),
+        storage: window.localStorage,
+        window,
+        pages: (input, init) => window.fetch(input, init),
+        uuid: () => window.crypto.randomUUID(),
+        now: () => Date.now(),
+    }).bind();
+});
+
+document.querySelectorAll<HTMLFormElement>('.ask__form').forEach((form) => {
+    new AskForm(form).bind();
 });

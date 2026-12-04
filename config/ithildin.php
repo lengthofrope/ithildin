@@ -15,6 +15,9 @@ return [
         'recovery_codes',
         'webauthn_credentials',
         'trusted_devices',
+        'model_providers',
+        'provider_models',
+        'model_role_defaults',
     ],
 
     'login_lockout_seconds' => 300,
@@ -30,6 +33,28 @@ return [
         'username' => env('NEO4J_USERNAME', 'neo4j'),
         'password' => env('NEO4J_PASSWORD'),
         'timeout' => (float) env('NEO4J_TIMEOUT', 3),
+    ],
+
+    'chunking' => [
+        'size' => 1500,
+        'overlap' => 200,
+    ],
+
+    'ollama' => [
+        'base_url' => env('OLLAMA_BASE_URL', 'http://ollama:11434'),
+        'timeout' => (int) env('OLLAMA_TIMEOUT', 120),
+        'embedding_model' => env('OLLAMA_EMBEDDING_MODEL', 'nomic-embed-text'),
+        'embedding_dimensions' => (int) env('OLLAMA_EMBEDDING_DIMENSIONS', 768),
+        'document_prefix' => 'search_document: ',
+        'query_prefix' => 'search_query: ',
+        'chat_model' => env('OLLAMA_CHAT_MODEL', 'qwen3:4b'),
+        'chat_context_size' => (int) env('OLLAMA_CHAT_CONTEXT_SIZE', 8192),
+    ],
+
+    'retrieval' => [
+        'top_k' => 5,
+        'min_similarity' => 0.5,
+        'fallback_context_size' => 8192,
     ],
 
 ];

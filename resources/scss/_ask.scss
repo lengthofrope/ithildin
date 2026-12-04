@@ -1,0 +1,68 @@
+.ask {
+    display: grid;
+    gap: var(--space-3);
+    max-width: 40rem;
+    padding: var(--space-5, 1.25rem);
+    border: 0.0625rem solid var(--border-default);
+    border-radius: var(--radius-2xl);
+    background: var(--surface-card);
+
+    &__form {
+        display: grid;
+        gap: var(--space-3);
+    }
+
+    &__status {
+        margin: 0;
+        color: var(--text-body);
+
+        &:empty {
+            position: absolute;
+            width: 0.0625rem;
+            height: 0.0625rem;
+            overflow: hidden;
+            clip-path: inset(50%);
+        }
+    }
+
+    &__state,
+    &__answer {
+        max-width: 40rem;
+        margin-top: var(--space-5, 1.25rem);
+        color: var(--text-body);
+    }
+
+    &__text {
+        overflow-wrap: anywhere;
+        white-space: pre-line;
+        color: var(--text-primary);
+    }
+
+    &__sources-title {
+        margin: var(--space-4, 1rem) 0 var(--space-2);
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+    }
+
+    &__sources {
+        display: grid;
+        gap: var(--space-2);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    &__source a {
+        display: grid;
+        gap: var(--space-1);
+        padding: var(--space-3);
+        border: 0.0625rem solid var(--border-default);
+        border-radius: var(--radius-lg);
+        color: var(--text-body);
+        text-decoration: none;
+        overflow-wrap: anywhere;
+    }
+}

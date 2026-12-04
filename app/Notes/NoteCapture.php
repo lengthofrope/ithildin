@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Notes;
+
+use App\Models\Note;
+use App\Models\Realm;
+use App\Models\User;
+use App\Realms\RealmAccess;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+/**
+ * The single write path for captured notes: validates, checks realm access and is idempotent per author and client id.
+ */
+class NoteCapture
+{
+    public const MAX_LENGTH = 20000;
+
+    /**
+     * @param RealmAccess $access the rule for who may be in which realm
+     */
+    public function __construct(private readonly RealmAccess $access)
+    {
+    }
+
+    /**
+     * Create a note in the realm, or return the author's existing note for a known client id.
+     *
+     * @throws AuthorizationException when the user may not be in the realm
+     * @throws ValidationException when the text is empty or too long
+     */
+    public function capture(
+        User $author,
+        Realm $realm,
+        string $text,
+        NoteVisibility $visibility = NoteVisibility::Shared,
+        ?string $clientId = null,
+    ): CaptureResult {
+        if (! $this->access->allows($author, $realm)) {
+            throw new AuthorizationException('You are not a member of this realm.');
+        }
+
+        Validator::make(['text' => $text], ['text' => ['required', 'string', 'max:'.self::MAX_LENGTH]])->validate();
+
+        $existing = $this->existing($author, $clientId);
+
+        if ($existing !== null) {
+            $this->dispatchIfPending($existing);
+
+            return new CaptureResult($existing, false);
+        }
+
+        try {
+            $note = DB::transaction(fn (): Note => Note::create([
+                'realm_id' => $realm->id,
+                'author_id' => $author->id,
+                'text' => $text,
+                'visibility' => $visibility,
+                'origin' => NoteOrigin::Capture,
+                'client_id' => $clientId,
+            ]));
+        } catch (UniqueConstraintViolationException $exception) {
+            $replayed = $this->existing($author, $clientId) ?? throw $exception;
+            $this->dispatchIfPending($replayed);
+
+            return new CaptureResult($replayed, false);
+        }
+
+        $this->dispatchEmbedding($note);
+
+        return new CaptureResult($note, true);
+    }
+
+    /**
+     * Queue the embedding of a replayed note unless it was already embedded or failed.
+     */
+    private function dispatchIfPending(Note $note): void
+    {
+        if ($note->embeddingStatus() === EmbeddingStatus::Pending) {
+            $this->dispatchEmbedding($note);
+        }
+    }
+
+    /**
+     * Queue the embedding of the note; a failing queue is reported and never fails the committed capture.
+     */
+    private function dispatchEmbedding(Note $note): void
+    {
+        try {
+            EmbedNote::dispatch($note->id);
+        } catch (Throwable $failure) {
+            report($failure);
+        }
+    }
+
+    /**
+     * The author's note for the client id, if one was captured before.
+     */
+    private function existing(User $author, ?string $clientId): ?Note
+    {
+        return $clientId === null
+            ? null
+            : Note::where('author_id', $author->id)->where('client_id', $clientId)->first();
+    }
+}

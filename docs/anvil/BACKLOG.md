@@ -14,6 +14,27 @@ Ideas that came up during development but are not part of a plan yet. Promote an
 **Dropped:** {reason, only when dropped}
 -->
 
+### BL-008: Thinking as a per-model setting
+
+**Status:** Open
+**Added:** 2026-12-04
+**Source:** build; during PLAN-002
+**Idea:** Make "thinking" a capability and setting on provider models (default off) that `OllamaDriver` reads instead of always sending `think: false` (PLAN-002 decision 72). Build it with the PRD-007 model settings, so a stronger model can think where answer time allows it.
+
+### BL-007: Enforce note immutability in PostgreSQL
+
+**Status:** Open
+**Added:** 2026-12-04
+**Source:** review; during PLAN-002
+**Idea:** A forward migration with a trigger that rejects UPDATE and DELETE on `notes`, so query-builder bulk writes and raw SQL cannot change notes either. Decide first how it interacts with realm deletion cascades and `make restore FORCE=1`.
+
+### BL-006: Warn before disabling a provider that serves embeddings
+
+**Status:** Open
+**Added:** 2026-12-04
+**Source:** review; during PLAN-002
+**Idea:** Disabling a provider that a realm uses for embeddings silently moves that realm to the default embedding model, and search ignores the old chunks until `ithildin:reembed`. The PRD-007 provider admin must warn and offer the re-embed, and the "local models only" realm setting from PRD-007 must block an external default as fallback.
+
 ### BL-005: Re-confirm the password for sensitive security actions
 
 **Status:** Open

@@ -1,0 +1,83 @@
+<?php
+
+use App\Models\Note;
+use App\Models\Realm;
+use App\Models\User;
+use App\Permissions\PermissionFilter;
+use App\Realms\MembershipManager;
+use App\Realms\RealmRole;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
+
+/**
+ * The ids of the notes the user may see in the realm.
+ *
+ * @return list<string>
+ */
+function visibleNoteIds(User $user, Realm $realm): array
+{
+    return app(PermissionFilter::class)->notes($user, $realm)->pluck('id')->sort()->values()->all();
+}
+
+it('returns shared notes and the own private notes of a member', function () {
+    $realm = Realm::factory()->create();
+    $me = User::factory()->create();
+    $other = User::factory()->create();
+    app(MembershipManager::class)->add($me, $realm, RealmRole::Contributor);
+    $shared = Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $other->id]);
+    $mine = Note::factory()->private()->create(['realm_id' => $realm->id, 'author_id' => $me->id]);
+    Note::factory()->private()->create(['realm_id' => $realm->id, 'author_id' => $other->id]);
+
+    expect(visibleNoteIds($me, $realm))->toBe(collect([$shared->id, $mine->id])->sort()->values()->all());
+});
+
+it('returns nothing for a realm the user may not be in', function () {
+    $realm = Realm::factory()->create();
+    Note::factory()->create(['realm_id' => $realm->id]);
+
+    expect(visibleNoteIds(User::factory()->create(), $realm))->toBe([]);
+});
+
+it('never returns notes of another realm', function () {
+    $realm = Realm::factory()->create();
+    $me = User::factory()->create();
+    app(MembershipManager::class)->add($me, $realm, RealmRole::Contributor);
+    Note::factory()->create(['realm_id' => Realm::factory()->create()->id]);
+
+    expect(visibleNoteIds($me, $realm))->toBe([]);
+});
+
+it('shows a global admin every note of the realm, private included', function () {
+    $realm = Realm::factory()->create();
+    $admin = User::factory()->globalAdmin()->create();
+    $a = Note::factory()->private()->create(['realm_id' => $realm->id]);
+    $b = Note::factory()->create(['realm_id' => $realm->id]);
+    Note::factory()->create();
+
+    expect(visibleNoteIds($admin, $realm))->toBe(collect([$a->id, $b->id])->sort()->values()->all());
+});
+
+it('keeps constraints already on the query', function () {
+    $realm = Realm::factory()->create();
+    $admin = User::factory()->globalAdmin()->create();
+    Note::factory()->count(2)->create(['realm_id' => $realm->id]);
+    $wanted = Note::factory()->create(['realm_id' => $realm->id, 'text' => 'needle']);
+
+    $ids = app(PermissionFilter::class)->apply(Note::where('text', 'needle'), $admin, $realm)->pluck('id')->all();
+
+    expect($ids)->toBe([$wanted->id]);
+});
+
+it('does not let an orWhere already on the query escape the realm or visibility', function () {
+    $realm = Realm::factory()->create();
+    $me = User::factory()->create();
+    app(MembershipManager::class)->add($me, $realm, RealmRole::Contributor);
+    Note::factory()->create(['realm_id' => Realm::factory()->create()->id, 'text' => 'elsewhere']);
+    Note::factory()->private()->create(['realm_id' => $realm->id, 'text' => 'secret']);
+
+    $query = Note::where('text', 'elsewhere')->orWhere('text', 'secret');
+    $ids = app(PermissionFilter::class)->apply($query, $me, $realm)->pluck('id')->all();
+
+    expect($ids)->toBe([]);
+});

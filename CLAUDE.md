@@ -17,13 +17,17 @@ Laravel 13 on PHP 8.5 at the repository root, run in Docker Compose (FrankenPHP 
 | Migrations | `make migrate` |
 | Frontend assets (Vite; `/`, `/offline` and `/sw.js` need `public/build`) | `make assets` installs and builds; `make npm run build` for any other npm command |
 | Full test suite (Pest, throwaway `ithildin_test` + `neo4j-test`) | `make test` (= `docker compose --profile test run --rm test`) |
+| TypeScript unit tests (Vitest, `fake-indexeddb`) | `make test-js` |
 | Single test or file | `make test-filter F="HealthTest"` |
 | ANVIL lane tests (own database `ithildin_test_{SLOT}`, never recreates shared containers) | `make test-lane-dbs` once, then `make test-lane SLOT=1 F="HealthTest"` |
 | Encrypted backup, restore | `make backup`, `make restore TS=20261204-030000` (`FORCE=1` replaces non-empty databases); see [docs/operations/backup-restore.md](docs/operations/backup-restore.md) |
 | New `.env`, LAN certificate | `make init-env HOST=lpt-bdk.local IP=192.168.1.52`, `make certs` |
 | GPU check | `make gpu` |
+| Pull the models of the enabled Ollama providers | `make models` |
+| Eval run (realm "Eval"), judge, compare | `make eval` (`BASELINE=1` marks it the baseline), `make artisan ithildin:eval-judge 4`, `make artisan ithildin:eval-report 4`; see [docs/operations/models-and-eval.md](docs/operations/models-and-eval.md) |
+| Rebuild the note graph, re-embed after a model change | `make rebuild-notes` (`REALM=3` for one realm), `make reembed MODEL=nomic-embed-text` |
 
-Never run Pest on the host: the suite only works inside the `test` profile, which cannot reach the development database or the `neo4j` host. The eval command arrives with roadmap phase 1 (PRD-002).
+Never run Pest on the host: the suite only works inside the `test` profile, which cannot reach the development database or the `neo4j` host.
 
 - [docs/briefing/ithildin-project-briefing.md](docs/briefing/ithildin-project-briefing.md) is the source of truth for scope, data model, roles and roadmap. Read the relevant section before designing anything.
 - [docs/design/](docs/design/) is an exported design canvas (13 artboards: mobile Capture/Review/Ask/Import, desktop Home/Review, admin Users/Models/Realms, sign-in with MFA and security keys). View it with `python3 -I -m http.server` inside that folder and open a `.dc.html` file. `_runtime/` is the viewer, not design.
