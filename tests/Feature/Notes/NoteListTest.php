@@ -186,3 +186,16 @@ it('loads the embedding statuses of the listed notes in one query', function () 
 
     expect($statusQueries)->toHaveCount(1);
 });
+
+it('links every listed note to its note page on Home and the notes page', function () {
+    [$user, $realm] = listMember();
+    $notes = Note::factory()->count(3)->create(['realm_id' => $realm->id, 'author_id' => $user->id]);
+
+    foreach (['/', '/notes'] as $path) {
+        $response = $this->actingAs($user)->get($path)->assertOk();
+
+        foreach ($notes as $note) {
+            $response->assertSee('href="'.route('notes.show', $note->id).'"', false);
+        }
+    }
+});
