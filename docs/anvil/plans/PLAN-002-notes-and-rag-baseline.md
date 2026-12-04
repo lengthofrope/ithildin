@@ -218,7 +218,7 @@ sequenceDiagram
   - [x] Private notes: another user's private note that matches best is not returned; its author and a global admin do get it.
   - [x] Chunks embedded with a model other than the realm's current one are ignored.
   - [x] After `ithildin:rebuild-notes`, a fixed question returns the same top-k ids in the same order as before.
-  - [ ] `RagAnswerer` sends the query model only the retrieved notes (text read through `PermissionFilter`) with their ids and a JSON schema, and returns the answer with the cited ids that were retrieved; ids that were not retrieved are dropped.
+  - [x] `RagAnswerer` sends the query model only the retrieved notes (text read through `PermissionFilter`) with their ids and a JSON schema, and returns the answer with the cited ids that were retrieved; ids that were not retrieved are dropped.
   - [ ] With no note above the threshold, `RagAnswerer` returns "no matching notes" and the query model is not called (no `model_calls` row for `query`).
   - [ ] Malformed or empty JSON from the query model, or a failed call, gives a typed failure instead of an answer.
 - **Files:** `app/Permissions/PermissionFilter.php`, `app/Retrieval/`, `config/ithildin.php`, `tests/Feature/Retrieval/`, `docs/anvil/adrs/`
@@ -333,6 +333,7 @@ Every phase builds on the previous ones (notes → embeddings → search → Ask
 | 43 | 5 | Result order | Score descending, then note id and chunk position ascending | Equal scores give the same order every time, which the rebuild spec relies on | detail | Builder | |
 | 44 | 5 | Spec 5 already satisfied by spec 2's query | Test only, no code change: a stale chunk of the same dimension that matches best stays in the graph and is not returned; verified red by removing the `embedding_model_id` condition | The model filter shipped with spec 2 (decision 40); rejected a second filter elsewhere | detail | Builder | |
 | 45 | 5 | Spec 6 already satisfied by decision 43 | Test only, no code change: three notes with the same text (equal scores) embedded in reverse order, then `ithildin:rebuild-notes`, give the same top-4 ids in the same order; verified red by removing the note id and chunk position tie-breaks from the query | Rebuild rewrites chunk nodes in a different order, so only the explicit tie-break keeps equal scores stable | detail | Builder | |
+| 46 | 5 | `RagAnswerer` shape | `ask(User, Realm, question): Answer(text, citedNoteIds, hits)`; full note text (not only the best chunk) in the system prompt as `[id]` blocks in retrieval order, the question as the user message; hits the permission filter no longer returns from PostgreSQL (stale graph) are dropped from the prompt, the hits and the allowed citations; cited ids are deduplicated | The spec sends "the notes"; `hits` gives Ask and the eval the retrieved ids. Rejected best chunk only, which loses context of long notes; revisit if long notes overflow the query model context | detail | Builder | |
 
 ## Amendment Log
 
