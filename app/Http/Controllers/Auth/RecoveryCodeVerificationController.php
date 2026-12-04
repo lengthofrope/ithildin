@@ -31,7 +31,8 @@ class RecoveryCodeVerificationController extends Controller
     }
 
     /**
-     * Sign the user of the pending second step in with an unused recovery code, which is used up, or send
+     * Sign the user of the pending second step in with an unused recovery code, which is used up, trusting the
+     * device when asked, or send
      * a visitor without an unexpired pending step back to sign-in.
      *
      * @throws ValidationException when the username or IP address is locked out, or when the code is unknown
@@ -45,7 +46,7 @@ class RecoveryCodeVerificationController extends Controller
             return redirect()->route('login');
         }
 
-        $validated = $request->validate(['recovery_code' => ['required', 'string']]);
+        $validated = $request->validate(['recovery_code' => ['required', 'string'], 'trust_device' => ['boolean']]);
 
         $this->throttle->ensureNotLockedOut($user->username, (string) $request->ip(), 'recovery_code');
 
@@ -55,7 +56,7 @@ class RecoveryCodeVerificationController extends Controller
             throw ValidationException::withMessages(['recovery_code' => __('The recovery code is not valid.')]);
         }
 
-        $this->signInCompletion->complete($user);
+        $this->signInCompletion->complete($user, $request->boolean('trust_device'));
 
         return redirect()->intended('/');
     }

@@ -48,7 +48,7 @@ class WebAuthnVerificationController extends Controller
 
     /**
      * Sign the user of the pending second step in with an assertion of one of their registered credentials and
-     * return where the browser goes next, or 401 without an unexpired pending step.
+     * return where the browser goes next, trusting the device when asked, or 401 without an unexpired pending step.
      *
      * @throws ValidationException when the username or IP address is locked out, or when the assertion is rejected
      */
@@ -60,7 +60,7 @@ class WebAuthnVerificationController extends Controller
             return response()->json(['redirect' => route('login')], 401);
         }
 
-        $validated = $request->validate(['credential' => ['required', 'array']]);
+        $validated = $request->validate(['credential' => ['required', 'array'], 'trust_device' => ['boolean']]);
 
         $this->throttle->ensureNotLockedOut($user->username, (string) $request->ip(), 'credential');
 
@@ -70,7 +70,7 @@ class WebAuthnVerificationController extends Controller
             throw ValidationException::withMessages(['credential' => __('The security key was not accepted.')]);
         }
 
-        $this->signInCompletion->complete($user);
+        $this->signInCompletion->complete($user, $request->boolean('trust_device'));
 
         return response()->json(['redirect' => redirect()->intended('/')->getTargetUrl()]);
     }

@@ -3,9 +3,12 @@
 use App\Models\TrustedDevice;
 use App\Models\User;
 use App\Security\PendingSecondStep;
+use App\Security\RecoveryCodes;
 use App\Security\TotpFactor;
 use App\Security\TrustedDevices;
+use App\Security\WebAuthnFactor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\FakeAuthenticator;
 
 uses(RefreshDatabase::class);
 
@@ -110,4 +113,31 @@ it('asks for the second step once the trusted-device token has expired', functio
         ->assertRedirect('/login/verify');
 
     $this->assertGuest();
+});
+
+it('trusts the device when the second step is passed with a recovery code', function () {
+    userWithTotp('sam');
+    $codes = app(RecoveryCodes::class)->generate(User::firstWhere('username', 'sam'));
+    $this->post('/login', ['username' => 'sam', 'password' => 'password']);
+
+    $this->post('/login/verify/recovery-code', ['recovery_code' => $codes[0], 'trust_device' => '1'])
+        ->assertRedirect('/')
+        ->assertCookie(TrustedDevices::COOKIE);
+
+    expect(TrustedDevice::sole()->user_id)->toBe(User::firstWhere('username', 'sam')->id);
+});
+
+it('trusts the device when the second step is passed with a security key', function () {
+    $user = User::factory()->create(['username' => 'sam']);
+    $authenticator = new FakeAuthenticator();
+    $factor = app(WebAuthnFactor::class);
+    $factor->register($user, 'YubiKey', $authenticator->attest($factor->registrationOptions($user)));
+    $this->post('/login', ['username' => 'sam', 'password' => 'password']);
+    $options = $this->postJson('/login/verify/webauthn/options')->json();
+
+    $this->postJson('/login/verify/webauthn', ['credential' => $authenticator->assert($options), 'trust_device' => true])
+        ->assertOk()
+        ->assertCookie(TrustedDevices::COOKIE);
+
+    expect(TrustedDevice::sole()->user_id)->toBe($user->id);
 });
