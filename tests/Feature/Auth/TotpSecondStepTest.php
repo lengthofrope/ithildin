@@ -118,3 +118,33 @@ it('locks out the password step after 5 failed TOTP codes', function () {
 
     $this->assertGuest();
 });
+
+it('rejects even a valid TOTP code after 5 failed codes without counting it', function () {
+    $secret = pendingTotpSecondStep();
+
+    foreach (range(1, 5) as $attempt) {
+        $this->post('/login/verify/totp', ['code' => totpCode($secret, -10)]);
+    }
+
+    $this->from('/login/verify')
+        ->post('/login/verify/totp', ['code' => totpCode($secret)])
+        ->assertRedirect('/login/verify')
+        ->assertSessionHasErrors(['code' => __('auth.throttle', [
+            'seconds' => app(LoginThrottle::class)->secondsUntilUnlocked('pippin', '127.0.0.1'),
+        ])]);
+
+    $this->assertGuest();
+    expect(app(LoginThrottle::class)->usernameFailures('pippin'))->toBe(5);
+});
+
+it('still accepts a valid TOTP code after 4 failed codes', function () {
+    $secret = pendingTotpSecondStep();
+
+    foreach (range(1, 4) as $attempt) {
+        $this->post('/login/verify/totp', ['code' => totpCode($secret, -10)]);
+    }
+
+    $this->post('/login/verify/totp', ['code' => totpCode($secret)])->assertRedirect('/');
+
+    $this->assertAuthenticatedAs(User::firstWhere('username', 'pippin'));
+});

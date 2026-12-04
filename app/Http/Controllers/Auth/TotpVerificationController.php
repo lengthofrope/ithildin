@@ -34,7 +34,8 @@ class TotpVerificationController extends Controller
      * Sign the user of the pending second step in with a valid code, or send a visitor without an unexpired
      * pending step back to sign-in.
      *
-     * @throws ValidationException when the code is invalid, reused or from an older time step than the last accepted
+     * @throws ValidationException when the username or IP address is locked out, or when the code is invalid,
+     *                             reused or from an older time step than the last accepted
      */
     public function store(Request $request): RedirectResponse
     {
@@ -46,6 +47,8 @@ class TotpVerificationController extends Controller
 
         $validated = $request->validate(['code' => ['required', 'string']]);
 
+        $this->ensureNotLockedOut($user->username, (string) $request->ip());
+
         if (! $this->totp->verify($user, $validated['code'])) {
             $this->throttle->recordFailure($user->username, (string) $request->ip());
 
@@ -55,5 +58,22 @@ class TotpVerificationController extends Controller
         $this->signInCompletion->complete($user);
 
         return redirect()->intended('/');
+    }
+
+    /**
+     * Reject the code before it is checked while the username or IP address is locked out, so a valid code
+     * is neither accepted nor counted during the lockout.
+     *
+     * @throws ValidationException when the username or IP address is locked out
+     */
+    private function ensureNotLockedOut(string $username, string $ip): void
+    {
+        if (! $this->throttle->isLockedOut($username, $ip)) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'code' => __('auth.throttle', ['seconds' => $this->throttle->secondsUntilUnlocked($username, $ip)]),
+        ]);
     }
 }
