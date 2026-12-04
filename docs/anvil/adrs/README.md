@@ -13,6 +13,7 @@ This directory contains ADRs for the project. Each ADR captures a significant ar
 | [ADR-005](ADR-005-webauthn-on-web-auth-webauthn-lib.md) | auth | WebAuthn on web-auth/webauthn-lib with an own wrapper | PLAN-001 Phase 4 | Accepted | 2026-12-04 |
 | [ADR-006](ADR-006-forced-setup-with-qr-svg-and-security-keys.md) | auth | Forced factor setup with a server-side QR SVG and security keys | PLAN-001 Phase 6 | Accepted | 2026-12-04 |
 | [ADR-007](ADR-007-vitest-with-fake-indexeddb-and-jsdom.md) | stack | Vitest with fake-indexeddb and jsdom for TypeScript unit tests | PLAN-002 Phase 3 | Accepted | 2026-12-04 |
+| [ADR-008](ADR-008-rebuild-notes-by-re-embedding-then-pruning.md) | data | Rebuild the note graph by re-embedding first, then pruning | PLAN-002 Phase 4 | Accepted | 2026-12-04 |
 
 ## Tags
 

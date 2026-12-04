@@ -176,6 +176,8 @@ sequenceDiagram
   - [x] The service worker caches the last successful `/` response and serves it when a navigation to `/` fails, falling back to `/offline` otherwise.
   - [x] "Recent notes" on `/` (five newest) and `/notes` (all, newest first, paginated) list the active realm's notes through `PermissionFilter`, with text excerpt, author, date and a lock for private notes.
   - [x] Make the full suite green after merging Phase 3: `make test-js` fails with 10 unhandled rejections from the `navigate` helper in `tests/js/ShellWorker.test.ts` (the default `Promise.reject(new Error('not handled'))` is created eagerly and never handled); make the helper reject only when the worker did not respond, without changing what the tests assert.
+  - [ ] The service worker deletes the cached `/` when it sees a POST navigation to `/logout` (before the request goes out) and when an online `/` comes back redirected; Vitest: logout drops the cached home, an offline `/` afterwards gets `/offline`, a redirected `/` drops it, the IndexedDB queue is untouched.
+  - [ ] The capture form carries `data-user-id`; queued entries store `authorId`; `NoteSync` posts only the signed-in user's entries and does not sync without a user id (entries without `authorId` are skipped, never posted); the draft key is `ithildin.capture.draft.{userId}`.
 - **Files:** `package.json`, `package-lock.json`, `vitest.config.ts`, `resources/ts/notes/`, `resources/ts/pwa/ShellWorker.ts`, `resources/ts/app.ts`, `tests/js/`, `resources/views/home.blade.php`, `resources/views/notes/`, `resources/scss/_capture.scss`, `resources/scss/_notes.scss`, `resources/scss/app.scss`, `app/Http/Controllers/Notes/NoteListController.php`, `app/Http/Controllers/HomeController.php`, `routes/web.php`, `Makefile`, `CLAUDE.md`, `docs/anvil/adrs/`
 
 ### Phase 4: Embedding pipeline and rebuild
@@ -193,6 +195,9 @@ sequenceDiagram
   - [x] Capturing a note dispatches `EmbedNote` after commit; the job retries a failing call (3 tries, backoff) and after the last try sets status `failed` with the error.
   - [x] `php artisan ithildin:rebuild-notes [--realm=]` removes the `Note` and `NoteChunk` nodes in scope and re-embeds every note in scope from PostgreSQL; running it twice gives the same graph.
   - [x] `php artisan ithildin:reembed {model}` re-embeds every note of the realms whose embeddings client resolves to that provider model, and reports the count per realm.
+  - [ ] `NoteCapture` catches and `report()`s a failing `EmbedNote` dispatch and still returns the committed note; a replay (early lookup or unique-violation fallback) of a note whose status is still pending dispatches `EmbedNote` again, an embedded or failed note dispatches nothing.
+  - [ ] `ithildin:rebuild-notes` no longer clears first: it re-embeds note by note (a failing note keeps its nodes and is marked failed), then `NoteGraphWriter::prune(?realmId)` removes in-scope `Note` nodes missing from PostgreSQL, chunks without a note and, without `--realm`, nodes of no realm; it prunes even after failures and exits non-zero; with the provider failing the old nodes survive; twice or on an empty graph gives the same graph ([ADR-008](../adrs/ADR-008-rebuild-notes-by-re-embedding-then-pruning.md)).
+  - [ ] `EmbedNote::failed()` records `$this->attempts()`, `RealmEmbedder` records 1, and a successful embed resets `attempts` to 0.
 - **Files:** `database/migrations/2026_12_04_300000_create_note_embeddings_table.php`, `app/Models/NoteEmbedding.php`, `app/Notes/Chunker.php`, `app/Notes/NoteEmbedder.php`, `app/Notes/EmbedNote.php`, `app/Notes/NoteCapture.php`, `app/Graph/NoteGraphWriter.php`, `app/Console/Commands/RebuildNotesCommand.php`, `app/Console/Commands/ReembedCommand.php`, `tests/Support/RefreshesGraph.php`, `tests/Feature/Embedding/`
 
 ### Phase 5: Permission-filtered vector search and Ask
@@ -310,6 +315,7 @@ Every phase builds on the previous ones (notes → embeddings → search → Ask
 | 30 | 3 | Notes pagination | `simplePaginate(25)` with own Newer/Older links | The default pagination view is Tailwind markup the SCSS does not style | detail | Builder |  |
 | 31 | 3 | Home page cache scope | Only 200, non-redirected `/` responses, in the build's shell cache; a new build drops it | Avoids caching sign-in redirects | detail | Builder |  |
 | 32 | 3 | Draft and navigation | One localStorage key `ithildin.capture.draft` (not per realm); `/notes` reached via "All notes", no navigation entry; refused notes listed with the reason | Plan silent | detail | Builder |  |
+| 33 | 3, 4 | Wave 2 review: cached `/` after logout, shared offline queue and draft, lost `EmbedNote` dispatch, destructive rebuild, wrong `attempts` | Five fix specs: the worker drops the cached `/` on logout and redirect; queue and draft keyed by user id (replaces the single draft key of decision 32); report a failed dispatch and re-dispatch on a pending replay; rebuild re-embeds then prunes (replaces decision 24); real `attempts` | Privacy on shared devices (PRD criterion 10) and a rebuild that never loses the graph (criteria 7, 8). Rejected: `Clear-Site-Data`, which misses Cache Storage under `cache` and wipes the unsynced queue under `storage` | deviation | Oracle | [ADR-008](../adrs/ADR-008-rebuild-notes-by-re-embedding-then-pruning.md) |
 
 ## Amendment Log
 
