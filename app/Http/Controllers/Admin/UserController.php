@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Realms\ActiveRealmResolver;
 use App\Realms\MemberDirectory;
 use App\Realms\RealmAccess;
+use App\Realms\RealmRole;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -41,6 +42,6 @@ class UserController extends Controller
             throw new AuthorizationException('Only an admin of the active realm can manage its users.');
         }
 
-        return view('admin.users.index', ['realm' => $realm, 'members' => $this->directory->members($user, $realm)]);
+        return view('admin.users.index', ['realm' => $realm, 'members' => $this->directory->members($user, $realm), 'roles' => RealmRole::cases()]);
     }
 }

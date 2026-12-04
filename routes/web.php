@@ -6,6 +6,7 @@ use App\Http\Controllers\Account\SecurityController;
 use App\Http\Controllers\Account\TotpController;
 use App\Http\Controllers\Account\TrustedDeviceController;
 use App\Http\Controllers\Account\WebAuthnCredentialController;
+use App\Http\Controllers\Admin\InvitationController as AdminInvitationController;
 use App\Http\Controllers\Admin\MemberController;
 use App\Http\Controllers\Admin\RealmController;
 use App\Http\Controllers\Admin\UserController;
@@ -71,6 +72,9 @@ Route::middleware('auth')->prefix('admin/users')->name('admin.users.')->group(fu
     Route::post('/members', [MemberController::class, 'store'])->name('members.store');
     Route::patch('/members/{member}', [MemberController::class, 'update'])->whereNumber('member')->name('members.update');
     Route::delete('/members/{member}', [MemberController::class, 'destroy'])->whereNumber('member')->name('members.destroy');
+    Route::post('/members/{member}/invitation', [AdminInvitationController::class, 'storeForSubject'])->whereNumber('member')->name('members.invite');
+    Route::post('/invitations', [AdminInvitationController::class, 'store'])->name('invitations.store');
+    Route::delete('/invitations/{invitation}', [AdminInvitationController::class, 'destroy'])->whereNumber('invitation')->name('invitations.destroy');
 });
 
 Route::middleware('throttle:20,1')->prefix('invitations')->name('invitations.')->group(function () {

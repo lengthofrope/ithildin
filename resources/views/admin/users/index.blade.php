@@ -27,20 +27,51 @@
                         <tr>
                             <th scope="row">{{ $member->name }}</th>
                             <td>{{ $member->relation }}</td>
-                            <td>{{ $member->role->label() }}</td>
+                            <td>
+                                <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.update', $member->id) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <label class="admin-users__sr" for="role-{{ $member->id }}">{{ __('Role') }}</label>
+                                    <select id="role-{{ $member->id }}" name="role">
+                                        @foreach ($roles as $role)
+                                            <option value="{{ $role->value }}" @selected($role === $member->role)>{{ $role->label() }}</option>
+                                        @endforeach
+                                    </select>
+                                    <button class="button" type="submit">{{ __('Change role') }}</button>
+                                </form>
+                            </td>
                             <td>{{ $member->signIn }}</td>
                             <td>{{ $member->sharedNotes }}</td>
                             <td>{{ $member->privateNotes }}</td>
                             <td>{{ $member->lastActiveAt?->diffForHumans() ?? __('Never') }}</td>
                             <td>
                                 @if ($member->canBeInvited)
-                                    <span class="admin-users__action">{{ __('Invite to sign in') }}</span>
+                                    <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.invite', $member->id) }}">
+                                        @csrf
+                                        <input type="hidden" name="role" value="{{ \App\Realms\RealmRole::ReaderAll->value }}">
+                                        <button class="button" type="submit">{{ __('Invite to sign in') }}</button>
+                                    </form>
                                 @endif
+                                <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.destroy', $member->id) }}">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button class="button" type="submit">{{ __('Remove') }}</button>
+                                </form>
                             </td>
                         </tr>
                     @endforeach
                 </tbody>
             </table>
         </div>
+
+        <h2 class="admin-users__heading">{{ __('Add a person without a login') }}</h2>
+        <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.store') }}">
+            @csrf
+            <label for="subject-name">{{ __('Name') }}</label>
+            <input id="subject-name" name="name" type="text" required>
+            <label for="subject-relation">{{ __('Relation') }}</label>
+            <input id="subject-relation" name="relation" type="text">
+            <button class="button" type="submit">{{ __('Add person') }}</button>
+        </form>
     </div>
 @endsection
