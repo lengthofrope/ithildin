@@ -1,5 +1,7 @@
 <?php
 
+use App\ModelProviders\Exceptions\ModelHttpError;
+use App\ModelProviders\Exceptions\ModelTimeout;
 use App\ModelProviders\ModelRole;
 use App\Models\ModelCall;
 use App\Models\Note;
@@ -141,3 +143,19 @@ it('gives a typed failure instead of an answer when the query model replies with
     'citations not a list' => '{"answer": "Utrecht", "cited_note_ids": "abc"}',
     'citation not a string' => '{"answer": "Utrecht", "cited_note_ids": [42]}',
 ])->throws(CouldNotAnswer::class);
+
+it('gives a typed failure that keeps the cause when the query model call fails', function () {
+    embeddedAskNote('Anna lives in Utrecht');
+    $timeout = new ModelTimeout('Query model timed out.');
+    $this->fakeModels()->failWith($timeout);
+
+    expect(fn () => app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live'))
+        ->toThrow(fn (CouldNotAnswer $failure) => expect($failure->getPrevious())->toBe($timeout));
+});
+
+it('gives a typed failure when the question cannot be embedded', function () {
+    embeddedAskNote('Anna lives in Utrecht');
+    $this->fakeModels()->failEmbeddingsWith(new ModelHttpError(500));
+
+    app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live');
+})->throws(CouldNotAnswer::class);

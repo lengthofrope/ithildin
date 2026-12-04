@@ -47,10 +47,24 @@ class RagAnswerer
     /**
      * Retrieve the notes for the question, send only those (read through the permission filter) to the realm's query model and keep only the citations among them; with no visible note above the threshold, answer "no matching notes" without calling the query model.
      *
-     * @throws ModelCallFailed when the question cannot be embedded or the query model cannot be called
-     * @throws CouldNotAnswer when the query model replies without a usable answer
+     * @throws CouldNotAnswer when the question cannot be embedded, the query model cannot be called or it replies without a usable answer
      */
     public function ask(User $user, Realm $realm, string $question): Answer
+    {
+        try {
+            return $this->answer($user, $realm, $question);
+        } catch (ModelCallFailed $failure) {
+            throw CouldNotAnswer::callFailed($failure);
+        }
+    }
+
+    /**
+     * Retrieve, filter and ask as described on ask(), letting a failed model call through.
+     *
+     * @throws ModelCallFailed when a model call fails
+     * @throws CouldNotAnswer when the query model replies without a usable answer
+     */
+    private function answer(User $user, Realm $realm, string $question): Answer
     {
         $hits = $this->search->search($user, $realm, $question);
         $notes = $this->permissions->notes($user, $realm)
