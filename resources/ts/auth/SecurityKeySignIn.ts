@@ -1,28 +1,10 @@
-interface WebAuthnJsonResponse {
-    redirect?: string;
-    errors?: Record<string, string[]>;
-}
-
-interface JsonCapablePublicKeyCredential {
-    parseRequestOptionsFromJSON(options: unknown): PublicKeyCredentialRequestOptions;
-}
+import { SecurityKeyCeremony, type JsonCapablePublicKeyCredential, type WebAuthnJsonResponse } from './SecurityKeyCeremony';
 
 /**
  * Runs the WebAuthn assertion ceremony of the sign-in second step against the standard JSON endpoints and
  * follows the redirect the server answers with.
  */
-export class SecurityKeySignIn {
-    /**
-     * @param root the element carrying the endpoint URLs as data attributes
-     * @param csrfToken the CSRF token sent with both requests
-     * @param win the window used for credentials, fetch and navigation
-     */
-    constructor(
-        private readonly root: HTMLElement,
-        private readonly csrfToken: string,
-        private readonly win: Window,
-    ) {}
-
+export class SecurityKeySignIn extends SecurityKeyCeremony {
     /**
      * Start the ceremony when the security key button is pressed.
      */
@@ -81,34 +63,6 @@ export class SecurityKeySignIn {
     }
 
     /**
-     * Post a JSON body with the CSRF token and return the status and decoded JSON answer.
-     */
-    private async post(url: string, body: unknown): Promise<{ status: number; body: WebAuthnJsonResponse & Record<string, unknown> }> {
-        const response = await this.win.fetch(url, {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': this.csrfToken },
-            body: JSON.stringify(body),
-        });
-
-        return { status: response.status, body: await response.json() };
-    }
-
-    /**
-     * Whether the browser can parse WebAuthn JSON options and run the ceremony.
-     */
-    private isSupported(): boolean {
-        return typeof this.credentialApi()?.parseRequestOptionsFromJSON === 'function';
-    }
-
-    /**
-     * The window's PublicKeyCredential constructor, when the browser has one.
-     */
-    private credentialApi(): JsonCapablePublicKeyCredential | undefined {
-        return (this.win as unknown as { PublicKeyCredential?: JsonCapablePublicKeyCredential }).PublicKeyCredential;
-    }
-
-    /**
      * Whether the trust checkbox next to the code form is ticked.
      */
     private trustsDevice(): boolean {
@@ -116,23 +70,5 @@ export class SecurityKeySignIn {
 
         return this.win.document.getElementById(id) instanceof HTMLInputElement
             && (this.win.document.getElementById(id) as HTMLInputElement).checked;
-    }
-
-    /**
-     * Write a message into the status line.
-     */
-    private report(message: string): void {
-        const status = this.root.querySelector<HTMLElement>('[data-security-key-status]');
-
-        if (status !== null) {
-            status.textContent = message;
-        }
-    }
-
-    /**
-     * Pick the server-rendered text for a state, falling back to the English default.
-     */
-    private message(state: string, fallback: string): string {
-        return this.root.dataset[`message${state.charAt(0).toUpperCase()}${state.slice(1)}`] ?? fallback;
     }
 }
