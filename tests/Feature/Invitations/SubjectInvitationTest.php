@@ -1,5 +1,6 @@
 <?php
 
+use App\Invitations\InvitationUnavailable;
 use App\Invitations\Invitations;
 use App\Models\Invitation;
 use App\Models\MembershipEvent;
@@ -114,4 +115,36 @@ it('marks the subject invitation accepted by the subject and logs joined from th
         ->and($event->invitation_id)->toBe($invitation->id)
         ->and($event->old_role)->toBe(RealmRole::ReaderOwn)
         ->and($event->new_role)->toBe(RealmRole::Contributor);
+});
+
+it('refuses a second subject invitation once the member has credentials and keeps their password', function () {
+    $realm = Realm::factory()->create();
+    $subject = subjectOnlyMember($realm);
+    $first = subjectInvitationToken($subject, $realm);
+    $second = subjectInvitationToken($subject, $realm);
+    app(Invitations::class)->accept($first, 'mila', 'correct horse battery');
+
+    expect(fn () => app(Invitations::class)->accept($second, 'intruder', 'another long password'))
+        ->toThrow(InvitationUnavailable::class);
+
+    $subject->refresh();
+    expect($subject->username)->toBe('mila')
+        ->and(Hash::check('correct horse battery', $subject->password))->toBeTrue()
+        ->and(Invitation::whereNull('accepted_at')->count())->toBe(1);
+});
+
+it('refuses a subject invitation once the member was removed from the realm and gives no credentials', function () {
+    $realm = Realm::factory()->create();
+    $subject = subjectOnlyMember($realm);
+    $token = subjectInvitationToken($subject, $realm);
+    app(MemberAdministration::class)->remove(User::factory()->globalAdmin()->create(), $subject, $realm);
+
+    expect(fn () => app(Invitations::class)->accept($token, 'mila', 'correct horse battery'))
+        ->toThrow(InvitationUnavailable::class);
+
+    $subject->refresh();
+    expect($subject->username)->toBeNull()
+        ->and($subject->password)->toBeNull()
+        ->and(RealmMembership::where('user_id', $subject->id)->exists())->toBeFalse()
+        ->and(Invitation::sole()->accepted_at)->toBeNull();
 });

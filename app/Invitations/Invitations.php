@@ -112,7 +112,8 @@ class Invitations
      * with the invited role and relation; a subject-only member gets the credentials on their own user and the invited role on their membership.
      * The invitation is marked accepted and the change logged, all with the invitation row locked.
      *
-     * @throws InvitationUnavailable when the token is unknown, expired, revoked or already accepted
+     * @throws InvitationUnavailable when the token is unknown, expired, revoked or already accepted, or its subject has credentials by now
+     *     or is no longer a member of the realm
      * @throws ValidationException when the username is blank or taken or the password is shorter than 12 characters; the invitation stays usable
      */
     public function accept(string $token, string $username, string $password): User
@@ -127,16 +128,18 @@ class Invitations
                 throw new InvitationUnavailable();
             }
 
+            $subject = $this->lockedSubject($invitation);
+
             $this->validateCredentials($username, $password);
 
             $credentials = ['username' => $username, 'password' => $password];
 
-            if ($invitation->subject === null) {
+            if ($subject === null) {
                 $user = $this->withUniqueUsername(fn (): User => User::create(['name' => $invitation->name, ...$credentials]));
                 $this->memberships->add($user, $invitation->realm, $invitation->role, $invitation->relation);
                 $oldRole = null;
             } else {
-                $user = $invitation->subject;
+                $user = $subject;
                 $this->withUniqueUsername(fn (): bool => $user->update($credentials));
                 $oldRole = $this->memberships->changeRole($user, $invitation->realm, $invitation->role);
             }
@@ -167,6 +170,26 @@ class Invitations
         if (! $this->access->mayManageMembers($actor, $realm)) {
             throw new AuthorizationException('You may not invite people to this realm.');
         }
+    }
+
+    /**
+     * The invitation's subject with their row locked, or null for an invitation to a new person.
+     *
+     * @throws InvitationUnavailable when the subject has credentials by now or is no longer a member of the realm
+     */
+    private function lockedSubject(Invitation $invitation): ?User
+    {
+        if ($invitation->subject_id === null) {
+            return null;
+        }
+
+        $subject = User::query()->lockForUpdate()->findOrFail($invitation->subject_id);
+
+        if ($this->subjectMembership($subject, $invitation->realm) === null) {
+            throw new InvitationUnavailable();
+        }
+
+        return $subject;
     }
 
     /**
