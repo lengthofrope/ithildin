@@ -1,5 +1,6 @@
 <?php
 
+use App\Eval\QuestionType;
 use App\Notes\NoteCapture;
 use App\Notes\NoteVisibility;
 use Illuminate\Support\Carbon;
@@ -33,5 +34,42 @@ it('holds fixture notes that capture would accept', function () {
             ->and(Carbon::parse($note['created_at'])->isPast())->toBeTrue()
             ->and(trim($note['text'] ?? ''))->not->toBe('')
             ->and(mb_strlen($note['text']))->toBeLessThanOrEqual(NoteCapture::MAX_LENGTH);
+    }
+});
+
+it('holds 30 questions with unique ids, a question and an expected answer', function () {
+    $questions = evalSetFile('evals/questions.json');
+    $ids = array_column($questions, 'id');
+
+    expect($questions)->toHaveCount(30)
+        ->and(array_unique($ids))->toHaveCount(30);
+
+    foreach ($questions as $question) {
+        expect(trim($question['question'] ?? ''))->not->toBe('', "{$question['id']} has no question")
+            ->and(trim($question['expected_answer'] ?? ''))->not->toBe('', "{$question['id']} has no expected answer");
+    }
+});
+
+it('covers all eight question types at least twice and no other type', function () {
+    $counts = array_count_values(array_column(evalSetFile('evals/questions.json'), 'type'));
+
+    expect(array_keys($counts))->toEqualCanonicalizing(array_column(QuestionType::cases(), 'value'))
+        ->and(QuestionType::cases())->toHaveCount(8)
+        ->and(min($counts))->toBeGreaterThanOrEqual(2);
+});
+
+it('expects fixture notes for every question except discovery', function () {
+    $fixtureIds = array_column(evalSetFile('evals/fixtures/notes.json'), 'id');
+
+    foreach (evalSetFile('evals/questions.json') as $question) {
+        $expected = $question['expected_note_ids'];
+
+        expect($expected)->toBeArray()
+            ->and(array_unique($expected))->toHaveCount(count($expected))
+            ->and(array_diff($expected, $fixtureIds))->toBe([], "{$question['id']} references an unknown fixture note");
+
+        if ($question['type'] !== QuestionType::Discovery->value) {
+            expect($expected)->not->toBeEmpty("{$question['id']} expects no fixture notes");
+        }
     }
 });
