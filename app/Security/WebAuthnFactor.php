@@ -7,6 +7,7 @@ use App\Models\WebAuthnCredential;
 use Cose\Algorithms;
 use Exception;
 use Illuminate\Contracts\Session\Session;
+use Illuminate\Validation\ValidationException;
 use ParagonIE\ConstantTime\Base64UrlSafe;
 use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
 use Symfony\Component\Serializer\SerializerInterface;
@@ -44,8 +45,9 @@ class WebAuthnFactor
 
     /**
      * @param Session $session the current session store, which holds the single-use ceremony challenges
+     * @param SecondFactors $secondFactors keeps a global admin from removing their last factor
      */
-    public function __construct(private readonly Session $session)
+    public function __construct(private readonly Session $session, private readonly SecondFactors $secondFactors)
     {
         $this->serializer = (new WebauthnSerializerFactory(
             AttestationStatementSupportManager::create([NoneAttestationStatementSupport::create()]),
@@ -81,16 +83,19 @@ class WebAuthnFactor
     }
 
     /**
-     * Remove one of the user's own credentials, so it no longer works as the second step.
+     * Remove one of the user's own credentials, so it no longer works as the second step; a global admin
+     * cannot remove their last confirmed factor.
      *
      * @return bool whether a credential with this id belonged to the user and was removed
+     *
+     * @throws ValidationException on `credential` when it is the last confirmed factor of a global admin
      */
     public function remove(User $user, int $credentialId): bool
     {
-        return WebAuthnCredential::query()
+        return $this->secondFactors->keepingOneForGlobalAdmin($user, 'credential', fn () => WebAuthnCredential::query()
             ->whereKey($credentialId)
             ->where('user_id', $user->getKey())
-            ->delete() === 1;
+            ->delete() === 1);
     }
 
     /**
