@@ -123,6 +123,7 @@ sequenceDiagram
 - **Goal:** A healthy stack over HTTPS on the LAN, a Laravel skeleton with Pest, and the test command running against throwaway databases.
 - **Model:** sonnet
 - **Ralph:** no
+- **Depends on:** none
 - **PRD criteria:** 1, 2, 3, 15
 - **Specs:**
   - [x] Laravel (current release) on PHP 8.5 in a FrankenPHP image with `pdo_pgsql`, `redis`, `sodium` and `postgresql-client`; `composer.json` requires `laudis/neo4j-php-client`; Pest is installed and a first test passes.
@@ -138,6 +139,7 @@ sequenceDiagram
 - **Goal:** Users, realms and memberships with the default and active realm rules, the realm-column schema test and the `create-admin` command.
 - **Model:** sonnet
 - **Ralph:** yes
+- **Depends on:** Phase 1
 - **PRD criteria:** 5, 12, 13
 - **Specs:**
   - [x] Migrations for `users` (username unique, `is_global_admin`, `active_realm_id`, TOTP columns), `realms` (unique name), `realm_memberships` (`role`, `is_default`, unique user and realm, partial unique default per user).
@@ -153,6 +155,7 @@ sequenceDiagram
 - **Goal:** Sign-in up to the pending second step, no registration, throttling, and the forced factor setup for admins.
 - **Model:** opus
 - **Ralph:** yes
+- **Depends on:** Phase 2
 - **PRD criteria:** 5, 6, 11
 - **Specs:**
   - [x] `GET /register` and `POST /register` return 404.
@@ -168,6 +171,7 @@ sequenceDiagram
 - **Goal:** TOTP, recovery codes, WebAuthn and trusted devices as the server-side second step and Account › Security endpoints.
 - **Model:** opus
 - **Ralph:** yes
+- **Depends on:** Phase 3
 - **PRD criteria:** 7, 8, 9, 10, 11
 - **Specs:**
   - [x] TOTP setup stores an encrypted secret and becomes a factor only after a valid confirmation code; resetting TOTP requires a new confirmation.
@@ -183,48 +187,53 @@ sequenceDiagram
 - **Goal:** The mobile-first app shell on the Ithildin theme, installable and available offline.
 - **Model:** sonnet
 - **Ralph:** no
+- **Depends on:** Phase 1
 - **PRD criteria:** 4
 - **Specs:**
   - [ ] Vite builds TypeScript and SCSS; SCSS reuses `docs/design/theme.css` variables and the Mithril fonts, `rem`/`em` only, no inline styles or scripts.
   - [ ] Layout with header, realm switcher slot and navigation, matching the Desktop-Home and Main artboards at mobile and desktop widths.
   - [ ] `manifest.webmanifest` with name, icons, `display: standalone` and theme colours from the tokens; served with the right content type.
   - [ ] Service worker served from `/sw.js` with root scope precaches the shell and an offline page; navigation offline shows the shell (verified in Chrome DevTools offline mode and Lighthouse installability).
-- **Files:** `vite.config.ts`, `package.json`, `tsconfig.json`, `resources/scss/`, `resources/ts/`, `resources/views/layouts/`, `public/manifest.webmanifest`, `public/icons/`, `routes/web.php`
+- **Files:** `vite.config.js`, `package.json`, `package-lock.json`, `docker/app/Dockerfile`, `tsconfig.json`, `resources/scss/`, `resources/ts/`, `resources/views/layouts/`, `public/manifest.webmanifest`, `public/icons/`, `routes/web.php`
 
 ### Phase 6: Sign-in, Account › Security and realm screens
 - **Goal:** The designed screens on top of phases 2 to 5.
 - **Model:** sonnet
 - **Ralph:** no
+- **Depends on:** Phase 2, 3, 4, 5
 - **PRD criteria:** 7, 8, 9, 10, 11, 12
 - **Specs:**
+  - [ ] `Makefile` targets for installing and building the frontend assets (and a dev server if Phase 5 added one), documented in `CLAUDE.md` and `docs/operations/setup.md`; moved here from Phase 5 so Phase 5 and 7 share no files (verified by running).
   - [ ] Sign-in screens as in Login and Login-Mobile; the second step as in Login-MFA (TOTP, recovery code with remaining count, trust checkbox) and Login-Key (WebAuthn through the standard JSON options endpoints, with `@simplewebauthn/browser` or the native `PublicKeyCredential.parse*OptionsFromJSON`; decision 30).
   - [ ] Factor setup screen for TOTP (QR code rendered server-side as SVG) and security key, used by the forced admin setup.
   - [ ] Account › Security lists and removes security keys by name, sets up or resets TOTP, regenerates recovery codes (shown once) and revokes trusted devices.
   - [ ] Realm switcher in the app shell posts the switch and shows the active realm; a 403 shows an error without changing realm.
   - [ ] Realm admin as in Admin-Graphs: list, create and rename realms; set the own default realm.
   - [ ] End-to-end check on the phone: install the PWA, sign in with password and security key, under 15 seconds (manual).
-- **Files:** `resources/views/auth/`, `resources/views/account/`, `resources/views/realms/`, `resources/ts/`, `resources/scss/`, `app/Http/Controllers/`, `routes/web.php`, `tests/Feature/`
+- **Files:** `Makefile`, `CLAUDE.md`, `docs/operations/setup.md`, `resources/views/auth/`, `resources/views/account/`, `resources/views/realms/`, `resources/ts/`, `resources/scss/`, `app/Http/Controllers/`, `routes/web.php`, `tests/Feature/`
 
 ### Phase 7: Encrypted backups and restore
 - **Goal:** Nightly encrypted dumps of PostgreSQL and Neo4j and a tested restore command.
 - **Model:** sonnet
 - **Ralph:** yes
+- **Depends on:** Phase 1, 2
 - **PRD criteria:** 14
 - **Specs:**
   - [ ] Encryption round-trips a stream with `BACKUP_KEY`; decrypting with another key or a truncated file fails and yields no output.
   - [ ] `ithildin:backup` writes `{timestamp}-postgres.dump.enc` and `{timestamp}-neo4j.cypher.enc` to the backups disk; when Neo4j is unreachable it fails and leaves no partial file.
   - [ ] The backup is scheduled nightly at 03:00 and old backups beyond the retention in `config/ithildin.php` are removed.
   - [ ] `ithildin:restore {timestamp}` restores both into empty databases; it refuses non-empty targets unless `--force`; a round-trip test (seed, backup, wipe, restore) yields the same row and node counts against the test databases.
+  - [ ] `Makefile` targets `backup` and `restore` (`TS=`), listed in `CLAUDE.md`.
   - [ ] `docs/operations/backup-restore.md` documents key handling, the restore procedure and the restore drill log; the drill is executed once on the dev stack (manual).
-- **Files:** `app/Backups/`, `app/Console/Commands/BackupCommand.php`, `app/Console/Commands/RestoreCommand.php`, `routes/console.php`, `config/ithildin.php`, `config/filesystems.php`, `tests/Feature/Backups/`, `docs/operations/backup-restore.md`
+- **Files:** `app/Backups/`, `app/Console/Commands/BackupCommand.php`, `app/Console/Commands/RestoreCommand.php`, `routes/console.php`, `config/ithildin.php`, `config/filesystems.php`, `tests/Feature/Backups/`, `docs/operations/backup-restore.md`, `Makefile`, `CLAUDE.md`
 
 ## Parallelization
 
-**Strategy:** Sequential
+**Strategy:** Parallel waves
 **Execution method:** Subagents
 **Ralph mode:** true
 
-Each phase builds on the previous one: realms and users before sign-in, the server-side flow before its screens, the stack before everything. Phase 7 only needs phases 1 and 2 and could run earlier, but sequential keeps one feature branch and one test database in use at a time.
+Phases 1 to 4 were built in order: realms and users before sign-in, the server-side flow before its screens. The remaining work runs in two waves: wave 1 is Phase 5 (needs only the stack) beside Phase 7 (needs the stack and the data model); wave 2 is Phase 6, which puts the screens on phases 2 to 5. Phases 5 and 7 share no files, contracts or migrations: Phase 7 owns the `Makefile` and `CLAUDE.md` in wave 1, and the asset-build targets for Phase 5 moved to the start of Phase 6. Each lane uses its own PostgreSQL database (`make test-lane`); `neo4j-test` stays shared, which is safe because Phase 5 does not touch Neo4j while Phase 7's round-trip test wipes and restores it.
 
 ## Review
 
@@ -286,3 +295,4 @@ Security-sensitive work (sign-in, factors, backups) and a foundation every later
 
 | Date | Phase | Change | Reason | ADR |
 |------|-------|--------|--------|-----|
+| 2026-12-04 | 5, 6, 7 | Strategy to parallel waves (5 beside 7, then 6); `Depends on` per phase; Phase 5 Files to `vite.config.js` plus `package-lock.json` and `docker/app/Dockerfile`; asset-build `Makefile` targets moved from Phase 5 to a new first spec of Phase 6; Phase 7 gets a `Makefile`/`CLAUDE.md` spec and owns those files in wave 1 | Phase 5 and 7 are independent; explicit file ownership keeps the overlap check truthful | |
