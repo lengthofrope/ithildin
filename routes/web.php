@@ -12,11 +12,14 @@ use App\Http\Controllers\Auth\SecondStepController;
 use App\Http\Controllers\Auth\TotpSetupController;
 use App\Http\Controllers\Auth\TotpVerificationController;
 use App\Http\Controllers\Auth\WebAuthnVerificationController;
+use App\Http\Controllers\Pwa\ManifestController;
+use App\Http\Controllers\Pwa\ServiceWorkerController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+Route::view('/', 'home')->name('home');
+Route::view('/offline', 'offline')->name('offline');
+Route::get('/manifest.webmanifest', [ManifestController::class, 'show'])->name('pwa.manifest');
+Route::get('/sw.js', [ServiceWorkerController::class, 'show'])->name('pwa.service-worker');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
