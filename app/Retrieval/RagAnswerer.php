@@ -48,6 +48,7 @@ class RagAnswerer
      * Retrieve the notes for the question, send only those (read through the permission filter) to the realm's query model and keep only the citations among them; with no visible note above the threshold, answer "no matching notes" without calling the query model.
      *
      * @throws ModelCallFailed when the question cannot be embedded or the query model cannot be called
+     * @throws CouldNotAnswer when the query model replies without a usable answer
      */
     public function ask(User $user, Realm $realm, string $question): Answer
     {
@@ -63,16 +64,39 @@ class RagAnswerer
 
         $ids = array_map(fn (NoteHit $hit): string => $hit->noteId, $hits);
 
-        $reply = json_decode($this->models->chat(ModelRole::Query, $realm)->chat([
+        $reply = $this->reply($this->models->chat(ModelRole::Query, $realm)->chat([
             ['role' => 'system', 'content' => sprintf(self::SYSTEM_PROMPT, $this->context($ids, $notes->all()))],
             ['role' => 'user', 'content' => $question],
-        ], self::FORMAT), true);
+        ], self::FORMAT));
 
         return new Answer(
             $reply['answer'],
             array_values(array_intersect(array_unique($reply['cited_note_ids']), $ids)),
             $hits,
         );
+    }
+
+    /**
+     * Decode the query model's reply, accepting only a non-blank answer string and a list of cited id strings.
+     *
+     * @return array{answer: string, cited_note_ids: list<string>}
+     *
+     * @throws CouldNotAnswer when the reply is not that JSON object
+     */
+    private function reply(string $raw): array
+    {
+        $reply = json_decode($raw, true);
+        $valid = is_array($reply)
+            && is_string($reply['answer'] ?? null)
+            && trim($reply['answer']) !== ''
+            && is_array($reply['cited_note_ids'] ?? null)
+            && array_is_list($reply['cited_note_ids'])
+            && array_filter($reply['cited_note_ids'], fn (mixed $id): bool => ! is_string($id)) === [];
+        if (! $valid) {
+            throw CouldNotAnswer::malformedReply($raw);
+        }
+
+        return $reply;
     }
 
     /**

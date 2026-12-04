@@ -9,6 +9,7 @@ use App\Notes\NoteEmbedder;
 use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
 use App\Retrieval\Answer;
+use App\Retrieval\CouldNotAnswer;
 use App\Retrieval\NoteHit;
 use App\Retrieval\RagAnswerer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -121,3 +122,22 @@ it('never calls the query model when every retrieved note is hidden by the permi
         ->and($answer->hits)->toBe([])
         ->and(ModelCall::query()->where('role', ModelRole::Query)->count())->toBe(0);
 });
+
+it('gives a typed failure instead of an answer when the query model replies with malformed or empty JSON', function (string $reply) {
+    embeddedAskNote('Anna lives in Utrecht');
+    $this->fakeModels()->replyWith($reply);
+
+    app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live');
+})->with([
+    'not JSON' => 'Anna lives in Utrecht',
+    'truncated JSON' => '{"answer": "Anna lives in Utr',
+    'empty reply' => '',
+    'empty object' => '{}',
+    'JSON list' => '["Utrecht"]',
+    'no citations field' => '{"answer": "Utrecht"}',
+    'no answer field' => '{"cited_note_ids": []}',
+    'answer not a string' => '{"answer": ["Utrecht"], "cited_note_ids": []}',
+    'blank answer' => '{"answer": "  ", "cited_note_ids": []}',
+    'citations not a list' => '{"answer": "Utrecht", "cited_note_ids": "abc"}',
+    'citation not a string' => '{"answer": "Utrecht", "cited_note_ids": [42]}',
+])->throws(CouldNotAnswer::class);
