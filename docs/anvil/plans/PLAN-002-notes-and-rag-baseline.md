@@ -250,7 +250,7 @@ sequenceDiagram
 - **Depends on:** Phase 6
 - **PRD criteria:** 13, 14
 - **Specs:**
-  - [ ] Migrations `eval_runs` and `eval_answers` (realm-scoped) with their models.
+  - [x] Migrations `eval_runs` and `eval_answers` (realm-scoped) with their models.
   - [ ] `evals/fixtures/notes.json` (fixed UUIDs) and `evals/questions.json` with 30 questions across the eight question types (at least two each), each with expected answer and expected fixture note ids (empty only for discovery); a test validates the files: 30 questions, all eight types, every referenced id exists.
   - [ ] The fixture loader creates the realm "Eval" if missing and inserts missing fixture notes only; loading twice creates no duplicates.
   - [ ] Recall@k: |expected ∩ retrieved top-k| / |expected| per question, averaged per type; questions without expected notes count as `n/a`.
@@ -354,6 +354,8 @@ Every phase builds on the previous ones (notes → embeddings → search → Ask
 | 57 | 6 | Phase check: listed notes do not link to the note page; Ask answers lose their line breaks | Fix specs: note rows link to `notes.show`; `.ask__text` keeps line breaks | A note longer than the excerpt could not be read; multi-paragraph answers collapsed | detail | Oracle | |
 | 58 | 6 | Phase check: a local answer takes 10 to 30 seconds with no feedback | Fix spec: a progressive-enhancement busy state on every Ask form (button disabled, `aria-busy`, "Searching your notes…") | Without it the screen looks frozen and invites double submits; adds behaviour beyond the phase goal | scope | Oracle | |
 | 59 | 6 | Busy state details (spec 7) | `AskForm` lives in `resources/ts/ask/AskForm.ts`; it appends the `role="status"` paragraph (`.ask__status`, hidden while empty) at bind so the live region exists before its text changes; the first submit that passes native validation disables the submit button and sets `aria-busy`; later submits are `preventDefault`ed | Native validation runs before `submit`, so no extra check is needed; creating the region up front lets screen readers announce it | detail | Builder | |
+| 60 | 7 | Eval migration file name | `2026_12_04_500000_create_eval_tables.php` instead of the planned `..._400000_...` | `2026_12_04_400000` is already taken by `lower_seeded_ollama_chat_context_size`; a unique timestamp keeps the order unambiguous | detail | Builder | |
+| 61 | 7 | Eval table columns | `eval_runs`: `realm_id`, `embedding_model_id` and `query_model_id` (FKs to `provider_models`, restrict), `k`, `min_similarity`, `is_baseline` (default false), `started_at`, `finished_at`, timestamps; `eval_answers`: `eval_run_id`, `realm_id`, `question_id`, `question_type` (string), `answer` and `error` (both nullable, so a `CouldNotAnswer` is stored, not skipped), `retrieved_note_ids` and `cited_note_ids` (JSON), `recall` (nullable double: null is `n/a`), `judgement` (nullable `App\Eval\EvalJudgement`: `correct`, `partially_correct`, `wrong`); unique (`eval_run_id`, `question_id`) | Models by FK like `model_calls`; one answer per question per run; the question type stays a string until spec 2 defines the eight types | detail | Builder | |
 
 ## Amendment Log
 
