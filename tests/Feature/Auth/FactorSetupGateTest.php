@@ -1,7 +1,10 @@
 <?php
 
+use App\Models\RealmMembership;
 use App\Models\User;
+use App\Realms\RealmRole;
 use App\Security\PendingSecondStep;
+use App\Security\SecondFactors;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 
@@ -75,3 +78,25 @@ it('sends a global admin pending factor setup from any route in the web group ba
 
     $this->get('/gate-probe')->assertRedirect('/login/setup');
 });
+
+it('requires a second factor of global admins and realm admins only', function (string $case, bool $expected) {
+    $user = User::factory()->create(['is_global_admin' => $case === 'global admin']);
+
+    match ($case) {
+        'realm admin' => RealmMembership::factory()->create(['user_id' => $user->id, 'role' => RealmRole::RealmAdmin]),
+        'realm admin among other roles' => collect([RealmRole::Contributor, RealmRole::RealmAdmin, RealmRole::ReaderAll])
+            ->each(fn (RealmRole $role) => RealmMembership::factory()->create(['user_id' => $user->id, 'role' => $role])),
+        'contributor' => RealmMembership::factory()->create(['user_id' => $user->id, 'role' => RealmRole::Contributor]),
+        'reader' => RealmMembership::factory()->create(['user_id' => $user->id, 'role' => RealmRole::ReaderAll]),
+        default => null,
+    };
+
+    expect(app(SecondFactors::class)->isRequired($user))->toBe($expected);
+})->with([
+    'global admin' => ['global admin', true],
+    'realm admin' => ['realm admin', true],
+    'realm admin among other roles' => ['realm admin among other roles', true],
+    'contributor' => ['contributor', false],
+    'reader' => ['reader', false],
+    'member without memberships' => ['none', false],
+]);

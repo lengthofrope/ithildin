@@ -2,7 +2,9 @@
 
 namespace App\Security;
 
+use App\Models\RealmMembership;
 use App\Models\User;
+use App\Realms\RealmRole;
 use App\Models\WebAuthnCredential;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -10,7 +12,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Knows which second factors a user has confirmed; the one place that decides whether
- * the password step must be followed by a second step, and that a global admin keeps one.
+ * the password step must be followed by a second step, and that a user who must have one keeps it.
  */
 class SecondFactors
 {
@@ -22,6 +24,19 @@ class SecondFactors
     {
         return $user->totp_confirmed_at !== null
             || WebAuthnCredential::query()->where('user_id', $user->getKey())->exists();
+    }
+
+    /**
+     * Tell whether the user must have a confirmed second factor: a global admin, or a user who is
+     * realm admin in at least one realm.
+     */
+    public function isRequired(User $user): bool
+    {
+        return $user->is_global_admin
+            || RealmMembership::query()
+                ->where('user_id', $user->getKey())
+                ->where('role', RealmRole::RealmAdmin)
+                ->exists();
     }
 
     /**
