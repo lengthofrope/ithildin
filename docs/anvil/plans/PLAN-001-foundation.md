@@ -125,7 +125,7 @@ sequenceDiagram
 - **Ralph:** no
 - **PRD criteria:** 1, 2, 3, 15
 - **Specs:**
-  - [ ] Laravel (current release) on PHP 8.5 in a FrankenPHP image with `pdo_pgsql`, `redis`, `sodium` and `postgresql-client`; `composer.json` requires `laudis/neo4j-php-client`; Pest is installed and a first test passes.
+  - [x] Laravel (current release) on PHP 8.5 in a FrankenPHP image with `pdo_pgsql`, `redis`, `sodium` and `postgresql-client`; `composer.json` requires `laudis/neo4j-php-client`; Pest is installed and a first test passes.
   - [ ] `compose.yaml` defines `app`, `queue`, `scheduler`, `postgres`, `redis`, `neo4j` (with APOC) and `ollama` with healthchecks; `docker compose up -d` reaches healthy for all (verified by running).
   - [ ] `ollama` reserves the NVIDIA GPU; `docker compose exec ollama nvidia-smi` lists the RTX A1000 (verified by running).
   - [ ] Only `app` publishes ports 80 and 443, bound to `${LAN_BIND_IP}`; Neo4j browser on `127.0.0.1` only; `bin/mkcert-lan.sh` generates the certificate; HTTP redirects to HTTPS (verified by curl).
