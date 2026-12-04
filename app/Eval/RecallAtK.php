@@ -28,4 +28,28 @@ class RecallAtK
 
         return count($found) / count($expectedNoteIds);
     }
+
+    /**
+     * Average the recall of the questions per type, in order of first appearance; n/a questions are left out, and a type with only n/a questions is null.
+     *
+     * @param  iterable<array{type: string, recall: ?float}>  $recalls
+     * @return array<string, ?float>
+     */
+    public function averagePerType(iterable $recalls): array
+    {
+        $byType = [];
+
+        foreach ($recalls as $recall) {
+            $byType[$recall['type']] ??= [];
+
+            if ($recall['recall'] !== null) {
+                $byType[$recall['type']][] = $recall['recall'];
+            }
+        }
+
+        return array_map(
+            fn (array $values): ?float => $values === [] ? null : array_sum($values) / count($values),
+            $byType,
+        );
+    }
 }

@@ -19,3 +19,31 @@ it('gives no recall for a question without expected notes', function () {
 
     expect($recall)->toBeNull();
 });
+
+it('averages recall per question type', function () {
+    $averages = (new RecallAtK(5))->averagePerType([
+        ['type' => 'path', 'recall' => 1.0],
+        ['type' => 'temporal', 'recall' => 0.25],
+        ['type' => 'path', 'recall' => 0.5],
+    ]);
+
+    expect($averages)->toBe(['path' => 0.75, 'temporal' => 0.25]);
+});
+
+it('leaves n/a questions out of the average of their type', function () {
+    $averages = (new RecallAtK(5))->averagePerType([
+        ['type' => 'path', 'recall' => 0.5],
+        ['type' => 'path', 'recall' => null],
+    ]);
+
+    expect($averages)->toBe(['path' => 0.5]);
+});
+
+it('gives n/a for a type whose questions all expect no notes', function () {
+    $averages = (new RecallAtK(5))->averagePerType([
+        ['type' => 'discovery', 'recall' => null],
+        ['type' => 'discovery', 'recall' => null],
+    ]);
+
+    expect($averages)->toBe(['discovery' => null]);
+});
