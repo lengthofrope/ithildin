@@ -59,6 +59,24 @@ class MemberAdministration
     }
 
     /**
+     * Add a person who does not sign in: a user with only a name and a reader_own membership with the given relation.
+     *
+     * @throws AuthorizationException when the actor may not manage the members of the realm
+     */
+    public function addSubject(User $actor, Realm $realm, string $name, ?string $relation): User
+    {
+        $this->authoriseManaging($actor, $realm);
+
+        return DB::transaction(function () use ($actor, $realm, $name, $relation): User {
+            $subject = User::create(['name' => $name]);
+            $this->memberships->add($subject, $realm, RealmRole::ReaderOwn, $relation);
+            $this->log($actor, $subject, $realm, MembershipAction::SubjectAdded, null, RealmRole::ReaderOwn);
+
+            return $subject;
+        });
+    }
+
+    /**
      * Allow realm admins and global admins to manage members, but never let a realm admin touch
      * their own membership or that of a global admin.
      *
@@ -66,9 +84,7 @@ class MemberAdministration
      */
     private function authorise(User $actor, User $member, Realm $realm): void
     {
-        if (! $this->access->mayManageMembers($actor, $realm)) {
-            throw new AuthorizationException('You may not manage the members of this realm.');
-        }
+        $this->authoriseManaging($actor, $realm);
 
         if ($actor->is_global_admin) {
             return;
@@ -80,6 +96,18 @@ class MemberAdministration
 
         if ($member->is_global_admin) {
             throw new AuthorizationException('You may not change the membership of a global admin.');
+        }
+    }
+
+    /**
+     * Allow only the realm's admins and global admins to manage its members.
+     *
+     * @throws AuthorizationException when the actor may not manage the members of the realm
+     */
+    private function authoriseManaging(User $actor, Realm $realm): void
+    {
+        if (! $this->access->mayManageMembers($actor, $realm)) {
+            throw new AuthorizationException('You may not manage the members of this realm.');
         }
     }
 

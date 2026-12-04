@@ -8,16 +8,16 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The single path that creates memberships and moves a user's default realm.
+ * The single path that creates, changes and removes memberships and moves a user's default realm.
  */
 class MembershipManager
 {
     /**
-     * Add a user to a realm; the user's first membership becomes their default.
+     * Add a user to a realm, optionally with how they relate to it; the user's first membership becomes their default.
      */
-    public function add(User $user, Realm $realm, RealmRole $role): RealmMembership
+    public function add(User $user, Realm $realm, RealmRole $role, ?string $relation = null): RealmMembership
     {
-        return DB::transaction(function () use ($user, $realm, $role): RealmMembership {
+        return DB::transaction(function () use ($user, $realm, $role, $relation): RealmMembership {
             $this->lockMemberships($user);
 
             $isFirst = ! RealmMembership::where('user_id', $user->id)->exists();
@@ -27,6 +27,7 @@ class MembershipManager
                 'realm_id' => $realm->id,
                 'role' => $role,
                 'is_default' => $isFirst,
+                'relation' => $relation,
             ]);
         });
     }

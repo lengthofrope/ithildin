@@ -10,6 +10,7 @@ use App\Realms\MemberAdministration;
 use App\Realms\MembershipAction;
 use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
+use App\Security\PasswordVerifier;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -147,3 +148,64 @@ it('refuses a removal by an actor who may not make it, changing and logging noth
     expect(storedRole($member, $realm))->toBe($before);
     expect(MembershipEvent::count())->toBe(0);
 })->with('refused member changes');
+
+it('adds a subject-only member with a name, no credentials and a reader_own membership, and logs it', function () {
+    $realm = Realm::factory()->create();
+    $realmAdmin = memberWithRole($realm, RealmRole::RealmAdmin);
+
+    $subject = app(MemberAdministration::class)->addSubject($realmAdmin, $realm, 'Grandma Rose', 'grandmother');
+
+    $stored = User::find($subject->id);
+    expect($stored->name)->toBe('Grandma Rose')
+        ->and($stored->username)->toBeNull()
+        ->and($stored->password)->toBeNull()
+        ->and($stored->is_global_admin)->toBeFalse();
+    $membership = RealmMembership::where('user_id', $subject->id)->sole();
+    expect($membership->realm_id)->toBe($realm->id)
+        ->and($membership->role)->toBe(RealmRole::ReaderOwn)
+        ->and($membership->relation)->toBe('grandmother');
+    $event = MembershipEvent::sole();
+    expect($event->action)->toBe(MembershipAction::SubjectAdded)
+        ->and($event->actor_id)->toBe($realmAdmin->id)
+        ->and($event->subject_id)->toBe($subject->id)
+        ->and($event->old_role)->toBeNull()
+        ->and($event->new_role)->toBe(RealmRole::ReaderOwn);
+});
+
+it('lets a global admin add a subject-only member to a realm they are not a member of', function () {
+    $realm = Realm::factory()->create();
+
+    $subject = app(MemberAdministration::class)->addSubject(User::factory()->globalAdmin()->create(), $realm, 'Sam', null);
+
+    expect(storedRole($subject, $realm))->toBe(RealmRole::ReaderOwn);
+});
+
+it('never lets a subject-only member sign in', function () {
+    $realm = Realm::factory()->create();
+    $subject = app(MemberAdministration::class)->addSubject(User::factory()->globalAdmin()->create(), $realm, 'Grandma Rose', null);
+
+    expect(app(PasswordVerifier::class)->verify('Grandma Rose', ''))->toBeNull();
+    $this->post('/login', ['username' => 'Grandma Rose', 'password' => 'password']);
+    $this->assertGuest();
+    expect(auth()->id())->not->toBe($subject->id);
+});
+
+dataset('actors who may not add members', [
+    'a contributor' => [fn (Realm $realm) => memberWithRole($realm, RealmRole::Contributor)],
+    'a reader of all notes' => [fn (Realm $realm) => memberWithRole($realm, RealmRole::ReaderAll)],
+    'a reader of own notes' => [fn (Realm $realm) => memberWithRole($realm, RealmRole::ReaderOwn)],
+    'a non-member' => [fn (Realm $realm) => User::factory()->create()],
+    'a realm admin of another realm' => [fn (Realm $realm) => memberWithRole(Realm::factory()->create(), RealmRole::RealmAdmin)],
+]);
+
+it('refuses adding a subject-only member by an actor who may not manage members, creating and logging nothing', function (Closure $actorIn) {
+    $realm = Realm::factory()->create();
+    $actor = $actorIn($realm);
+    $users = User::count();
+
+    expect(fn () => app(MemberAdministration::class)->addSubject($actor, $realm, 'Grandma Rose', null))
+        ->toThrow(AuthorizationException::class);
+
+    expect(User::count())->toBe($users);
+    expect(MembershipEvent::count())->toBe(0);
+})->with('actors who may not add members');
