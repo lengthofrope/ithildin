@@ -76,6 +76,17 @@ it('lets a global admin change their own role', function () {
     expect(storedRole($admin, $realm))->toBe(RealmRole::ReaderAll);
 });
 
+it('logs nothing when the new role equals the current role', function () {
+    $realm = Realm::factory()->create();
+    $realmAdmin = memberWithRole($realm, RealmRole::RealmAdmin);
+    $member = memberWithRole($realm, RealmRole::Contributor);
+
+    app(MemberAdministration::class)->changeRole($realmAdmin, $member, $realm, RealmRole::Contributor);
+
+    expect(storedRole($member, $realm))->toBe(RealmRole::Contributor);
+    expect(MembershipEvent::count())->toBe(0);
+});
+
 dataset('refused member changes', [
     'a contributor' => [fn (Realm $realm) => [memberWithRole($realm, RealmRole::Contributor), memberWithRole($realm, RealmRole::ReaderAll)]],
     'a reader of all notes' => [fn (Realm $realm) => [memberWithRole($realm, RealmRole::ReaderAll), memberWithRole($realm, RealmRole::ReaderOwn)]],

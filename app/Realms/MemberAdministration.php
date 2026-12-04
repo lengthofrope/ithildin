@@ -24,7 +24,7 @@ class MemberAdministration
     }
 
     /**
-     * Give a member another role in the realm and log the change.
+     * Give a member another role in the realm and log the change; an unchanged role is not logged.
      *
      * @throws AuthorizationException when the actor may not change this member's membership
      */
@@ -34,6 +34,11 @@ class MemberAdministration
 
         DB::transaction(function () use ($actor, $member, $realm, $role): void {
             $oldRole = $this->memberships->changeRole($member, $realm, $role);
+
+            if ($oldRole === $role) {
+                return;
+            }
+
             $this->log($actor, $member, $realm, MembershipAction::RoleChanged, $oldRole, $role);
         });
     }
