@@ -210,3 +210,20 @@ it('fails without touching anything when there is no global admin', function () 
     expect(EvalRun::count())->toBe(0)
         ->and(Realm::where('name', EvalFixtureLoader::REALM_NAME)->exists())->toBeFalse();
 });
+
+it('fails and names the fixture notes that could not be embedded', function () {
+    $this->fakeModels()->failEmbeddingsWith(new ModelTimeout('Embeddings model timed out.'));
+
+    $this->artisan('ithildin:eval')
+        ->expectsOutputToContain('fixture notes could not be embedded')
+        ->assertFailed();
+});
+
+it('removes the unfinished run when a question fails with an unexpected error', function () {
+    config()->set('ithildin.retrieval.min_similarity', -1.0);
+    $this->fakeModels()->failWith(new RuntimeException('Graph went away.'));
+
+    expect(fn () => Artisan::call('ithildin:eval'))->toThrow(RuntimeException::class, 'Graph went away.')
+        ->and(EvalRun::count())->toBe(0)
+        ->and(EvalAnswer::count())->toBe(0);
+});

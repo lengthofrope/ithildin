@@ -13,6 +13,7 @@ use App\Notes\NoteEmbedder;
 use App\Retrieval\CouldNotAnswer;
 use App\Retrieval\NoteHit;
 use App\Retrieval\RagAnswerer;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -37,7 +38,9 @@ class EvalRunner
     ) {}
 
     /**
-     * Run every question as the owner in the realm "Eval" and return the stored run; it becomes the realm's only baseline when asked to or when the realm has no baseline yet.
+     * Run every question as the owner in the realm "Eval" and return the stored run; it becomes the realm's only baseline when asked to or when the realm has no baseline yet. An unexpected failure while asking removes the unfinished run and is rethrown.
+     *
+     * @throws Throwable when a question fails with anything other than CouldNotAnswer
      */
     public function run(User $owner, bool $baseline = false): EvalRun
     {
@@ -55,13 +58,19 @@ class EvalRunner
             'started_at' => now(),
         ]);
 
-        foreach ($this->questions->all() as $question) {
-            $run->answers()->create([
-                'realm_id' => $realm->id,
-                'question_id' => $question['id'],
-                'question_type' => $question['type'],
-                ...$this->answer($owner, $realm, $question, $recall),
-            ]);
+        try {
+            foreach ($this->questions->all() as $question) {
+                $run->answers()->create([
+                    'realm_id' => $realm->id,
+                    'question_id' => $question['id'],
+                    'question_type' => $question['type'],
+                    ...$this->answer($owner, $realm, $question, $recall),
+                ]);
+            }
+        } catch (Throwable $failure) {
+            $run->delete();
+
+            throw $failure;
         }
 
         DB::transaction(function () use ($run, $realm, $baseline): void {
@@ -120,14 +129,31 @@ class EvalRunner
     }
 
     /**
+     * How many notes of the run's realm are not embedded with the run's embeddings model, so they could not be retrieved.
+     */
+    public function unembeddedCount(EvalRun $run): int
+    {
+        return $this->unembedded($run->realm_id, $run->embedding_model_id)->count();
+    }
+
+    /**
+     * The realm's notes without an embedding from the given model.
+     *
+     * @return Builder<Note>
+     */
+    private function unembedded(int $realmId, int $modelId): Builder
+    {
+        return Note::query()
+            ->where('realm_id', $realmId)
+            ->whereDoesntHave('embedding', fn ($query) => $query->where('status', EmbeddingStatus::Embedded)->where('provider_model_id', $modelId));
+    }
+
+    /**
      * Embed the realm's notes that are not yet embedded with its current embeddings model; a failing note is marked failed and the rest continue.
      */
     private function embedMissing(Realm $realm): void
     {
-        $modelId = $this->models->embeddings($realm)->model()->id;
-        $notes = Note::query()
-            ->where('realm_id', $realm->id)
-            ->whereDoesntHave('embedding', fn ($query) => $query->where('status', EmbeddingStatus::Embedded)->where('provider_model_id', $modelId))
+        $notes = $this->unembedded($realm->id, $this->models->embeddings($realm)->model()->id)
             ->orderBy('created_at')
             ->orderBy('id')
             ->get();

@@ -18,7 +18,7 @@ class EvalCommand extends Command
     protected $description = 'Run the eval questions through RAG and store the run';
 
     /**
-     * Run the eval as the first global admin and print the run's settings and recall@k per type; exits non-zero when there is no global admin or a question could not be answered.
+     * Run the eval as the first global admin and print the run's settings and recall@k per type; exits non-zero when there is no global admin, a fixture note could not be embedded or a question could not be answered.
      */
     public function handle(EvalRunner $runner): int
     {
@@ -33,14 +33,17 @@ class EvalCommand extends Command
 
         $this->print($run);
 
+        $unembedded = $runner->unembeddedCount($run);
+        if ($unembedded > 0) {
+            $this->error("{$unembedded} fixture notes could not be embedded, so they could not be retrieved; their errors are on their embedding status.");
+        }
+
         $failed = $run->answers()->whereNotNull('error')->count();
         if ($failed > 0) {
             $this->error("{$failed} questions could not be answered; their errors are stored with the run.");
-
-            return self::FAILURE;
         }
 
-        return self::SUCCESS;
+        return $unembedded > 0 || $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 
     /**
