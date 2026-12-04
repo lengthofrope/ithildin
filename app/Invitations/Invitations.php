@@ -12,7 +12,9 @@ use App\Realms\RealmAccess;
 use App\Realms\RealmRole;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Single-use invitations to a realm with a role: only the realm's admins and global admins issue them, and only the token's hash is stored.
@@ -22,6 +24,8 @@ class Invitations
     private const int TOKEN_LENGTH = 40;
 
     private const int VALID_DAYS = 7;
+
+    private const int MIN_PASSWORD_LENGTH = 12;
 
     /**
      * @param RealmAccess $access the rule for who may manage the members of a realm
@@ -104,6 +108,7 @@ class Invitations
      * add them to the realm with the invited role and relation, mark the invitation accepted and log it, all with the invitation row locked.
      *
      * @throws InvitationUnavailable when the token is unknown, expired, revoked or already accepted
+     * @throws ValidationException when the username is blank or taken or the password is shorter than 12 characters; the invitation stays usable
      */
     public function accept(string $token, string $username, string $password): User
     {
@@ -116,6 +121,8 @@ class Invitations
             if ($invitation === null || ! $invitation->isUsable()) {
                 throw new InvitationUnavailable();
             }
+
+            $this->validateCredentials($username, $password);
 
             $user = User::create([
                 'name' => $invitation->name,
@@ -139,6 +146,22 @@ class Invitations
 
             return $user;
         });
+    }
+
+    /**
+     * Check the chosen credentials against the account rules: a unique username and a password of at least 12 characters.
+     *
+     * @throws ValidationException
+     */
+    private function validateCredentials(string $username, string $password): void
+    {
+        Validator::make(
+            ['username' => $username, 'password' => $password],
+            [
+                'username' => ['required', 'string', 'max:255', 'unique:users,username'],
+                'password' => ['required', 'string', 'min:'.self::MIN_PASSWORD_LENGTH],
+            ],
+        )->validate();
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Realms\MembershipAction;
 use App\Realms\RealmRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
 
@@ -124,4 +125,42 @@ it('refuses an unusable token with one error and creates nothing', function (Clo
         return $token;
     }],
     'unknown' => [fn (string $token): string => $token.'x'],
+]);
+
+/**
+ * Snapshot the rows an accept may write, so a refused accept can be shown to have written nothing.
+ *
+ * @return array<string, mixed>
+ */
+function acceptSnapshot(): array
+{
+    return [
+        'users' => User::query()->orderBy('id')->pluck('username')->all(),
+        'memberships' => RealmMembership::count(),
+        'events' => MembershipEvent::count(),
+        'invitations' => Invitation::query()->get(['id', 'accepted_at', 'accepted_by_id', 'revoked_at'])->toArray(),
+    ];
+}
+
+it('refuses invalid credentials as a validation error and leaves the invitation usable', function (Closure $arrange, string $username, string $password, string $field) {
+    $realm = Realm::factory()->create();
+    $token = invitationToken($realm);
+    $arrange();
+    $before = acceptSnapshot();
+
+    try {
+        app(Invitations::class)->accept($token, $username, $password);
+        $this->fail('Expected a validation error.');
+    } catch (ValidationException $exception) {
+        expect(array_keys($exception->errors()))->toBe([$field]);
+    }
+
+    expect(acceptSnapshot())->toBe($before);
+    $user = app(Invitations::class)->accept($token, 'sam-retry', '123456789012');
+    expect(RealmMembership::where('user_id', $user->id)->sole()->realm_id)->toBe($realm->id);
+})->with([
+    'username taken by another account' => [fn () => User::factory()->create(['username' => 'sam']), 'sam', 'correct horse battery', 'username'],
+    'blank username' => [fn () => null, '', 'correct horse battery', 'username'],
+    'password one character short of twelve' => [fn () => null, 'sam', '12345678901', 'password'],
+    'empty password' => [fn () => null, 'sam', '', 'password'],
 ]);
