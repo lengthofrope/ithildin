@@ -65,22 +65,6 @@ function permissionScene(): array
     return ['realm' => $realm, 'member' => $member, 'other' => $other];
 }
 
-it('lets the same chunks through as the Eloquent rule lets notes through', function (string $who) {
-    $scene = permissionScene();
-    $user = $who === 'admin' ? User::factory()->globalAdmin()->create() : $scene[$who];
-
-    $eloquent = app(PermissionFilter::class)->notes($user, $scene['realm'])->pluck('id')->sort()->values()->all();
-
-    expect($eloquent)->not->toBe([])
-        ->and(cypherVisibleNoteIds($user, $scene['realm']))->toBe($eloquent);
-})->with(['member', 'other', 'admin']);
-
-it('matches no chunk for a user who may not be in the realm', function () {
-    $scene = permissionScene();
-
-    expect(cypherVisibleNoteIds(User::factory()->create(), $scene['realm']))->toBe([]);
-});
-
 it('applies the condition to the alias it is given', function () {
     $scene = permissionScene();
 
@@ -95,27 +79,12 @@ it('refuses an alias that is not a plain identifier', function () {
 })->throws(InvalidArgumentException::class);
 
 it('lets exactly the chunks through that the Eloquent rule lets notes through for every role', function (?RealmRole $role, bool $globalAdmin, array $expected) {
-    $realm = Realm::factory()->create();
-    $otherRealm = Realm::factory()->create();
-    $me = User::factory()->create(['is_global_admin' => $globalAdmin]);
-    $other = User::factory()->create();
-    if ($role !== null) {
-        app(MembershipManager::class)->add($me, $realm, $role);
-    }
-    app(MembershipManager::class)->add($me, $otherRealm, RealmRole::RealmAdmin);
-    $notes = [
-        'own shared' => Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $me->id]),
-        'own private' => Note::factory()->private()->create(['realm_id' => $realm->id, 'author_id' => $me->id]),
-        'others shared' => Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $other->id]),
-        'others private' => Note::factory()->private()->create(['realm_id' => $realm->id, 'author_id' => $other->id]),
-        'other realm' => Note::factory()->create(['realm_id' => $otherRealm->id, 'author_id' => $me->id]),
-    ];
-    writeChunksFor(...array_values($notes));
-    $kinds = collect($notes)->mapWithKeys(fn (Note $note, string $kind) => [$note->id => $kind]);
-    $eloquent = app(PermissionFilter::class)->notes($me, $realm)->pluck('id')->sort()->values()->all();
+    $scene = roleMatrixScene($role, $globalAdmin);
+    writeChunksFor(...array_values($scene['notes']));
+    $eloquent = app(PermissionFilter::class)->notes($scene['user'], $scene['realm'])->pluck('id')->sort()->values()->all();
 
-    $visible = collect(cypherVisibleNoteIds($me, $realm))->map(fn (string $id) => $kinds[$id])->sort()->values()->all();
+    $cypher = cypherVisibleNoteIds($scene['user'], $scene['realm']);
 
-    expect(cypherVisibleNoteIds($me, $realm))->toBe($eloquent)
-        ->and($visible)->toBe(collect($expected)->sort()->values()->all());
+    expect($cypher)->toBe($eloquent)
+        ->and(roleMatrixKinds($scene['notes'], $cypher))->toBe(collect($expected)->sort()->values()->all());
 })->with('role matrix');
