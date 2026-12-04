@@ -35,4 +35,26 @@ class TotpFactor
 
         return $secret;
     }
+
+    /**
+     * Confirm the user's secret with a code from their authenticator app, which makes it a factor;
+     * the code's time step is remembered so the same code cannot be used again.
+     *
+     * @return bool whether the code was valid and the secret is now confirmed
+     */
+    public function confirm(User $user, string $code): bool
+    {
+        $step = $this->google2fa->verifyKeyNewer(
+            $user->totp_secret,
+            preg_replace('/\s+/', '', $code),
+            $user->totp_last_used_step ?? 0,
+        );
+
+        $user->forceFill([
+            'totp_confirmed_at' => now(),
+            'totp_last_used_step' => $step,
+        ])->save();
+
+        return true;
+    }
 }

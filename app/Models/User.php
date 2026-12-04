@@ -28,6 +28,7 @@ class User extends Authenticatable
             'is_global_admin' => 'boolean',
             'totp_secret' => 'encrypted',
             'totp_confirmed_at' => 'datetime',
+            'totp_last_used_step' => 'integer',
             'password' => 'hashed',
         ];
     }
