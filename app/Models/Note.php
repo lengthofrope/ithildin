@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Notes\EmbeddingStatus;
 use App\Notes\NoteOrigin;
 use App\Notes\NoteVisibility;
 use Database\Factories\NoteFactory;
@@ -9,6 +10,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use LogicException;
 
 /**
@@ -53,6 +55,24 @@ class Note extends Model
     public function realm(): BelongsTo
     {
         return $this->belongsTo(Realm::class);
+    }
+
+    /**
+     * The embedding status row; a note without one counts as pending.
+     *
+     * @return HasOne<NoteEmbedding, $this>
+     */
+    public function embedding(): HasOne
+    {
+        return $this->hasOne(NoteEmbedding::class);
+    }
+
+    /**
+     * The embedding status of the note, pending while no row exists.
+     */
+    public function embeddingStatus(): EmbeddingStatus
+    {
+        return $this->embedding?->status ?? EmbeddingStatus::Pending;
     }
 
     /**
