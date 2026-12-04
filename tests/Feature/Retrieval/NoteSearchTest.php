@@ -104,3 +104,10 @@ it('finds nothing for a user who may not be in the realm', function () {
 
     expect(app(NoteSearch::class)->search(User::factory()->create(), $this->realm, 'Anna lives in Utrecht'))->toBe([]);
 });
+
+it('takes k from the retrieval configuration when none is given', function () {
+    config()->set('ithildin.retrieval.top_k', 1);
+    [$exact] = embeddedSearchNotes('Anna lives in Utrecht', 'Anna lives in Utrecht now');
+
+    expect(searchHitIds(app(NoteSearch::class)->search($this->member, $this->realm, 'Anna lives in Utrecht')))->toBe([$exact->id]);
+});
