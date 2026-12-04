@@ -14,6 +14,13 @@ Ideas that came up during development but are not part of a plan yet. Promote an
 **Dropped:** {reason, only when dropped}
 -->
 
+### BL-009: Asynchronous Ask
+
+**Status:** Open
+**Added:** 2026-12-04
+**Source:** conversation; after PLAN-002
+**Idea:** Run Ask as a queued job: `POST /ask` stores the question and redirects to a result page that shows "Searching your notes…" and polls until the answer is stored. No web request waits on a model, so PHP's time limit no longer matters, a reload never asks again, and long answers on the 6 GB GPU stay usable. Replaces the raised web time limit from `bugfix/ask-timeout`.
+
 ### BL-008: Thinking as a per-model setting
 
 **Status:** Open
