@@ -58,3 +58,17 @@ it('ranks the notes by cosine similarity to the question, with the score and the
         ->and($hits[0]->chunkStart)->toBe(0)
         ->and($hits[0]->chunkLength)->toBe(mb_strlen('Anna lives in Utrecht'));
 });
+
+it('leaves out notes below the similarity threshold, scored as plain cosine', function () {
+    [$match] = embeddedSearchNotes('Anna lives in Utrecht', 'The garden needs water');
+
+    $hits = app(NoteSearch::class)->search($this->member, $this->realm, 'Where does Anna live');
+
+    expect(searchHitIds($hits))->toBe([$match->id]);
+});
+
+it('finds nothing when no note reaches the threshold', function () {
+    embeddedSearchNotes('The garden needs water', 'Bake bread on Sunday');
+
+    expect(app(NoteSearch::class)->search($this->member, $this->realm, 'Anna lives in Utrecht'))->toBe([]);
+});
