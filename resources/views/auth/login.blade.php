@@ -9,7 +9,7 @@
         <main>
             <h1>{{ __('Sign in') }}</h1>
 
-            <form method="POST" action="{{ route('login') }}">
+            <form method="POST" action="{{ route('login.store') }}">
                 @csrf
 
                 <label for="username">{{ __('Username') }}</label>
