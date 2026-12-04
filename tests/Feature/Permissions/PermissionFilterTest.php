@@ -81,3 +81,36 @@ it('does not let an orWhere already on the query escape the realm or visibility'
 
     expect($ids)->toBe([]);
 });
+
+dataset('role matrix', [
+    'reader_own' => [RealmRole::ReaderOwn, false, ['own shared', 'own private']],
+    'reader_all' => [RealmRole::ReaderAll, false, ['own shared', 'own private', 'others shared']],
+    'contributor' => [RealmRole::Contributor, false, ['own shared', 'own private', 'others shared']],
+    'realm_admin' => [RealmRole::RealmAdmin, false, ['own shared', 'own private', 'others shared', 'others private']],
+    'global admin with a reader_own membership' => [RealmRole::ReaderOwn, true, ['own shared', 'own private', 'others shared', 'others private']],
+    'global admin without membership' => [null, true, ['own shared', 'own private', 'others shared', 'others private']],
+    'non-member' => [null, false, []],
+]);
+
+it('returns exactly the notes the role may see in the realm', function (?RealmRole $role, bool $globalAdmin, array $expected) {
+    $realm = Realm::factory()->create();
+    $otherRealm = Realm::factory()->create();
+    $me = User::factory()->create(['is_global_admin' => $globalAdmin]);
+    $other = User::factory()->create();
+    if ($role !== null) {
+        app(MembershipManager::class)->add($me, $realm, $role);
+    }
+    app(MembershipManager::class)->add($me, $otherRealm, RealmRole::RealmAdmin);
+    $notes = [
+        'own shared' => Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $me->id]),
+        'own private' => Note::factory()->private()->create(['realm_id' => $realm->id, 'author_id' => $me->id]),
+        'others shared' => Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $other->id]),
+        'others private' => Note::factory()->private()->create(['realm_id' => $realm->id, 'author_id' => $other->id]),
+        'other realm' => Note::factory()->create(['realm_id' => $otherRealm->id, 'author_id' => $me->id]),
+    ];
+    $kinds = collect($notes)->mapWithKeys(fn (Note $note, string $kind) => [$note->id => $kind]);
+
+    $visible = collect(visibleNoteIds($me, $realm))->map(fn (string $id) => $kinds[$id])->sort()->values()->all();
+
+    expect($visible)->toBe(collect($expected)->sort()->values()->all());
+})->with('role matrix');
