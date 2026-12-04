@@ -49,6 +49,44 @@ class RecoveryCodes
     }
 
     /**
+     * Accept one of the user's unused recovery codes as the second step and delete it, so it works only once;
+     * letter case, whitespace and hyphens in the typed code are ignored.
+     *
+     * @return bool whether the code matched an unused code of the user and this call used it up
+     */
+    public function use(User $user, string $code): bool
+    {
+        $code = $this->normalise($code);
+
+        if (strlen($code) !== self::LENGTH) {
+            return false;
+        }
+
+        $match = RecoveryCode::query()
+            ->where('user_id', $user->getKey())
+            ->get()
+            ->first(fn (RecoveryCode $recoveryCode) => Hash::check($code, $recoveryCode->code_hash));
+
+        return $match !== null && RecoveryCode::query()->whereKey($match->getKey())->delete() === 1;
+    }
+
+    /**
+     * Return how many unused recovery codes the user has left.
+     */
+    public function remaining(User $user): int
+    {
+        return RecoveryCode::query()->where('user_id', $user->getKey())->count();
+    }
+
+    /**
+     * Reduce a typed code to the form that was hashed: lower case without whitespace or hyphens.
+     */
+    private function normalise(string $code): string
+    {
+        return strtolower((string) preg_replace('/[\s-]+/', '', $code));
+    }
+
+    /**
      * Build one random code of LENGTH characters from ALPHABET.
      */
     private function randomCode(): string
