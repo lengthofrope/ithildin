@@ -13,6 +13,7 @@ return [
         'failed_jobs',
         'migrations',
         'recovery_codes',
+        'webauthn_credentials',
     ],
 
     'login_lockout_seconds' => 300,

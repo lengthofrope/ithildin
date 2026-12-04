@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Account\RecoveryCodeController;
 use App\Http\Controllers\Account\TotpController;
+use App\Http\Controllers\Account\WebAuthnCredentialController;
 use App\Http\Controllers\Auth\FactorSetupController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
@@ -34,4 +35,6 @@ Route::middleware('auth')->prefix('account/security')->name('account.')->group(f
     Route::post('/totp/confirm', [TotpController::class, 'confirm'])->name('totp.confirm');
     Route::get('/recovery-codes', [RecoveryCodeController::class, 'show'])->name('recovery-codes.show');
     Route::post('/recovery-codes', [RecoveryCodeController::class, 'store'])->name('recovery-codes.store');
+    Route::post('/webauthn/options', [WebAuthnCredentialController::class, 'options'])->name('webauthn.options');
+    Route::post('/webauthn', [WebAuthnCredentialController::class, 'store'])->name('webauthn.store');
 });
