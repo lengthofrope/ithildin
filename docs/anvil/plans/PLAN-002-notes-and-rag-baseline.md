@@ -220,7 +220,7 @@ sequenceDiagram
   - [x] After `ithildin:rebuild-notes`, a fixed question returns the same top-k ids in the same order as before.
   - [x] `RagAnswerer` sends the query model only the retrieved notes (text read through `PermissionFilter`) with their ids and a JSON schema, and returns the answer with the cited ids that were retrieved; ids that were not retrieved are dropped.
   - [x] With no note above the threshold, `RagAnswerer` returns "no matching notes" and the query model is not called (no `model_calls` row for `query`).
-  - [ ] Malformed or empty JSON from the query model, or a failed call, gives a typed failure instead of an answer.
+  - [x] Malformed or empty JSON from the query model, or a failed call, gives a typed failure instead of an answer.
 - **Files:** `app/Permissions/PermissionFilter.php`, `app/Retrieval/`, `config/ithildin.php`, `tests/Feature/Retrieval/`, `docs/anvil/adrs/`
 
 ### Phase 6: Ask screen, note page and statuses
@@ -335,6 +335,7 @@ Every phase builds on the previous ones (notes → embeddings → search → Ask
 | 45 | 5 | Spec 6 already satisfied by decision 43 | Test only, no code change: three notes with the same text (equal scores) embedded in reverse order, then `ithildin:rebuild-notes`, give the same top-4 ids in the same order; verified red by removing the note id and chunk position tie-breaks from the query | Rebuild rewrites chunk nodes in a different order, so only the explicit tie-break keeps equal scores stable | detail | Builder | |
 | 46 | 5 | `RagAnswerer` shape | `ask(User, Realm, question): Answer(text, citedNoteIds, hits)`; full note text (not only the best chunk) in the system prompt as `[id]` blocks in retrieval order, the question as the user message; hits the permission filter no longer returns from PostgreSQL (stale graph) are dropped from the prompt, the hits and the allowed citations; cited ids are deduplicated | The spec sends "the notes"; `hits` gives Ask and the eval the retrieved ids. Rejected best chunk only, which loses context of long notes; revisit if long notes overflow the query model context | detail | Builder | |
 | 47 | 5 | "No matching notes" shape | `Answer::noMatchingNotes()` (text `Answer::NO_MATCHING_NOTES`, no citations, no hits) and `Answer::foundNotes()`; also returned when every retrieved hit is hidden by the permission filter (stale graph) | The Ask screen in Phase 6 branches on `foundNotes()` instead of comparing text; rejected a separate result type or exception, since no matches is a normal answer | detail | Builder | |
+| 48 | 5 | Typed Ask failure | `App\Retrieval\CouldNotAnswer` (`malformedReply`, `callFailed` keeping the cause as previous) is the only failure `RagAnswerer::ask` throws: a reply that is not a JSON object with a non-blank `answer` string and a `cited_note_ids` list of strings, and any `ModelCallFailed` from embedding the question or calling the query model | Phase 6 catches one type for "Could not answer"; a blank answer counts as malformed so it never shows as an empty uncited answer. Rejected reusing `ModelResponseInvalid`, which would leave the malformed-reply `model_calls` row logged as succeeded yet be indistinguishable from a provider fault | detail | Builder | |
 
 ## Amendment Log
 
