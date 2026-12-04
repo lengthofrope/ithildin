@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Invitations\InvitationUnavailable;
 use App\Invitations\Invitations;
+use App\Models\User;
+use App\Realms\ActiveRealmSwitcher;
 use App\Security\PendingSecondStep;
 use App\Security\SecondFactors;
 use App\Security\SignInCompletion;
@@ -21,12 +23,14 @@ class InvitationController extends Controller
      * @param SecondFactors $factors tells whether the new user must set up a second factor before signing in
      * @param PendingSecondStep $pendingSecondStep holds the new user until their forced factor setup is done
      * @param SignInCompletion $signInCompletion logs in a new user who needs no second factor
+     * @param ActiveRealmSwitcher $switcher makes the joined realm the active realm of a signed-in user
      */
     public function __construct(
         private readonly Invitations $invitations,
         private readonly SecondFactors $factors,
         private readonly PendingSecondStep $pendingSecondStep,
         private readonly SignInCompletion $signInCompletion,
+        private readonly ActiveRealmSwitcher $switcher,
     ) {
     }
 
@@ -46,21 +50,33 @@ class InvitationController extends Controller
     }
 
     /**
-     * Accept the invitation with the posted username and password and sign the new user in; a new user who must have a second factor,
-     * such as an invited realm admin, stays signed out and is sent to forced factor setup first.
+     * Accept the invitation: a signed-in user joins the realm with their account, a visitor with a new username and password.
      */
     public function store(Request $request, string $token): RedirectResponse|Response
+    {
+        try {
+            return $request->user() === null
+                ? $this->acceptWithNewAccount($request, $token)
+                : $this->joinWithAccount($request->user(), $token);
+        } catch (InvitationUnavailable $unavailable) {
+            return $this->unavailable($unavailable);
+        }
+    }
+
+    /**
+     * Create the account from the posted username and password and sign the new user in; a new user who must have a second factor,
+     * such as an invited realm admin, stays signed out and is sent to forced factor setup first.
+     *
+     * @throws InvitationUnavailable when the token can no longer be accepted
+     */
+    private function acceptWithNewAccount(Request $request, string $token): RedirectResponse
     {
         $credentials = $request->validate([
             'username' => ['required', 'string'],
             'password' => ['required', 'string', 'confirmed'],
         ]);
 
-        try {
-            $user = $this->invitations->accept($token, trim($credentials['username']), $credentials['password']);
-        } catch (InvitationUnavailable $unavailable) {
-            return $this->unavailable($unavailable);
-        }
+        $user = $this->invitations->accept($token, trim($credentials['username']), $credentials['password']);
 
         if ($this->factors->isRequired($user)) {
             $request->session()->regenerate();
@@ -72,6 +88,20 @@ class InvitationController extends Controller
         $this->signInCompletion->complete($user);
 
         return redirect()->route('account.security.show')->with('factorPromptSkipUrl', url('/'));
+    }
+
+    /**
+     * Add the signed-in user to the invited realm and make it their active realm.
+     *
+     * @throws InvitationUnavailable when the token can no longer be accepted
+     */
+    private function joinWithAccount(User $user, string $token): RedirectResponse
+    {
+        $membership = $this->invitations->acceptForAccount($token, $user);
+
+        $this->switcher->switch($user, $membership->realm);
+
+        return redirect()->route('home');
     }
 
     /**

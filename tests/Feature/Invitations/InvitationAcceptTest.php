@@ -5,6 +5,8 @@ use App\Models\Invitation;
 use App\Models\Realm;
 use App\Models\RealmMembership;
 use App\Models\User;
+use App\Realms\ActiveRealmResolver;
+use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
 use App\Security\PendingSecondStep;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -99,4 +101,29 @@ it('shows a taken username as a form error and leaves the invitation usable', fu
 
     $this->assertGuest();
     expect(Invitation::query()->sole()->isUsable())->toBeTrue();
+});
+
+/**
+ * A user signed in with a membership of another realm only.
+ */
+function signedInElsewhere(): User
+{
+    $user = User::factory()->create(['username' => 'frodo']);
+    app(MembershipManager::class)->add($user, Realm::factory()->create(['name' => 'Shire']), RealmRole::Contributor);
+    test()->actingAs($user);
+
+    return $user;
+}
+
+it('lets a signed-in user join with their account and makes the joined realm active', function () {
+    $token = acceptPageToken(RealmRole::ReaderAll);
+    $user = signedInElsewhere();
+
+    $this->post("/invitations/{$token}")->assertRedirect('/');
+
+    $this->assertAuthenticatedAs($user);
+    $family = Realm::query()->where('name', 'Family')->sole();
+    expect(RealmMembership::where('user_id', $user->id)->where('realm_id', $family->id)->sole()->role)->toBe(RealmRole::ReaderAll)
+        ->and(app(ActiveRealmResolver::class)->resolve($user->fresh())->id)->toBe($family->id)
+        ->and(Invitation::query()->sole()->accepted_by_id)->toBe($user->id);
 });
