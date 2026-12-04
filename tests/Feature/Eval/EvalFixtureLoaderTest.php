@@ -2,10 +2,13 @@
 
 use App\Eval\EvalFixtureLoader;
 use App\Models\Note;
+use App\Models\Realm;
+use App\Models\RealmMembership;
 use App\Models\User;
 use App\Notes\NoteOrigin;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
@@ -37,4 +40,30 @@ it('creates the Eval realm and inserts every fixture note as written by the owne
             ->and($note->origin)->toBe(NoteOrigin::Capture)
             ->and($note->created_at->equalTo(Carbon::parse($fixture['created_at'])))->toBeTrue("{$fixture['id']} lost its created_at");
     }
+});
+
+it('creates no duplicate realm, membership or notes when loaded twice', function () {
+    $owner = User::factory()->globalAdmin()->create();
+    $loader = app(EvalFixtureLoader::class);
+
+    $first = $loader->load($owner);
+    $second = $loader->load($owner);
+
+    expect($second->id)->toBe($first->id)
+        ->and(Realm::where('name', EvalFixtureLoader::REALM_NAME)->count())->toBe(1)
+        ->and(RealmMembership::where('realm_id', $first->id)->count())->toBe(1)
+        ->and(Note::count())->toBe(count(fixtureNotes()));
+});
+
+it('inserts only the fixture notes that are missing', function () {
+    $owner = User::factory()->globalAdmin()->create();
+    $loader = app(EvalFixtureLoader::class);
+    $realm = $loader->load($owner);
+    $missingId = fixtureNotes()[0]['id'];
+    DB::table('notes')->where('id', $missingId)->delete();
+
+    $loader->load($owner);
+
+    expect(Note::where('realm_id', $realm->id)->count())->toBe(count(fixtureNotes()))
+        ->and(Note::whereKey($missingId)->exists())->toBeTrue();
 });

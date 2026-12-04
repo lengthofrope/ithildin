@@ -40,7 +40,13 @@ class EvalFixtureLoader
             $realm = Realm::where('name', self::REALM_NAME)->first()
                 ?? $this->realms->create($owner, self::REALM_NAME);
 
+            $existing = Note::whereKey(array_column($fixtures, 'id'))->pluck('id')->all();
+
             foreach ($fixtures as $fixture) {
+                if (in_array($fixture['id'], $existing, true)) {
+                    continue;
+                }
+
                 Note::create([
                     'id' => $fixture['id'],
                     'realm_id' => $realm->id,
