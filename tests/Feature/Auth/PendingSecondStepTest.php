@@ -57,3 +57,31 @@ it('does not count an unconfirmed TOTP secret as a factor', function () {
 
     $this->assertAuthenticatedAs($user);
 });
+
+it('sends a user pending the second step from app pages to the second step', function (string $uri) {
+    userWithConfirmedTotp();
+    $this->post('/login', ['username' => 'frodo', 'password' => 'password']);
+
+    $this->get($uri)->assertRedirect('/login/verify');
+    $this->assertGuest();
+})->with([
+    'home' => '/',
+    'factor setup' => '/login/setup',
+]);
+
+it('lets a user pending the second step back to the sign-in form', function () {
+    userWithConfirmedTotp();
+    $this->post('/login', ['username' => 'frodo', 'password' => 'password']);
+
+    $this->get('/login')->assertOk();
+});
+
+it('stops redirecting app pages to the second step once it has expired', function () {
+    userWithConfirmedTotp();
+    $this->post('/login', ['username' => 'frodo', 'password' => 'password']);
+
+    $this->travel(10)->minutes();
+    $this->travel(1)->seconds();
+
+    $this->get('/')->assertOk();
+});
