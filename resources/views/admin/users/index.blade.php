@@ -73,5 +73,43 @@
             <input id="subject-relation" name="relation" type="text">
             <button class="button" type="submit">{{ __('Add person') }}</button>
         </form>
+
+        <h2 class="admin-users__heading">{{ __('Invite someone') }}</h2>
+        @if (session('invitationLink'))
+            <div class="admin-users__link" role="status">
+                <p>{{ __('Share this link with the invitee. It is shown only once.') }}</p>
+                <input type="text" readonly value="{{ session('invitationLink') }}" aria-label="{{ __('Invitation link') }}">
+            </div>
+        @endif
+        <form class="admin-users__form" method="POST" action="{{ route('admin.users.invitations.store') }}">
+            @csrf
+            <label for="invite-name">{{ __('Name') }}</label>
+            <input id="invite-name" name="name" type="text" required>
+            <label for="invite-relation">{{ __('Relation') }}</label>
+            <input id="invite-relation" name="relation" type="text">
+            <label for="invite-role">{{ __('Role') }}</label>
+            <select id="invite-role" name="role">
+                @foreach ($roles as $role)
+                    <option value="{{ $role->value }}">{{ $role->label() }}</option>
+                @endforeach
+            </select>
+            <button class="button" type="submit">{{ __('Create invitation') }}</button>
+        </form>
+
+        <h2 class="admin-users__heading">{{ __('Pending invitations') }}</h2>
+        @forelse ($invitations as $invitation)
+            <div class="admin-users__form">
+                <span>{{ $invitation->name }}</span>
+                <span>{{ $invitation->role->label() }}</span>
+                <span>{{ __('Expires :date', ['date' => $invitation->expires_at->toDateString()]) }}</span>
+                <form method="POST" action="{{ route('admin.users.invitations.destroy', $invitation->id) }}">
+                    @csrf
+                    @method('DELETE')
+                    <button class="button" type="submit">{{ __('Revoke') }}</button>
+                </form>
+            </div>
+        @empty
+            <p>{{ __('No pending invitations.') }}</p>
+        @endforelse
     </div>
 @endsection

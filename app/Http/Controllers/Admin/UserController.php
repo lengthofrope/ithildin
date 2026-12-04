@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Invitation;
 use App\Realms\ActiveRealmResolver;
 use App\Realms\MemberDirectory;
 use App\Realms\RealmAccess;
@@ -42,6 +43,11 @@ class UserController extends Controller
             throw new AuthorizationException('Only an admin of the active realm can manage its users.');
         }
 
-        return view('admin.users.index', ['realm' => $realm, 'members' => $this->directory->members($user, $realm), 'roles' => RealmRole::cases()]);
+        return view('admin.users.index', [
+            'realm' => $realm,
+            'members' => $this->directory->members($user, $realm),
+            'roles' => RealmRole::cases(),
+            'invitations' => Invitation::pending()->where('realm_id', $realm->id)->orderBy('expires_at')->get(),
+        ]);
     }
 }

@@ -6,6 +6,7 @@ use App\Realms\RealmRole;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
@@ -41,6 +42,16 @@ class Invitation extends Model
         return $this->accepted_at === null
             && $this->revoked_at === null
             && $this->expires_at->isFuture();
+    }
+
+    /**
+     * Limit to invitations that can still be accepted.
+     *
+     * @param Builder<Invitation> $query
+     */
+    public function scopePending(Builder $query): void
+    {
+        $query->whereNull('accepted_at')->whereNull('revoked_at')->where('expires_at', '>', now());
     }
 
     /**
