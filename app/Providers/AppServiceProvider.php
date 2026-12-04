@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Graph\Neo4jConnection;
 use App\Health\ServiceHealthCheck;
+use App\ModelProviders\DriverRegistry;
+use App\ModelProviders\Drivers\OllamaDriver;
 use App\View\Composers\RealmSwitcherComposer;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Support\Facades\Event;
@@ -26,6 +28,10 @@ class AppServiceProvider extends ServiceProvider
             (string) config('ithildin.neo4j.password'),
             (float) config('ithildin.neo4j.timeout'),
         ));
+
+        $this->app->singleton(DriverRegistry::class, fn ($app) => new DriverRegistry($app, [
+            'ollama' => OllamaDriver::class,
+        ]));
     }
 
     /**
