@@ -67,3 +67,11 @@ it('drops an earlier pending second step when a non-admin without factors signs 
         ->assertRedirect('/')
         ->assertSessionMissing(PendingSecondStep::SESSION_KEY);
 });
+
+it('sends a non-admin without factors to the page they wanted before signing in', function () {
+    User::factory()->create(['username' => 'frodo']);
+    $this->withSession(['url.intended' => url('/notes')]);
+
+    $this->post('/login', ['username' => 'frodo', 'password' => 'password'])
+        ->assertRedirect('/notes');
+});

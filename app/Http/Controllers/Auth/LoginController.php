@@ -74,7 +74,7 @@ class LoginController extends Controller
         $this->pendingSecondStep->clear();
         Auth::login($user);
 
-        return redirect('/');
+        return redirect()->intended('/');
     }
 
     /**
