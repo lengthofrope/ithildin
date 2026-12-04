@@ -1,0 +1,24 @@
+@php
+    $icon = fn (string $path) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'.$path.'</svg>';
+    $items = [
+        ['label' => __('Home'), 'route' => 'home', 'icon' => '<path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'],
+        ['label' => __('Review'), 'route' => null, 'icon' => '<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>'],
+        ['label' => __('Ask'), 'route' => null, 'icon' => '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>'],
+        ['label' => __('Import'), 'route' => null, 'icon' => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>'],
+    ];
+@endphp
+<nav class="shell__nav" aria-label="{{ __('Main') }}">
+    @foreach ($items as $item)
+        @if ($item['route'])
+            <a class="shell__nav-item" href="{{ route($item['route']) }}" @if (request()->routeIs($item['route'])) aria-current="page" @endif>
+                {!! $icon($item['icon']) !!}
+                <span>{{ $item['label'] }}</span>
+            </a>
+        @else
+            <span class="shell__nav-item shell__nav-item--soon" aria-disabled="true">
+                {!! $icon($item['icon']) !!}
+                <span>{{ $item['label'] }}</span>
+            </span>
+        @endif
+    @endforeach
+</nav>
