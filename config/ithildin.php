@@ -12,6 +12,7 @@ return [
         'job_batches',
         'failed_jobs',
         'migrations',
+        'recovery_codes',
     ],
 
     'login_lockout_seconds' => 300,
