@@ -197,3 +197,15 @@ it('ignores chunks embedded with a model other than the realm\'s current one, al
     expect(searchHitIds($hits))->toBe([$fresh->id])
         ->and($this->graph()->run('MATCH (k:NoteChunk {note_id: $id}) RETURN count(k) AS n', ['id' => $stale->id])->first()->get('n'))->toBe(1);
 });
+
+it('returns the same top-k ids in the same order after ithildin:rebuild-notes, ties included', function () {
+    $notes = collect(['Anna lives in Utrecht', 'Anna lives in Utrecht', 'Anna lives in Utrecht', 'Anna moved to Utrecht last spring', 'Anna lives somewhere'])
+        ->map(fn (string $text): Note => Note::factory()->create(['realm_id' => $this->realm->id, 'author_id' => $this->member->id, 'text' => $text]));
+    $notes->reverse()->each(fn (Note $note) => app(NoteEmbedder::class)->embed($note));
+    $before = searchHitIds(app(NoteSearch::class)->search($this->member, $this->realm, 'Anna lives in Utrecht', 4));
+
+    $this->artisan('ithildin:rebuild-notes')->assertSuccessful();
+
+    expect($before)->toHaveCount(4)
+        ->and(searchHitIds(app(NoteSearch::class)->search($this->member, $this->realm, 'Anna lives in Utrecht', 4)))->toBe($before);
+});
