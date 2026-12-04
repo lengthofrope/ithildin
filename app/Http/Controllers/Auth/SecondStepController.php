@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\WebAuthnCredential;
 use App\Security\PendingSecondStep;
 use App\Security\RecoveryCodes;
 use Illuminate\Http\RedirectResponse;
@@ -24,7 +25,7 @@ class SecondStepController extends Controller
     }
 
     /**
-     * Show the second step with the number of unused recovery codes, or send the visitor back to sign-in when no unexpired password step is pending.
+     * Show the second step with the number of unused recovery codes and the user's security keys, or send the visitor back to sign-in when no unexpired password step is pending.
      */
     public function create(): View|RedirectResponse
     {
@@ -34,6 +35,10 @@ class SecondStepController extends Controller
             return redirect()->route('login');
         }
 
-        return view('auth.verify', ['remainingRecoveryCodes' => $this->recoveryCodes->remaining($user)]);
+        return view('auth.verify', [
+            'username' => $user->username,
+            'remainingRecoveryCodes' => $this->recoveryCodes->remaining($user),
+            'securityKeys' => WebAuthnCredential::query()->where('user_id', $user->getKey())->orderBy('name')->get(['id', 'name', 'created_at']),
+        ]);
     }
 }
