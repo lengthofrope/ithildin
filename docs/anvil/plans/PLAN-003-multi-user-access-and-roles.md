@@ -166,7 +166,7 @@ Every read stays: controller → `ActiveRealmResolver` → `PermissionFilter` (E
   - [x] `MemberAdministration::remove()` removes the membership and logs `removed`; the user's notes in that realm stay
   - [x] After removal, the user's capture into that realm and a switch to it answer 403, the realm switcher no longer lists it, and the active realm falls back to the new default
   - [x] `MemberAdministration::addSubject()` creates a user with a name and no username or password, plus a `reader_own` membership with the given relation, and logs `subject_added`; that user cannot sign in
-  - [ ] `MembershipManager::changeRole()` and `remove()` return the previous `RealmRole`, read under the user lock inside their transaction; `MemberAdministration` logs that value as `old_role`, its `changeRole()` returns `void`, and it writes no `role_changed` event when the previous role equals the new role
+  - [x] `MembershipManager::changeRole()` and `remove()` return the previous `RealmRole`, read under the user lock inside their transaction; `MemberAdministration` logs that value as `old_role`, its `changeRole()` returns `void`, and it writes no `role_changed` event when the previous role equals the new role
 - **Files:** `app/Realms/MembershipManager.php`, `app/Realms/MemberAdministration.php`, `tests/Feature/Realms/MembershipManagerTest.php`, `tests/Feature/Realms/MemberAdministrationTest.php`, `tests/Feature/Realms/MemberRemovalTest.php`
 
 ### Phase 4: Second factor policy for realm admins
@@ -289,6 +289,7 @@ None at approval; the Oracle settles questions during the build.
 | 22 | 5 | Navigation highlighting | `match` accepts an array; Security highlights on its own routes only, Data on `account.data.*` | The old `account.*` pattern would highlight Security on the Data page | detail | Builder | |
 | 23 | 5 | Review: Account › Data links to notes in a non-active realm give 404 (`NoteShowController` reads the active realm only) | Link through the existing realm switch: a POST form to `realm.switch` with `realm_id` and `note_id`, which redirects to `notes.show` from the id; active-realm notes keep the plain link; `_rows.blade.php` gets an optional `switchRealm` | Keeps the one active-realm read rule and reuses the switcher's membership check; rejected: opening notes across realms in `NoteShowController` (breaks the rule, shell shows another realm), a GET switch (state change on GET), unlinked text (PRD requires a link) | scope | Oracle | |
 | 24 | 3 | Review: `role_changed` logged on an unchanged role, and `old_role` read before the lock | `MembershipManager::changeRole()`/`remove()` return the previous role read under the lock; `MemberAdministration` logs it and skips an unchanged role; its `changeRole()` returns `void` | Logging correctness for PRD-003 #11 before Phase 7 builds on it; rejected: leaving it to Phase 7 | detail | Oracle | |
+| 25 | 3 | How to verify that the previous role is read under the user lock | No concurrency test; the role is read from the membership row fetched after `lockMemberships()` inside the same transaction, and tests pin the returned value and the logged `old_role` | A deterministic race test needs two connections, which the transaction-wrapped Pest setup does not give; rejected: a flaky timing test | detail | Builder | |
 
 ## Amendment Log
 
