@@ -23,8 +23,8 @@ build: ## Build the app image
 up: ## Start the stack in the background
 	$(COMPOSE) up -d
 
-down: ## Stop the stack
-	$(COMPOSE) down
+down: ## Stop the stack, test containers included
+	$(COMPOSE) --profile test down
 
 restart: ## Restart the app, queue and scheduler
 	$(COMPOSE) restart app queue scheduler
