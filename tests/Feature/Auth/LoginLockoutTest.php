@@ -67,3 +67,11 @@ it('keeps the lockout after the one-minute counting window until the lockout per
     attemptLogin('frodo', 'password', '10.0.0.9')->assertRedirect('/');
     $this->assertAuthenticatedAs($this->frodo);
 });
+
+it('does not lock a username out after one failure for a username that ends in the lockout suffix', function () {
+    attemptLogin('frodo:lockout', 'not-the-password', '10.0.0.5');
+
+    attemptLogin('frodo', 'password', '10.0.0.9')->assertRedirect('/');
+
+    $this->assertAuthenticatedAs($this->frodo);
+});

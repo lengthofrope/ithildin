@@ -75,11 +75,12 @@ class LoginThrottle
     }
 
     /**
-     * Build the lockout key for a counter key.
+     * Build the lockout key for a counter key, under its own prefix so no username can produce a counter
+     * key that equals another username's lockout key.
      */
     private function lockoutKey(string $key): string
     {
-        return $key.':lockout';
+        return 'login-lockout:'.$key;
     }
 
     /**
