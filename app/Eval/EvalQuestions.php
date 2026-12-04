@@ -10,7 +10,12 @@ class EvalQuestions
     public const PATH = 'evals/questions.json';
 
     /**
-     * Decode every eval question, in file order.
+     * @var list<array{id: string, type: string, question: string, expected_answer: string, expected_note_ids: list<string>}>|null the decoded file, once read
+     */
+    private ?array $questions = null;
+
+    /**
+     * Decode every eval question, in file order, reading the file once per instance.
      *
      * @return list<array{id: string, type: string, question: string, expected_answer: string, expected_note_ids: list<string>}>
      *
@@ -18,7 +23,7 @@ class EvalQuestions
      */
     public function all(): array
     {
-        return json_decode(file_get_contents(base_path(self::PATH)), true, flags: JSON_THROW_ON_ERROR);
+        return $this->questions ??= json_decode(file_get_contents(base_path(self::PATH)), true, flags: JSON_THROW_ON_ERROR);
     }
 
     /**
