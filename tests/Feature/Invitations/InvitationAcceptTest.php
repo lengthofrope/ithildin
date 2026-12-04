@@ -144,6 +144,17 @@ it('refuses a signed-in user who is already a member, shows why on the invitatio
         ->and(Invitation::query()->sole()->isUsable())->toBeTrue();
 });
 
+it('sends a refused signed-in user back to the invitation page wherever they posted from', function () {
+    $token = acceptPageToken(RealmRole::RealmAdmin);
+    $user = signedInElsewhere();
+    app(MembershipManager::class)->add($user, Realm::query()->where('name', 'Family')->sole(), RealmRole::ReaderOwn);
+
+    $this->from('/account/security')
+        ->post("/invitations/{$token}")
+        ->assertRedirect("/invitations/{$token}")
+        ->assertSessionHasErrors(['invitation' => 'You are already a member of this realm.']);
+});
+
 it('throttles posts to the invitation routes to 20 requests a minute', function () {
     foreach (range(1, 20) as $attempt) {
         $this->post('/invitations/guessed-token-'.$attempt, acceptPageForm())->assertGone();

@@ -102,7 +102,7 @@ class InvitationController extends Controller
         try {
             $membership = $this->invitations->acceptForAccount($token, $user);
         } catch (InvitationRefused $refused) {
-            return redirect()->back()->withErrors(['invitation' => $refused->getMessage()]);
+            return redirect()->route('invitations.show', $token)->withErrors(['invitation' => $refused->getMessage()]);
         }
 
         $this->switcher->switch($user, $membership->realm);

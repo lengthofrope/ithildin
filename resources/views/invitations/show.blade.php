@@ -7,7 +7,7 @@
     @auth
         <p class="guest__lede">{{ __('This invitation is for :name. Join with the account you are signed in with.', ['name' => $invitation->name]) }}</p>
 
-        <form class="form" method="POST" action="{{ route('invitations.show', $token) }}">
+        <form class="form" method="POST" action="{{ route('invitations.store', $token) }}">
             @csrf
 
             @error('invitation')
@@ -19,7 +19,7 @@
     @else
         <p class="guest__lede">{{ __('Choose a username and password to accept the invitation for :name.', ['name' => $invitation->name]) }}</p>
 
-        <form class="form" method="POST" action="{{ route('invitations.show', $token) }}">
+        <form class="form" method="POST" action="{{ route('invitations.store', $token) }}">
             @csrf
 
             <div class="form__field">
