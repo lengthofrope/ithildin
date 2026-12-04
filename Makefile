@@ -5,7 +5,7 @@ APP := $(COMPOSE) exec app
 TEST := $(COMPOSE) --profile test run --rm test
 TEST_DB ?= ithildin_test
 
-.PHONY: help init-env certs build up down restart ps logs shell artisan migrate create-admin composer test test-filter test-lane test-lane-dbs test-down gpu
+.PHONY: help npm assets init-env certs build up down restart ps logs shell artisan migrate create-admin composer test test-filter test-lane test-lane-dbs test-down gpu
 
 help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -46,6 +46,12 @@ migrate: ## Run the database migrations
 
 create-admin: ## Create a global admin (asks username and password; FORCE=1 when one exists)
 	$(APP) php artisan ithildin:create-admin $(if $(FORCE),--force)
+
+npm: ## Run an npm command in the app container (CMD="install")
+	$(APP) npm $(CMD)
+
+assets: ## Install frontend dependencies and build the Vite assets
+	$(APP) sh -c "npm ci && npm run build"
 
 composer: ## Run a Composer command in the app container (CMD="require foo/bar")
 	$(APP) composer $(CMD)

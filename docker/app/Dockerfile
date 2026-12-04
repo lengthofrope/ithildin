@@ -15,6 +15,8 @@ RUN apt-get update \
 RUN install-php-extensions pdo_pgsql redis sodium pcntl intl zip bcmath opcache
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY --from=node:22-bookworm-slim /usr/local/ /usr/local/node/
+ENV PATH="/usr/local/node/bin:${PATH}"
 
 RUN groupadd --gid ${GID} ithildin \
     && useradd --uid ${UID} --gid ${GID} --create-home ithildin \
