@@ -1,8 +1,12 @@
 <?php
 
 use App\ModelProviders\EmbeddingPurpose;
+use App\ModelProviders\ModelRole;
+use App\Models\ModelProvider;
 use App\Models\Note;
+use App\Models\ProviderModel;
 use App\Models\Realm;
+use App\Models\RealmModelSetting;
 use App\Models\User;
 use App\Notes\NoteEmbedder;
 use App\Realms\MembershipManager;
@@ -180,3 +184,16 @@ it('returns a private note first to its author and to a global admin', function 
 
     expect(searchHitIds(app(NoteSearch::class)->search($user, $this->realm, 'Anna lives in Utrecht')))->toBe([$private->id, $shared->id]);
 })->with(['author' => false, 'global admin' => true]);
+
+it('ignores chunks embedded with a model other than the realm\'s current one, also when they match best', function () {
+    [$stale] = embeddedSearchNotes('Anna lives in Utrecht');
+    $provider = ModelProvider::create(['name' => 'Other', 'driver' => 'ollama', 'base_url' => 'http://other:11434', 'enabled' => true, 'data_location' => 'local']);
+    $current = ProviderModel::create(['model_provider_id' => $provider->id, 'name' => 'other-embed', 'embeddings' => true, 'dimensions' => config('ithildin.ollama.embedding_dimensions')]);
+    RealmModelSetting::create(['realm_id' => $this->realm->id, 'role' => ModelRole::Embeddings, 'provider_model_id' => $current->id]);
+    [$fresh] = embeddedSearchNotes('Anna moved to Utrecht last spring');
+
+    $hits = app(NoteSearch::class)->search($this->member, $this->realm, 'Anna lives in Utrecht');
+
+    expect(searchHitIds($hits))->toBe([$fresh->id])
+        ->and($this->graph()->run('MATCH (k:NoteChunk {note_id: $id}) RETURN count(k) AS n', ['id' => $stale->id])->first()->get('n'))->toBe(1);
+});
