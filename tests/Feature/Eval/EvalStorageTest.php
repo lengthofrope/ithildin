@@ -5,6 +5,7 @@ use App\Models\EvalRun;
 use App\Models\ProviderModel;
 use App\Models\Realm;
 use App\Realms\RealmColumnAudit;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 
@@ -115,4 +116,4 @@ it('refuses a second answer to the same question in one run', function () {
 
     $run->answers()->create($attributes);
     $run->answers()->create($attributes);
-})->throws(Illuminate\Database\UniqueConstraintViolationException::class);
+})->throws(UniqueConstraintViolationException::class);
