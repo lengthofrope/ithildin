@@ -34,3 +34,14 @@ it('drops the pending second step on logout', function () {
     expect(session()->has(PendingSecondStep::SESSION_KEY))->toBeFalse();
     $this->get('/login/verify')->assertRedirect('/login');
 });
+
+it('ends the forced factor setup of a global admin on logout', function () {
+    User::factory()->globalAdmin()->create(['username' => 'gandalf']);
+    $this->post('/login', ['username' => 'gandalf', 'password' => 'password'])->assertRedirect('/login/setup');
+
+    $this->post('/logout')->assertRedirect('/login');
+
+    $this->assertGuest();
+    expect(session()->has(PendingSecondStep::SESSION_KEY))->toBeFalse();
+    $this->get('/')->assertOk();
+});
