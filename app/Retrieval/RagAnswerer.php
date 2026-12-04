@@ -29,7 +29,7 @@ class RagAnswerer
     private const FORMAT = [
         'type' => 'object',
         'properties' => [
-            'answer' => ['type' => 'string'],
+            'answer' => ['type' => 'string', 'minLength' => 1],
             'cited_note_ids' => ['type' => 'array', 'items' => ['type' => 'string']],
         ],
         'required' => ['answer', 'cited_note_ids'],

@@ -67,7 +67,8 @@ it('sends the query model the retrieved notes with their ids, the question and a
         ->and($this->fakeModels()->chatRequests()[0]['format'])->toMatchArray([
             'type' => 'object',
             'required' => ['answer', 'cited_note_ids'],
-        ]);
+        ])
+        ->and($this->fakeModels()->chatRequests()[0]['format']['properties']['answer'])->toBe(['type' => 'string', 'minLength' => 1]);
 });
 
 it('returns the answer with the cited ids that were retrieved and drops the others', function () {
