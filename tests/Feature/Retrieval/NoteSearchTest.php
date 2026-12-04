@@ -72,3 +72,29 @@ it('finds nothing when no note reaches the threshold', function () {
 
     expect(app(NoteSearch::class)->search($this->member, $this->realm, 'Anna lives in Utrecht'))->toBe([]);
 });
+
+it('returns a long note once, with its best matching chunk', function () {
+    config()->set('ithildin.chunking', ['size' => 50, 'overlap' => 10]);
+    config()->set('ithildin.retrieval.min_similarity', 0.0);
+    $text = str_repeat('The garden needs water. ', 4).'Anna lives in Utrecht';
+    [$note] = embeddedSearchNotes($text);
+
+    $hits = app(NoteSearch::class)->search($this->member, $this->realm, 'Anna lives in Utrecht');
+
+    expect(searchHitIds($hits))->toBe([$note->id])
+        ->and($hits[0]->chunkPosition)->toBeGreaterThan(0)
+        ->and(mb_substr($text, $hits[0]->chunkStart, $hits[0]->chunkLength))->toContain('Anna lives in Utrecht');
+});
+
+it('limits the result to k notes, not k chunks', function () {
+    config()->set('ithildin.chunking', ['size' => 50, 'overlap' => 10]);
+    [$repeated, $close] = embeddedSearchNotes(
+        str_repeat('Anna lives in Utrecht. ', 6),
+        'Anna lives in Utrecht now',
+        'Anna lives somewhere',
+    );
+
+    $hits = app(NoteSearch::class)->search($this->member, $this->realm, 'Anna lives in Utrecht', 2);
+
+    expect(searchHitIds($hits))->toBe([$repeated->id, $close->id]);
+});
