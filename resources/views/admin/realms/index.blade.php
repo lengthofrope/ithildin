@@ -18,12 +18,16 @@
         <ul class="account__list">
             @foreach ($realms as $realm)
                 <li class="account__item account__item--stack">
+                    @php($renameErrors = $errors->getBag('renameRealm'.$realm->id))
                     <form class="form" method="POST" action="{{ route('admin.realms.update', $realm) }}">
                         @csrf
                         @method('PATCH')
                         <div class="form__field">
                             <label class="form__label" for="realm-name-{{ $realm->id }}">{{ __('Name') }}</label>
-                            <input class="form__input" id="realm-name-{{ $realm->id }}" name="name" type="text" maxlength="255" value="{{ $realm->name }}" required>
+                            <input class="form__input" id="realm-name-{{ $realm->id }}" name="name" type="text" maxlength="255" value="{{ $renameErrors->any() ? old('name') : $realm->name }}" required @if ($renameErrors->has('name')) aria-invalid="true" aria-describedby="realm-error-{{ $realm->id }}"@endif>
+                            @if ($renameErrors->has('name'))
+                                <p class="form__error" id="realm-error-{{ $realm->id }}" role="alert">{{ $renameErrors->first('name') }}</p>
+                            @endif
                         </div>
                         <button class="button" type="submit">{{ __('Rename') }}</button>
                     </form>
@@ -40,9 +44,6 @@
                 </li>
             @endforeach
         </ul>
-        @error('name')
-            <p class="form__error" role="alert">{{ $message }}</p>
-        @enderror
 
         <section class="account__section" aria-labelledby="new-realm-title">
             <h2 class="account__heading" id="new-realm-title">{{ __('Create a realm') }}</h2>
@@ -50,7 +51,10 @@
                 @csrf
                 <div class="form__field">
                     <label class="form__label" for="new-realm-name">{{ __('Name') }}</label>
-                    <input class="form__input" id="new-realm-name" name="name" type="text" maxlength="255" required>
+                    <input class="form__input" id="new-realm-name" name="name" type="text" maxlength="255" value="{{ $errors->createRealm->any() ? old('name') : '' }}" required @error('name', 'createRealm') aria-invalid="true" aria-describedby="new-realm-error"@enderror>
+                    @error('name', 'createRealm')
+                        <p class="form__error" id="new-realm-error" role="alert">{{ $message }}</p>
+                    @enderror
                 </div>
                 <button class="button button--primary" type="submit">{{ __('Create realm') }}</button>
             </form>

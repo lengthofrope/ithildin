@@ -53,7 +53,7 @@ it('refuses to create a realm for a non-admin or with a duplicate name', functio
         ->from('/admin/realms')
         ->post('/admin/realms', ['name' => 'Family'])
         ->assertRedirect('/admin/realms')
-        ->assertSessionHasErrors('name');
+        ->assertSessionHasErrorsIn('createRealm', 'name');
     expect(Realm::count())->toBe(1);
 });
 
@@ -68,7 +68,7 @@ it('renames a realm and refuses a name used by another realm', function () {
 
     $this->actingAs($admin)->from('/admin/realms')
         ->patch("/admin/realms/{$music->id}", ['name' => 'Movies'])
-        ->assertSessionHasErrors('name');
+        ->assertSessionHasErrorsIn("renameRealm{$music->id}", 'name');
     expect($music->fresh()->name)->toBe('Albums');
 });
 
@@ -103,4 +103,26 @@ it('refuses a default realm the user is not a member of and keeps the current de
     $this->actingAs($user)->put('/realm/default', ['realm_id' => $strangers->id])->assertForbidden();
 
     expect(RealmMembership::where('user_id', $user->id)->where('is_default', true)->sole()->realm_id)->toBe($music->id);
+});
+
+it('shows a duplicate create error at the create field and keeps the typed name', function () {
+    Realm::factory()->create(['name' => 'Family']);
+    $admin = User::factory()->globalAdmin()->create();
+
+    $this->actingAs($admin)->from('/admin/realms')->followingRedirects()
+        ->post('/admin/realms', ['name' => 'Family'])
+        ->assertSee('id="new-realm-name" name="name" type="text" maxlength="255" value="Family"', false)
+        ->assertSee('id="new-realm-error"', false);
+});
+
+it('shows a blank rename error at that realm only and keeps the other realms untouched', function () {
+    $admin = User::factory()->globalAdmin()->create();
+    $music = Realm::factory()->create(['name' => 'Music']);
+    $movies = Realm::factory()->create(['name' => 'Movies']);
+
+    $this->actingAs($admin)->from('/admin/realms')->followingRedirects()
+        ->patch("/admin/realms/{$movies->id}", ['name' => ''])
+        ->assertSee("id=\"realm-error-{$movies->id}\"", false)
+        ->assertDontSee("id=\"realm-error-{$music->id}\"", false)
+        ->assertDontSee('id="new-realm-error"', false);
 });

@@ -10,6 +10,7 @@ use App\Realms\RealmManager;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -17,6 +18,10 @@ use Illuminate\View\View;
  */
 class RealmController extends Controller
 {
+    private const CREATE_ERROR_BAG = 'createRealm';
+
+    private const RENAME_ERROR_BAG_PREFIX = 'renameRealm';
+
     /**
      * @param RealmManager $realms creates and renames realms and enforces the global admin rule
      * @param AccessibleRealms $accessible the realms to list
@@ -52,7 +57,11 @@ class RealmController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        $this->realms->create($request->user(), (string) $request->input('name'));
+        try {
+            $this->realms->create($request->user(), (string) $request->input('name'));
+        } catch (ValidationException $exception) {
+            throw $exception->errorBag(self::CREATE_ERROR_BAG);
+        }
 
         return redirect()->route('admin.realms.index')->with('status', 'realm-created');
     }
@@ -62,7 +71,11 @@ class RealmController extends Controller
      */
     public function update(Request $request, Realm $realm): RedirectResponse
     {
-        $this->realms->rename($request->user(), $realm, (string) $request->input('name'));
+        try {
+            $this->realms->rename($request->user(), $realm, (string) $request->input('name'));
+        } catch (ValidationException $exception) {
+            throw $exception->errorBag(self::RENAME_ERROR_BAG_PREFIX.$realm->id);
+        }
 
         return redirect()->route('admin.realms.index')->with('status', 'realm-renamed');
     }
