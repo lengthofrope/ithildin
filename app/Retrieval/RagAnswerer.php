@@ -88,7 +88,7 @@ class RagAnswerer
         $reply = $this->reply($client->chat([
             ['role' => 'system', 'content' => sprintf(self::SYSTEM_PROMPT, $context)],
             ['role' => 'user', 'content' => $question],
-        ], self::FORMAT));
+        ], self::FORMAT), $hits);
 
         return new Answer(
             $reply['answer'],
@@ -121,11 +121,13 @@ class RagAnswerer
     /**
      * Decode the query model's reply, accepting only a non-blank answer string and a list of cited id strings.
      *
+     * @param string $raw The query model's reply.
+     * @param list<NoteHit> $hits The notes the query model was sent, kept on the failure.
      * @return array{answer: string, cited_note_ids: list<string>}
      *
      * @throws CouldNotAnswer when the reply is not that JSON object
      */
-    private function reply(string $raw): array
+    private function reply(string $raw, array $hits): array
     {
         $reply = json_decode($raw, true);
         $valid = is_array($reply)
@@ -135,7 +137,7 @@ class RagAnswerer
             && array_is_list($reply['cited_note_ids'])
             && array_filter($reply['cited_note_ids'], fn (mixed $id): bool => ! is_string($id)) === [];
         if (! $valid) {
-            throw CouldNotAnswer::malformedReply($raw);
+            throw CouldNotAnswer::malformedReply($raw, $hits);
         }
 
         return $reply;

@@ -183,7 +183,7 @@ it('gives a typed failure that keeps the cause when the query model call fails',
     $this->fakeModels()->failWith($timeout);
 
     expect(fn () => app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live'))
-        ->toThrow(fn (CouldNotAnswer $failure) => expect($failure->getPrevious())->toBe($timeout));
+        ->toThrow(fn (CouldNotAnswer $failure) => expect($failure->getPrevious())->toBe($timeout)->and($failure->hits)->toBe([]));
 });
 
 it('gives a typed failure when the question cannot be embedded', function () {
@@ -257,6 +257,20 @@ it('leaves notes beyond the budget out of the prompt, the hits and the allowed c
     expect($kept)->toHaveCount(2)
         ->and($answer->citedNoteIds)->toEqualCanonicalizing($kept)
         ->and(askPrompt($this->fakeModels()->chatRequests()))->not->toContain(...$dropped);
+});
+
+it('keeps the hits sent to the query model, and only those, on the failure for a blank answer', function () {
+    askContextSize(16000);
+    collect([2000, 6000, 10000, 14000, 18000])->each(fn (int $at): Note => longAskNote($at));
+    $this->fakeModels()->replyWith('{"answer": "", "cited_note_ids": []}');
+
+    expect(fn () => app(RagAnswerer::class)->ask($this->member, $this->realm, 'Anna lives in Utrecht'))
+        ->toThrow(function (CouldNotAnswer $failure) {
+            $sent = askPrompt($this->fakeModels()->chatRequests());
+            $ids = array_map(fn (NoteHit $hit): string => $hit->noteId, $failure->hits);
+            expect($ids)->toHaveCount(2)
+                ->and($sent)->toContain(...$ids);
+        });
 });
 
 it('cuts the first note that does not fit to a window around its best chunk', function () {

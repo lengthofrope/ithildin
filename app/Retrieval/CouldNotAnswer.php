@@ -11,11 +11,23 @@ use Throwable;
 class CouldNotAnswer extends RuntimeException
 {
     /**
-     * The query model replied, but not with JSON holding a non-blank "answer" string and a "cited_note_ids" list of strings.
+     * @param string $message What went wrong.
+     * @param list<NoteHit> $hits The notes sent to the query model before it failed to answer; empty when no model reply was received.
+     * @param Throwable|null $previous The cause, when a model call failed.
      */
-    public static function malformedReply(string $reply): self
+    private function __construct(string $message, public readonly array $hits = [], ?Throwable $previous = null)
     {
-        return new self('The query model did not reply with a usable answer. '.mb_substr($reply, 0, 500));
+        parent::__construct($message, previous: $previous);
+    }
+
+    /**
+     * The query model replied, but not with JSON holding a non-blank "answer" string and a "cited_note_ids" list of strings.
+     *
+     * @param list<NoteHit> $hits The notes the query model was sent.
+     */
+    public static function malformedReply(string $reply, array $hits): self
+    {
+        return new self('The query model did not reply with a usable answer. '.mb_substr($reply, 0, 500), $hits);
     }
 
     /**
