@@ -27,7 +27,7 @@ composer: ## Run a Composer command in the app container (make composer require 
 
 ifeq ($(filter $(firstword $(MAKECMDGOALS)),$(PASSTHROUGH)),)
 
-.PHONY: help assets init-env certs build up down restart rebuild ps logs shell migrate create-admin test test-filter test-lane test-lane-dbs test-down gpu backup restore
+.PHONY: help assets init-env certs build up down restart rebuild ps logs shell migrate create-admin test test-js test-filter test-lane test-lane-dbs test-down gpu backup restore
 
 help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -77,6 +77,9 @@ assets: ## Install frontend dependencies and build the Vite assets
 
 test: ## Run the full Pest suite against the throwaway test databases
 	$(TEST)
+
+test-js: ## Run the TypeScript unit tests (Vitest)
+	$(TEST) npm run test
 
 test-filter: ## Run tests matching a name or file (F="HealthTest")
 	$(TEST) ./vendor/bin/pest --filter="$(F)"

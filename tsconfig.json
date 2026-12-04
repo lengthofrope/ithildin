@@ -9,5 +9,5 @@
         "skipLibCheck": true,
         "types": ["vite/client"]
     },
-    "include": ["resources/ts"]
+    "include": ["resources/ts", "tests/js", "vitest.config.ts"]
 }
