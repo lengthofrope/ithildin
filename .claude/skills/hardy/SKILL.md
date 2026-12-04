@@ -37,7 +37,18 @@ If `.anvil.json` exists, read it with the Read tool (no jq) and use its `paths`,
 
 - **Author:** `author` from `.anvil.local.json`, else `git config user.name`. Never Claude, HARDY or any AI.
 - **Templates:** `templates/` next to this file. They are ANVIL's templates verbatim; follow their structure exactly.
-- **Commit format:** `git.commit_format_example`, else the project CLAUDE.md, else a plain imperative subject.
+- **Commit format:** `git.commit_format_example`, else the project CLAUDE.md, else a plain imperative subject. Every commit HARDY or a builder makes starts with the branch prefix from `{check} commit-prefix`, followed by a space:
+
+  | Branch | Prefix | Example subject |
+  |--------|--------|-----------------|
+  | `feature/PLAN-001-foundation`, `bugfix/PLAN-001-...` | `PLAN-001 \|` | `PLAN-001 \| Add realm switcher` |
+  | `feature/ICE-704`, `hotfix/SD-923-...` (ticket key) | `ICE-704 \|` | `ICE-704 \| Add cron lock` |
+  | `release/0.4.0` | `RELEASE 0.4.0 \|` | `RELEASE 0.4.0 \| Bump version` |
+  | `hotfix/0.4.1` | `HOTFIX 0.4.1 \|` | `HOTFIX 0.4.1 \| Fix import undo` |
+  | `support/0.3` | `SUPPORT 0.3 \|` | `SUPPORT 0.3 \| Backport fix` |
+  | `develop`, `main`, other branches | none | `Add hardy branch rules` |
+
+- **Small commits:** many small commits, never a few large ones. A builder commits every green TDD cycle; HARDY commits each status change, decision and review fix on its own.
 - **Test command:** `stack.test_command`, else the project CLAUDE.md. If neither has one, ask once with AskUserQuestion (likely commands from the project as options) and store the answer in `.anvil.json` `stack.test_command`.
 
 ## State
@@ -100,8 +111,9 @@ Runs the whole plan back-to-back, without pausing, until every spec is checked o
 
 **Start**
 1. `{check} preflight {plan}`. A dirty tree is the one question at the start: AskUserQuestion "Uncommitted changes in {files}. Commit or stash them yourself, then continue?" / "Stop". Never commit or stash the user's changes yourself.
-2. Set the plan to `In Progress` (plan and index) and commit that. Remember this commit as the run's base.
-3. `{check} init-run {plan} {run}`. Iteration budget: three times the open specs (`--max-iterations`), failures per spec: 2.
+2. `{check} branch {plan}`: the run moves to `feature/{plan file name}` (for example `feature/PLAN-001-foundation`; plan file names are English kebab-case). A new branch starts from git flow's develop branch; an existing one (a resumed run) is reused as it is. Never build on `develop`, `main` or a release branch.
+3. Set the plan to `In Progress` (plan and index) and commit that on the feature branch. Remember this commit as the run's base.
+4. `{check} init-run {plan} {run}`. Iteration budget: three times the open specs (`--max-iterations`), failures per spec: 2.
 
 **Loop**, until `{check} next {plan}` exits 1:
 1. `{check} next {plan}` gives phase, position, model, Ralph flag and spec text. `{check} snapshot {plan}` gives the baseline.
@@ -145,7 +157,7 @@ Finish is the end of the back-to-back run: steps 1 to 6 run without asking; step
 4. Show the run: `{run}/summary.md` with the phase reviews, every Oracle and User decision with its ADR, and the acceptance table.
 5. Architecture: if modules were added or removed, or module dependencies changed, regenerate the affected auto-regions (see `map`).
 6. Commit the docs.
-7. One AskUserQuestion, multi-select: "Apply the stashed review fixes" (only when a phase review stashed any), "Apply the proposed glossary terms" (then set `**Last audited commit:**` to `HEAD`), "Complete and archive" (status `Complete`, move the plan to `{archive}/`, update the index, commit). Delete the handoff when no work is left.
+7. One AskUserQuestion, multi-select: "Apply the stashed review fixes" (only when a phase review stashed any), "Apply the proposed glossary terms" (then set `**Last audited commit:**` to `HEAD`), "Complete and archive" (status `Complete`, move the plan to `{archive}/`, update the index, commit). Delete the handoff when no work is left. The feature branch stays as it is: merging it into develop (`git flow feature finish`) is the user's call, never HARDY's.
 
 ### `adr "title"`
 
@@ -203,7 +215,7 @@ Both read and write the same paths, filenames, numbering, statuses, templates, d
 - **Every question is an AskUserQuestion** with concrete options and the recommended one first; never a question in plain text. Subagents cannot ask: their questions go to the Oracle.
 - **Missing arguments are a question, not an error.** `plan`, `build` or `adr` without a document or title: when exactly one candidate fits, use it; otherwise ask with AskUserQuestion, candidates as options.
 - **Three confirmations:** PRD approval, plan approval, and the end of a run. Every other status change follows from the command the user gave.
-- **Git:** never push (also denied in the project's `.claude/settings.json`), never `--no-verify`, never `git add -A` or `git add .`. No AI attribution or Co-Authored-By trailers.
+- **Git:** never push (also denied in the project's `.claude/settings.json`), never `--no-verify`, never `git add -A` or `git add .`. No AI attribution or Co-Authored-By trailers. Plans are built on their own feature branch off develop; commits carry the branch prefix; HARDY never merges or finishes branches.
 - **TDD for code with logic**, under the project CLAUDE.md. Specs the plan marks non-testable (pure config, styling, migrations) are verified by running them.
 
 ## Development
