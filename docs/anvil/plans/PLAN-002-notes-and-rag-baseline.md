@@ -212,7 +212,7 @@ sequenceDiagram
 - **Depends on:** Phase 4
 - **PRD criteria:** 8, 9, 10, 11, 12
 - **Specs:**
-  - [ ] `PermissionFilter` renders a Cypher condition with parameters for a chunk alias (realm, visibility, author, global admin) that matches the Eloquent rule, and a match-nothing condition for a realm the user may not be in.
+  - [x] `PermissionFilter` renders a Cypher condition with parameters for a chunk alias (realm, visibility, author, global admin) that matches the Eloquent rule, and a match-nothing condition for a realm the user may not be in.
   - [ ] `NoteSearch` returns the top-k notes in the active realm by exact cosine similarity over permitted chunks of the realm's current embeddings model (best chunk per note, threshold applied), with score and chunk; ADR for exact search instead of a vector index.
   - [ ] Realm isolation: a realm B note with exactly the question's text is never returned in realm A, also when realm A has no other notes.
   - [ ] Private notes: another user's private note that matches best is not returned; its author and a global admin do get it.
@@ -326,6 +326,7 @@ Every phase builds on the previous ones (notes → embeddings → search → Ask
 | 36 | 4 | Replay test without subclassing | A `DB::listen` hook inserts the clashing note right after the first lookup query; `existing()` is private again (supersedes decision 35) | Reproduces the race without overriding app code | detail | Builder | |
 | 37 | 3 | Phase check: recent notes stale after a JS save; status region announces every keystroke; no `maxlength` | Fix specs: refresh the recent notes section after a round that saved a note, announce the draft message once, `maxlength` from `NoteCapture::MAX_LENGTH` | Phase goal is a usable capture screen; an over-long note was cleared and refused after sync | detail | Oracle | |
 | 38 | 3 | Phase check: refused notes are listed but cannot be acted on | Fix spec: "Not saved" heading, Edit (back into the textarea and draft) and Dismiss per refused note | A refused note's text was otherwise stuck on the device; adds behaviour beyond the phase goal | scope | Oracle | |
+| 39 | 5 | Cypher permission API | `PermissionFilter::cypher(User, Realm, alias): CypherCondition` (parenthesised `where` plus `parameters` prefixed `permission_`); match-nothing is `(false)`; an alias that is not a plain identifier throws `InvalidArgumentException` | The alias is written into the query text, so it must not carry Cypher; prefixed parameters avoid clashes with the caller's | detail | Builder | |
 
 ## Amendment Log
 
