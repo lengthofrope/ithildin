@@ -2,7 +2,6 @@
 
 namespace App\Realms;
 
-use App\Models\MembershipEvent;
 use App\Models\Realm;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -16,10 +15,12 @@ class MemberAdministration
     /**
      * @param RealmAccess $access the rule for who may manage the members of a realm
      * @param MembershipManager $memberships the single writer of memberships
+     * @param MembershipLog $log the single writer of membership events
      */
     public function __construct(
         private readonly RealmAccess $access,
         private readonly MembershipManager $memberships,
+        private readonly MembershipLog $log,
     ) {
     }
 
@@ -39,7 +40,7 @@ class MemberAdministration
                 return;
             }
 
-            $this->log($actor, $member, $realm, MembershipAction::RoleChanged, $oldRole, $role);
+            $this->log->record($realm, $actor, MembershipAction::RoleChanged, $member, $oldRole, $role);
         });
     }
 
@@ -54,7 +55,7 @@ class MemberAdministration
 
         DB::transaction(function () use ($actor, $member, $realm): void {
             $oldRole = $this->memberships->remove($member, $realm);
-            $this->log($actor, $member, $realm, MembershipAction::Removed, $oldRole, null);
+            $this->log->record($realm, $actor, MembershipAction::Removed, $member, $oldRole, null);
         });
     }
 
@@ -70,7 +71,7 @@ class MemberAdministration
         return DB::transaction(function () use ($actor, $realm, $name, $relation): User {
             $subject = User::create(['name' => $name]);
             $this->memberships->add($subject, $realm, RealmRole::ReaderOwn, $relation);
-            $this->log($actor, $subject, $realm, MembershipAction::SubjectAdded, null, RealmRole::ReaderOwn);
+            $this->log->record($realm, $actor, MembershipAction::SubjectAdded, $subject, null, RealmRole::ReaderOwn);
 
             return $subject;
         });
@@ -109,20 +110,5 @@ class MemberAdministration
         if (! $this->access->mayManageMembers($actor, $realm)) {
             throw new AuthorizationException('You may not manage the members of this realm.');
         }
-    }
-
-    /**
-     * Record a membership change.
-     */
-    private function log(User $actor, User $member, Realm $realm, MembershipAction $action, ?RealmRole $oldRole, ?RealmRole $newRole): void
-    {
-        MembershipEvent::create([
-            'realm_id' => $realm->id,
-            'actor_id' => $actor->id,
-            'subject_id' => $member->id,
-            'action' => $action,
-            'old_role' => $oldRole,
-            'new_role' => $newRole,
-        ]);
     }
 }
