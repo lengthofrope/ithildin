@@ -160,7 +160,7 @@ services:
       - .:/app
     environment:
       APP_ENV: testing
-      APP_KEY: base64:dGVzdC1vbmx5LWtleS1ub3QtZm9yLXByb2R1Y3Rpb24hIQ==
+      APP_KEY: base64:aXRoaWxkaW4tdGVzdC1rZXktbm90LWZvci1wcm9kISE=
       BCRYPT_ROUNDS: 4
       CACHE_STORE: array
       SESSION_DRIVER: array
