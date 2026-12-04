@@ -56,19 +56,20 @@ class MembershipManager
     }
 
     /**
-     * Give the user another role in a realm they are a member of.
+     * Give the user another role in a realm they are a member of and return the role they held before.
      *
      * @throws \Illuminate\Database\Eloquent\ModelNotFoundException when the user is not a member of the realm
      */
-    public function changeRole(User $user, Realm $realm, RealmRole $role): RealmMembership
+    public function changeRole(User $user, Realm $realm, RealmRole $role): RealmRole
     {
-        return DB::transaction(function () use ($user, $realm, $role): RealmMembership {
+        return DB::transaction(function () use ($user, $realm, $role): RealmRole {
             $this->lockMemberships($user);
 
             $membership = $this->membership($user, $realm);
+            $previous = $membership->role;
             $membership->update(['role' => $role]);
 
-            return $membership;
+            return $previous;
         });
     }
 

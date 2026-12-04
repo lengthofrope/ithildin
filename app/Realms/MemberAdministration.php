@@ -29,16 +29,13 @@ class MemberAdministration
      *
      * @throws AuthorizationException when the actor may not change this member's membership
      */
-    public function changeRole(User $actor, User $member, Realm $realm, RealmRole $role): RealmMembership
+    public function changeRole(User $actor, User $member, Realm $realm, RealmRole $role): void
     {
         $this->authorise($actor, $member, $realm);
 
-        return DB::transaction(function () use ($actor, $member, $realm, $role): RealmMembership {
-            $oldRole = $this->access->role($member, $realm);
-            $membership = $this->memberships->changeRole($member, $realm, $role);
+        DB::transaction(function () use ($actor, $member, $realm, $role): void {
+            $oldRole = $this->memberships->changeRole($member, $realm, $role);
             $this->log($actor, $member, $realm, MembershipAction::RoleChanged, $oldRole, $role);
-
-            return $membership;
         });
     }
 

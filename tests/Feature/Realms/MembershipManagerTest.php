@@ -90,15 +90,15 @@ it('makes the realm created by a global admin their default when it is their fir
     expect(RealmMembership::where('realm_id', $second->id)->sole()->is_default)->toBeFalse();
 });
 
-it('changes the role of a membership', function () {
+it('changes the role of a membership and returns the previous role', function () {
     $user = User::factory()->create();
     $realm = Realm::factory()->create();
     $manager = app(MembershipManager::class);
     $manager->add($user, $realm, RealmRole::ReaderAll);
 
-    $membership = $manager->changeRole($user, $realm, RealmRole::RealmAdmin);
+    $previous = $manager->changeRole($user, $realm, RealmRole::RealmAdmin);
 
-    expect($membership->role)->toBe(RealmRole::RealmAdmin);
+    expect($previous)->toBe(RealmRole::ReaderAll);
     expect(RealmMembership::where('user_id', $user->id)->where('realm_id', $realm->id)->sole()->role)
         ->toBe(RealmRole::RealmAdmin);
 });
