@@ -105,6 +105,19 @@ it('refuses a realm the user may not be in and creates nothing', function () {
     expect(Note::count())->toBe(0);
 });
 
+it('refuses a reader of the realm and creates nothing', function (RealmRole $role) {
+    $reader = User::factory()->create();
+    $realm = Realm::factory()->create();
+    app(MembershipManager::class)->add($reader, $realm, $role);
+
+    expect(fn () => app(NoteCapture::class)->capture($reader, $realm, 'not allowed'))
+        ->toThrow(AuthorizationException::class);
+    expect(Note::count())->toBe(0);
+})->with([
+    'reader_own' => [RealmRole::ReaderOwn],
+    'reader_all' => [RealmRole::ReaderAll],
+]);
+
 it('refuses a replay into a realm the user lost access to without leaking the note', function () {
     [$user, $realm] = memberWithRealm();
     app(NoteCapture::class)->capture($user, $realm, 'old', clientId: 'c-1');
