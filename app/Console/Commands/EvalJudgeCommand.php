@@ -22,7 +22,7 @@ class EvalJudgeCommand extends Command
      */
     public function handle(EvalQuestions $questions): int
     {
-        $run = EvalRun::find($this->argument('run'));
+        $run = EvalRun::findByArgument($this->argument('run'));
         if ($run === null) {
             $this->error("Eval run {$this->argument('run')} does not exist.");
 

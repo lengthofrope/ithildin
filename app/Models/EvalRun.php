@@ -23,6 +23,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class EvalRun extends Model
 {
     /**
+     * The run with the id given on the command line, or null when there is none or the id is not a number.
+     */
+    public static function findByArgument(string $id): ?self
+    {
+        return ctype_digit($id) ? self::find((int) $id) : null;
+    }
+
+    /**
      * The realm the run asked its questions in.
      *
      * @return BelongsTo<Realm, $this>

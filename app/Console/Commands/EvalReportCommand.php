@@ -53,7 +53,7 @@ class EvalReportCommand extends Command
      */
     private function findRun(string $id): ?EvalRun
     {
-        $run = EvalRun::find($id);
+        $run = EvalRun::findByArgument($id);
         if ($run === null) {
             $this->error("Eval run {$id} does not exist.");
         }

@@ -104,3 +104,9 @@ it('fails for an unknown run without judging anything', function () {
 
     expect($run->answers()->sole()->judgement)->toBeNull();
 });
+
+it('fails cleanly for a run id that is not a number', function () {
+    $this->artisan('ithildin:eval-judge', ['run' => 'latest'])
+        ->expectsOutputToContain('Eval run latest does not exist')
+        ->assertFailed();
+});

@@ -147,3 +147,10 @@ it('fails for an unknown run or other run', function (string $which) {
     expect($code)->toBe(1)
         ->and($output)->toContain('does not exist');
 })->with(['run', 'other']);
+
+it('fails cleanly for a run id that is not a number', function () {
+    [$code, $output] = evalReport(['run' => 'latest']);
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('Eval run latest does not exist');
+});
