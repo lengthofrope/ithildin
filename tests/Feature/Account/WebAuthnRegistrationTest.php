@@ -92,3 +92,15 @@ function registeredCredential(User $user): WebAuthnCredential
 
     return WebAuthnCredential::query()->findOrFail($id);
 }
+
+it('rejects malformed credential JSON at registration instead of failing the request', function (array $credential) {
+    $this->actingAs(User::factory()->create())->postJson('/account/security/webauthn/options');
+
+    $this->postJson('/account/security/webauthn', ['name' => 'YubiKey', 'credential' => $credential])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('credential');
+})->with([
+    'missing response' => [['id' => 'abc', 'rawId' => 'abc', 'type' => 'public-key']],
+    'response is text' => [['id' => 'abc', 'rawId' => 'abc', 'type' => 'public-key', 'response' => 'garbage']],
+    'assertion instead of attestation' => [['id' => 'abc', 'rawId' => 'abc', 'type' => 'public-key', 'response' => ['clientDataJSON' => 'e30', 'authenticatorData' => 'AA', 'signature' => 'AA']]],
+]);

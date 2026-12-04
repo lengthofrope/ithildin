@@ -128,3 +128,19 @@ it('answers a visitor without a pending password step with 401 and no challenge'
     $this->assertGuest();
     expect(session()->has(WebAuthnFactor::ASSERTION_SESSION_KEY))->toBeFalse();
 })->with(['/login/verify/webauthn/options', '/login/verify/webauthn']);
+
+it('rejects malformed credential JSON as a failed attempt instead of failing the request', function (array $credential) {
+    pendingWebAuthnSecondStep();
+    $this->postJson('/login/verify/webauthn/options');
+
+    $this->postJson('/login/verify/webauthn', ['credential' => $credential])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('credential');
+
+    expect(app(LoginThrottle::class)->usernameFailures('pippin'))->toBe(1);
+})->with([
+    'missing response' => [['id' => 'abc', 'rawId' => 'abc', 'type' => 'public-key']],
+    'response is text' => [['id' => 'abc', 'rawId' => 'abc', 'type' => 'public-key', 'response' => 'garbage']],
+    'invalid base64' => [['id' => '***', 'rawId' => '***', 'type' => 'public-key', 'response' => ['clientDataJSON' => '***', 'authenticatorData' => '***', 'signature' => '***']]],
+    'attestation instead of assertion' => [['id' => 'abc', 'rawId' => 'abc', 'type' => 'public-key', 'response' => ['clientDataJSON' => 'e30', 'attestationObject' => 'oA']]],
+]);
