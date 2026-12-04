@@ -26,7 +26,7 @@ describe('CaptureForm', () => {
     const build = (): CaptureForm =>
         new CaptureForm(form, {
             queue,
-            sync: new NoteSync(queue, fetcher, 'token'),
+            sync: new NoteSync(queue, fetcher, 'token', 1),
             storage,
             window,
             uuid: () => `id-${++ids}`,
@@ -40,7 +40,7 @@ describe('CaptureForm', () => {
 
     beforeEach(() => {
         document.body.innerHTML = `
-            <form data-capture-form data-realm-id="7">
+            <form data-capture-form data-realm-id="7" data-user-id="1">
                 <textarea name="text" data-capture-text></textarea>
                 <input type="radio" name="visibility" value="shared" checked>
                 <input type="radio" name="visibility" value="private">
@@ -124,15 +124,15 @@ describe('CaptureForm', () => {
         text.dispatchEvent(new Event('input', { bubbles: true }));
 
         expect(feedback.textContent).toBe('Draft saved on this device');
-        expect(storage.getItem('ithildin.capture.draft')).toBe('Half a thought');
+        expect(storage.getItem('ithildin.capture.draft.1')).toBe('Half a thought');
 
         await submit();
 
-        expect(storage.getItem('ithildin.capture.draft')).toBeNull();
+        expect(storage.getItem('ithildin.capture.draft.1')).toBeNull();
     });
 
     it('restores a draft on load', () => {
-        storage.setItem('ithildin.capture.draft', 'Left over');
+        storage.setItem('ithildin.capture.draft.1', 'Left over');
 
         build().bind();
 
@@ -140,14 +140,14 @@ describe('CaptureForm', () => {
     });
 
     it('syncs pending notes on page load and when the browser comes online', async () => {
-        await queue.add({ clientId: 'old', text: 'Earlier', visibility: 'shared', realmId: 7, capturedAt: 1 });
+        await queue.add({ clientId: 'old', text: 'Earlier', visibility: 'shared', realmId: 7, authorId: 1, capturedAt: 1 });
         build().bind();
         await flush();
 
         expect(fetcher).toHaveBeenCalledTimes(1);
         expect(await queue.pending()).toEqual([]);
 
-        await queue.add({ clientId: 'later', text: 'Later', visibility: 'shared', realmId: 7, capturedAt: 2 });
+        await queue.add({ clientId: 'later', text: 'Later', visibility: 'shared', realmId: 7, authorId: 1, capturedAt: 2 });
         window.dispatchEvent(new Event('online'));
         await flush();
 
@@ -156,7 +156,7 @@ describe('CaptureForm', () => {
     });
 
     it('lists notes rejected earlier on load', async () => {
-        await queue.add({ clientId: 'r', text: 'Rejected before', visibility: 'shared', realmId: 7, capturedAt: 1 });
+        await queue.add({ clientId: 'r', text: 'Rejected before', visibility: 'shared', realmId: 7, authorId: 1, capturedAt: 1 });
         await queue.markRejected('r', 'No access.');
 
         build().bind();
@@ -188,5 +188,35 @@ describe('CaptureForm', () => {
         await flush();
 
         expect(fetcher).toHaveBeenCalledTimes(1);
+    });
+
+    it('stores the signed-in user as author of the queued note', async () => {
+        fetcher.mockRejectedValue(new TypeError('Failed to fetch'));
+        build().bind();
+        text.value = 'Mine';
+
+        await submit();
+
+        expect((await queue.pending())[0].authorId).toBe(1);
+    });
+
+    it('keeps drafts apart per user', () => {
+        storage.setItem('ithildin.capture.draft.2', 'Other user draft');
+
+        build().bind();
+
+        expect(text.value).toBe('');
+    });
+
+    it('posts the form normally when the page carries no user id', async () => {
+        form.removeAttribute('data-user-id');
+        const post = vi.spyOn(form, 'submit').mockImplementation(() => undefined);
+        build().bind();
+        text.value = 'Anonymous';
+
+        await submit();
+
+        expect(post).toHaveBeenCalledTimes(1);
+        expect(await queue.pending()).toEqual([]);
     });
 });

@@ -14,7 +14,7 @@
                 @error('text')
                     <p class="capture__error" role="alert">{{ $message }}</p>
                 @enderror
-                <form class="capture__form" method="POST" action="{{ route('notes.store') }}" data-capture-form data-realm-id="{{ $realm->id }}">
+                <form class="capture__form" method="POST" action="{{ route('notes.store') }}" data-capture-form data-realm-id="{{ $realm->id }}" data-user-id="{{ auth()->id() }}">
                     @csrf
                     <label class="capture__label" for="capture-text">{{ __('Note text') }}</label>
                     <textarea class="capture__text" id="capture-text" name="text" rows="5" required placeholder="{{ __('Type it plainly. The structure is Ithildin\'s job.') }}" data-capture-text>{{ old('text') }}</textarea>

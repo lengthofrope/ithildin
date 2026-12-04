@@ -24,10 +24,11 @@ document.querySelectorAll<HTMLElement>('[data-security-key-manager]').forEach((r
 
 document.querySelectorAll<HTMLFormElement>('[data-capture-form]').forEach((form) => {
     const queue = new OfflineCaptureQueue(window.indexedDB);
+    const userId = form.dataset.userId ? Number(form.dataset.userId) : null;
 
     new CaptureForm(form, {
         queue,
-        sync: new NoteSync(queue, (input, init) => window.fetch(input, init), csrfToken),
+        sync: new NoteSync(queue, (input, init) => window.fetch(input, init), csrfToken, userId),
         storage: window.localStorage,
         window,
         uuid: () => window.crypto.randomUUID(),

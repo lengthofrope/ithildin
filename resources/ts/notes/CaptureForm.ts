@@ -16,13 +16,16 @@ export interface CaptureFormDependencies {
 export class CaptureForm {
     private static readonly DRAFT_KEY = 'ithildin.capture.draft';
 
+    private readonly userId: number | null;
+    private readonly draftKey: string;
+
     private readonly text: HTMLTextAreaElement;
     private readonly feedback: HTMLElement | null;
     private readonly rejected: HTMLElement | null;
     private submitting = false;
 
     /**
-     * @param form The capture form element, carrying the realm id in data-realm-id.
+     * @param form The capture form element, carrying the realm id in data-realm-id and the signed-in user in data-user-id.
      * @param deps The queue, sync, storage and environment the form works with.
      */
     constructor(
@@ -32,6 +35,8 @@ export class CaptureForm {
         this.text = form.querySelector<HTMLTextAreaElement>('[data-capture-text]') as HTMLTextAreaElement;
         this.feedback = form.querySelector<HTMLElement>('[data-capture-feedback]');
         this.rejected = form.querySelector<HTMLElement>('[data-capture-rejected]');
+        this.userId = form.dataset.userId ? Number(form.dataset.userId) : null;
+        this.draftKey = `${CaptureForm.DRAFT_KEY}.${this.userId}`;
     }
 
     /**
@@ -75,6 +80,12 @@ export class CaptureForm {
             return;
         }
 
+        if (this.userId === null) {
+            this.form.submit();
+
+            return;
+        }
+
         let note: QueuedNote;
 
         try {
@@ -83,6 +94,7 @@ export class CaptureForm {
                 text,
                 visibility: this.visibility(),
                 realmId: Number(this.form.dataset.realmId),
+                authorId: this.userId,
                 capturedAt: this.deps.now(),
             });
         } catch {
@@ -158,7 +170,7 @@ export class CaptureForm {
      * Keep the typed text on this device until it is saved.
      */
     private saveDraft(): void {
-        this.write(() => this.deps.storage.setItem(CaptureForm.DRAFT_KEY, this.text.value));
+        this.write(() => this.deps.storage.setItem(this.draftKey, this.text.value));
         this.say('Draft saved on this device');
     }
 
@@ -167,7 +179,7 @@ export class CaptureForm {
      */
     private restoreDraft(): void {
         try {
-            this.text.value = this.deps.storage.getItem(CaptureForm.DRAFT_KEY) ?? this.text.value;
+            this.text.value = this.deps.storage.getItem(this.draftKey) ?? this.text.value;
         } catch {
             return;
         }
@@ -177,7 +189,7 @@ export class CaptureForm {
      * Forget the draft after the note went into the queue.
      */
     private clearDraft(): void {
-        this.write(() => this.deps.storage.removeItem(CaptureForm.DRAFT_KEY));
+        this.write(() => this.deps.storage.removeItem(this.draftKey));
     }
 
     /**

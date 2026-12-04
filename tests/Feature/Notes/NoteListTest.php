@@ -49,6 +49,13 @@ it('posts the form without JavaScript to the notes endpoint with a CSRF token', 
         ->assertSee('name="_token"', false);
 });
 
+it('marks the capture form with the signed-in user id', function () {
+    [$user] = listMember('Family');
+
+    $this->actingAs($user)->get('/')
+        ->assertSee('data-user-id="'.$user->id.'"', false);
+});
+
 it('does not show the capture form to a guest', function () {
     $this->get('/')->assertOk()->assertDontSee('data-capture-form', false);
 });
