@@ -7,7 +7,7 @@ description: |
   and an Oracle settles open questions, recorded in the plan. Same files, numbering and statuses as ANVIL, so a
   project can switch between /hardy and /anvil at any point.
 user-invocable: true
-argument-hint: "[prd \"idea\" | plan [PRD-NNN] | build [PLAN-NNN] | adr \"title\" | glossary [add|update|audit] | map | status | init]"
+argument-hint: "[prd \"idea\" | plan [PRD-NNN] | build [PLAN-NNN] | adr \"title\" | glossary [add|update|audit] | map | status | commit | init]"
 ---
 
 # HARDY; Hammered Artifacts, Ralph-Driven Yield
@@ -73,7 +73,7 @@ If the handoff exists, show its saved time and next steps; when it contradicts t
 ### Auto (`/hardy`)
 
 1. Detect the state (and read the handoff if it exists).
-2. Ask one AskUserQuestion: "What next?" The recommended action from the State table comes first, marked "(Recommended)", with the document it applies to in the label (for example "Build PLAN-003 (Recommended)"). Add up to three sensible alternatives: other open documents when there are several candidates, `status`, or starting new work with `prd`.
+2. Ask one AskUserQuestion: "What next?" The recommended action from the State table comes first, marked "(Recommended)", with the document it applies to in the label (for example "Build PLAN-003 (Recommended)"). Add up to three sensible alternatives: other open documents when there are several candidates, `status`, or starting new work with `prd`. When the working tree has uncommitted changes, `commit` is one of the alternatives.
 3. Run the chosen mode right away, in this turn, as if the user had typed that subcommand. An answer through "Other" is handled the same way: map it to a mode and run it.
 4. Never advance without an answer, and never ask twice for the same step.
 
@@ -157,7 +157,19 @@ Finish is the end of the back-to-back run: steps 1 to 6 run without asking; step
 4. Show the run: `{run}/summary.md` with the phase reviews, every Oracle and User decision with its ADR, and the acceptance table.
 5. Architecture: if modules were added or removed, or module dependencies changed, regenerate the affected auto-regions (see `map`).
 6. Commit the docs.
-7. One AskUserQuestion, multi-select: "Apply the stashed review fixes" (only when a phase review stashed any), "Apply the proposed glossary terms" (then set `**Last audited commit:**` to `HEAD`), "Complete and archive" (status `Complete`, move the plan to `{archive}/`, update the index, commit). Delete the handoff when no work is left. The feature branch stays as it is: merging it into develop (`git flow feature finish`) is the user's call, never HARDY's.
+7. One AskUserQuestion, multi-select: "Apply the stashed review fixes" (only when a phase review stashed any), "Apply the proposed glossary terms" (then set `**Last audited commit:**` to `HEAD`), "Complete and archive" (status `Complete`, move the plan to `{archive}/`, update the index, commit), "Merge into develop" (only together with "Complete and archive", or when the plan is already `Complete`, and only with a green test suite). Delete the handoff when no work is left.
+8. On "Merge into develop": `{check} finish {plan}` with the plan's current path (the archive path after archiving). It merges the feature branch into develop with a merge commit (`PLAN-NNN | Merge feature/... into develop`) and deletes the branch. Exit 2 on a conflict: develop stays untouched and the session is back on the feature branch; report the conflict and leave it to the user. Never push.
+
+### `commit`
+
+Commits whatever is open, the right way, in small commits. No confirmation round: the command is the approval.
+
+1. `git status --porcelain` and the diffs. Nothing open: say so and stop.
+2. **Branch check.** On `main`: stop and ask with AskUserQuestion ("Create a feature branch for this" / "Stop"); never commit to `main`. On `develop` with changes outside HARDY's documents (`{prds}`, `{plans}`, `{adrs}`, `{glossary}`, `{architecture}`, `{backlog}`, CLAUDE.md, `.anvil.json`): ask "Create `feature/{short-english-kebab-name}` off develop (Recommended)" / "Commit on develop". On any other branch: commit there.
+3. **Group** the changes into small logical commits: one per document set, per behaviour with its tests, per fix; never mix unrelated changes. Files that look like secrets (`.env`, keys, credentials, `*.local.json`) are never staged; name them in the report.
+4. **Tests.** When code changed and a test command is known, run the full suite first. Red: commit nothing and report the failures.
+5. **Commit** each group: stage the files by name, subject `{prefix} {imperative English description}` with the prefix from `{check} commit-prefix` (none on develop). No AI attribution, no Co-Authored-By, never `--no-verify`; a failing hook is fixed or reported, never bypassed. Never push.
+6. Report the new commits (`git log --oneline {old HEAD}..HEAD`) and anything left uncommitted, with the reason.
 
 ### `adr "title"`
 
@@ -215,7 +227,7 @@ Both read and write the same paths, filenames, numbering, statuses, templates, d
 - **Every question is an AskUserQuestion** with concrete options and the recommended one first; never a question in plain text. Subagents cannot ask: their questions go to the Oracle.
 - **Missing arguments are a question, not an error.** `plan`, `build` or `adr` without a document or title: when exactly one candidate fits, use it; otherwise ask with AskUserQuestion, candidates as options.
 - **Three confirmations:** PRD approval, plan approval, and the end of a run. Every other status change follows from the command the user gave.
-- **Git:** never push (also denied in the project's `.claude/settings.json`), never `--no-verify`, never `git add -A` or `git add .`. No AI attribution or Co-Authored-By trailers. Plans are built on their own feature branch off develop; commits carry the branch prefix; HARDY never merges or finishes branches.
+- **Git:** never push (also denied in the project's `.claude/settings.json`), never `--no-verify`, never `git add -A` or `git add .`. No AI attribution or Co-Authored-By trailers. Plans are built on their own feature branch off develop; commits carry the branch prefix. HARDY merges a feature branch into develop only through `{check} finish`, after the user chose "Merge into develop" at the end of a run; it never merges into `main` and never pushes.
 - **TDD for code with logic**, under the project CLAUDE.md. Specs the plan marks non-testable (pure config, styling, migrations) are verified by running them.
 
 ## Development
