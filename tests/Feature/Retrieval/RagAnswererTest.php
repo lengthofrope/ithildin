@@ -104,6 +104,18 @@ it('normalises differently formatted cited ids to the retrieved ids, once each, 
     expect($answer->citedNoteIds)->toBe([$moved->id, $anna->id]);
 });
 
+it('returns the answer without citations when the query model cites no notes', function () {
+    $anna = embeddedAskNote('Anna lives in Utrecht');
+    $this->fakeModels()->replyWith(json_encode(['answer' => 'The notes do not say where Anna works.', 'cited_note_ids' => []]));
+
+    $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna work');
+
+    expect($answer->foundNotes())->toBeTrue()
+        ->and($answer->text)->toBe('The notes do not say where Anna works.')
+        ->and($answer->citedNoteIds)->toBe([])
+        ->and(array_map(fn (NoteHit $hit): string => $hit->noteId, $answer->hits))->toBe([$anna->id]);
+});
+
 it('never sends or cites a retrieved note the permission filter hides, such as a private note behind a stale graph', function () {
     $author = User::factory()->create();
     app(MembershipManager::class)->add($author, $this->realm, RealmRole::Contributor);
