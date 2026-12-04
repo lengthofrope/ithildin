@@ -7,7 +7,7 @@ use App\ModelProviders\Exceptions\ModelCapabilityMissing;
 use App\ModelProviders\Exceptions\ModelNotConfigured;
 use App\ModelProviders\ModelClientFactory;
 use App\ModelProviders\ModelRole;
-use App\Models\Note;
+use App\Models\ProviderModel;
 use App\Models\Realm;
 use App\Models\User;
 use App\Permissions\PermissionFilter;
@@ -47,7 +47,7 @@ class RagAnswerer
     }
 
     /**
-     * Retrieve the notes for the question, send only those (read through the permission filter) to the realm's query model and keep only the citations among them; with no visible note above the threshold, answer "no matching notes" without calling the query model.
+     * Retrieve the notes for the question, send only those (read through the permission filter and fitted into the query model's context budget) to the realm's query model and keep only the citations among them; with no visible note above the threshold, answer "no matching notes" without calling the query model.
      *
      * @throws CouldNotAnswer when the realm has no usable embeddings or query model, the question cannot be embedded, the query model cannot be called or it replies without a usable answer
      */
@@ -80,10 +80,12 @@ class RagAnswerer
             return Answer::noMatchingNotes();
         }
 
+        $client = $this->models->chat(ModelRole::Query, $realm);
+        ['context' => $context, 'hits' => $hits] = $this->budget($client->model())->fit($hits, $notes->all());
         $ids = array_map(fn (NoteHit $hit): string => $hit->noteId, $hits);
 
-        $reply = $this->reply($this->models->chat(ModelRole::Query, $realm)->chat([
-            ['role' => 'system', 'content' => sprintf(self::SYSTEM_PROMPT, $this->context($ids, $notes->all()))],
+        $reply = $this->reply($client->chat([
+            ['role' => 'system', 'content' => sprintf(self::SYSTEM_PROMPT, $context)],
             ['role' => 'user', 'content' => $question],
         ], self::FORMAT));
 
@@ -118,13 +120,10 @@ class RagAnswerer
     }
 
     /**
-     * The notes in retrieval order, each labelled with its id.
-     *
-     * @param list<string> $ids
-     * @param array<string, Note> $notes
+     * The character budget for the notes from the query model's context size, or the configured fallback when the model has none.
      */
-    private function context(array $ids, array $notes): string
+    private function budget(ProviderModel $model): ContextBudget
     {
-        return implode("\n\n", array_map(fn (string $id): string => "[{$id}]\n{$notes[$id]->text}", $ids));
+        return ContextBudget::forContextSize($model->context_size ?? (int) config('ithildin.retrieval.fallback_context_size'));
     }
 }

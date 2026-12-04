@@ -54,6 +54,7 @@ return [
     'retrieval' => [
         'top_k' => 5,
         'min_similarity' => 0.5,
+        'fallback_context_size' => 8192,
     ],
 
 ];

@@ -169,3 +169,63 @@ it('gives a typed failure that keeps the cause when the realm has no usable quer
     expect(fn () => app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live'))
         ->toThrow(fn (CouldNotAnswer $failure) => expect($failure->getPrevious())->toBeInstanceOf(ModelNotConfigured::class));
 });
+
+/**
+ * A 20,000-character note in the test realm whose only words matching the question sit around the given offset.
+ */
+function longAskNote(int $at): Note
+{
+    $filler = implode(' ', array_map(fn (int $word): string => "f{$word}q", range(1, 4000)));
+    $text = mb_substr(mb_substr($filler, 0, $at).' Anna lives in Utrecht '.mb_substr($filler, $at), 0, 20000);
+
+    return embeddedAskNote($text);
+}
+
+/**
+ * Give the realm's query model the context size, null for none.
+ */
+function askContextSize(?int $contextSize): void
+{
+    ModelRoleDefault::query()->where('role', ModelRole::Query)->firstOrFail()->providerModel->update(['context_size' => $contextSize]);
+}
+
+/**
+ * The note blocks of the system prompt in the only chat request, without the instructions above them.
+ *
+ * @param list<array{messages: list<array{role: string, content: string}>}> $requests
+ */
+function askNoteContext(array $requests): string
+{
+    expect($requests)->toHaveCount(1);
+    $system = $requests[0]['messages'][0]['content'];
+
+    return mb_substr($system, mb_strpos($system, "\n\n[") + 2);
+}
+
+it('keeps five 20,000-character notes within the character budget of a small query model context', function () {
+    config()->set('ithildin.retrieval.min_similarity', 0.1);
+    askContextSize(16000);
+    foreach ([2000, 6000, 10000, 14000, 18000] as $at) {
+        longAskNote($at);
+    }
+    $this->fakeModels()->replyWith(json_encode(['answer' => 'Utrecht', 'cited_note_ids' => []]));
+
+    app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live in Utrecht');
+
+    expect(mb_strlen(askNoteContext($this->fakeModels()->chatRequests())))->toBeLessThanOrEqual(16000 * 3 - 4000 * 3);
+});
+
+it('leaves notes beyond the budget out of the prompt, the hits and the allowed citations', function () {
+    config()->set('ithildin.retrieval.min_similarity', 0.1);
+    askContextSize(16000);
+    $notes = collect([2000, 6000, 10000, 14000, 18000])->map(fn (int $at): Note => longAskNote($at));
+    $this->fakeModels()->replyWith(json_encode(['answer' => 'Utrecht', 'cited_note_ids' => $notes->pluck('id')->all()]));
+
+    $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live in Utrecht');
+
+    $kept = array_map(fn (NoteHit $hit): string => $hit->noteId, $answer->hits);
+    $dropped = $notes->pluck('id')->diff($kept)->all();
+    expect($kept)->toHaveCount(2)
+        ->and($answer->citedNoteIds)->toEqualCanonicalizing($kept)
+        ->and(askPrompt($this->fakeModels()->chatRequests()))->not->toContain(...$dropped);
+});
