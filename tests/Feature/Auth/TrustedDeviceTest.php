@@ -4,25 +4,12 @@ use App\Models\TrustedDevice;
 use App\Models\User;
 use App\Security\PendingSecondStep;
 use App\Security\RecoveryCodes;
-use App\Security\TotpFactor;
 use App\Security\TrustedDevices;
 use App\Security\WebAuthnFactor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\FakeAuthenticator;
 
 uses(RefreshDatabase::class);
-
-/**
- * Create a user with confirmed TOTP and return the TOTP secret.
- */
-function userWithTotp(string $username): string
-{
-    $user = User::factory()->create(['username' => $username]);
-    $secret = app(TotpFactor::class)->setUp($user);
-    app(TotpFactor::class)->confirm($user, totpCode($secret, -1));
-
-    return $secret;
-}
 
 it('sets a trusted-device cookie whose hashed token is stored for 30 days when the device is trusted', function () {
     $this->freezeSecond();
@@ -54,20 +41,6 @@ it('sets no trusted-device cookie and stores no token when the device is not tru
 
     expect(TrustedDevice::count())->toBe(0);
 });
-
-/**
- * Pass both steps for the user, trusting the device, sign out and return the token of the trusted-device cookie.
- */
-function trustedDeviceToken(string $username, string $secret): string
-{
-    test()->post('/login', ['username' => $username, 'password' => 'password']);
-    $token = test()->post('/login/verify/totp', ['code' => totpCode($secret), 'trust_device' => '1'])
-        ->getCookie(TrustedDevices::COOKIE)
-        ->getValue();
-    test()->post('/logout');
-
-    return $token;
-}
 
 it('skips the second step on the next sign-in with a valid trusted-device cookie', function () {
     $token = trustedDeviceToken('sam', userWithTotp('sam'));

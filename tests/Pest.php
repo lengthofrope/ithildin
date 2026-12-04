@@ -2,6 +2,8 @@
 
 use App\Models\User;
 use App\Models\WebAuthnCredential;
+use App\Security\TotpFactor;
+use App\Security\TrustedDevices;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\Support\FakeAuthenticator;
 use Tests\TestCase;
@@ -30,4 +32,30 @@ function registeredCredential(User $user): WebAuthnCredential
     ])->assertCreated()->json('id');
 
     return WebAuthnCredential::query()->findOrFail($id);
+}
+
+/**
+ * Create a user with confirmed TOTP and return the TOTP secret.
+ */
+function userWithTotp(string $username): string
+{
+    $user = User::factory()->create(['username' => $username]);
+    $secret = app(TotpFactor::class)->setUp($user);
+    app(TotpFactor::class)->confirm($user, totpCode($secret, -1));
+
+    return $secret;
+}
+
+/**
+ * Pass both steps for the user, trusting the device, sign out and return the token of the trusted-device cookie.
+ */
+function trustedDeviceToken(string $username, string $secret): string
+{
+    test()->post('/login', ['username' => $username, 'password' => 'password']);
+    $token = test()->post('/login/verify/totp', ['code' => totpCode($secret), 'trust_device' => '1'])
+        ->getCookie(TrustedDevices::COOKIE)
+        ->getValue();
+    test()->post('/logout');
+
+    return $token;
 }
