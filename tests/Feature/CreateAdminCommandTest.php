@@ -17,3 +17,23 @@ it('creates a global admin with a hashed password', function () {
     expect($user->is_global_admin)->toBeTrue();
     expect(Hash::check('a-long-secret-1', $user->password))->toBeTrue();
 });
+
+it('exits non-zero and creates nothing when a global admin already exists', function () {
+    User::factory()->globalAdmin()->create();
+
+    $this->artisan('ithildin:create-admin')->assertFailed();
+
+    expect(User::where('is_global_admin', true)->count())->toBe(1);
+});
+
+it('creates another global admin with --force', function () {
+    User::factory()->globalAdmin()->create();
+
+    $this->artisan('ithildin:create-admin --force')
+        ->expectsQuestion('Username', 'sam')
+        ->expectsQuestion('Password (min 12 characters)', 'a-long-secret-1')
+        ->expectsQuestion('Confirm password', 'a-long-secret-1')
+        ->assertSuccessful();
+
+    expect(User::where('is_global_admin', true)->count())->toBe(2);
+});

@@ -10,7 +10,7 @@ use Illuminate\Console\Command;
  */
 class CreateAdminCommand extends Command
 {
-    protected $signature = 'ithildin:create-admin';
+    protected $signature = 'ithildin:create-admin {--force : Create another global admin when one already exists}';
 
     protected $description = 'Create a global admin';
 
@@ -19,6 +19,12 @@ class CreateAdminCommand extends Command
      */
     public function handle(): int
     {
+        if (! $this->option('force') && User::where('is_global_admin', true)->exists()) {
+            $this->error('A global admin already exists; use --force to create another.');
+
+            return self::FAILURE;
+        }
+
         $username = $this->ask('Username');
         $password = $this->secret('Password (min 12 characters)');
         $this->secret('Confirm password');
