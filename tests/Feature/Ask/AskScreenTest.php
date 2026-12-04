@@ -101,3 +101,18 @@ it('redirects guests to sign in', function () {
     $this->get('/ask')->assertRedirect('/login');
     $this->post('/ask', ['question' => 'x'])->assertRedirect('/login');
 });
+
+it('shows an Ask card on Home that posts the question to the Ask screen', function () {
+    $this->actingAs($this->member)->get('/')
+        ->assertOk()
+        ->assertSee('action="'.route('ask.store').'"', false)
+        ->assertSee('name="question"', false)
+        ->assertSee('maxlength="2000"', false)
+        ->assertSee('Ask the Family realm');
+});
+
+it('shows no Ask card on Home to a user without a realm', function () {
+    $this->actingAs(User::factory()->create())->get('/')
+        ->assertOk()
+        ->assertDontSee('name="question"', false);
+});
