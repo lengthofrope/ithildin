@@ -63,6 +63,30 @@ class Invitations
     }
 
     /**
+     * Revoke an invitation so its link no longer works, and log it.
+     *
+     * @throws AuthorizationException when the actor may not manage the members of the invitation's realm
+     */
+    public function revoke(User $actor, Invitation $invitation): void
+    {
+        $realm = $invitation->realm;
+
+        DB::transaction(function () use ($actor, $invitation, $realm): void {
+            $invitation->update(['revoked_at' => now()]);
+
+            $this->log->record(
+                $realm,
+                $actor,
+                MembershipAction::InvitationRevoked,
+                $invitation->subject,
+                null,
+                $invitation->role,
+                $invitation,
+            );
+        });
+    }
+
+    /**
      * The SHA-256 hash under which a token is stored.
      */
     private function hash(string $token): string
