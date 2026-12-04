@@ -225,7 +225,7 @@ Every read stays: controller → `ActiveRealmResolver` → `PermissionFilter` (E
 - **Specs:**
   - [x] `/admin/users` is reachable for a global admin and for the realm admin of the active realm; every other role gets 403
   - [x] The members list shows each member of the active realm with name, relation, role, sign-in method (no login, password, password and authenticator app, security key), shared and private note counts (counted through `PermissionFilter`) and last active; subject-only members show "no login" and an "Invite to sign in" action
-  - [ ] `TrackLastActive` middleware sets `users.last_active_at` on an authenticated request when it is empty or older than 5 minutes, and leaves it alone otherwise
+  - [x] `TrackLastActive` middleware sets `users.last_active_at` on an authenticated request when it is empty or older than 5 minutes, and leaves it alone otherwise
   - [ ] Changing a role, removing a member and adding a subject-only member go through `MemberAdministration`, creating and revoking invitations through `Invitations`; every refusal answers 403 and changes nothing; a posted `is_global_admin` field changes nothing
   - [ ] The invite form (name, relation, role) shows the invitation link once after creating it; pending invitations are listed with role, expiry and a revoke action
   - [ ] The screen shows the "What each role allows" panel and the last 10 membership events of the realm (actor, action, member, time)
