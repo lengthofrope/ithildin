@@ -17,7 +17,11 @@
         color: var(--text-body);
 
         &:empty {
-            display: none;
+            position: absolute;
+            width: 0.0625rem;
+            height: 0.0625rem;
+            overflow: hidden;
+            clip-path: inset(50%);
         }
     }
 
