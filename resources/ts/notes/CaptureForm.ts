@@ -246,7 +246,7 @@ export class CaptureForm {
      */
     private saveDraft(): void {
         this.write(() => this.deps.storage.setItem(this.draftKey, this.text.value));
-        this.say('Draft saved on this device');
+        this.sayOnce('Draft saved on this device');
     }
 
     /**
@@ -275,6 +275,15 @@ export class CaptureForm {
             action();
         } catch {
             return;
+        }
+    }
+
+    /**
+     * Show a status message unless it is already shown, so the live region does not announce it again.
+     */
+    private sayOnce(message: string): void {
+        if (this.feedback && this.feedback.textContent !== message) {
+            this.say(message);
         }
     }
 

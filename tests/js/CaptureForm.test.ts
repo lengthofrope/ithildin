@@ -142,6 +142,27 @@ describe('CaptureForm', () => {
         expect(storage.getItem('ithildin.capture.draft.1')).toBeNull();
     });
 
+    it('rewrites the status text once while typing, so a screen reader does not announce every keystroke', () => {
+        build().bind();
+
+        const writes: string[] = [];
+        const descriptor = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent') as PropertyDescriptor;
+        Object.defineProperty(feedback, 'textContent', {
+            get: () => descriptor.get?.call(feedback),
+            set: (value: string) => {
+                writes.push(value);
+                descriptor.set?.call(feedback, value);
+            },
+        });
+
+        for (let i = 0; i < 10; i++) {
+            text.value = `Typing ${i}`;
+            text.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        expect(writes).toEqual(['Draft saved on this device']);
+    });
+
     it('restores a draft on load', () => {
         storage.setItem('ithildin.capture.draft.1', 'Left over');
 
