@@ -257,7 +257,7 @@ sequenceDiagram
   - [x] `php artisan ithildin:eval` loads and embeds the fixture, runs every question through `RagAnswerer`, prints recall@k per type with k and the models, and stores the run with its answers; the first run without a baseline becomes the baseline, `--baseline` marks a later one; a second run is a separate, comparable run (fake client in tests).
   - [x] `ithildin:eval-judge {run}` records correct / partially correct / wrong per unjudged answer; `ithildin:eval-report {run} [other]` prints recall and judgements per type side by side.
   - [x] Make targets `models` (pull the configured Ollama models), `eval`, `rebuild-notes` and `reembed MODEL=`, documented in CLAUDE.md and `docs/operations/models-and-eval.md`.
-  - [ ] `OllamaDriver::chat()` always sends `"think": false` in the `/api/chat` payload, with or without `format`; the driver test asserts it in both cases and the existing payload assertions stay green (decision 72).
+  - [x] `OllamaDriver::chat()` always sends `"think": false` in the `/api/chat` payload, with or without `format`; the driver test asserts it in both cases and the existing payload assertions stay green (decision 72).
   - [ ] With the models pulled, `make eval BASELINE=1` runs against the development stack and the stored run is the baseline (manual verification of answer quality).
 - **Files:** `database/migrations/2026_12_04_400000_create_eval_tables.php`, `app/Models/EvalRun.php`, `app/Models/EvalAnswer.php`, `app/Eval/`, `app/Console/Commands/EvalCommand.php`, `app/Console/Commands/EvalJudgeCommand.php`, `app/Console/Commands/EvalReportCommand.php`, `evals/`, `tests/Feature/Eval/`, `Makefile`, `CLAUDE.md`, `docs/operations/models-and-eval.md`
 
