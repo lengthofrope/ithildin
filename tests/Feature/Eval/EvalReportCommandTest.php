@@ -88,3 +88,62 @@ it('prints recall@k and the judgement counts per type of one run, with the unjud
         ->and($output)->toMatch(tableRow(['temporal', '0.50', '2 / 1 / 0']))
         ->and($output)->toMatch(tableRow(['discovery', 'n/a', '0 / 0 / 1']));
 });
+
+it('prints a second run side by side, its columns after the first run', function () {
+    $baseline = reportRun([
+        ['q01', 'temporal', 0.25, EvalJudgement::Wrong],
+        ['q02', 'path', 1.0, EvalJudgement::Correct],
+    ], ['is_baseline' => true]);
+    $later = reportRun([
+        ['q01', 'temporal', 0.75, EvalJudgement::Correct],
+        ['q02', 'path', 0.5, EvalJudgement::PartiallyCorrect],
+    ], ['k' => 3]);
+
+    [$code, $output] = evalReport(['run' => $later->id, 'other' => $baseline->id]);
+
+    expect($code)->toBe(0)
+        ->and($output)->toContain("Run {$later->id}", "Run {$baseline->id} (baseline)", 'k 3, min similarity 0.5')
+        ->and($output)->toMatch(tableRow(['Type', "#{$later->id} Recall@3", "#{$later->id} Correct / partial / wrong", "#{$baseline->id} Recall@5", "#{$baseline->id} Correct / partial / wrong"]))
+        ->and($output)->toMatch(tableRow(['temporal', '0.75', '1 / 0 / 0', '0.25', '0 / 0 / 1']))
+        ->and($output)->toMatch(tableRow(['path', '0.50', '0 / 1 / 0', '1.00', '1 / 0 / 0']));
+});
+
+it('compares with the realm baseline when no other run is given', function () {
+    $baseline = reportRun([['q01', 'temporal', 0.25, null]], ['is_baseline' => true]);
+    $later = reportRun([['q01', 'temporal', 0.75, null]]);
+
+    [$code, $output] = evalReport(['run' => $later->id]);
+
+    expect($code)->toBe(0)
+        ->and($output)->toMatch(tableRow(['temporal', '0.75', '0 / 0 / 0', '0.25', '0 / 0 / 0']));
+});
+
+it('does not compare with a baseline of another realm', function () {
+    $otherRealmBaseline = reportRun([['q01', 'temporal', 0.25, null]], ['is_baseline' => true, 'realm_id' => Realm::factory()->create()->id]);
+    $run = reportRun([['q01', 'temporal', 0.75, null]]);
+
+    [$code, $output] = evalReport(['run' => $run->id]);
+
+    expect($code)->toBe(0)
+        ->and($output)->not->toContain("#{$otherRealmBaseline->id} Recall")
+        ->and($output)->toMatch(tableRow(['temporal', '0.75', '0 / 0 / 0']));
+});
+
+it('shows a dash for a type one of the runs has no answers for', function () {
+    $baseline = reportRun([['q01', 'temporal', 0.25, null]], ['is_baseline' => true]);
+    $later = reportRun([['q01', 'temporal', 0.75, null], ['q02', 'path', 1.0, null]]);
+
+    [, $output] = evalReport(['run' => $later->id, 'other' => $baseline->id]);
+
+    expect($output)->toMatch(tableRow(['path', '1.00', '0 / 0 / 0', '-', '-']));
+});
+
+it('fails for an unknown run or other run', function (string $which) {
+    $run = reportRun([['q01', 'temporal', 0.75, null]], ['is_baseline' => true]);
+    $arguments = $which === 'run' ? ['run' => $run->id + 1] : ['run' => $run->id, 'other' => $run->id + 1];
+
+    [$code, $output] = evalReport($arguments);
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('does not exist');
+})->with(['run', 'other']);

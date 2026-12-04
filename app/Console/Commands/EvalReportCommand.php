@@ -19,20 +19,23 @@ class EvalReportCommand extends Command
     protected $description = 'Print recall and judgements per question type of an eval run, next to another run';
 
     /**
-     * Print each run's header and one table with a recall and a judgements column per run; fails for an unknown run.
+     * Print each run's header and one table with a recall and a judgements column per run; without another run the realm's baseline is the comparison, unless the run is the baseline itself; fails for an unknown run.
      */
     public function handle(): int
     {
-        $summaries = [];
-        foreach (array_filter([$this->argument('run'), $this->argument('other')], fn (?string $id): bool => $id !== null) as $id) {
-            $run = EvalRun::find($id);
-            if ($run === null) {
-                $this->error("Eval run {$id} does not exist.");
-
-                return self::FAILURE;
-            }
-            $summaries[] = EvalRunSummary::of($run);
+        $run = $this->findRun($this->argument('run'));
+        if ($run === null) {
+            return self::FAILURE;
         }
+
+        $other = $this->argument('other') === null
+            ? EvalRun::where('realm_id', $run->realm_id)->where('is_baseline', true)->whereKeyNot($run->id)->first()
+            : $this->findRun($this->argument('other'));
+        if ($other === null && $this->argument('other') !== null) {
+            return self::FAILURE;
+        }
+
+        $summaries = array_map(EvalRunSummary::of(...), array_values(array_filter([$run, $other])));
 
         foreach ($summaries as $summary) {
             array_map($this->line(...), $summary->header());
@@ -43,6 +46,19 @@ class EvalReportCommand extends Command
         $this->table($this->headers($summaries), $this->rows($summaries));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The run with the given id, or null after printing an error when there is none.
+     */
+    private function findRun(string $id): ?EvalRun
+    {
+        $run = EvalRun::find($id);
+        if ($run === null) {
+            $this->error("Eval run {$id} does not exist.");
+        }
+
+        return $run;
     }
 
     /**
