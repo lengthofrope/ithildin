@@ -1,6 +1,7 @@
 <?php
 
 use App\Invitations\Invitations;
+use App\Models\Invitation;
 use App\Models\Realm;
 use App\Models\User;
 use App\Realms\RealmRole;
@@ -15,7 +16,7 @@ function invitationPageToken(): string
 {
     return app(Invitations::class)->create(
         User::factory()->globalAdmin()->create(),
-        Realm::factory()->create(['name' => 'Family']),
+        Realm::query()->firstOrCreate(['name' => 'Family']),
         RealmRole::Contributor,
         'Sam Jansen',
         'brother',
@@ -44,4 +45,36 @@ it('shows a signed-in user a button to join the realm with their account instead
         ->assertSee('<button class="button button--primary" type="submit">Join Family</button>', false)
         ->assertDontSee('name="username"', false)
         ->assertDontSee('name="password"', false);
+});
+
+/**
+ * The page body without the per-session CSRF token, so pages from different requests can be compared.
+ */
+function invitationPageWithoutCsrf(string $body): string
+{
+    return preg_replace('/<meta name="csrf-token" content="[^"]*">/', '', $body);
+}
+
+it('shows the same no longer valid page for an unknown, expired, revoked or accepted token', function () {
+    $expired = invitationPageToken();
+    Invitation::query()->latest('id')->first()->update(['expires_at' => now()->subSecond()]);
+
+    $revoked = invitationPageToken();
+    $invitation = Invitation::query()->latest('id')->first();
+    app(Invitations::class)->revoke($invitation->inviter, $invitation);
+
+    $accepted = invitationPageToken();
+    app(Invitations::class)->accept($accepted, 'sam', 'a-long-enough-password');
+
+    $pages = collect(['unknown-token', $expired, $revoked, $accepted])->map(function (string $token): string {
+        $response = $this->get("/invitations/{$token}")
+            ->assertGone()
+            ->assertSee('This invitation is no longer valid.')
+            ->assertDontSee('Family')
+            ->assertDontSee('Sam Jansen');
+
+        return invitationPageWithoutCsrf($response->getContent());
+    });
+
+    expect($pages->unique())->toHaveCount(1);
 });
