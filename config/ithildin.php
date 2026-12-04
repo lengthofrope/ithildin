@@ -14,6 +14,8 @@ return [
         'migrations',
     ],
 
+    'login_lockout_seconds' => 300,
+
     'neo4j' => [
         'uri' => env('NEO4J_URI', 'bolt://neo4j:7687'),
         'username' => env('NEO4J_USERNAME', 'neo4j'),

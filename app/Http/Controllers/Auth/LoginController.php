@@ -37,7 +37,8 @@ class LoginController extends Controller
     /**
      * Handle the password step.
      *
-     * @throws ValidationException when the credentials do not match, with one message for every cause
+     * @throws ValidationException when the IP address or username is locked out, or when the
+     *                             credentials do not match, with one message for every cause
      */
     public function store(Request $request): RedirectResponse
     {
@@ -45,6 +46,8 @@ class LoginController extends Controller
             'username' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
         ]);
+
+        $this->ensureNotLockedOut($credentials['username'], (string) $request->ip());
 
         $user = $this->verifier->verify(trim($credentials['username']), $credentials['password']);
 
@@ -58,5 +61,21 @@ class LoginController extends Controller
         $request->session()->regenerate();
 
         return redirect('/');
+    }
+
+    /**
+     * Reject the attempt before the password is checked while the IP address or username is locked out.
+     *
+     * @throws ValidationException when the IP address or username is locked out
+     */
+    private function ensureNotLockedOut(string $username, string $ip): void
+    {
+        if (! $this->throttle->isLockedOut($username, $ip)) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'username' => __('auth.throttle', ['seconds' => $this->throttle->secondsUntilUnlocked($username, $ip)]),
+        ]);
     }
 }

@@ -6,11 +6,14 @@ use Illuminate\Cache\RateLimiter;
 use Illuminate\Support\Str;
 
 /**
- * Counts failed password steps per IP address and per username, each within its own window.
+ * Counts failed password steps per IP address and per username, each within its own window,
+ * and locks the IP address or username out once it reaches the failure limit.
  */
 class LoginThrottle
 {
     public const int DECAY_SECONDS = 60;
+
+    public const int MAX_FAILURES = 5;
 
     /**
      * @param RateLimiter $limiter the cache-backed counter store
@@ -24,8 +27,35 @@ class LoginThrottle
      */
     public function recordFailure(string $username, string $ip): void
     {
-        $this->limiter->hit($this->ipKey($ip), self::DECAY_SECONDS);
-        $this->limiter->hit($this->usernameKey($username), self::DECAY_SECONDS);
+        foreach ([$this->ipKey($ip), $this->usernameKey($username)] as $key) {
+            if ($this->limiter->hit($key, self::DECAY_SECONDS) >= self::MAX_FAILURES) {
+                $this->limiter->hit($this->lockoutKey($key), $this->lockoutSeconds());
+            }
+        }
+    }
+
+    /**
+     * Tell whether the IP address or the username is locked out.
+     */
+    public function isLockedOut(string $username, string $ip): bool
+    {
+        return $this->secondsUntilUnlocked($username, $ip) > 0;
+    }
+
+    /**
+     * Return the seconds until neither the IP address nor the username is locked out.
+     */
+    public function secondsUntilUnlocked(string $username, string $ip): int
+    {
+        $seconds = 0;
+
+        foreach ([$this->ipKey($ip), $this->usernameKey($username)] as $key) {
+            if ($this->limiter->attempts($this->lockoutKey($key)) > 0) {
+                $seconds = max($seconds, $this->limiter->availableIn($this->lockoutKey($key)));
+            }
+        }
+
+        return $seconds;
     }
 
     /**
@@ -42,6 +72,22 @@ class LoginThrottle
     public function usernameFailures(string $username): int
     {
         return $this->limiter->attempts($this->usernameKey($username));
+    }
+
+    /**
+     * Build the lockout key for a counter key.
+     */
+    private function lockoutKey(string $key): string
+    {
+        return $key.':lockout';
+    }
+
+    /**
+     * Return the configured lockout period in seconds.
+     */
+    private function lockoutSeconds(): int
+    {
+        return (int) config('ithildin.login_lockout_seconds');
     }
 
     /**
