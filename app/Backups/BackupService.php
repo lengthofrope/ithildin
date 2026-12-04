@@ -50,6 +50,8 @@ final class BackupService
             fclose($dump);
         }
 
+        $this->store->prune();
+
         return $timestamp;
     }
 }
