@@ -1,6 +1,7 @@
 <?php
 
 use App\Invitations\Invitations;
+use App\Models\Invitation;
 use App\Models\Realm;
 use App\Models\RealmMembership;
 use App\Models\User;
@@ -60,4 +61,16 @@ it('leaves an invited realm admin signed out and sends them to forced factor set
 
     $this->assertGuest();
     $this->get('/')->assertRedirect('/login/setup');
+});
+
+it('answers an unusable token with the no longer valid page and creates nothing', function () {
+    $token = acceptPageToken();
+    Invitation::query()->sole()->update(['expires_at' => now()->subSecond()]);
+
+    $this->post("/invitations/{$token}", acceptPageForm())
+        ->assertGone()
+        ->assertSee('This invitation is no longer valid.');
+
+    $this->assertGuest();
+    expect(User::query()->where('username', 'sam')->exists())->toBeFalse();
 });

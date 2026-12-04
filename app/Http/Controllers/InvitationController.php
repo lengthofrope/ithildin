@@ -49,14 +49,18 @@ class InvitationController extends Controller
      * Accept the invitation with the posted username and password and sign the new user in; a new user who must have a second factor,
      * such as an invited realm admin, stays signed out and is sent to forced factor setup first.
      */
-    public function store(Request $request, string $token): RedirectResponse
+    public function store(Request $request, string $token): RedirectResponse|Response
     {
         $credentials = $request->validate([
             'username' => ['required', 'string'],
             'password' => ['required', 'string'],
         ]);
 
-        $user = $this->invitations->accept($token, trim($credentials['username']), $credentials['password']);
+        try {
+            $user = $this->invitations->accept($token, trim($credentials['username']), $credentials['password']);
+        } catch (InvitationUnavailable $unavailable) {
+            return $this->unavailable($unavailable);
+        }
 
         if ($this->factors->isRequired($user)) {
             $request->session()->regenerate();
