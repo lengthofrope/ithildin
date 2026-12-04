@@ -27,7 +27,7 @@ composer: ## Run a Composer command in the app container (make composer require 
 
 ifeq ($(filter $(firstword $(MAKECMDGOALS)),$(PASSTHROUGH)),)
 
-.PHONY: help assets init-env certs build up down restart ps logs shell migrate create-admin test test-filter test-lane test-lane-dbs test-down gpu backup restore
+.PHONY: help assets init-env certs build up down restart rebuild ps logs shell migrate create-admin test test-filter test-lane test-lane-dbs test-down gpu backup restore
 
 help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -50,6 +50,12 @@ down: ## Stop the stack, test containers included
 
 restart: ## Restart the app, queue and scheduler
 	$(COMPOSE) restart app queue scheduler
+
+rebuild: ## Stop the stack if it runs, rebuild the image, start it healthy and run the migrations
+	@if [ -n "$$($(COMPOSE) ps -q)" ]; then $(MAKE) --no-print-directory down; fi
+	$(MAKE) --no-print-directory build
+	$(COMPOSE) up -d --wait
+	$(MAKE) --no-print-directory migrate
 
 ps: ## Show service status and health
 	$(COMPOSE) ps

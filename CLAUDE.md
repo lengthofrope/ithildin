@@ -11,6 +11,7 @@ Laravel 13 on PHP 8.5 at the repository root, run in Docker Compose (FrankenPHP 
 | Task | Command |
 |------|---------|
 | Start / stop the stack | `make up` / `make down`; health with `make ps` |
+| Rebuild after image or migration changes | `make rebuild` (down if running, build, up until healthy, migrate) |
 | Logs, shell | `make logs S=app`, `make shell` |
 | Artisan, Composer, npm | `make artisan migrate:status`, `make composer require foo/bar`, `make npm install`; options after `--` (`make artisan -- migrate --seed`); anything with `=` only through `CMD="route:list --path=up"` |
 | Migrations | `make migrate` |
