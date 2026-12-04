@@ -64,14 +64,24 @@ class PermissionFilter
             return new CypherCondition('(false)', []);
         }
 
-        if ($user->is_global_admin) {
-            return new CypherCondition("({$alias}.realm_id = \$permission_realm_id)", [
+        $realmOnly = "{$alias}.realm_id = \$permission_realm_id";
+        $role = $this->access->role($user, $realm);
+
+        if ($user->is_global_admin || $role === RealmRole::RealmAdmin) {
+            return new CypherCondition("({$realmOnly})", [
                 'permission_realm_id' => $realm->id,
             ]);
         }
 
+        if ($role === RealmRole::ReaderOwn) {
+            return new CypherCondition("({$realmOnly} AND {$alias}.author_id = \$permission_user_id)", [
+                'permission_realm_id' => $realm->id,
+                'permission_user_id' => $user->id,
+            ]);
+        }
+
         return new CypherCondition(
-            "({$alias}.realm_id = \$permission_realm_id AND ({$alias}.visibility = \$permission_shared OR {$alias}.author_id = \$permission_user_id))",
+            "({$realmOnly} AND ({$alias}.visibility = \$permission_shared OR {$alias}.author_id = \$permission_user_id))",
             [
                 'permission_realm_id' => $realm->id,
                 'permission_shared' => NoteVisibility::Shared->value,

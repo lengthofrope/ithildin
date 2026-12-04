@@ -93,3 +93,29 @@ it('refuses an alias that is not a plain identifier', function () {
 
     app(PermissionFilter::class)->cypher($scene['member'], $scene['realm'], 'chunk) OR (true');
 })->throws(InvalidArgumentException::class);
+
+it('lets exactly the chunks through that the Eloquent rule lets notes through for every role', function (?RealmRole $role, bool $globalAdmin, array $expected) {
+    $realm = Realm::factory()->create();
+    $otherRealm = Realm::factory()->create();
+    $me = User::factory()->create(['is_global_admin' => $globalAdmin]);
+    $other = User::factory()->create();
+    if ($role !== null) {
+        app(MembershipManager::class)->add($me, $realm, $role);
+    }
+    app(MembershipManager::class)->add($me, $otherRealm, RealmRole::RealmAdmin);
+    $notes = [
+        'own shared' => Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $me->id]),
+        'own private' => Note::factory()->private()->create(['realm_id' => $realm->id, 'author_id' => $me->id]),
+        'others shared' => Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $other->id]),
+        'others private' => Note::factory()->private()->create(['realm_id' => $realm->id, 'author_id' => $other->id]),
+        'other realm' => Note::factory()->create(['realm_id' => $otherRealm->id, 'author_id' => $me->id]),
+    ];
+    writeChunksFor(...array_values($notes));
+    $kinds = collect($notes)->mapWithKeys(fn (Note $note, string $kind) => [$note->id => $kind]);
+    $eloquent = app(PermissionFilter::class)->notes($me, $realm)->pluck('id')->sort()->values()->all();
+
+    $visible = collect(cypherVisibleNoteIds($me, $realm))->map(fn (string $id) => $kinds[$id])->sort()->values()->all();
+
+    expect(cypherVisibleNoteIds($me, $realm))->toBe($eloquent)
+        ->and($visible)->toBe(collect($expected)->sort()->values()->all());
+})->with('role matrix');
