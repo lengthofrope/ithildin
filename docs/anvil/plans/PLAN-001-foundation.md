@@ -190,10 +190,10 @@ sequenceDiagram
 - **Depends on:** Phase 1
 - **PRD criteria:** 4
 - **Specs:**
-  - [ ] Vite builds TypeScript and SCSS; SCSS reuses `docs/design/theme.css` variables and the Mithril fonts, `rem`/`em` only, no inline styles or scripts.
-  - [ ] Layout with header, realm switcher slot and navigation, matching the Desktop-Home and Main artboards at mobile and desktop widths.
-  - [ ] `manifest.webmanifest` with name, icons, `display: standalone` and theme colours from the tokens; served with the right content type.
-  - [ ] Service worker served from `/sw.js` with root scope precaches the shell and an offline page; navigation offline shows the shell (verified in Chrome DevTools offline mode and Lighthouse installability).
+  - [x] Vite builds TypeScript and SCSS; SCSS reuses `docs/design/theme.css` variables and the Mithril fonts, `rem`/`em` only, no inline styles or scripts.
+  - [x] Layout with header, realm switcher slot and navigation, matching the Desktop-Home and Main artboards at mobile and desktop widths.
+  - [x] `manifest.webmanifest` with name, icons, `display: standalone` and theme colours from the tokens; served with the right content type.
+  - [x] Service worker served from `/sw.js` with root scope precaches the shell and an offline page; navigation offline shows the shell (verified in Chrome DevTools offline mode and Lighthouse installability).
   - [ ] Make the full suite green after merging Phase 5: `Auth\LogoutTest` (forced factor setup ends on logout) and `Auth\PendingSecondStepTest` (expired and malformed pending entries) fail with `ViteManifestNotFoundException`, because `/` now renders `layouts.app` with `@vite` and the suite runs without a frontend build; the suite must pass without `public/build`.
 - **Files:** `vite.config.js`, `package.json`, `package-lock.json`, `docker/app/Dockerfile`, `tsconfig.json`, `resources/scss/`, `resources/ts/`, `resources/views/layouts/`, `public/manifest.webmanifest`, `public/icons/`, `routes/web.php`
 
