@@ -6,10 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Security\PendingSecondStep;
 use App\Security\SecondFactors;
+use App\Security\SignInCompletion;
 use App\Security\TotpFactor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -22,11 +22,13 @@ class TotpSetupController extends Controller
      * @param PendingSecondStep $pendingSecondStep holds the user between the password step and the second step
      * @param SecondFactors $factors tells whether the user has confirmed a second factor
      * @param TotpFactor $totp sets up and confirms the TOTP secret
+     * @param SignInCompletion $signInCompletion logs the admin in once the new factor is confirmed
      */
     public function __construct(
         private readonly PendingSecondStep $pendingSecondStep,
         private readonly SecondFactors $factors,
         private readonly TotpFactor $totp,
+        private readonly SignInCompletion $signInCompletion,
     ) {
     }
 
@@ -65,9 +67,7 @@ class TotpSetupController extends Controller
             throw ValidationException::withMessages(['code' => __('The code is not valid.')]);
         }
 
-        $this->pendingSecondStep->clear();
-        $request->session()->regenerate();
-        Auth::login($user);
+        $this->signInCompletion->complete($user);
 
         return redirect()->intended('/');
     }

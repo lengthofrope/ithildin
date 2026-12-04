@@ -7,9 +7,9 @@ use App\Security\LoginThrottle;
 use App\Security\PasswordVerifier;
 use App\Security\PendingSecondStep;
 use App\Security\SecondFactors;
+use App\Security\SignInCompletion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -23,12 +23,14 @@ class LoginController extends Controller
      * @param LoginThrottle $throttle counts failed attempts per IP address and username
      * @param SecondFactors $factors tells whether the user must pass a second step
      * @param PendingSecondStep $pendingSecondStep holds the user between the password step and the second step
+     * @param SignInCompletion $signInCompletion logs in a user who needs no second step
      */
     public function __construct(
         private readonly PasswordVerifier $verifier,
         private readonly LoginThrottle $throttle,
         private readonly SecondFactors $factors,
         private readonly PendingSecondStep $pendingSecondStep,
+        private readonly SignInCompletion $signInCompletion,
     ) {
     }
 
@@ -77,8 +79,7 @@ class LoginController extends Controller
             return redirect()->route('login.setup');
         }
 
-        $this->pendingSecondStep->clear();
-        Auth::login($user);
+        $this->signInCompletion->complete($user);
 
         return redirect()->intended('/');
     }
