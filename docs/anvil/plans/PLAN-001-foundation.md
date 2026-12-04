@@ -145,7 +145,7 @@ sequenceDiagram
   - [x] A global admin can create a realm (becomes its member with role `realm_admin`) and rename it; a non-admin cannot; a duplicate name is rejected.
   - [x] The first membership of a user becomes the default; setting another default unsets the previous one; a user never has two defaults.
   - [x] Switching the active realm persists `active_realm_id`, so it survives a new session; switching to a realm without membership as a non-admin throws an authorization error and leaves the active realm unchanged; a global admin may switch to every realm.
-  - [ ] Resolving the active realm falls back to the default realm when `active_realm_id` is null or no longer allowed.
+  - [x] Resolving the active realm falls back to the default realm when `active_realm_id` is null or no longer allowed.
   - [ ] `php artisan ithildin:create-admin` asks username and password (min 12 characters), creates a global admin; with an existing global admin it exits non-zero unless `--force`.
 - **Files:** `database/migrations/`, `database/factories/`, `app/Models/`, `app/Realms/`, `app/Console/Commands/CreateAdminCommand.php`, `config/ithildin.php`, `tests/Feature/Realms/`, `tests/Feature/SchemaRealmColumnTest.php`, `tests/Feature/CreateAdminCommandTest.php`
 
@@ -256,6 +256,7 @@ Security-sensitive work (sign-in, factors, backups) and a foundation every later
 | 7 | 2 | Where do realm creation and renaming live, and how is authorization expressed? | `App\Realms\RealmManager` with `create` and `rename`; a non-global-admin actor gets an `AuthorizationException`, a blank or duplicate name a `ValidationException`. `Realm`, `RealmMembership` and the `RealmRole` enum (decision 5) are added now because the spec needs them. | Keeps authorization in the domain class until routes exist in Phase 6; rejected: a policy with no caller yet. | detail | Builder | |
 | 8 | 2 | Where do membership creation and default switching live? | `App\Realms\MembershipManager` with `add` (first membership becomes the default) and `setDefault` (one transaction, unsets the previous default, `ModelNotFoundException` without membership); `RealmManager::create` delegates to it. | One path for every membership (DRY); rejected: logic in a model observer. | detail | Builder | |
 | 9 | 2 | Where does the "may this user be in this realm" rule live, and who switches? | `App\Realms\RealmAccess::allows` (global admin or membership) is the one rule; `App\Realms\ActiveRealmSwitcher::switch` uses it, throws `AuthorizationException` and persists `active_realm_id`. The next spec's active-realm resolution reuses `RealmAccess`. | One place for the rule (DRY); rejected: duplicating the check in the resolver. | detail | Builder | |
+| 10 | 2 | Where does active-realm resolution live, and what does it return without any realm? | `App\Realms\ActiveRealmResolver::resolve(User): ?Realm` returns the active realm when `RealmAccess` still allows it, otherwise the default membership's realm, otherwise `null` (user without membership, also a global admin without active or default realm). It only reads and never rewrites `active_realm_id`; a deleted realm is nulled by the foreign key and falls back the same way. | Keeps resolution side-effect free; rejected: persisting the fallback or throwing for users without a realm. | detail | Builder | |
 
 ## Amendment Log
 
