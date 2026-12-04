@@ -18,7 +18,9 @@ class MembershipManager
     public function add(User $user, Realm $realm, RealmRole $role): RealmMembership
     {
         return DB::transaction(function () use ($user, $realm, $role): RealmMembership {
-            $isFirst = ! RealmMembership::where('user_id', $user->id)->lockForUpdate()->exists();
+            $this->lockMemberships($user);
+
+            $isFirst = ! RealmMembership::where('user_id', $user->id)->exists();
 
             return RealmMembership::create([
                 'user_id' => $user->id,
@@ -37,9 +39,10 @@ class MembershipManager
     public function setDefault(User $user, Realm $realm): RealmMembership
     {
         return DB::transaction(function () use ($user, $realm): RealmMembership {
+            $this->lockMemberships($user);
+
             $membership = RealmMembership::where('user_id', $user->id)
                 ->where('realm_id', $realm->id)
-                ->lockForUpdate()
                 ->firstOrFail();
 
             RealmMembership::where('user_id', $user->id)
@@ -51,5 +54,13 @@ class MembershipManager
 
             return $membership;
         });
+    }
+
+    /**
+     * Lock the user's row so membership changes for that user run one at a time, also when the user has none yet.
+     */
+    private function lockMemberships(User $user): void
+    {
+        User::whereKey($user->id)->lockForUpdate()->first();
     }
 }
