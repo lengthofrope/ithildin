@@ -17,6 +17,8 @@ final readonly class ContextBudget
 
     private const SEPARATOR = "\n\n";
 
+    private const EXCERPT_MARKER = ' (excerpt)';
+
     /**
      * @param int $characters Characters the note blocks may take up together.
      */
@@ -35,7 +37,7 @@ final readonly class ContextBudget
     }
 
     /**
-     * The note blocks within the budget, in retrieval order: whole notes while they fit, then the first that does not cut to a window around its best chunk when that chunk fits, the top note always; the hits are the ones that made it in.
+     * The note blocks within the budget, in retrieval order: whole notes while they fit, then the first that does not cut to a window around its best chunk when that chunk fits and labelled as an excerpt, the top note always; the hits are the ones that made it in.
      *
      * @param list<NoteHit> $hits
      * @param array<string, Note> $notes
@@ -53,6 +55,8 @@ final readonly class ContextBudget
             $text = $notes[$hit->noteId]->text;
 
             if (mb_strlen($text) > $room) {
+                $label = "[{$hit->noteId}]".self::EXCERPT_MARKER."\n";
+                $room -= mb_strlen(self::EXCERPT_MARKER);
                 if ($hit->chunkLength <= $room || $blocks === []) {
                     $blocks[] = $label.$this->window($text, $hit, max($room, $hit->chunkLength));
                     $kept[] = $hit;

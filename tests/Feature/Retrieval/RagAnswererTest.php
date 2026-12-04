@@ -296,3 +296,20 @@ it('budgets with the configured fallback context size when the query model has n
     expect($answer->hits)->toHaveCount(2)
         ->and(mb_strlen(askNoteContext($this->fakeModels()->chatRequests())))->toBe(16000 * 3 - 4000 * 3);
 });
+
+it('labels a cut note as an excerpt, explains excerpts in the system prompt and still maps a citation of it', function () {
+    askContextSize(16000);
+    collect([18500, 18700, 18900])->each(fn (int $at): Note => longAskNote($at));
+    $this->fakeModels()->replyWith(json_encode(['answer' => 'Utrecht', 'cited_note_ids' => []]));
+    [$whole, $cut] = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Anna lives in Utrecht')->hits;
+    $this->fakeModels()->replyWith(json_encode(['answer' => 'Utrecht', 'cited_note_ids' => ["[{$cut->noteId}]"]]));
+
+    $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Anna lives in Utrecht');
+
+    $system = $this->fakeModels()->chatRequests()[1]['messages'][0]['content'];
+    expect($system)->toContain("[{$cut->noteId}] (excerpt)\n")
+        ->toContain("[{$whole->noteId}]\n")
+        ->not->toContain("[{$whole->noteId}] (excerpt)")
+        ->toContain('(excerpt)" is only part of that note')
+        ->and($answer->citedNoteIds)->toBe([$cut->noteId]);
+});

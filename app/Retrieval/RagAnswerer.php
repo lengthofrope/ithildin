@@ -19,6 +19,7 @@ class RagAnswerer
 {
     private const SYSTEM_PROMPT = <<<'PROMPT'
         You answer questions using only the notes below. Each note starts with its id in square brackets.
+        A note whose id is followed by "(excerpt)" is only part of that note; cite it by its id like any other note.
         If the notes do not contain the answer, say so. Do not use any other knowledge.
         Reply with JSON: "answer" holds the answer, "cited_note_ids" the ids of the notes the answer is based on.
 
