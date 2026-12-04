@@ -42,3 +42,28 @@ it('rejects even a correct password for a username with 5 failures from differen
 
     $this->assertGuest();
 });
+
+it('still accepts a correct password after 4 failures', function () {
+    foreach (['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4'] as $ip) {
+        attemptLogin('frodo', 'not-the-password', $ip);
+    }
+
+    attemptLogin('frodo', 'password', '10.0.0.4')->assertRedirect('/');
+
+    $this->assertAuthenticatedAs($this->frodo);
+});
+
+it('keeps the lockout after the one-minute counting window until the lockout period has passed', function () {
+    foreach (['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4', '10.0.0.5'] as $ip) {
+        attemptLogin('frodo', 'not-the-password', $ip);
+    }
+    $lockout = config('ithildin.login_lockout_seconds');
+
+    $this->travel($lockout - 1)->seconds();
+    attemptLogin('frodo', 'password', '10.0.0.9')->assertSessionHasErrors('username');
+    $this->assertGuest();
+
+    $this->travel(1)->seconds();
+    attemptLogin('frodo', 'password', '10.0.0.9')->assertRedirect('/');
+    $this->assertAuthenticatedAs($this->frodo);
+});
