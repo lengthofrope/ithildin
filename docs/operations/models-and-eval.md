@@ -1,0 +1,63 @@
+# Models and eval
+
+Every model call goes through the provider factory; the providers and their models are database records. A fresh install seeds one local Ollama provider with `nomic-embed-text` (embeddings) and `qwen3:4b` (extraction and query), taken from `OLLAMA_EMBEDDING_MODEL` and `OLLAMA_CHAT_MODEL` in `.env` (`config/ithildin.php`).
+
+## Pull the models
+
+```sh
+make models
+```
+
+`make models` asks the app for the model names of every enabled provider on the `ollama` driver (`php artisan ithildin:ollama-models`, one name per line, each name once) and runs `ollama pull` for each inside the `ollama` container. The models land in the `ollama_data` volume, so a pull survives restarts and rebuilds. Run it again after adding a model to an Ollama provider in the admin; models already present are only checked. It fails when no enabled Ollama provider offers a model or when a pull fails. Disabled providers and other drivers (`openai_compatible`, `anthropic`) are left out.
+
+`docker compose exec ollama ollama list` shows what is pulled. `make gpu` checks that Ollama sees the GPU.
+
+## Rebuild the note graph
+
+```sh
+make rebuild-notes
+make rebuild-notes REALM=3
+```
+
+Notes in PostgreSQL are the source of truth. `make rebuild-notes` (`ithildin:rebuild-notes`) embeds every note again with its realm's current embeddings model, rewrites the `Note` and `NoteChunk` nodes, and only then prunes the nodes PostgreSQL no longer backs (ADR-008), so the graph is never empty halfway. `REALM=<id>` limits it to one realm; an unknown realm fails before anything changes. A note that fails to embed is marked failed and keeps its old nodes; the command continues and exits non-zero at the end.
+
+## Change the embedding model
+
+```sh
+make reembed MODEL=nomic-embed-text
+make reembed MODEL=7
+```
+
+Vectors from different embedding models cannot be compared, so search only uses chunks of the realm's current embeddings model. After pointing a realm at another embeddings model in the admin, run `make reembed MODEL=<name or id>` (`ithildin:reembed`) with the provider model's name or numeric id: it re-embeds the notes of every realm whose embeddings client resolves to that model and skips the others. Failing notes are marked failed and the command exits non-zero. Until it has run, the notes of those realms are not searchable. Pull a new Ollama model with `make models` first.
+
+## Run the eval
+
+```sh
+make eval
+make eval BASELINE=1
+```
+
+The eval set lives in `evals/`: `fixtures/notes.json` (41 fixture notes with fixed ids) and `questions.json` (30 questions over the briefing's eight question types, each with an expected answer and the fixture notes that hold it). It is the yardstick for every change to prompts, models, ontology or retrieval.
+
+`make eval` (`ithildin:eval`) runs as the first global admin (create one with `make create-admin`). It:
+
+1. loads the fixture into the realm "Eval" (created if missing, the admin becomes realm admin) and inserts only the notes that are not there yet;
+2. embeds the fixture notes that have no embedding for the realm's current embeddings model;
+3. asks every question through the same RAG path as the Ask screen and stores the run with its answers;
+4. prints the run id, k, the minimum similarity, the embeddings and query models, and recall@k per question type.
+
+Recall@k is the share of a question's expected notes among the first k retrieved notes, averaged per type; questions that expect no notes (discovery) count as `n/a`. The models must be pulled, and a run with a local 4B model takes several minutes.
+
+A question the model could not answer is stored with its error; the run is kept and the command exits non-zero. The first finished run of a realm becomes its baseline; `BASELINE=1` makes the new run the baseline instead and unflags the previous one.
+
+## Judge and compare runs
+
+```sh
+make artisan ithildin:eval-judge 4
+make artisan ithildin:eval-report 4
+make artisan ithildin:eval-report 4 2
+```
+
+`ithildin:eval-judge {run}` walks the unjudged answers of a run: it shows the question, the expected answer, the given answer and its cited notes, and asks correct, partially correct or wrong. Every judgement is stored at once, so an interrupted session can be resumed by running the command again.
+
+`ithildin:eval-report {run} [other]` prints both runs' headers and, per question type, recall@k and the counts correct / partial / wrong side by side. Without `other` it compares the run with the realm's baseline. Change one thing at a time (prompt, model, k, minimum similarity), run `make eval`, judge, and compare with the baseline.
