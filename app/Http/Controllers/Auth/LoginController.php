@@ -86,6 +86,12 @@ class LoginController extends Controller
 
         $this->signInCompletion->complete($user);
 
+        if (! $hasConfirmedFactor) {
+            return redirect()
+                ->route('account.security.show')
+                ->with('factorPromptSkipUrl', $request->session()->pull('url.intended', url('/')));
+        }
+
         return redirect()->intended('/');
     }
 }

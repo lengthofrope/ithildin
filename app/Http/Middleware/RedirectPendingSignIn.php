@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Keeps a visitor who passed the password step on the remaining sign-in step: forced factor setup
- * while a global admin has no confirmed factor, otherwise the second step.
+ * while a user who must have a factor has none confirmed, otherwise the second step.
  */
 class RedirectPendingSignIn
 {

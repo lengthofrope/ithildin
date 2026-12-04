@@ -7,6 +7,13 @@
         <h1 class="account__title">{{ __('Security') }}</h1>
         <p class="account__lede">{{ __('Manage how you sign in to Ithildin.') }}</p>
 
+        @if ($factorPromptSkipUrl)
+            <p class="account__notice account__notice--prompt" role="status">
+                {{ __('Add an authenticator app or a security key to protect your account.') }}
+                <a class="account__skip" href="{{ $factorPromptSkipUrl }}">{{ __('Skip for now') }}</a>
+            </p>
+        @endif
+
         @if (session('status') === 'trusted-devices-revoked')
             <p class="account__notice" role="status">{{ __('Trusted devices were revoked.') }}</p>
         @endif
