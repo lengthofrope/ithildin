@@ -166,6 +166,16 @@ describe('CaptureForm', () => {
         expect(rejected.textContent).toContain('No access.');
     });
 
+    it('never lists notes another user had rejected on this device', async () => {
+        await queue.add({ clientId: 'o', text: 'Someone else', visibility: 'private', realmId: 7, authorId: 2, capturedAt: 1 });
+        await queue.markRejected('o', 'No access.');
+
+        build().bind();
+        await flush();
+
+        expect(rejected.textContent).not.toContain('Someone else');
+    });
+
     it('falls back to the normal form post when the device queue cannot store the note', async () => {
         vi.spyOn(queue, 'add').mockRejectedValue(new DOMException('No IndexedDB', 'InvalidStateError'));
         const post = vi.spyOn(form, 'submit').mockImplementation(() => undefined);

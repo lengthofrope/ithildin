@@ -134,14 +134,14 @@ export class CaptureForm {
     }
 
     /**
-     * Show the notes the server refused, with the reason.
+     * Show the notes of the signed-in user the server refused, with the reason.
      */
     private async listRejected(): Promise<void> {
         if (!this.rejected) {
             return;
         }
 
-        const notes = await this.deps.queue.rejected();
+        const notes = (await this.deps.queue.rejected()).filter((note) => note.authorId === this.userId);
 
         this.rejected.replaceChildren(...notes.map((note) => this.rejectedItem(note)));
     }
