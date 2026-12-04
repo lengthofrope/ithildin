@@ -65,3 +65,13 @@ it('records a failure with its error', function () {
         ->and($embedding->error)->toBe('Ollama is down')
         ->and($embedding->attempts)->toBe(3);
 });
+
+it('resets the attempts of an earlier failure when the embed succeeds', function () {
+    $note = Note::factory()->create();
+    app(NoteEmbedder::class)->markFailed($note, new RuntimeException('down'), 3);
+
+    app(NoteEmbedder::class)->embed($note);
+
+    $embedding = $note->fresh()->embedding;
+    expect($embedding->status)->toBe(EmbeddingStatus::Embedded)->and($embedding->attempts)->toBe(0);
+});

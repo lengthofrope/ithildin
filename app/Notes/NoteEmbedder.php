@@ -44,6 +44,7 @@ class NoteEmbedder
             'status' => EmbeddingStatus::Embedded,
             'provider_model_id' => $client->model()->id,
             'error' => null,
+            'attempts' => 0,
             'embedded_at' => now(),
         ]);
     }
