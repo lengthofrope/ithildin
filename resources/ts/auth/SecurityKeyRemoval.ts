@@ -1,12 +1,12 @@
 /**
  * Removes a registered security key from the Account › Security list: sends the DELETE request with the CSRF token,
- * drops the row on success and reports the first validation error (for instance the last-factor rule) otherwise.
+ * drops the row on success (reloading once the list is empty) and reports the first validation error (for instance the last-factor rule) otherwise.
  */
 export class SecurityKeyRemoval {
     /**
      * @param root the element holding the key list, the status line and the messages as data attributes
      * @param csrfToken the CSRF token sent with every request
-     * @param win the window used for fetch
+     * @param win the window used for fetch and reloading
      */
     constructor(
         private readonly root: HTMLElement,
@@ -42,6 +42,10 @@ export class SecurityKeyRemoval {
             if (response.status === 204) {
                 button.closest('[data-security-key-item]')?.remove();
                 this.report('');
+
+                if (this.root.querySelector('[data-security-key-item]') === null) {
+                    this.win.location.reload();
+                }
 
                 return;
             }
