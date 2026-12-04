@@ -69,6 +69,12 @@ class PendingSecondStep
             return null;
         }
 
+        if (! isset($pending['user_id'], $pending['expires_at'])) {
+            $this->clear();
+
+            return null;
+        }
+
         if (now()->getTimestamp() > $pending['expires_at']) {
             $this->clear();
 
