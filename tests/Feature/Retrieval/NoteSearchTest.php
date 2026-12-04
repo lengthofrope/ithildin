@@ -1,5 +1,6 @@
 <?php
 
+use App\ModelProviders\EmbeddingPurpose;
 use App\Models\Note;
 use App\Models\Realm;
 use App\Models\User;
@@ -110,4 +111,14 @@ it('takes k from the retrieval configuration when none is given', function () {
     [$exact] = embeddedSearchNotes('Anna lives in Utrecht', 'Anna lives in Utrecht now');
 
     expect(searchHitIds(app(NoteSearch::class)->search($this->member, $this->realm, 'Anna lives in Utrecht')))->toBe([$exact->id]);
+});
+
+it('embeds the question as a query with the realm embeddings model', function () {
+    embeddedSearchNotes('Anna lives in Utrecht');
+
+    app(NoteSearch::class)->search($this->member, $this->realm, 'Where does Anna live');
+
+    $request = collect($this->fakeModels()->embedRequests())->last();
+    expect($request['inputs'])->toBe(['Where does Anna live'])
+        ->and($request['purpose'])->toBe(EmbeddingPurpose::Query);
 });
