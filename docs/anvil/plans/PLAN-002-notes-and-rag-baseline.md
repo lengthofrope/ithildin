@@ -169,12 +169,12 @@ sequenceDiagram
 - **Depends on:** Phase 1
 - **PRD criteria:** 1, 3, notes list
 - **Specs:**
-  - [ ] Vitest with `fake-indexeddb` runs the TypeScript unit tests through `npm run test` and a new `make test-js` target (Makefile and CLAUDE.md updated); ADR for the dependency.
-  - [ ] `OfflineCaptureQueue` stores a note (client UUID, text, visibility, realm id, captured at) in IndexedDB, lists pending notes oldest first, removes synced ones and marks rejected ones; it survives a reopen.
-  - [ ] `NoteSync` posts each pending note as JSON with the page's CSRF token: `201` and `200` remove it, a network error or `419` keeps it and stops the round, `403` and `422` mark it rejected; two concurrent sync rounds never post the same note twice.
-  - [ ] Capture form on `/` (design: Main, Desktop-Home "New note"): textarea, active realm shown, Shared/Private toggle, Save note; with JS a submit goes through the queue and sync (on submit, page load and `online`), shows "Saved", "Saved on this device, will sync" or the rejection, and keeps a draft in `localStorage` until saved ("Draft saved on this device"); without JS it posts the form.
-  - [ ] The service worker caches the last successful `/` response and serves it when a navigation to `/` fails, falling back to `/offline` otherwise.
-  - [ ] "Recent notes" on `/` (five newest) and `/notes` (all, newest first, paginated) list the active realm's notes through `PermissionFilter`, with text excerpt, author, date and a lock for private notes.
+  - [x] Vitest with `fake-indexeddb` runs the TypeScript unit tests through `npm run test` and a new `make test-js` target (Makefile and CLAUDE.md updated); ADR for the dependency.
+  - [x] `OfflineCaptureQueue` stores a note (client UUID, text, visibility, realm id, captured at) in IndexedDB, lists pending notes oldest first, removes synced ones and marks rejected ones; it survives a reopen.
+  - [x] `NoteSync` posts each pending note as JSON with the page's CSRF token: `201` and `200` remove it, a network error or `419` keeps it and stops the round, `403` and `422` mark it rejected; two concurrent sync rounds never post the same note twice.
+  - [x] Capture form on `/` (design: Main, Desktop-Home "New note"): textarea, active realm shown, Shared/Private toggle, Save note; with JS a submit goes through the queue and sync (on submit, page load and `online`), shows "Saved", "Saved on this device, will sync" or the rejection, and keeps a draft in `localStorage` until saved ("Draft saved on this device"); without JS it posts the form.
+  - [x] The service worker caches the last successful `/` response and serves it when a navigation to `/` fails, falling back to `/offline` otherwise.
+  - [x] "Recent notes" on `/` (five newest) and `/notes` (all, newest first, paginated) list the active realm's notes through `PermissionFilter`, with text excerpt, author, date and a lock for private notes.
   - [ ] Make the full suite green after merging Phase 3: `make test-js` fails with 10 unhandled rejections from the `navigate` helper in `tests/js/ShellWorker.test.ts` (the default `Promise.reject(new Error('not handled'))` is created eagerly and never handled); make the helper reject only when the worker did not respond, without changing what the tests assert.
 - **Files:** `package.json`, `package-lock.json`, `vitest.config.ts`, `resources/ts/notes/`, `resources/ts/pwa/ShellWorker.ts`, `resources/ts/app.ts`, `tests/js/`, `resources/views/home.blade.php`, `resources/views/notes/`, `resources/scss/_capture.scss`, `resources/scss/_notes.scss`, `resources/scss/app.scss`, `app/Http/Controllers/Notes/NoteListController.php`, `app/Http/Controllers/HomeController.php`, `routes/web.php`, `Makefile`, `CLAUDE.md`, `docs/anvil/adrs/`
 
@@ -304,6 +304,12 @@ Every phase builds on the previous ones (notes → embeddings → search → Ask
 | 24 | 4 | Rebuild scope | `NoteGraphWriter::clear(?realmId)` removes nodes in scope, orphans included; an unknown `--realm` fails before touching the graph | Safety and a clean rebuild | detail | Builder | |
 | 25 | 4 | Failures in rebuild and reembed | A failing note is marked failed, the command continues and exits non-zero | One bad note must not block the rest | detail | Builder | |
 | 26 | 4 | Reembed argument | Provider model name or numeric id; realms whose client cannot resolve are skipped | Plan silent | detail | Builder | |
+| 27 | 3 | Vitest environment and `make test-js` | jsdom with `fake-indexeddb/auto`; `make test-js` runs `npm run test` in the `test` service; tests typechecked via `tsconfig` | The capture form needs a DOM; works without the app container | detail | Builder | [ADR-007](../adrs/ADR-007-vitest-with-fake-indexeddb-and-jsdom.md) |
+| 28 | 3 | Queue store and sync stop rule | IndexedDB `ithildin-capture`/`notes` keyed by `clientId`; any status other than 200/201/403/422 keeps the note and stops the round; concurrent calls join one round per page | Cross-tab duplicates are caught by the server's unique (author, client_id) | detail | Builder |  |
+| 29 | 3 | Home route and guests | `HomeController@show`; guests and users without a realm see only the lede | No realm, nothing to capture into | detail | Builder |  |
+| 30 | 3 | Notes pagination | `simplePaginate(25)` with own Newer/Older links | The default pagination view is Tailwind markup the SCSS does not style | detail | Builder |  |
+| 31 | 3 | Home page cache scope | Only 200, non-redirected `/` responses, in the build's shell cache; a new build drops it | Avoids caching sign-in redirects | detail | Builder |  |
+| 32 | 3 | Draft and navigation | One localStorage key `ithildin.capture.draft` (not per realm); `/notes` reached via "All notes", no navigation entry; refused notes listed with the reason | Plan silent | detail | Builder |  |
 
 ## Amendment Log
 
