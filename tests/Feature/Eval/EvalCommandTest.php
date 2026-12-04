@@ -1,6 +1,7 @@
 <?php
 
 use App\Eval\EvalFixtureLoader;
+use App\Eval\RecallAtK;
 use App\ModelProviders\ModelRole;
 use App\Models\EvalAnswer;
 use App\Models\EvalRun;
@@ -68,4 +69,24 @@ it('stores a run in the Eval realm with its models, k, threshold and an answer p
             ->and($answer->answer)->not->toBeNull()
             ->and($answer->judgement)->toBeNull();
     }
+});
+
+it('stores the retrieved and cited ids per answer and the recall@k of the retrieved ids', function () {
+    config()->set('ithildin.retrieval.min_similarity', -1.0);
+    $fixtureIds = array_column(json_decode(file_get_contents(base_path(EvalFixtureLoader::DEFAULT_PATH)), true), 'id');
+    $citesFirstFixture = json_encode(['answer' => 'From the notes.', 'cited_note_ids' => [$fixtureIds[0], 'not-a-retrieved-id']]);
+    $this->fakeModels()->replyWith(...array_fill(0, count(evalQuestions()), $citesFirstFixture));
+
+    $this->artisan('ithildin:eval')->assertSuccessful();
+
+    $recall = new RecallAtK(5);
+    foreach (evalQuestions() as $question) {
+        $answer = EvalAnswer::where('question_id', $question['id'])->sole();
+        expect($answer->retrieved_note_ids)->toHaveCount(5)
+            ->and($answer->cited_note_ids)->toBe(in_array($fixtureIds[0], $answer->retrieved_note_ids, true) ? [$fixtureIds[0]] : [])
+            ->and($answer->recall)->toBe($recall->forQuestion($question['expected_note_ids'], $answer->retrieved_note_ids));
+    }
+
+    expect(EvalAnswer::whereNotNull('recall')->where('recall', '>', 0)->exists())->toBeTrue('no question found any expected note')
+        ->and(EvalAnswer::where('question_type', 'discovery')->whereNotNull('recall')->exists())->toBeFalse();
 });
