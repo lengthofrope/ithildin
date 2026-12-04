@@ -158,7 +158,8 @@ it('prints k, the threshold, both models and the stored recall@k per type with n
     expect($output)->toMatch('/\|\s*discovery\s*\|\s*n\/a\s*\|/');
 });
 
-it('stores an answer the query model could not give with its error, keeps the run and exits non-zero', function () {
+it('stores an answer the query model could not give with its error, the notes it was sent and their recall@k, keeps the run and exits non-zero', function () {
+    config()->set('ithildin.retrieval.min_similarity', -1.0);
     $this->fakeModels()->failWith(new ModelTimeout('Query model timed out.'));
 
     $this->artisan('ithildin:eval')
@@ -166,16 +167,22 @@ it('stores an answer the query model could not give with its error, keeps the ru
         ->assertFailed();
 
     $run = EvalRun::sole();
-    $failed = $run->answers()->whereNotNull('error')->get();
     expect($run->finished_at)->not->toBeNull()
-        ->and($run->answers()->count())->toBe(count(evalQuestions()))
-        ->and($failed)->not->toBeEmpty();
-    foreach ($failed as $answer) {
+        ->and($run->answers()->count())->toBe(count(evalQuestions()));
+    $recall = new RecallAtK(5);
+    foreach (evalQuestions() as $question) {
+        $answer = $run->answers()->where('question_id', $question['id'])->sole();
         expect($answer->answer)->toBeNull()
             ->and($answer->error)->toContain('Query model timed out.')
-            ->and($answer->retrieved_note_ids)->toBe([])
+            ->and($answer->retrieved_note_ids)->toHaveCount(5)
             ->and($answer->cited_note_ids)->toBe([]);
+
+        if ($question['expected_note_ids'] !== []) {
+            expect($answer->recall)->toEqualWithDelta($recall->forQuestion($question['expected_note_ids'], $answer->retrieved_note_ids), 1e-9);
+        }
     }
+
+    expect(EvalAnswer::where('recall', '>', 0)->exists())->toBeTrue('no failed chat call kept a recall above zero');
 });
 
 it('stores the notes sent to the query model and their recall@k when it replies with a blank answer', function () {

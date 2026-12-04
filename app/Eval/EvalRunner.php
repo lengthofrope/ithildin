@@ -85,7 +85,7 @@ class EvalRunner
     }
 
     /**
-     * Ask one question and return the answer columns; a question the answerer cannot answer is stored with its error and the notes the query model was sent, none when no model reply was received.
+     * Ask one question and return the answer columns; a question the answerer cannot answer is stored with its error and the notes the query model was sent, none when the failure came before the query model was called.
      *
      * @param  array{question: string, expected_note_ids: list<string>}  $question
      * @return array<string, mixed>

@@ -178,21 +178,29 @@ it('gives a typed failure instead of an answer when the query model replies with
     'citation not a string' => '{"answer": "Utrecht", "cited_note_ids": [42]}',
 ])->throws(CouldNotAnswer::class);
 
-it('gives a typed failure that keeps the cause when the query model call fails', function () {
-    embeddedAskNote('Anna lives in Utrecht');
+it('gives a typed failure that keeps the cause and the hits sent to the query model, and only those, when the query model call fails', function () {
+    askContextSize(16000);
+    collect([2000, 6000, 10000, 14000, 18000])->each(fn (int $at): Note => longAskNote($at));
     $timeout = new ModelTimeout('Query model timed out.');
     $this->fakeModels()->failWith($timeout);
 
-    expect(fn () => app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live'))
-        ->toThrow(fn (CouldNotAnswer $failure) => expect($failure->getPrevious())->toBe($timeout)->and($failure->hits)->toBe([]));
+    expect(fn () => app(RagAnswerer::class)->ask($this->member, $this->realm, 'Anna lives in Utrecht'))
+        ->toThrow(function (CouldNotAnswer $failure) use ($timeout) {
+            $sent = askPrompt($this->fakeModels()->chatRequests());
+            $ids = array_map(fn (NoteHit $hit): string => $hit->noteId, $failure->hits);
+            expect($failure->getPrevious())->toBe($timeout)
+                ->and($ids)->toHaveCount(2)
+                ->and($sent)->toContain(...$ids);
+        });
 });
 
-it('gives a typed failure when the question cannot be embedded', function () {
+it('gives a typed failure without hits when the question cannot be embedded', function () {
     embeddedAskNote('Anna lives in Utrecht');
     $this->fakeModels()->failEmbeddingsWith(new ModelHttpError(500));
 
-    app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live');
-})->throws(CouldNotAnswer::class);
+    expect(fn () => app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live'))
+        ->toThrow(fn (CouldNotAnswer $failure) => expect($failure->getPrevious())->toBeInstanceOf(ModelHttpError::class)->and($failure->hits)->toBe([]));
+});
 
 it('gives a typed failure that keeps the cause when the realm has no usable query model', function () {
     embeddedAskNote('Anna lives in Utrecht');

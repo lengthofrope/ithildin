@@ -66,8 +66,8 @@ class RagAnswerer
      *
      * @throws ModelNotConfigured when the realm has no embeddings or query model
      * @throws ModelCapabilityMissing when the resolved model lacks the role's capability
-     * @throws ModelCallFailed when a model call fails
-     * @throws CouldNotAnswer when the query model replies without a usable answer
+     * @throws ModelCallFailed when a model call before the chat call fails
+     * @throws CouldNotAnswer when the chat call fails, carrying the fitted hits, or the query model replies without a usable answer
      */
     private function answer(User $user, Realm $realm, string $question): Answer
     {
@@ -85,10 +85,15 @@ class RagAnswerer
         ['context' => $context, 'hits' => $hits] = $this->budget($client->model())->withoutQuestion($question)->fit($hits, $notes->all());
         $ids = array_map(fn (NoteHit $hit): string => $hit->noteId, $hits);
 
-        $reply = $this->reply($client->chat([
-            ['role' => 'system', 'content' => sprintf(self::SYSTEM_PROMPT, $context)],
-            ['role' => 'user', 'content' => $question],
-        ], self::FORMAT), $hits);
+        try {
+            $raw = $client->chat([
+                ['role' => 'system', 'content' => sprintf(self::SYSTEM_PROMPT, $context)],
+                ['role' => 'user', 'content' => $question],
+            ], self::FORMAT);
+        } catch (ModelCallFailed $failure) {
+            throw CouldNotAnswer::callFailed($failure, $hits);
+        }
+        $reply = $this->reply($raw, $hits);
 
         return new Answer(
             $reply['answer'],

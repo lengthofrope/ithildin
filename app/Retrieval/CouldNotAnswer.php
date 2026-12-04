@@ -12,7 +12,7 @@ class CouldNotAnswer extends RuntimeException
 {
     /**
      * @param string $message What went wrong.
-     * @param list<NoteHit> $hits The notes sent to the query model before it failed to answer; empty when no model reply was received.
+     * @param list<NoteHit> $hits The notes sent to the query model before it failed to answer; empty when the failure came before the query model was called.
      * @param Throwable|null $previous The cause, when a model call failed.
      */
     private function __construct(string $message, public readonly array $hits = [], ?Throwable $previous = null)
@@ -32,9 +32,11 @@ class CouldNotAnswer extends RuntimeException
 
     /**
      * A model needed for the answer is not configured or could not be called.
+     *
+     * @param list<NoteHit> $hits The notes the query model was sent when its call failed; empty when the failure came before it.
      */
-    public static function callFailed(Throwable $failure): self
+    public static function callFailed(Throwable $failure, array $hits = []): self
     {
-        return new self('A model needed for the answer is unavailable: '.$failure->getMessage(), previous: $failure);
+        return new self('A model needed for the answer is unavailable: '.$failure->getMessage(), $hits, $failure);
     }
 }
