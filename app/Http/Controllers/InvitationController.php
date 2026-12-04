@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Invitations\InvitationUnavailable;
 use App\Invitations\Invitations;
+use App\Security\PendingSecondStep;
+use App\Security\SecondFactors;
 use App\Security\SignInCompletion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,10 +18,14 @@ class InvitationController extends Controller
 {
     /**
      * @param Invitations $invitations finds and accepts the invitation behind a token
-     * @param SignInCompletion $signInCompletion logs in the new user
+     * @param SecondFactors $factors tells whether the new user must set up a second factor before signing in
+     * @param PendingSecondStep $pendingSecondStep holds the new user until their forced factor setup is done
+     * @param SignInCompletion $signInCompletion logs in a new user who needs no second factor
      */
     public function __construct(
         private readonly Invitations $invitations,
+        private readonly SecondFactors $factors,
+        private readonly PendingSecondStep $pendingSecondStep,
         private readonly SignInCompletion $signInCompletion,
     ) {
     }
@@ -40,7 +46,8 @@ class InvitationController extends Controller
     }
 
     /**
-     * Accept the invitation with the posted username and password and sign the new user in.
+     * Accept the invitation with the posted username and password and sign the new user in; a new user who must have a second factor,
+     * such as an invited realm admin, stays signed out and is sent to forced factor setup first.
      */
     public function store(Request $request, string $token): RedirectResponse
     {
@@ -50,6 +57,13 @@ class InvitationController extends Controller
         ]);
 
         $user = $this->invitations->accept($token, trim($credentials['username']), $credentials['password']);
+
+        if ($this->factors->isRequired($user)) {
+            $request->session()->regenerate();
+            $this->pendingSecondStep->start($user, setupRequired: true);
+
+            return redirect()->route('login.setup');
+        }
 
         $this->signInCompletion->complete($user);
 

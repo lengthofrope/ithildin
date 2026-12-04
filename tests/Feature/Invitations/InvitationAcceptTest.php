@@ -5,6 +5,7 @@ use App\Models\Realm;
 use App\Models\RealmMembership;
 use App\Models\User;
 use App\Realms\RealmRole;
+use App\Security\PendingSecondStep;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -47,4 +48,16 @@ it('creates the user, signs them in and prompts once for a second factor with a 
     $user = User::query()->where('username', 'sam')->sole();
     $this->assertAuthenticatedAs($user);
     expect(RealmMembership::where('user_id', $user->id)->sole()->role)->toBe(RealmRole::Contributor);
+});
+
+it('leaves an invited realm admin signed out and sends them to forced factor setup', function () {
+    $token = acceptPageToken(RealmRole::RealmAdmin);
+
+    $this->post("/invitations/{$token}", acceptPageForm())
+        ->assertRedirect('/login/setup')
+        ->assertSessionHas(PendingSecondStep::SESSION_KEY.'.setup_required', true)
+        ->assertSessionHas(PendingSecondStep::SESSION_KEY.'.user_id', User::query()->where('username', 'sam')->sole()->id);
+
+    $this->assertGuest();
+    $this->get('/')->assertRedirect('/login/setup');
 });
