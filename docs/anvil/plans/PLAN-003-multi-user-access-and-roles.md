@@ -148,9 +148,9 @@ Every read stays: controller → `ActiveRealmResolver` → `PermissionFilter` (E
 - **Depends on:** Phase 1
 - **PRD criteria:** #5, #6, #8
 - **Specs:**
-  - [ ] A table-driven feature test signs in as each role and checks the notes list, the note page (404 for hidden notes), `NoteSearch` hits and the citations of a `RagAnswerer` answer (fake model client) against the five note kinds
-  - [ ] `NoteQueryAudit` lists every file under `app/` that queries `Note`, `NoteEmbedding`, the `notes` or `note_embeddings` tables, or `NoteChunk`/`Note` nodes in Cypher, outside `app/Permissions/` and an explicit allowlist of write paths (capture, embedding, graph writer, rebuild, re-embed, eval fixture loading, backups)
-  - [ ] The audit test passes on the current code and fails on a fixture file that reads notes with `Note::query()` outside the filter
+  - [x] A table-driven feature test signs in as each role and checks the notes list, the note page (404 for hidden notes), `NoteSearch` hits and the citations of a `RagAnswerer` answer (fake model client) against the five note kinds
+  - [x] `NoteQueryAudit` lists every file under `app/` that queries `Note`, `NoteEmbedding`, the `notes` or `note_embeddings` tables, or `NoteChunk`/`Note` nodes in Cypher, outside `app/Permissions/` and an explicit allowlist of write paths (capture, embedding, graph writer, rebuild, re-embed, eval fixture loading, backups)
+  - [x] The audit test passes on the current code and fails on a fixture file that reads notes with `Note::query()` outside the filter
 - **Files:** `app/Permissions/NoteQueryAudit.php`, `tests/Feature/Permissions/RoleMatrixReadPathsTest.php`, `tests/Feature/Permissions/NoteQueryAuditTest.php`, `tests/Fixtures/NoteQueryAudit/`
 
 ### Phase 3: Member administration
@@ -272,6 +272,9 @@ None at approval; the Oracle settles questions during the build.
 | 7 | 1 | Spec 6 changes only the Eloquent rule; may `cypher()` lag behind until spec 7? | Yes; `cypher()` keeps the old shared-or-own rule until spec 7 aligns it with its own test against Neo4j | Keeps one behaviour per spec; the branch is not merged between specs | detail | Builder | |
 | 8 | 1 | How to run the same role matrix against Neo4j for spec 7 without duplicating it | The `role matrix` dataset and a `roleMatrixScene()` / `roleMatrixKinds()` helper move to `tests/Datasets/RoleMatrix.php`, shared by both permission filter tests; the Cypher test asserts equality with the Eloquent ids and with the expected kinds; the older member/other/admin and non-member Cypher tests are dropped as covered by the matrix | One table for both outputs of the filter, so they cannot drift; rejected: a copied dataset in the Cypher test | detail | Builder | |
 | 9 | 1 | Laravel's `Hash::check` already returns false for a null hash, so a user without a password cannot match; but a known username without a password skipped hashing and answered faster than a wrong password | `PasswordVerifier` looks up only users with a password (`whereNotNull('password')`), so a user without a password takes the unknown-username path and is checked against the dummy hash; the subject-only and no-password cases are pinned in `PasswordVerifierTest` | Same timing guarantee the verifier already gives unknown usernames, and the rule no longer relies on the framework's null guard; rejected: tests alone (leaves the timing gap) | detail | Builder | |
+| 10 | 2 | Which files does `NoteQueryAudit` allow besides `app/Permissions/`? | Allowlist: `Retrieval/NoteSearch.php` (applies `PermissionFilter::cypher()`, which a token scan cannot see), `Eval/EvalRunner.php`, `Models/Note.php`, `Models/NoteEmbedding.php`, `Backups/` | Needed for the audit to pass on current code; rejected: proving the filter is applied by static analysis (too fragile) | detail | Builder | |
+| 11 | 2 | How to avoid false positives in the audit | Token-based scan that ignores comments and the `'notes' =>` array key passed to views | Docblocks and view data are not queries; rejected: plain substring grep | detail | Builder | |
+| 12 | 2 | Read-path matrix setup | Reuses the `roleMatrixScene` dataset from Phase 1; the non-member HTTP case skips the other-realm note, because their active realm falls back to the realm they administer, where it is legitimately visible | One table for every read path; not a leak | detail | Builder | |
 
 ## Amendment Log
 
