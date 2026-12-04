@@ -11,6 +11,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 
 uses(RefreshDatabase::class);
 
@@ -88,4 +89,21 @@ it('refuses an owner who is not a global admin, also when the Eval realm exists'
     expect(fn () => app(EvalFixtureLoader::class)->load($user))->toThrow(AuthorizationException::class)
         ->and(Note::count())->toBe(0)
         ->and(RealmMembership::count())->toBe(0);
+});
+
+it('refuses a fixture with an unknown author key before inserting anything', function () {
+    $path = 'storage/framework/testing/eval-fixture-unknown-author.json';
+    $notes = fixtureNotes();
+    $notes[1]['author'] = 'mara';
+    File::ensureDirectoryExists(dirname(base_path($path)));
+    File::put(base_path($path), json_encode($notes));
+    $owner = User::factory()->globalAdmin()->create();
+
+    try {
+        expect(fn () => app(EvalFixtureLoader::class)->load($owner, $path))->toThrow(InvalidArgumentException::class, 'mara')
+            ->and(Note::count())->toBe(0)
+            ->and(Realm::count())->toBe(0);
+    } finally {
+        File::delete(base_path($path));
+    }
 });

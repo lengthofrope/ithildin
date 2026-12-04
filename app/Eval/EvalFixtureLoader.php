@@ -13,6 +13,7 @@ use App\Realms\RealmRole;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * Loads the eval fixture notes into the realm "Eval", creating the realm when it is missing and inserting only notes that are not there yet.
@@ -22,6 +23,8 @@ class EvalFixtureLoader
     public const REALM_NAME = 'Eval';
 
     public const DEFAULT_PATH = 'evals/fixtures/notes.json';
+
+    public const OWNER_KEY = 'owner';
 
     /**
      * @param  RealmManager  $realms  creates the realm with the owner as realm admin
@@ -37,6 +40,7 @@ class EvalFixtureLoader
      *
      * @throws AuthorizationException when the owner is not a global admin
      * @throws \JsonException when the fixture file is not valid JSON
+     * @throws InvalidArgumentException when a fixture note names an author key other than the owner
      */
     public function load(User $owner, string $path = self::DEFAULT_PATH): Realm
     {
@@ -45,6 +49,12 @@ class EvalFixtureLoader
         }
 
         $fixtures = json_decode(file_get_contents(base_path($path)), true, flags: JSON_THROW_ON_ERROR);
+
+        foreach ($fixtures as $fixture) {
+            if ($fixture['author'] !== self::OWNER_KEY) {
+                throw new InvalidArgumentException("Fixture note {$fixture['id']} has unknown author key \"{$fixture['author']}\".");
+            }
+        }
 
         return DB::transaction(function () use ($owner, $fixtures): Realm {
             $realm = $this->realm($owner);
