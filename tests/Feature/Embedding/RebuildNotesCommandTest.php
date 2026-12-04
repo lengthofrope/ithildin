@@ -73,6 +73,15 @@ it('fails for an unknown realm without touching the graph', function () {
     expect(graphSnapshot())->toHaveCount(2);
 });
 
+it('fails for a realm option that is not an id without touching the graph', function () {
+    Note::factory()->create();
+    app(NoteEmbedder::class)->embed(Note::first());
+
+    $this->artisan('ithildin:rebuild-notes', ['--realm' => 'home'])->assertFailed();
+
+    expect(graphSnapshot())->toHaveCount(2);
+});
+
 it('reports notes that fail to embed, marks them failed and exits with an error', function () {
     $note = Note::factory()->create();
     $this->fakeModels()->failEmbeddingsWith(new ModelHttpError(503));

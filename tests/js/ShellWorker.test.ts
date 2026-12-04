@@ -121,4 +121,14 @@ describe('ShellWorker navigations', () => {
 
         expect(await (await navigate('/')).text()).toBe('<html>newer</html>');
     });
+
+    it('serves the network home page when caching it fails', async () => {
+        (await caches.open('shell-b1')).put = async () => {
+            throw new DOMException('Quota exceeded', 'QuotaExceededError');
+        };
+
+        const response = await navigate('/');
+
+        expect(await response.text()).toBe('<html>capture</html>');
+    });
 });

@@ -136,4 +136,21 @@ describe('NoteSync', () => {
 
         expect(fetcher).toHaveBeenCalledTimes(1);
     });
+
+    it('posts a note queued while a round is running in that same round', async () => {
+        await queue.add(note('a', 1));
+        const fetcher = vi.fn().mockImplementation(async (_url: string, init: RequestInit) => {
+            if (JSON.parse(init.body as string).client_id === 'a') {
+                await queue.add(note('b', 2));
+            }
+
+            return reply(201);
+        });
+
+        const result = await new NoteSync(queue, fetcher, 't').sync();
+
+        expect(fetcher).toHaveBeenCalledTimes(2);
+        expect(result).toEqual({ synced: 2, rejected: 0, stopped: false });
+        expect(await queue.pending()).toEqual([]);
+    });
 });

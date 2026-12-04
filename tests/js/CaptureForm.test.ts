@@ -165,4 +165,28 @@ describe('CaptureForm', () => {
         expect(rejected.textContent).toContain('Rejected before');
         expect(rejected.textContent).toContain('No access.');
     });
+
+    it('falls back to the normal form post when the device queue cannot store the note', async () => {
+        vi.spyOn(queue, 'add').mockRejectedValue(new DOMException('No IndexedDB', 'InvalidStateError'));
+        const post = vi.spyOn(form, 'submit').mockImplementation(() => undefined);
+        build().bind();
+        text.value = 'Private window thought';
+
+        await submit();
+
+        expect(post).toHaveBeenCalledTimes(1);
+        expect(text.value).toBe('Private window thought');
+    });
+
+    it('stores a note once when the form is submitted twice quickly', async () => {
+        build().bind();
+        await flush();
+        text.value = 'Double click';
+
+        form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        await flush();
+
+        expect(fetcher).toHaveBeenCalledTimes(1);
+    });
 });

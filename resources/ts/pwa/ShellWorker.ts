@@ -94,12 +94,16 @@ export class ShellWorker {
     }
 
     /**
-     * Keep the newest successful home page so the capture form opens without a connection.
+     * Keep the newest successful home page so the capture form opens without a connection; a failing cache write never fails the navigation.
      */
     private async rememberHome(response: Response): Promise<void> {
-        const cache = await this.scope.caches.open(this.cacheName());
+        try {
+            const cache = await this.scope.caches.open(this.cacheName());
 
-        await cache.put(ShellWorker.HOME_URL, response);
+            await cache.put(ShellWorker.HOME_URL, response);
+        } catch {
+            return;
+        }
     }
 
     /**

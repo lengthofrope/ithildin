@@ -40,22 +40,36 @@ export class NoteSync {
     }
 
     /**
-     * Post every pending note oldest first until one needs a retry later.
+     * Post every pending note oldest first, including notes queued during the round, until one needs a retry later.
      */
     private async round(): Promise<SyncResult> {
         const result: SyncResult = { synced: 0, rejected: 0, stopped: false };
+        const attempted = new Set<string>();
+        let batch = await this.unattempted(attempted);
 
-        for (const note of await this.queue.pending()) {
-            const response = await this.post(note);
+        while (batch.length > 0) {
+            for (const note of batch) {
+                attempted.add(note.clientId);
+                const response = await this.post(note);
 
-            if (response === null || !(await this.settle(note, response, result))) {
-                result.stopped = true;
+                if (response === null || !(await this.settle(note, response, result))) {
+                    result.stopped = true;
 
-                break;
+                    return result;
+                }
             }
+
+            batch = await this.unattempted(attempted);
         }
 
         return result;
+    }
+
+    /**
+     * The pending notes this round has not posted yet.
+     */
+    private async unattempted(attempted: Set<string>): Promise<QueuedNote[]> {
+        return (await this.queue.pending()).filter((note) => !attempted.has(note.clientId));
     }
 
     /**

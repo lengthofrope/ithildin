@@ -19,6 +19,7 @@ export class CaptureForm {
     private readonly text: HTMLTextAreaElement;
     private readonly feedback: HTMLElement | null;
     private readonly rejected: HTMLElement | null;
+    private submitting = false;
 
     /**
      * @param form The capture form element, carrying the realm id in data-realm-id.
@@ -48,22 +49,47 @@ export class CaptureForm {
     }
 
     /**
-     * Queue the typed note, sync, and report what happened to it.
+     * Queue the typed note, sync, and report what happened to it; a second submit while one is running is ignored.
      */
     private async submit(): Promise<void> {
+        if (this.submitting) {
+            return;
+        }
+
+        this.submitting = true;
+
+        try {
+            await this.capture();
+        } finally {
+            this.submitting = false;
+        }
+    }
+
+    /**
+     * Store the typed note on the device and sync it; without a usable device queue the form posts normally.
+     */
+    private async capture(): Promise<void> {
         const text = this.text.value;
 
         if (text.trim() === '') {
             return;
         }
 
-        const note = await this.deps.queue.add({
-            clientId: this.deps.uuid(),
-            text,
-            visibility: this.visibility(),
-            realmId: Number(this.form.dataset.realmId),
-            capturedAt: this.deps.now(),
-        });
+        let note: QueuedNote;
+
+        try {
+            note = await this.deps.queue.add({
+                clientId: this.deps.uuid(),
+                text,
+                visibility: this.visibility(),
+                realmId: Number(this.form.dataset.realmId),
+                capturedAt: this.deps.now(),
+            });
+        } catch {
+            this.form.submit();
+
+            return;
+        }
 
         this.text.value = '';
         this.clearDraft();

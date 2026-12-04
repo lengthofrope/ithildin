@@ -22,6 +22,13 @@ class RebuildNotesCommand extends Command
     public function handle(NoteGraphWriter $graph, RealmEmbedder $embedder): int
     {
         $realmOption = $this->option('realm');
+
+        if ($realmOption !== null && ! ctype_digit((string) $realmOption)) {
+            $this->error("Realm {$realmOption} is not a realm id.");
+
+            return self::FAILURE;
+        }
+
         $realms = $realmOption === null ? Realm::query()->orderBy('id')->get() : Realm::query()->whereKey($realmOption)->get();
 
         if ($realmOption !== null && $realms->isEmpty()) {
