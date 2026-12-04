@@ -48,6 +48,7 @@ class OllamaDriver implements ModelDriver
             'model' => $model->name,
             'messages' => $messages,
             'stream' => false,
+            'think' => false,
             ...($format === null ? [] : ['format' => $format]),
             ...($model->context_size > 0 ? ['options' => ['num_ctx' => $model->context_size]] : []),
         ]);

@@ -32,7 +32,7 @@ beforeEach(function () {
     ];
 });
 
-it('posts model, messages and stream false to /api/chat and returns the message content', function () {
+it('posts model, messages, stream false and think false to /api/chat and returns the message content', function () {
     Http::fake(['ollama:11434/api/chat' => Http::response([
         'model' => $this->model->name,
         'message' => ['role' => 'assistant', 'content' => 'Anna plays cello.'],
@@ -47,6 +47,7 @@ it('posts model, messages and stream false to /api/chat and returns the message 
             'model' => $this->model->name,
             'messages' => $this->messages,
             'stream' => false,
+            'think' => false,
             'options' => ['num_ctx' => $this->model->context_size],
         ]);
 });
@@ -69,13 +70,13 @@ it('sends no options when the model has no positive context size', function (?in
     Http::assertSent(fn (Request $request) => ! array_key_exists('options', $request->data()));
 })->with(['null' => [null], 'zero' => [0], 'negative' => [-1]]);
 
-it('sends the JSON schema as format when one is given', function () {
+it('sends the JSON schema as format with think false when one is given', function () {
     $schema = ['type' => 'object', 'properties' => ['answer' => ['type' => 'string']], 'required' => ['answer']];
     Http::fake(['*' => Http::response(['message' => ['role' => 'assistant', 'content' => '{"answer":"Anna"}']])]);
 
     expect($this->driver->chat($this->model, $this->messages, $schema))->toBe('{"answer":"Anna"}');
 
-    Http::assertSent(fn (Request $request) => $request['format'] === $schema && $request['stream'] === false);
+    Http::assertSent(fn (Request $request) => $request['format'] === $schema && $request['stream'] === false && $request['think'] === false);
 });
 
 it('raises ModelTimeout when Ollama does not answer in time', function () {
