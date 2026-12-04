@@ -12,6 +12,8 @@ use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
 use Symfony\Component\Serializer\SerializerInterface;
 use Webauthn\AttestationStatement\AttestationStatementSupportManager;
 use Webauthn\AttestationStatement\NoneAttestationStatementSupport;
+use Webauthn\AuthenticatorAssertionResponse;
+use Webauthn\AuthenticatorAssertionResponseValidator;
 use Webauthn\AuthenticatorAttestationResponse;
 use Webauthn\AuthenticatorAttestationResponseValidator;
 use Webauthn\AuthenticatorSelectionCriteria;
@@ -22,6 +24,7 @@ use Webauthn\PublicKeyCredential;
 use Webauthn\PublicKeyCredentialCreationOptions;
 use Webauthn\PublicKeyCredentialDescriptor;
 use Webauthn\PublicKeyCredentialParameters;
+use Webauthn\PublicKeyCredentialRequestOptions;
 use Webauthn\PublicKeyCredentialRpEntity;
 use Webauthn\PublicKeyCredentialUserEntity;
 
@@ -32,6 +35,8 @@ use Webauthn\PublicKeyCredentialUserEntity;
 class WebAuthnFactor
 {
     public const string REGISTRATION_SESSION_KEY = 'webauthn.registration';
+
+    public const string ASSERTION_SESSION_KEY = 'webauthn.assertion';
 
     private const int CHALLENGE_BYTES = 32;
 
@@ -72,14 +77,26 @@ class WebAuthnFactor
             timeout: $this->timeoutSeconds() * 1000,
         );
 
-        $json = $this->toJson($options);
-        $this->session->put(self::REGISTRATION_SESSION_KEY, [
-            'user_id' => $user->getKey(),
-            'options' => $json,
-            'expires_at' => now()->addSeconds($this->timeoutSeconds())->getTimestamp(),
-        ]);
+        return $this->storeChallenge(self::REGISTRATION_SESSION_KEY, $user, $options);
+    }
 
-        return json_decode($json, true);
+    /**
+     * Start the second step for the user: store a fresh challenge bound to the user in the session and return
+     * the request options, which allow only the user's own credentials, for `navigator.credentials.get()`.
+     *
+     * @return array<string, mixed>
+     */
+    public function assertionOptions(User $user): array
+    {
+        $options = PublicKeyCredentialRequestOptions::create(
+            challenge: random_bytes(self::CHALLENGE_BYTES),
+            rpId: config('webauthn.relying_party.id'),
+            allowCredentials: $this->descriptors($user),
+            userVerification: config('webauthn.user_verification'),
+            timeout: $this->timeoutSeconds() * 1000,
+        );
+
+        return $this->storeChallenge(self::ASSERTION_SESSION_KEY, $user, $options);
     }
 
     /**
@@ -128,6 +145,87 @@ class WebAuthnFactor
             'transports' => $record->transports,
             'aaguid' => $record->aaguid->toRfc4122(),
         ]);
+    }
+
+    /**
+     * Accept an assertion as the second step when it is signed by one of the user's own registered credentials
+     * and answers the user's unexpired challenge; the challenge is used up whatever the outcome.
+     *
+     * @param array<string, mixed> $credential the PublicKeyCredential JSON the browser returned
+     */
+    public function verify(User $user, array $credential): bool
+    {
+        $optionsJson = $this->pullChallenge(self::ASSERTION_SESSION_KEY, $user);
+
+        if ($optionsJson === null) {
+            return false;
+        }
+
+        try {
+            $options = $this->serializer->deserialize($optionsJson, PublicKeyCredentialRequestOptions::class, 'json');
+            $publicKeyCredential = $this->serializer->deserialize(json_encode($credential), PublicKeyCredential::class, 'json');
+        } catch (Exception) {
+            return false;
+        }
+
+        if (! $publicKeyCredential->response instanceof AuthenticatorAssertionResponse) {
+            return false;
+        }
+
+        $stored = WebAuthnCredential::query()
+            ->where('credential_id', Base64UrlSafe::encodeUnpadded($publicKeyCredential->rawId))
+            ->where('user_id', $user->getKey())
+            ->first();
+
+        if ($stored === null) {
+            return false;
+        }
+
+        try {
+            $record = $this->serializer->deserialize($stored->credential_source, CredentialRecord::class, 'json');
+            $record->counter = $stored->sign_count;
+
+            $record = AuthenticatorAssertionResponseValidator::create($this->ceremonies()->requestCeremony())->check(
+                $record,
+                $publicKeyCredential->response,
+                $options,
+                config('webauthn.relying_party.id'),
+                $this->userHandle($user),
+            );
+        } catch (Exception) {
+            return false;
+        }
+
+        return WebAuthnCredential::query()
+            ->whereKey($stored->getKey())
+            ->where('sign_count', $stored->sign_count)
+            ->update([
+                'sign_count' => $record->counter,
+                'credential_source' => $this->toJson($record),
+                'last_used_at' => now(),
+            ]) === 1;
+    }
+
+    /**
+     * Store ceremony options with the user and an expiry in the session, replacing an earlier challenge of the
+     * same ceremony, and return them as standard WebAuthn JSON.
+     *
+     * @return array<string, mixed>
+     */
+    private function storeChallenge(
+        string $key,
+        User $user,
+        PublicKeyCredentialCreationOptions|PublicKeyCredentialRequestOptions $options,
+    ): array {
+        $json = $this->toJson($options);
+
+        $this->session->put($key, [
+            'user_id' => $user->getKey(),
+            'options' => $json,
+            'expires_at' => now()->addSeconds($this->timeoutSeconds())->getTimestamp(),
+        ]);
+
+        return json_decode($json, true);
     }
 
     /**
@@ -200,7 +298,7 @@ class WebAuthnFactor
     /**
      * Serialize WebAuthn options or a credential record to standard JSON without null members.
      */
-    private function toJson(PublicKeyCredentialCreationOptions|CredentialRecord $value): string
+    private function toJson(PublicKeyCredentialCreationOptions|PublicKeyCredentialRequestOptions|CredentialRecord $value): string
     {
         return $this->serializer->serialize($value, 'json', [AbstractObjectNormalizer::SKIP_NULL_VALUES => true]);
     }

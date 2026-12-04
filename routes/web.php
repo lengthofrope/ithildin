@@ -10,6 +10,7 @@ use App\Http\Controllers\Auth\RecoveryCodeVerificationController;
 use App\Http\Controllers\Auth\SecondStepController;
 use App\Http\Controllers\Auth\TotpSetupController;
 use App\Http\Controllers\Auth\TotpVerificationController;
+use App\Http\Controllers\Auth\WebAuthnVerificationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -22,6 +23,8 @@ Route::middleware('guest')->group(function () {
     Route::get('/login/verify', [SecondStepController::class, 'create'])->name('login.verify');
     Route::post('/login/verify/totp', [TotpVerificationController::class, 'store'])->name('login.verify.totp');
     Route::post('/login/verify/recovery-code', [RecoveryCodeVerificationController::class, 'store'])->name('login.verify.recovery-code');
+    Route::post('/login/verify/webauthn/options', [WebAuthnVerificationController::class, 'options'])->name('login.verify.webauthn.options');
+    Route::post('/login/verify/webauthn', [WebAuthnVerificationController::class, 'store'])->name('login.verify.webauthn');
     Route::get('/login/setup', [FactorSetupController::class, 'create'])->name('login.setup');
     Route::post('/login/setup/totp', [TotpSetupController::class, 'store'])->name('login.setup.totp');
     Route::post('/login/setup/totp/confirm', [TotpSetupController::class, 'confirm'])->name('login.setup.totp.confirm');
