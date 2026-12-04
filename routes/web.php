@@ -16,13 +16,15 @@ use App\Http\Controllers\Auth\TotpVerificationController;
 use App\Http\Controllers\Auth\WebAuthnSetupController;
 use App\Http\Controllers\Auth\WebAuthnVerificationController;
 use App\Http\Controllers\DefaultRealmController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Notes\NoteController;
+use App\Http\Controllers\Notes\NoteListController;
 use App\Http\Controllers\Pwa\ManifestController;
 use App\Http\Controllers\Pwa\ServiceWorkerController;
 use App\Http\Controllers\RealmSwitchController;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'home')->name('home');
+Route::get('/', [HomeController::class, 'show'])->name('home');
 Route::view('/offline', 'offline')->name('offline');
 Route::get('/manifest.webmanifest', [ManifestController::class, 'show'])->name('pwa.manifest');
 Route::get('/sw.js', [ServiceWorkerController::class, 'show'])->name('pwa.service-worker');
@@ -43,6 +45,7 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::post('/notes', [NoteController::class, 'store'])->middleware('auth')->name('notes.store');
+Route::get('/notes', [NoteListController::class, 'index'])->middleware('auth')->name('notes.index');
 
 Route::post('/realm', [RealmSwitchController::class, 'store'])->middleware('auth')->name('realm.switch');
 Route::put('/realm/default', [DefaultRealmController::class, 'update'])->middleware('auth')->name('realm.default');
