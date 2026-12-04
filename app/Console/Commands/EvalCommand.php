@@ -20,15 +20,27 @@ class EvalCommand extends Command
     protected $description = 'Run the eval questions through RAG and store the run';
 
     /**
-     * Run the eval as the first global admin and print the run's settings and recall@k per type.
+     * Run the eval as the first global admin and print the run's settings and recall@k per type; exits non-zero when there is no global admin or a question could not be answered.
      */
     public function handle(EvalRunner $runner): int
     {
         $owner = User::query()->where('is_global_admin', true)->orderBy('id')->first();
+        if ($owner === null) {
+            $this->error('The eval runs as a global admin; create one with ithildin:create-admin.');
+
+            return self::FAILURE;
+        }
 
         $run = $runner->run($owner, (bool) $this->option('baseline'));
 
         $this->print($run);
+
+        $failed = $run->answers()->whereNotNull('error')->count();
+        if ($failed > 0) {
+            $this->error("{$failed} questions could not be answered; their errors are stored with the run.");
+
+            return self::FAILURE;
+        }
 
         return self::SUCCESS;
     }

@@ -3,6 +3,7 @@
 use App\Eval\EvalFixtureLoader;
 use App\Eval\RecallAtK;
 use App\ModelProviders\EmbeddingPurpose;
+use App\ModelProviders\Exceptions\ModelTimeout;
 use App\ModelProviders\ModelRole;
 use App\Models\EvalAnswer;
 use App\Models\EvalRun;
@@ -155,4 +156,34 @@ it('prints k, the threshold, both models and the stored recall@k per type with n
         expect($output)->toMatch('/\|\s*'.preg_quote($type, '/').'\s*\|\s*'.preg_quote($shown, '/').'\s*\|/');
     }
     expect($output)->toMatch('/\|\s*discovery\s*\|\s*n\/a\s*\|/');
+});
+
+it('stores an answer the query model could not give with its error, keeps the run and exits non-zero', function () {
+    $this->fakeModels()->failWith(new ModelTimeout('Query model timed out.'));
+
+    $this->artisan('ithildin:eval')
+        ->expectsOutputToContain('could not be answered')
+        ->assertFailed();
+
+    $run = EvalRun::sole();
+    $failed = $run->answers()->whereNotNull('error')->get();
+    expect($run->finished_at)->not->toBeNull()
+        ->and($run->answers()->count())->toBe(count(evalQuestions()))
+        ->and($failed)->not->toBeEmpty();
+    foreach ($failed as $answer) {
+        expect($answer->answer)->toBeNull()
+            ->and($answer->error)->toContain('Query model timed out.')
+            ->and($answer->cited_note_ids)->toBe([]);
+    }
+});
+
+it('fails without touching anything when there is no global admin', function () {
+    $this->owner->forceFill(['is_global_admin' => false])->save();
+
+    $this->artisan('ithildin:eval')
+        ->expectsOutputToContain('global admin')
+        ->assertFailed();
+
+    expect(EvalRun::count())->toBe(0)
+        ->and(Realm::where('name', EvalFixtureLoader::REALM_NAME)->exists())->toBeFalse();
 });
