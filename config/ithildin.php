@@ -51,4 +51,9 @@ return [
         'chat_context_size' => (int) env('OLLAMA_CHAT_CONTEXT_SIZE', 32768),
     ],
 
+    'retrieval' => [
+        'top_k' => 5,
+        'min_similarity' => 0.5,
+    ],
+
 ];

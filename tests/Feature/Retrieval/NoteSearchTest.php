@@ -1,0 +1,60 @@
+<?php
+
+use App\Models\Note;
+use App\Models\Realm;
+use App\Models\User;
+use App\Notes\NoteEmbedder;
+use App\Realms\MembershipManager;
+use App\Realms\RealmRole;
+use App\Retrieval\NoteHit;
+use App\Retrieval\NoteSearch;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\RefreshesGraph;
+
+uses(RefreshDatabase::class, RefreshesGraph::class);
+
+beforeEach(function () {
+    config()->set('ithildin.retrieval', ['top_k' => 5, 'min_similarity' => 0.2]);
+    $this->realm = Realm::factory()->create();
+    $this->member = User::factory()->create();
+    app(MembershipManager::class)->add($this->member, $this->realm, RealmRole::Contributor);
+});
+
+/**
+ * Capture and embed shared notes of the test member in the test realm, in the given order.
+ *
+ * @return list<Note>
+ */
+function embeddedSearchNotes(string ...$texts): array
+{
+    return array_map(function (string $text): Note {
+        $note = Note::factory()->create(['realm_id' => test()->realm->id, 'author_id' => test()->member->id, 'text' => $text]);
+        app(NoteEmbedder::class)->embed($note);
+
+        return $note;
+    }, $texts);
+}
+
+/**
+ * The note ids of the hits, in order.
+ *
+ * @param list<NoteHit> $hits
+ * @return list<string>
+ */
+function searchHitIds(array $hits): array
+{
+    return array_map(fn (NoteHit $hit): string => $hit->noteId, $hits);
+}
+
+it('ranks the notes by cosine similarity to the question, with the score and the matching chunk', function () {
+    [$exact, $partial] = embeddedSearchNotes('Anna lives in Utrecht', 'Anna moved to Utrecht last spring');
+
+    $hits = app(NoteSearch::class)->search($this->member, $this->realm, 'Anna lives in Utrecht');
+
+    expect(searchHitIds($hits))->toBe([$exact->id, $partial->id])
+        ->and($hits[0]->score)->toEqualWithDelta(1.0, 0.0001)
+        ->and($hits[1]->score)->toBeLessThan(1.0)->toBeGreaterThan(0.2)
+        ->and($hits[0]->chunkPosition)->toBe(0)
+        ->and($hits[0]->chunkStart)->toBe(0)
+        ->and($hits[0]->chunkLength)->toBe(mb_strlen('Anna lives in Utrecht'));
+});
