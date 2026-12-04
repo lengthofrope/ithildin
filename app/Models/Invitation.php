@@ -34,6 +34,16 @@ class Invitation extends Model
     }
 
     /**
+     * Whether the invitation can still be accepted: not accepted, not revoked and not yet expired.
+     */
+    public function isUsable(): bool
+    {
+        return $this->accepted_at === null
+            && $this->revoked_at === null
+            && $this->expires_at->isFuture();
+    }
+
+    /**
      * The realm the invitation is for.
      *
      * @return BelongsTo<Realm, $this>

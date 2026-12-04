@@ -102,6 +102,8 @@ class Invitations
     /**
      * Accept an invitation as a new person: create their user named after the invitation with the chosen username and password,
      * add them to the realm with the invited role and relation, mark the invitation accepted and log it, all with the invitation row locked.
+     *
+     * @throws InvitationUnavailable when the token is unknown, expired, revoked or already accepted
      */
     public function accept(string $token, string $username, string $password): User
     {
@@ -109,7 +111,11 @@ class Invitations
             $invitation = Invitation::query()
                 ->where('token_hash', $this->hash($token))
                 ->lockForUpdate()
-                ->firstOrFail();
+                ->first();
+
+            if ($invitation === null || ! $invitation->isUsable()) {
+                throw new InvitationUnavailable();
+            }
 
             $user = User::create([
                 'name' => $invitation->name,

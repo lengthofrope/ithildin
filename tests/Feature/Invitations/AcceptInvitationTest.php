@@ -1,5 +1,6 @@
 <?php
 
+use App\Invitations\InvitationUnavailable;
 use App\Invitations\Invitations;
 use App\Models\Invitation;
 use App\Models\MembershipEvent;
@@ -87,3 +88,40 @@ it('creates nothing and leaves the invitation open when the joined event cannot 
         ->and(User::where('username', 'sam')->exists())->toBeFalse()
         ->and(Invitation::sole()->accepted_at)->toBeNull();
 });
+
+it('refuses an unusable token with one error and creates nothing', function (Closure $makeUnusable) {
+    $this->freezeSecond();
+    $realm = Realm::factory()->create();
+    $token = $makeUnusable(invitationToken($realm));
+    $usersBefore = User::count();
+    $membershipsBefore = RealmMembership::count();
+    $eventsBefore = MembershipEvent::count();
+    $invitationsBefore = Invitation::query()->get(['id', 'accepted_at', 'accepted_by_id', 'revoked_at'])->toArray();
+
+    expect(fn () => app(Invitations::class)->accept($token, 'sam', 'correct horse battery'))
+        ->toThrow(InvitationUnavailable::class, 'This invitation is no longer valid.');
+    expect(User::count())->toBe($usersBefore)
+        ->and(User::where('username', 'sam')->exists())->toBeFalse()
+        ->and(RealmMembership::count())->toBe($membershipsBefore)
+        ->and(MembershipEvent::count())->toBe($eventsBefore)
+        ->and(Invitation::query()->get(['id', 'accepted_at', 'accepted_by_id', 'revoked_at'])->toArray())->toBe($invitationsBefore);
+})->with([
+    'expired at the moment it ends' => [function (string $token): string {
+        test()->travel(7)->days();
+
+        return $token;
+    }],
+    'revoked' => [function (string $token): string {
+        app(Invitations::class)->revoke(User::factory()->globalAdmin()->create(), Invitation::sole());
+        MembershipEvent::query()->delete();
+
+        return $token;
+    }],
+    'already accepted' => [function (string $token): string {
+        app(Invitations::class)->accept($token, 'first', 'correct horse battery');
+        MembershipEvent::query()->delete();
+
+        return $token;
+    }],
+    'unknown' => [fn (string $token): string => $token.'x'],
+]);
