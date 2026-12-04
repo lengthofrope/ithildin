@@ -19,8 +19,9 @@ class TotpFactor
     }
 
     /**
-     * Give the user a new secret, stored encrypted, and drop any earlier confirmation, so the
-     * secret counts as a factor only after a code made from it is confirmed; also resets TOTP.
+     * Give the user a new secret, stored encrypted, and drop any earlier confirmation and last used
+     * time step, so the secret counts as a factor only after a code made from it is confirmed; also
+     * resets TOTP, whose old codes cannot match the new secret.
      *
      * @return string the new base32 secret, to show to the user once for their authenticator app
      */
@@ -31,6 +32,7 @@ class TotpFactor
         $user->forceFill([
             'totp_secret' => $secret,
             'totp_confirmed_at' => null,
+            'totp_last_used_step' => null,
         ])->save();
 
         return $secret;

@@ -72,3 +72,15 @@ it('rejects a confirmation for a user who has no secret', function () {
     expect(app(TotpFactor::class)->confirm($user, '123456'))->toBeFalse()
         ->and($user->refresh()->totp_confirmed_at)->toBeNull();
 });
+
+it('resets a confirmed secret to a new one that needs its own confirmation', function () {
+    $user = User::factory()->create();
+    $oldSecret = app(TotpFactor::class)->setUp($user);
+    app(TotpFactor::class)->confirm($user, totpCode($oldSecret));
+
+    $newSecret = app(TotpFactor::class)->setUp($user);
+
+    expect($newSecret)->not->toBe($oldSecret)
+        ->and(app(SecondFactors::class)->hasConfirmed($user->refresh()))->toBeFalse()
+        ->and(app(TotpFactor::class)->confirm($user, totpCode($newSecret)))->toBeTrue();
+});
