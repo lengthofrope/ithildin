@@ -41,6 +41,10 @@ These span multiple components and must hold everywhere:
 - Unit tests never hit a real LLM or external API: fake HTTP for drivers, a fake client from the factory elsewhere. Neo4j and PostgreSQL tests use throwaway databases in the Compose stack. LLM quality belongs to the eval set, not unit tests.
 - **DRY**: one provider factory, one permission filter for every tool/search/screen, one graph write path for notes, imports and enrichment, and the ontology defined once in its config file. Extract shared code when it is actually repeated, not in advance.
 
+## Makefile
+
+A `Makefile` at the repository root holds every important command (stack up/down, logs, shell, migrations, tests, a single test, certificates, env bootstrap, backup and restore, eval). Keep it current: whenever a command is added, renamed or removed, update the `Makefile` in the same change, and document commands in this file and `docs/operations/` through their `make` target.
+
 ## Workflow
 
 Feature work runs through the project skill `/hardy` ([.claude/skills/hardy/SKILL.md](.claude/skills/hardy/SKILL.md)), a lightweight variant of ANVIL: PRDs, plans, ADRs, `UBIQUITOUS_LANGUAGE.md` and `ARCHITECTURE.md` in ANVIL's format under `docs/anvil/`, so `/anvil` can take over at any point. `/hardy build` runs a plan back-to-back: phases marked `**Ralph:** yes` are built by a fresh subagent per spec, an Oracle settles open questions (recorded in the plan's decisions table), and every phase ends with `/code-review`. An open plan (`**Status:** In Progress`) shows where work stands. `git push` is denied in [.claude/settings.json](.claude/settings.json).
