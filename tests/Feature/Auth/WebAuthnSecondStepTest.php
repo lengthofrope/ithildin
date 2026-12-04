@@ -2,7 +2,9 @@
 
 use App\Models\User;
 use App\Models\WebAuthnCredential;
+use App\Security\LoginThrottle;
 use App\Security\PendingSecondStep;
+use App\Security\TotpFactor;
 use App\Security\WebAuthnFactor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\FakeAuthenticator;
@@ -48,3 +50,56 @@ it('completes the sign-in with an assertion of a registered security key in a fr
         ->and(WebAuthnCredential::sole()->sign_count)->toBe(2)
         ->and(WebAuthnCredential::sole()->last_used_at)->not->toBeNull();
 });
+
+/**
+ * Create a user with confirmed TOTP and a security key, so the second step stays required after the key is
+ * removed, pass the password step and return the key.
+ */
+function pendingWebAuthnSecondStep(): FakeAuthenticator
+{
+    $user = User::factory()->create(['username' => 'pippin']);
+    $secret = app(TotpFactor::class)->setUp($user);
+    app(TotpFactor::class)->confirm($user, totpCode($secret));
+    $authenticator = new FakeAuthenticator();
+    registerSecurityKey($user, $authenticator);
+
+    test()->post('/login', ['username' => 'pippin', 'password' => 'password']);
+
+    return $authenticator;
+}
+
+it('rejects an assertion of a removed, foreign or unanswered credential, keeps the user signed out and counts a failure', function (string $case) {
+    $authenticator = pendingWebAuthnSecondStep();
+    $overrides = [];
+
+    if ($case === 'removed key') {
+        WebAuthnCredential::sole()->delete();
+    }
+
+    if ($case === 'key of another user') {
+        $authenticator = new FakeAuthenticator();
+        registerSecurityKey(User::factory()->create(), $authenticator);
+    }
+
+    $options = $this->postJson('/login/verify/webauthn/options')->json();
+
+    if ($case === 'reused challenge') {
+        $this->postJson('/login/verify/webauthn', ['credential' => (new FakeAuthenticator())->assert($options)]);
+    }
+
+    match ($case) {
+        'other challenge' => $overrides['challenge'] = 'b3RoZXItY2hhbGxlbmdlLW9mLTMyLWJ5dGVzLWxvbmc',
+        'phishing origin' => $overrides['origin'] = 'https://ithildin.example.com',
+        default => null,
+    };
+
+    $this->postJson('/login/verify/webauthn', ['credential' => $authenticator->assert($options, $overrides)])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('credential');
+
+    $failures = $case === 'reused challenge' ? 2 : 1;
+    $this->assertGuest();
+    expect(session()->has(PendingSecondStep::SESSION_KEY))->toBeTrue()
+        ->and(app(LoginThrottle::class)->usernameFailures('pippin'))->toBe($failures)
+        ->and(app(LoginThrottle::class)->ipFailures('127.0.0.1'))->toBe($failures);
+})->with(['removed key', 'key of another user', 'reused challenge', 'other challenge', 'phishing origin']);
