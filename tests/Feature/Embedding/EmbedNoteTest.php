@@ -2,14 +2,18 @@
 
 use App\ModelProviders\Exceptions\ModelHttpError;
 use App\Models\Note;
+use App\Models\NoteEmbedding;
 use App\Models\Realm;
 use App\Models\User;
 use App\Notes\EmbedNote;
 use App\Notes\EmbeddingStatus;
 use App\Notes\NoteCapture;
 use App\Realms\MembershipManager;
+use App\Realms\RealmAccess;
 use App\Realms\RealmRole;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\RefreshesGraph;
 
@@ -71,15 +75,58 @@ it('dispatches the job for a captured note only after the commit', function () {
     Queue::assertPushed(EmbedNote::class, fn (EmbedNote $job) => $job->noteId === $result->note->id && $job->afterCommit === true);
 });
 
-it('does not dispatch again for a replayed client id', function () {
+it('dispatches again for a replayed client id while the note is still pending', function () {
     Queue::fake();
     [$user, $realm] = embeddingMember();
     $capture = app(NoteCapture::class);
 
     $capture->capture($user, $realm, 'Hello', clientId: 'c1');
+    $replay = $capture->capture($user, $realm, 'Hello', clientId: 'c1');
+
+    expect($replay->created)->toBeFalse();
+    Queue::assertPushed(EmbedNote::class, 2);
+});
+
+it('dispatches nothing for a replayed note that is embedded or failed', function (EmbeddingStatus $status) {
+    Queue::fake();
+    [$user, $realm] = embeddingMember();
+    $capture = app(NoteCapture::class);
+    $note = $capture->capture($user, $realm, 'Hello', clientId: 'c1')->note;
+    NoteEmbedding::create(['note_id' => $note->id, 'realm_id' => $realm->id, 'status' => $status]);
+
     $capture->capture($user, $realm, 'Hello', clientId: 'c1');
 
     Queue::assertPushed(EmbedNote::class, 1);
+})->with([EmbeddingStatus::Embedded, EmbeddingStatus::Failed]);
+
+it('dispatches again when the unique-violation fallback finds a pending note', function () {
+    Queue::fake();
+    [$user, $realm] = embeddingMember();
+    $existing = Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $user->id, 'client_id' => 'c1']);
+    $capture = new class(app(RealmAccess::class)) extends NoteCapture {
+        private int $lookups = 0;
+
+        protected function existing(User $author, ?string $clientId): ?Note
+        {
+            return $this->lookups++ === 0 ? null : parent::existing($author, $clientId);
+        }
+    };
+
+    $result = $capture->capture($user, $realm, 'Hello', clientId: 'c1');
+
+    expect($result->note->id)->toBe($existing->id)->and($result->created)->toBeFalse();
+    Queue::assertPushed(EmbedNote::class, fn (EmbedNote $job) => $job->noteId === $existing->id);
+});
+
+it('reports a failing dispatch and still returns the committed note', function () {
+    Exceptions::fake();
+    $this->mock(Dispatcher::class)->shouldReceive('dispatch')->andThrow(new RuntimeException('redis down'));
+    [$user, $realm] = embeddingMember();
+
+    $result = app(NoteCapture::class)->capture($user, $realm, 'Hello', clientId: 'c1');
+
+    expect($result->created)->toBeTrue()->and(Note::find($result->note->id))->not->toBeNull();
+    Exceptions::assertReported(RuntimeException::class);
 });
 
 it('does not dispatch when the capture is rejected', function () {

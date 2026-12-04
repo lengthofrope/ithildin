@@ -11,6 +11,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * The single write path for captured notes: validates, checks realm access and is idempotent per author and client id.
@@ -48,6 +49,8 @@ class NoteCapture
         $existing = $this->existing($author, $clientId);
 
         if ($existing !== null) {
+            $this->dispatchIfPending($existing);
+
             return new CaptureResult($existing, false);
         }
 
@@ -61,18 +64,43 @@ class NoteCapture
                 'client_id' => $clientId,
             ]));
         } catch (UniqueConstraintViolationException $exception) {
-            return new CaptureResult($this->existing($author, $clientId) ?? throw $exception, false);
+            $replayed = $this->existing($author, $clientId) ?? throw $exception;
+            $this->dispatchIfPending($replayed);
+
+            return new CaptureResult($replayed, false);
         }
 
-        EmbedNote::dispatch($note->id);
+        $this->dispatchEmbedding($note);
 
         return new CaptureResult($note, true);
     }
 
     /**
+     * Queue the embedding of a replayed note unless it was already embedded or failed.
+     */
+    private function dispatchIfPending(Note $note): void
+    {
+        if ($note->embeddingStatus() === EmbeddingStatus::Pending) {
+            $this->dispatchEmbedding($note);
+        }
+    }
+
+    /**
+     * Queue the embedding of the note; a failing queue is reported and never fails the committed capture.
+     */
+    private function dispatchEmbedding(Note $note): void
+    {
+        try {
+            EmbedNote::dispatch($note->id);
+        } catch (Throwable $failure) {
+            report($failure);
+        }
+    }
+
+    /**
      * The author's note for the client id, if one was captured before.
      */
-    private function existing(User $author, ?string $clientId): ?Note
+    protected function existing(User $author, ?string $clientId): ?Note
     {
         return $clientId === null
             ? null
