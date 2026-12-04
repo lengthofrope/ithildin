@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Account\DataController;
 use App\Http\Controllers\Account\RecoveryCodeController;
 use App\Http\Controllers\Account\SecurityController;
 use App\Http\Controllers\Account\TotpController;
@@ -63,6 +64,8 @@ Route::middleware('auth')->prefix('admin/realms')->name('admin.realms.')->group(
 });
 
 Route::post('/logout', [LogoutController::class, 'destroy'])->name('logout');
+
+Route::middleware('auth')->get('/account/data', [DataController::class, 'show'])->name('account.data.show');
 
 Route::middleware('auth')->prefix('account/security')->name('account.')->group(function () {
     Route::get('/', [SecurityController::class, 'show'])->name('security.show');
