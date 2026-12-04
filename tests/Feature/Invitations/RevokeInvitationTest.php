@@ -74,3 +74,27 @@ it('refuses any other actor and changes nothing', function (?RealmRole $role) {
     'reader_own' => [RealmRole::ReaderOwn],
     'realm admin of another realm only' => [null],
 ]);
+
+it('leaves an invitation that is already revoked or accepted unchanged and logs nothing', function (string $column) {
+    $realm = Realm::factory()->create();
+    $invitation = openInvitation($realm);
+    $usedAt = now()->subDay()->startOfSecond();
+    $invitation->update([$column => $usedAt]);
+
+    app(Invitations::class)->revoke(User::factory()->globalAdmin()->create(), $invitation);
+
+    $fresh = $invitation->fresh();
+    expect($fresh->{$column}->equalTo($usedAt))->toBeTrue()
+        ->and($column === 'accepted_at' ? $fresh->revoked_at : null)->toBeNull()
+        ->and(MembershipEvent::count())->toBe(0);
+})->with(['revoked' => ['revoked_at'], 'accepted' => ['accepted_at']]);
+
+it('does not revoke the invitation when its event cannot be written', function () {
+    $realm = Realm::factory()->create();
+    $invitation = openInvitation($realm);
+    MembershipEvent::creating(fn () => throw new RuntimeException('log unavailable'));
+
+    expect(fn () => app(Invitations::class)->revoke(User::factory()->globalAdmin()->create(), $invitation))
+        ->toThrow(RuntimeException::class, 'log unavailable');
+    expect($invitation->fresh()->revoked_at)->toBeNull();
+});

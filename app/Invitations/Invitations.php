@@ -63,7 +63,7 @@ class Invitations
     }
 
     /**
-     * Revoke an invitation so its link no longer works, and log it.
+     * Revoke an open invitation so its link no longer works, and log it; an invitation that is already accepted or revoked stays as it is.
      *
      * @throws AuthorizationException when the actor may not manage the members of the invitation's realm
      */
@@ -76,6 +76,12 @@ class Invitations
         }
 
         DB::transaction(function () use ($actor, $invitation, $realm): void {
+            $invitation = Invitation::query()->lockForUpdate()->findOrFail($invitation->id);
+
+            if ($invitation->accepted_at !== null || $invitation->revoked_at !== null) {
+                return;
+            }
+
             $invitation->update(['revoked_at' => now()]);
 
             $this->log->record(
