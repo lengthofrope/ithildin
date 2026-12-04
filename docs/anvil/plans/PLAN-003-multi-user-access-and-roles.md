@@ -1,7 +1,7 @@
 # PLAN-003: Multi-user access and roles
 
 **Created:** 2026-12-04
-**Status:** Approved
+**Status:** In Progress
 **Author:** Bas de Kort
 **PRDs:** PRD-003
 
