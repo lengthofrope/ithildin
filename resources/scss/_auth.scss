@@ -332,3 +332,36 @@
         }
     }
 }
+
+.setup {
+    margin-top: var(--space-5);
+    padding-top: var(--space-4);
+    border-top: 0.0625rem solid var(--border-default);
+
+    &__title {
+        margin: 0 0 var(--space-2);
+        font-size: 1rem;
+        font-weight: 500;
+        color: var(--text-strong);
+    }
+}
+
+.qr {
+    display: inline-block;
+    width: min(100%, 14rem);
+    padding: var(--space-2);
+    border-radius: var(--radius-lg);
+    background: #fff;
+
+    svg {
+        display: block;
+        width: 100%;
+        height: auto;
+    }
+}
+
+.secret {
+    font-size: 0.9375rem;
+    letter-spacing: 0.08em;
+    word-break: break-all;
+}

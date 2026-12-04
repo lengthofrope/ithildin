@@ -83,3 +83,26 @@ it('does not let a user pending the second step reset TOTP through forced setup 
     expect($user->refresh()->totp_secret)->toBe($secret)
         ->and(app(SecondFactors::class)->hasConfirmed($user))->toBeTrue();
 })->with(['/login/setup/totp', '/login/setup/totp/confirm']);
+
+it('shows the unconfirmed secret as an inline QR code SVG without inline styles on the setup screen', function () {
+    adminPendingFactorSetup();
+    $this->post('/login/setup/totp');
+
+    $page = $this->get('/login/setup')->assertOk()->getContent();
+
+    expect($page)->toContain('<svg')
+        ->and($page)->toContain('class="qr"')
+        ->and($page)->not->toContain('style=')
+        ->and($page)->not->toContain('<?xml');
+});
+
+it('offers the security key next to TOTP on the setup screen with the endpoints for the browser', function () {
+    adminPendingFactorSetup();
+
+    $this->get('/login/setup')
+        ->assertOk()
+        ->assertSee('data-security-key-setup', false)
+        ->assertSee(route('login.setup.webauthn.options'), false)
+        ->assertSee(route('login.setup.webauthn'), false)
+        ->assertSee(route('login.setup.totp'), false);
+});
