@@ -242,3 +242,26 @@ it('cuts the first note that does not fit to a window around its best chunk', fu
         ->toContain(mb_substr($notes[$cut->noteId]->text, $cut->chunkStart, $cut->chunkLength))
         ->not->toContain($notes[$cut->noteId]->text);
 });
+
+it('sends short notes in full and keeps them all in the hits when they fit the budget', function () {
+    askContextSize(4096);
+    $notes = collect(['Anna lives in Utrecht', 'Anna moved to Utrecht last spring', 'Utrecht is where Anna works'])->map(fn (string $text): Note => embeddedAskNote($text));
+    $this->fakeModels()->replyWith(json_encode(['answer' => 'Utrecht', 'cited_note_ids' => []]));
+
+    $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Anna lives in Utrecht');
+
+    expect(askNoteContext($this->fakeModels()->chatRequests()))->toContain(...$notes->map(fn (Note $note): string => "[{$note->id}]\n{$note->text}")->all())
+        ->and(array_map(fn (NoteHit $hit): string => $hit->noteId, $answer->hits))->toEqualCanonicalizing($notes->pluck('id')->all());
+});
+
+it('budgets with the configured fallback context size when the query model has none', function () {
+    askContextSize(null);
+    config()->set('ithildin.retrieval.fallback_context_size', 16000);
+    collect([2000, 6000, 10000])->each(fn (int $at): Note => longAskNote($at));
+    $this->fakeModels()->replyWith(json_encode(['answer' => 'Utrecht', 'cited_note_ids' => []]));
+
+    $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Anna lives in Utrecht');
+
+    expect($answer->hits)->toHaveCount(2)
+        ->and(mb_strlen(askNoteContext($this->fakeModels()->chatRequests())))->toBe(16000 * 3 - 4000 * 3);
+});
