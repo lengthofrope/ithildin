@@ -7,6 +7,8 @@ namespace App\Retrieval;
  */
 final readonly class Answer
 {
+    public const NO_MATCHING_NOTES = 'No matching notes found.';
+
     /**
      * @param string $text The answer of the query model.
      * @param list<string> $citedNoteIds The cited notes, each one of the retrieved notes.
@@ -17,5 +19,21 @@ final readonly class Answer
         public array $citedNoteIds,
         public array $hits,
     ) {
+    }
+
+    /**
+     * The reply when no visible note scores above the similarity threshold, given without asking the query model.
+     */
+    public static function noMatchingNotes(): self
+    {
+        return new self(self::NO_MATCHING_NOTES, [], []);
+    }
+
+    /**
+     * Whether any note was retrieved, so the text comes from the query model rather than meaning "no matching notes".
+     */
+    public function foundNotes(): bool
+    {
+        return $this->hits !== [];
     }
 }

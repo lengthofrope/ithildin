@@ -45,7 +45,7 @@ class RagAnswerer
     }
 
     /**
-     * Retrieve the notes for the question, send only those (read through the permission filter) to the realm's query model and keep only the citations among them.
+     * Retrieve the notes for the question, send only those (read through the permission filter) to the realm's query model and keep only the citations among them; with no visible note above the threshold, answer "no matching notes" without calling the query model.
      *
      * @throws ModelCallFailed when the question cannot be embedded or the query model cannot be called
      */
@@ -57,6 +57,10 @@ class RagAnswerer
             ->get()
             ->keyBy('id');
         $hits = array_values(array_filter($hits, fn (NoteHit $hit): bool => $notes->has($hit->noteId)));
+        if ($hits === []) {
+            return Answer::noMatchingNotes();
+        }
+
         $ids = array_map(fn (NoteHit $hit): string => $hit->noteId, $hits);
 
         $reply = json_decode($this->models->chat(ModelRole::Query, $realm)->chat([

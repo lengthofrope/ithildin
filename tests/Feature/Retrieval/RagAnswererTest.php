@@ -1,11 +1,14 @@
 <?php
 
+use App\ModelProviders\ModelRole;
+use App\Models\ModelCall;
 use App\Models\Note;
 use App\Models\Realm;
 use App\Models\User;
 use App\Notes\NoteEmbedder;
 use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
+use App\Retrieval\Answer;
 use App\Retrieval\NoteHit;
 use App\Retrieval\RagAnswerer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -90,4 +93,31 @@ it('never sends or cites a retrieved note the permission filter hides, such as a
     expect(askPrompt($this->fakeModels()->chatRequests()))->not->toContain($private->id)
         ->and($answer->citedNoteIds)->toBe([$shared->id])
         ->and(array_map(fn (NoteHit $hit): string => $hit->noteId, $answer->hits))->toBe([$shared->id]);
+});
+
+it('answers that no notes match and never calls the query model when no note scores above the threshold', function () {
+    config()->set('ithildin.retrieval.min_similarity', 0.99);
+    embeddedAskNote('The garden needs water');
+
+    $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Where does Anna live');
+
+    expect($answer->foundNotes())->toBeFalse()
+        ->and($answer->text)->toBe(Answer::NO_MATCHING_NOTES)
+        ->and($answer->citedNoteIds)->toBe([])
+        ->and($answer->hits)->toBe([])
+        ->and($this->fakeModels()->chatRequests())->toBe([])
+        ->and(ModelCall::query()->where('role', ModelRole::Query)->count())->toBe(0);
+});
+
+it('never calls the query model when every retrieved note is hidden by the permission filter', function () {
+    $author = User::factory()->create();
+    app(MembershipManager::class)->add($author, $this->realm, RealmRole::Contributor);
+    $private = embeddedAskNote('Anna lives in Utrecht', ['author_id' => $author->id, 'visibility' => 'private']);
+    $this->graph()->run('MATCH (k:NoteChunk {note_id: $id}) SET k.visibility = "shared"', ['id' => $private->id]);
+
+    $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Anna lives in Utrecht');
+
+    expect($answer->foundNotes())->toBeFalse()
+        ->and($answer->hits)->toBe([])
+        ->and(ModelCall::query()->where('role', ModelRole::Query)->count())->toBe(0);
 });
