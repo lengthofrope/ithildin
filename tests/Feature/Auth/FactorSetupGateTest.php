@@ -1,7 +1,10 @@
 <?php
 
+use App\Models\RealmMembership;
 use App\Models\User;
+use App\Realms\RealmRole;
 use App\Security\PendingSecondStep;
+use App\Security\SecondFactors;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 
@@ -74,4 +77,48 @@ it('sends a global admin pending factor setup from any route in the web group ba
     adminPastPasswordStepWithoutFactor();
 
     $this->get('/gate-probe')->assertRedirect('/login/setup');
+});
+
+it('requires a second factor of global admins and realm admins only', function (string $case, bool $expected) {
+    $user = User::factory()->create(['is_global_admin' => $case === 'global admin']);
+
+    match ($case) {
+        'realm admin' => RealmMembership::factory()->create(['user_id' => $user->id, 'role' => RealmRole::RealmAdmin]),
+        'realm admin among other roles' => collect([RealmRole::Contributor, RealmRole::RealmAdmin, RealmRole::ReaderAll])
+            ->each(fn (RealmRole $role) => RealmMembership::factory()->create(['user_id' => $user->id, 'role' => $role])),
+        'contributor' => RealmMembership::factory()->create(['user_id' => $user->id, 'role' => RealmRole::Contributor]),
+        'reader' => RealmMembership::factory()->create(['user_id' => $user->id, 'role' => RealmRole::ReaderAll]),
+        default => null,
+    };
+
+    expect(app(SecondFactors::class)->isRequired($user))->toBe($expected);
+})->with([
+    'global admin' => ['global admin', true],
+    'realm admin' => ['realm admin', true],
+    'realm admin among other roles' => ['realm admin among other roles', true],
+    'contributor' => ['contributor', false],
+    'reader' => ['reader', false],
+    'member without memberships' => ['none', false],
+]);
+
+it('sends a realm admin without a confirmed factor to forced setup and gates every other route', function () {
+    $admin = User::factory()->create(['username' => 'galadriel']);
+    RealmMembership::factory()->create(['user_id' => $admin->id, 'role' => RealmRole::RealmAdmin]);
+
+    $this->post('/login', ['username' => 'galadriel', 'password' => 'password'])
+        ->assertRedirect('/login/setup')
+        ->assertSessionHas(PendingSecondStep::SESSION_KEY.'.user_id', $admin->id);
+    $this->assertGuest();
+
+    $this->get('/')->assertRedirect('/login/setup');
+    $this->get('/login/setup')->assertOk();
+});
+
+it('signs a contributor without a factor straight in', function () {
+    $user = User::factory()->create(['username' => 'samwise']);
+    RealmMembership::factory()->create(['user_id' => $user->id, 'role' => RealmRole::Contributor]);
+
+    $this->post('/login', ['username' => 'samwise', 'password' => 'password']);
+
+    $this->assertAuthenticatedAs($user);
 });

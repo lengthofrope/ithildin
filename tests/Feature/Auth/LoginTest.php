@@ -47,7 +47,7 @@ it('signs a non-admin without factors in directly with a new session', function 
     $this->post('/login', [
         'username' => 'frodo',
         'password' => 'password',
-    ])->assertRedirect('/');
+    ])->assertRedirect('/account/security');
 
     $this->assertAuthenticatedAs($user);
     expect(session()->getId())->not->toBe($sessionIdBefore);
@@ -64,14 +64,15 @@ it('drops an earlier pending second step when a non-admin without factors signs 
         ->assertSessionHas(PendingSecondStep::SESSION_KEY.'.user_id', $other->id);
 
     $this->post('/login', ['username' => 'frodo', 'password' => 'password'])
-        ->assertRedirect('/')
+        ->assertRedirect('/account/security')
         ->assertSessionMissing(PendingSecondStep::SESSION_KEY);
 });
 
-it('sends a non-admin without factors to the page they wanted before signing in', function () {
+it('keeps the page a non-admin without factors wanted as the skip target of the factor prompt', function () {
     User::factory()->create(['username' => 'frodo']);
     $this->withSession(['url.intended' => url('/notes')]);
 
     $this->post('/login', ['username' => 'frodo', 'password' => 'password'])
-        ->assertRedirect('/notes');
+        ->assertRedirect('/account/security')
+        ->assertSessionHas('factorPromptSkipUrl', url('/notes'));
 });
