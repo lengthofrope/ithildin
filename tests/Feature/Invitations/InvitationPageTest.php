@@ -78,3 +78,11 @@ it('shows the same no longer valid page for an unknown, expired, revoked or acce
 
     expect($pages->unique())->toHaveCount(1);
 });
+
+it('throttles the invitation page to 20 requests a minute', function () {
+    foreach (range(1, 20) as $attempt) {
+        $this->get('/invitations/guessed-token-'.$attempt)->assertGone();
+    }
+
+    $this->get('/invitations/guessed-token-21')->assertTooManyRequests();
+});

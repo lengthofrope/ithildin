@@ -64,7 +64,9 @@ Route::middleware('auth')->prefix('admin/realms')->name('admin.realms.')->group(
     Route::patch('/{realm}', [RealmController::class, 'update'])->whereNumber('realm')->name('update');
 });
 
-Route::get('/invitations/{token}', [InvitationController::class, 'show'])->name('invitations.show');
+Route::middleware('throttle:20,1')->prefix('invitations')->name('invitations.')->group(function () {
+    Route::get('/{token}', [InvitationController::class, 'show'])->name('show');
+});
 
 Route::post('/logout', [LogoutController::class, 'destroy'])->name('logout');
 
