@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Account\RecoveryCodeController;
+use App\Http\Controllers\Account\SecurityController;
 use App\Http\Controllers\Account\TotpController;
 use App\Http\Controllers\Account\TrustedDeviceController;
 use App\Http\Controllers\Account\WebAuthnCredentialController;
@@ -40,6 +41,7 @@ Route::middleware('guest')->group(function () {
 Route::post('/logout', [LogoutController::class, 'destroy'])->name('logout');
 
 Route::middleware('auth')->prefix('account/security')->name('account.')->group(function () {
+    Route::get('/', [SecurityController::class, 'show'])->name('security.show');
     Route::get('/totp', [TotpController::class, 'show'])->name('totp.show');
     Route::post('/totp', [TotpController::class, 'store'])->name('totp.store');
     Route::post('/totp/confirm', [TotpController::class, 'confirm'])->name('totp.confirm');
