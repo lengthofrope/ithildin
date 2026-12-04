@@ -1,0 +1,15 @@
+{
+	frankenphp
+	auto_https disable_redirects
+}
+
+http:// {
+	redir https://{host}{uri} permanent
+}
+
+https:// {
+	tls /certs/lan.pem /certs/lan-key.pem
+	root * /app/public
+	encode zstd br gzip
+	php_server
+}
