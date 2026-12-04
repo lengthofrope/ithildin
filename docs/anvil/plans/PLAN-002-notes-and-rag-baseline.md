@@ -216,7 +216,7 @@ sequenceDiagram
   - [x] `NoteSearch` returns the top-k notes in the active realm by exact cosine similarity over permitted chunks of the realm's current embeddings model (best chunk per note, threshold applied), with score and chunk; ADR for exact search instead of a vector index.
   - [x] Realm isolation: a realm B note with exactly the question's text is never returned in realm A, also when realm A has no other notes.
   - [x] Private notes: another user's private note that matches best is not returned; its author and a global admin do get it.
-  - [ ] Chunks embedded with a model other than the realm's current one are ignored.
+  - [x] Chunks embedded with a model other than the realm's current one are ignored.
   - [ ] After `ithildin:rebuild-notes`, a fixed question returns the same top-k ids in the same order as before.
   - [ ] `RagAnswerer` sends the query model only the retrieved notes (text read through `PermissionFilter`) with their ids and a JSON schema, and returns the answer with the cited ids that were retrieved; ids that were not retrieved are dropped.
   - [ ] With no note above the threshold, `RagAnswerer` returns "no matching notes" and the query model is not called (no `model_calls` row for `query`).
@@ -331,6 +331,7 @@ Every phase builds on the previous ones (notes → embeddings → search → Ask
 | 41 | 5 | Score scale | Plain cosine (-1 to 1): Neo4j's `vector.similarity.cosine` gives `(1 + cos) / 2`, converted back with `2s - 1` | The threshold and the score mean what their name says; rejected keeping Neo4j's scale, where unrelated text scores 0.5 | detail | Builder | [ADR-009](../adrs/ADR-009-exact-cosine-search-instead-of-a-vector-index.md) |
 | 42 | 5 | Retrieval config | `ithildin.retrieval.top_k` 5 and `min_similarity` 0.5, no env overrides | Plan names the `retrieval` section; 0.5 is a starting point that the eval set tunes | detail | Builder | |
 | 43 | 5 | Result order | Score descending, then note id and chunk position ascending | Equal scores give the same order every time, which the rebuild spec relies on | detail | Builder | |
+| 44 | 5 | Spec 5 already satisfied by spec 2's query | Test only, no code change: a stale chunk of the same dimension that matches best stays in the graph and is not returned; verified red by removing the `embedding_model_id` condition | The model filter shipped with spec 2 (decision 40); rejected a second filter elsewhere | detail | Builder | |
 
 ## Amendment Log
 
