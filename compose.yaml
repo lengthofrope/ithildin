@@ -1,7 +1,7 @@
 name: ithildin
 
 x-app: &app
-  build:
+  build: &app-build
     context: .
     dockerfile: docker/app/Dockerfile
     args:
@@ -147,12 +147,13 @@ services:
     tmpfs:
       - /data
     volumes:
-      - neo4j_plugins:/plugins
+      - neo4j_test_plugins:/plugins
     networks:
       - test
     healthcheck: *neo4j-health
 
   test:
+    build: *app-build
     image: ithildin-app:dev
     profiles: [test]
     command: ["./vendor/bin/pest"]
@@ -210,4 +211,5 @@ volumes:
   redis_data:
   neo4j_data:
   neo4j_plugins:
+  neo4j_test_plugins:
   ollama_data:

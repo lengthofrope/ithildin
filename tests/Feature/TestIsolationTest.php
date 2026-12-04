@@ -22,9 +22,10 @@ test('the test credentials cannot connect to the development database', function
         $connection['password'],
     );
 
-    expect($connect)->toThrow(PDOException::class);
+    expect($connect)->toThrow(PDOException::class, 'permission denied');
 });
 
-test('the development Neo4j host is not reachable from the test run', function () {
-    expect(gethostbyname('neo4j'))->toBe('neo4j');
+test('the development Neo4j and Redis hosts are not reachable from the test run', function () {
+    expect(gethostbyname('neo4j'))->toBe('neo4j')
+        ->and(gethostbyname('redis'))->toBe('redis');
 });

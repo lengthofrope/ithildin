@@ -29,7 +29,8 @@ fi
 mkdir -p "$certs"
 mkcert -install
 mkcert -cert-file "$certs/lan.pem" -key-file "$certs/lan-key.pem" "$hostname" "$lan_ip" localhost 127.0.0.1
-chmod 644 "$certs/lan.pem" "$certs/lan-key.pem"
+chmod 644 "$certs/lan.pem"
+chmod 600 "$certs/lan-key.pem"
 
 echo "Certificate for $hostname and $lan_ip written to docker/certs/."
 echo "Root CA to install on your phone: $(mkcert -CAROOT)/rootCA.pem"

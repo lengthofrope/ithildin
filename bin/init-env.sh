@@ -13,6 +13,16 @@ if [[ $# -lt 2 ]]; then
     exit 1
 fi
 
+if [[ ! "$1" =~ ^[A-Za-z0-9.-]+$ ]]; then
+    echo "Invalid hostname: $1" >&2
+    exit 1
+fi
+
+if [[ ! "$2" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+    echo "Invalid IPv4 address: $2" >&2
+    exit 1
+fi
+
 if [[ -f "$target" && "${3:-}" != "--force" ]]; then
     echo ".env already exists; pass --force to replace it" >&2
     exit 1
