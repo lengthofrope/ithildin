@@ -199,3 +199,114 @@ test_oracle_prompt_carries_the_query_verbatim() {
     assert_contains "$OUT" "$PLAN" "The plan is named"
     assert_not_contains "$OUT" "{{" "No placeholders are left"
 }
+
+test_branch_creates_the_plan_feature_branch_from_develop() {
+    git checkout -q -b elsewhere
+    echo "unrelated" > other.txt && git add other.txt && git commit -q -m "Elsewhere"
+    check branch "$PLAN"
+    assert_eq "0" "$CODE" "branch succeeds. Output: $OUT"
+    assert_eq "feature/PLAN-001-sample" "$(git branch --show-current)" "The run moves to the plan's feature branch"
+    assert_eq "$(git rev-parse develop)" "$(git rev-parse HEAD)" "A new feature branch starts on develop, not on the current branch"
+}
+
+test_branch_reuses_an_existing_feature_branch() {
+    git checkout -q -b feature/PLAN-001-sample
+    echo "work" > work.txt && git add work.txt && git commit -q -m "Earlier work"
+    local head
+    head=$(git rev-parse HEAD)
+    git checkout -q develop
+    check branch "$PLAN"
+    assert_eq "0" "$CODE" "branch succeeds. Output: $OUT"
+    assert_eq "feature/PLAN-001-sample" "$(git branch --show-current)" "A resumed run continues on its branch"
+    assert_eq "$head" "$(git rev-parse HEAD)" "Earlier work on the branch is kept"
+}
+
+test_branch_uses_the_git_flow_develop_branch() {
+    git branch -m develop dev
+    git config gitflow.branch.develop dev
+    check branch "$PLAN"
+    assert_eq "0" "$CODE" "branch succeeds with a renamed develop. Output: $OUT"
+    assert_eq "$(git rev-parse dev)" "$(git rev-parse HEAD)" "The git flow develop branch is the base"
+}
+
+test_branch_fails_without_a_develop_branch() {
+    git branch -m develop trunk
+    check branch "$PLAN"
+    assert_eq "2" "$CODE" "Without develop there is no base for a feature branch"
+    assert_contains "$OUT" "develop" "The message names the missing branch"
+}
+
+test_commit_prefix_reads_the_current_branch() {
+    git checkout -q -b release/0.4.0
+    check commit-prefix
+    assert_eq "0" "$CODE" "commit-prefix succeeds"
+    assert_eq "RELEASE 0.4.0 |" "$OUT" "The prefix follows the current branch"
+}
+
+test_prompt_carries_the_commit_prefix_of_the_current_branch() {
+    git checkout -q -b feature/PLAN-001-sample
+    check prompt "$PLAN" "$RUN_DIR"
+    assert_contains "$OUT" "PLAN-001 |" "Builders prefix their commits with the plan key"
+}
+
+
+# Puts the sample plan on its feature branch with one commit and status Complete.
+complete_plan_on_feature_branch() {
+    "$CHECK" branch "$PLAN" > /dev/null
+    echo "feature work" > feature.txt
+    sed -i 's/\*\*Status:\*\* In Progress/**Status:** Complete/' "$PLAN"
+    git add feature.txt "$PLAN" && git commit -q -m "PLAN-001 | Complete plan"
+}
+
+test_finish_merges_a_complete_plan_into_develop_and_removes_the_branch() {
+    complete_plan_on_feature_branch
+    local feature_head
+    feature_head=$(git rev-parse HEAD)
+    check finish "$PLAN"
+    assert_eq "0" "$CODE" "finish succeeds. Output: $OUT"
+    assert_eq "develop" "$(git branch --show-current)" "The session ends on develop"
+    assert_eq "2" "$(git log -1 --format=%p | wc -w | tr -d ' ')" "The merge keeps the feature history with a merge commit"
+    assert_eq "$feature_head" "$(git log -1 --format=%P | awk '{print $2}')" "The feature branch is merged"
+    assert_eq "PLAN-001 | Merge feature/PLAN-001-sample into develop" "$(git log -1 --format=%s)" "The merge commit carries the plan prefix"
+    assert_eq "" "$(git branch --list feature/PLAN-001-sample)" "The finished feature branch is removed"
+}
+
+test_finish_refuses_a_plan_that_is_not_complete() {
+    "$CHECK" branch "$PLAN" > /dev/null
+    echo "feature work" > feature.txt && git add feature.txt && git commit -q -m "PLAN-001 | Work"
+    check finish "$PLAN"
+    assert_eq "2" "$CODE" "Only a completed and approved run is merged"
+    assert_contains "$OUT" "In Progress" "The message names the actual status"
+    assert_eq "feature/PLAN-001-sample" "$(git branch --show-current)" "Nothing moves"
+}
+
+test_finish_refuses_a_dirty_tree() {
+    complete_plan_on_feature_branch
+    echo "local" > notes.txt
+    check finish "$PLAN"
+    assert_eq "2" "$CODE" "Uncommitted work must never be carried into develop"
+    assert_eq "feature/PLAN-001-sample" "$(git branch --show-current)" "Nothing moves"
+}
+
+test_finish_refuses_when_not_on_the_plan_feature_branch() {
+    complete_plan_on_feature_branch
+    git checkout -q develop
+    check finish "$PLAN"
+    assert_eq "2" "$CODE" "finish only merges from the plan's own branch"
+    assert_contains "$OUT" "feature/PLAN-001-sample" "The message names the expected branch"
+}
+
+test_finish_aborts_a_conflicting_merge_and_leaves_develop_untouched() {
+    complete_plan_on_feature_branch
+    git checkout -q develop
+    echo "develop work" > feature.txt && git add feature.txt && git commit -q -m "Conflicting work"
+    local develop_head
+    develop_head=$(git rev-parse HEAD)
+    git checkout -q feature/PLAN-001-sample
+    check finish "$PLAN"
+    assert_eq "2" "$CODE" "A conflict needs the user"
+    assert_contains "$OUT" "conflict" "The message says why"
+    assert_eq "feature/PLAN-001-sample" "$(git branch --show-current)" "The session is back on the feature branch"
+    assert_eq "$develop_head" "$(git rev-parse develop)" "develop is unchanged"
+    assert_eq "" "$(git status --porcelain)" "No half-finished merge is left behind"
+}

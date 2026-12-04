@@ -7,6 +7,9 @@
 #
 # Usage:
 #   check.sh preflight <plan>                  plan approved/in progress, tree clean (exit 2 if not)
+#   check.sh branch <plan>                     switch to feature/<plan>, created from develop if new
+#   check.sh commit-prefix                     commit subject prefix for the current branch (may be empty)
+#   check.sh finish <plan>                     merge a Complete plan's feature branch into develop (--no-ff), delete it
 #   check.sh next <plan>                       phase, position, model, ralph flag, text (exit 1 if none)
 #   check.sh snapshot <plan>                   "<open specs> <HEAD>" before a builder starts
 #   check.sh verify <plan> <open> <head>       done (0), no-progress (1) or dirty (2)
@@ -47,6 +50,49 @@ cmd_preflight() {
     [[ -z "$(git status --porcelain)" ]] || fail "working tree is not clean; commit or stash first"
 }
 
+# Switches to the plan's feature branch, creating it from the git flow develop
+# branch when it does not exist yet, and prints its name.
+cmd_branch() {
+    local plan="$1" branch develop
+    branch=$(hardy_feature_branch "$plan")
+    develop=$(git config --get gitflow.branch.develop || echo develop)
+    if [[ "$(git branch --show-current)" == "$branch" ]]; then
+        echo "$branch"; return 0
+    fi
+    if git show-ref --verify --quiet "refs/heads/$branch"; then
+        git checkout -q "$branch"
+    else
+        git show-ref --verify --quiet "refs/heads/$develop" || fail "no '$develop' branch to start $branch from"
+        git checkout -q -b "$branch" "$develop"
+    fi
+    echo "$branch"
+}
+
+# Merges the plan's feature branch into the git flow develop branch with a
+# merge commit and deletes it. Refuses unless the plan is Complete, the tree
+# is clean and the plan's branch is checked out; a conflict is aborted and
+# leaves develop untouched. Never pushes.
+cmd_finish() {
+    local plan="$1" branch develop status prefix
+    branch=$(hardy_feature_branch "$plan")
+    [[ "$(git branch --show-current)" == "$branch" ]] || fail "not on $branch; finish merges only from the plan's own branch"
+    [[ -f "$plan" ]] || fail "plan not found: $plan"
+    status=$(hardy_plan_status "$plan")
+    [[ "${status,,}" == "complete" ]] || fail "plan status is '$status'; only Complete plans are merged"
+    [[ -z "$(git status --porcelain)" ]] || fail "working tree is not clean; commit or stash first"
+    develop=$(git config --get gitflow.branch.develop || echo develop)
+    git show-ref --verify --quiet "refs/heads/$develop" || fail "no '$develop' branch to merge $branch into"
+    prefix=$(hardy_commit_prefix "$branch")
+    git checkout -q "$develop"
+    if ! git merge -q --no-ff -m "${prefix:+$prefix }Merge $branch into $develop" "$branch" > /dev/null 2>&1; then
+        git merge --abort 2>/dev/null || true
+        git checkout -q "$branch"
+        fail "merge conflict between $branch and $develop; resolve it by hand"
+    fi
+    git branch -q -d "$branch"
+    echo "$develop"
+}
+
 # Prints the next open spec with its model and Ralph flag, or exits 1.
 cmd_next() {
     local plan="$1" next phase position text
@@ -80,7 +126,8 @@ cmd_prompt() {
     next=$(hardy_next_spec "$plan")
     [[ -n "$next" ]] || fail "no open spec in $plan"
     IFS=$'\t' read -r phase position text <<< "$next"
-    hardy_render_prompt "$HARDY_DIR/prompts/builder.md" "$plan" "$phase" "$position" "$text" "$run_dir" "$HARDY_DIR/templates"
+    hardy_render_prompt "$HARDY_DIR/prompts/builder.md" "$plan" "$phase" "$position" "$text" "$run_dir" "$HARDY_DIR/templates" \
+        "$(hardy_commit_prefix "$(git branch --show-current)")"
 }
 
 # Prints the Oracle prompt with the builder's query inserted literally.
@@ -153,6 +200,9 @@ command="${1:-}"
 [[ $# -gt 0 ]] && shift
 case "$command" in
     preflight) [[ $# -eq 1 ]] || usage; cmd_preflight "$@" ;;
+    branch) [[ $# -eq 1 ]] || usage; cmd_branch "$@" ;;
+    commit-prefix) [[ $# -eq 0 ]] || usage; hardy_commit_prefix "$(git branch --show-current)" ;;
+    finish) [[ $# -eq 1 ]] || usage; cmd_finish "$@" ;;
     next) [[ $# -eq 1 ]] || usage; cmd_next "$@" ;;
     snapshot) [[ $# -eq 1 ]] || usage; cmd_snapshot "$@" ;;
     verify) [[ $# -eq 3 ]] || usage; cmd_verify "$@" ;;

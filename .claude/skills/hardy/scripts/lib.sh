@@ -96,9 +96,10 @@ hardy_parse_result() {
     esac
 }
 
-# Prints the prompt template with its placeholders replaced literally.
+# Prints the prompt template with its placeholders replaced literally. The
+# commit prefix is optional; without one, commits get no prefix.
 hardy_render_prompt() {
-    local template="$1" plan="$2" phase="$3" position="$4" spec="$5" run_dir="$6" templates_dir="$7" content
+    local template="$1" plan="$2" phase="$3" position="$4" spec="$5" run_dir="$6" templates_dir="$7" prefix="${8:-}" content
     shopt -u patsub_replacement 2>/dev/null || true
     content=$(<"$template")
     content=${content//\{\{PLAN\}\}/$plan}
@@ -107,5 +108,29 @@ hardy_render_prompt() {
     content=${content//\{\{SPEC\}\}/$spec}
     content=${content//\{\{RUN_DIR\}\}/$run_dir}
     content=${content//\{\{TEMPLATES_DIR\}\}/$templates_dir}
+    content=${content//\{\{COMMIT_PREFIX\}\}/${prefix:-none}}
     printf '%s\n' "$content"
+}
+
+# Prints the feature branch a plan is built on: feature/<plan file name>.
+hardy_feature_branch() {
+    local plan="$1"
+    printf 'feature/%s\n' "$(basename "$plan" .md)"
+}
+
+# Prints the commit subject prefix for a branch, or nothing when it has none.
+# feature/, bugfix/ and hotfix/ branches starting with a key (PLAN-001, ICE-704)
+# give "KEY |"; release/, hotfix/ and support/ branches give "TYPE NAME |".
+hardy_commit_prefix() {
+    local branch="$1" type name
+    [[ "$branch" == */* ]] || return 0
+    type="${branch%%/*}"
+    name="${branch#*/}"
+    if [[ "$type" =~ ^(feature|bugfix|hotfix)$ && "$name" =~ ^([A-Z][A-Z0-9]*-[0-9]+) ]]; then
+        printf '%s |\n' "${BASH_REMATCH[1]}"
+        return 0
+    fi
+    case "$type" in
+        release|hotfix|support) printf '%s %s |\n' "${type^^}" "$name" ;;
+    esac
 }
