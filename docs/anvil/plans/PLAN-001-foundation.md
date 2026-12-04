@@ -230,7 +230,7 @@ sequenceDiagram
   - [x] `ithildin:restore {timestamp}` restores both into empty databases; it refuses non-empty targets unless `--force`; a round-trip test (seed, backup, wipe, restore) yields the same row and node counts against the test databases.
   - [x] `Makefile` targets `backup` and `restore` (`TS=`), listed in `CLAUDE.md`.
   - [x] `docs/operations/backup-restore.md` documents key handling, the restore procedure and the restore drill log; the drill is executed once on the dev stack (manual).
-  - [ ] `ithildin:restore` treats a Neo4j graph with no nodes but leftover user constraints or non-lookup indexes as not empty (the same schema set `--force` drops) and refuses it before PostgreSQL is touched; the round-trip and `--force` tests stay green; the backup-restore runbook drops the leftover-constraint example (decision 52).
+  - [x] `ithildin:restore` treats a Neo4j graph with no nodes but leftover user constraints or non-lookup indexes as not empty (the same schema set `--force` drops) and refuses it before PostgreSQL is touched; the round-trip and `--force` tests stay green; the backup-restore runbook drops the leftover-constraint example (decision 52).
 - **Files:** `app/Backups/`, `app/Console/Commands/BackupCommand.php`, `app/Console/Commands/RestoreCommand.php`, `routes/console.php`, `config/ithildin.php`, `config/filesystems.php`, `tests/Feature/Backups/`, `docs/operations/backup-restore.md`, `Makefile`, `CLAUDE.md`
 
 ## Parallelization

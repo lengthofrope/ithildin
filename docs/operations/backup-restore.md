@@ -33,14 +33,14 @@ It prints the timestamp of the new backup.
 
 ## Restore
 
-The restore reads both files and decrypts them before touching a database, so a wrong `BACKUP_KEY`, a damaged or truncated file or an unknown timestamp fails with nothing changed. It refuses to run when PostgreSQL has tables or Neo4j has nodes.
+The restore reads both files and decrypts them before touching a database, so a wrong `BACKUP_KEY`, a damaged or truncated file or an unknown timestamp fails with nothing changed. It refuses to run when PostgreSQL has tables or Neo4j has nodes, constraints or non-lookup indexes, before touching either database.
 
 1. Bring up an empty stack: `make down`, remove the data volumes (`docker volume rm ithildin_postgres_data ithildin_neo4j_data`), `make up`. Do not run `make migrate`; the dump contains the schema and the `migrations` table.
 2. Make sure `.env` holds the `BACKUP_KEY` that made the backup.
 3. `make restore TS=20261204-030000`.
 4. Check `make artisan CMD="migrate:status"` and `/up`.
 
-PostgreSQL is restored before Neo4j and the two are not one transaction: if the Neo4j replay fails (for example because an empty Neo4j still holds a constraint or index from the backup), PostgreSQL is already restored. Fix the cause and run the restore again with `FORCE=1`.
+PostgreSQL is restored before Neo4j and the two are not one transaction: if the Neo4j replay fails midway, PostgreSQL is already restored. Fix the cause and run the restore again with `FORCE=1`.
 
 To replace the contents of databases that are not empty, add `FORCE=1`: PostgreSQL tables are dropped and Neo4j is cleared (nodes, constraints, indexes) before the restore.
 
