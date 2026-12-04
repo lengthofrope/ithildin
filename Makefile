@@ -27,10 +27,10 @@ composer: ## Run a Composer command in the app container (make composer require 
 
 ifeq ($(filter $(firstword $(MAKECMDGOALS)),$(PASSTHROUGH)),)
 
-.PHONY: help assets init-env certs build up down restart rebuild ps logs shell migrate create-admin test test-js test-filter test-lane test-lane-dbs test-down gpu backup restore
+.PHONY: help assets init-env certs build up down restart rebuild ps logs shell migrate create-admin test test-js test-filter test-lane test-lane-dbs test-down gpu backup restore models eval rebuild-notes reembed
 
 help: ## List the available targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
 
 init-env: ## Create .env with fresh secrets (HOST=<hostname> IP=<lan-ip>, FORCE=1 to replace)
 	@test -n "$(HOST)" -a -n "$(IP)" || { echo "Usage: make init-env HOST=<hostname> IP=<lan-ip> [FORCE=1]"; exit 1; }
@@ -103,5 +103,20 @@ restore: ## Restore a backup into empty databases (TS=20261204-030000, FORCE=1 t
 
 gpu: ## Check that Ollama sees the GPU
 	$(COMPOSE) exec ollama nvidia-smi
+
+models: ## Pull every model of the enabled Ollama providers into the ollama container
+	@names="$$($(COMPOSE) exec -T app php artisan ithildin:ollama-models)" || exit 1; \
+	test -n "$$names" || { echo "No enabled Ollama provider offers a model."; exit 1; }; \
+	for name in $$names; do $(COMPOSE) exec -T ollama ollama pull "$$name" || exit 1; done
+
+eval: ## Run the eval set against the realm "Eval" (BASELINE=1 marks the run as baseline)
+	$(APP) php artisan ithildin:eval $(if $(BASELINE),--baseline)
+
+rebuild-notes: ## Re-embed every note and rewrite the note graph (REALM=<id> for one realm)
+	$(APP) php artisan ithildin:rebuild-notes $(if $(REALM),--realm=$(REALM))
+
+reembed: ## Re-embed the notes of the realms on an embeddings model (MODEL=<name or id>)
+	@test -n "$(MODEL)" || { echo "Usage: make reembed MODEL=<provider model name or id>"; exit 1; }
+	$(APP) php artisan ithildin:reembed "$(MODEL)"
 
 endif
