@@ -10,6 +10,10 @@
         <form class="form" method="POST" action="{{ route('invitations.show', $token) }}">
             @csrf
 
+            @error('invitation')
+                <p class="form__error" role="alert">{{ $message }}</p>
+            @enderror
+
             <button class="button button--primary" type="submit">{{ __('Join :realm', ['realm' => $invitation->realm->name]) }}</button>
         </form>
     @else

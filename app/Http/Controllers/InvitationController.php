@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Invitations\InvitationRefused;
 use App\Invitations\InvitationUnavailable;
 use App\Invitations\Invitations;
 use App\Models\User;
@@ -91,13 +92,18 @@ class InvitationController extends Controller
     }
 
     /**
-     * Add the signed-in user to the invited realm and make it their active realm.
+     * Add the signed-in user to the invited realm and make it their active realm; when the invitation is not theirs to accept,
+     * go back to the invitation page with the reason.
      *
      * @throws InvitationUnavailable when the token can no longer be accepted
      */
     private function joinWithAccount(User $user, string $token): RedirectResponse
     {
-        $membership = $this->invitations->acceptForAccount($token, $user);
+        try {
+            $membership = $this->invitations->acceptForAccount($token, $user);
+        } catch (InvitationRefused $refused) {
+            return redirect()->back()->withErrors(['invitation' => $refused->getMessage()]);
+        }
 
         $this->switcher->switch($user, $membership->realm);
 

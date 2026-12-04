@@ -127,3 +127,19 @@ it('lets a signed-in user join with their account and makes the joined realm act
         ->and(app(ActiveRealmResolver::class)->resolve($user->fresh())->id)->toBe($family->id)
         ->and(Invitation::query()->sole()->accepted_by_id)->toBe($user->id);
 });
+
+it('refuses a signed-in user who is already a member, shows why on the invitation page and changes nothing', function () {
+    $token = acceptPageToken(RealmRole::RealmAdmin);
+    $user = signedInElsewhere();
+    $family = Realm::query()->where('name', 'Family')->sole();
+    app(MembershipManager::class)->add($user, $family, RealmRole::ReaderOwn);
+
+    $this->from("/invitations/{$token}")
+        ->followingRedirects()
+        ->post("/invitations/{$token}")
+        ->assertOk()
+        ->assertSee('<p class="form__error" role="alert">You are already a member of this realm.</p>', false);
+
+    expect(RealmMembership::where('user_id', $user->id)->where('realm_id', $family->id)->sole()->role)->toBe(RealmRole::ReaderOwn)
+        ->and(Invitation::query()->sole()->isUsable())->toBeTrue();
+});
