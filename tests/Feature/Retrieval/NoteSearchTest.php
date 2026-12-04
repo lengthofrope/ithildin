@@ -98,3 +98,9 @@ it('limits the result to k notes, not k chunks', function () {
 
     expect(searchHitIds($hits))->toBe([$repeated->id, $close->id]);
 });
+
+it('finds nothing for a user who may not be in the realm', function () {
+    embeddedSearchNotes('Anna lives in Utrecht');
+
+    expect(app(NoteSearch::class)->search(User::factory()->create(), $this->realm, 'Anna lives in Utrecht'))->toBe([]);
+});
