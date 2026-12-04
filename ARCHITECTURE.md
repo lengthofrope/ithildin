@@ -22,19 +22,46 @@ The map of this system. Manual prose explains intent and trade-offs; fenced auto
 ## Overview
 
 <!-- anvil:auto-start:overview -->
-{{Cartographer fills this on /anvil map update-docs.}}
+Laravel 13 on PHP 8.5 (FrankenPHP in Docker Compose), organised as a layered monolith: thin HTTP controllers and console commands delegate to small domain services grouped per concern under `app/`, with Eloquent models for PostgreSQL and one Neo4j connection for the graph. Ten modules: three domain modules (`Realms`, `Security`, `Backups`), the delivery layers (`Http`, `Console`, `View`), and infrastructure (`Models`, `Graph`, `Health`, `Providers`). The frontend is server-rendered Blade with TypeScript and SCSS built by Vite into a PWA shell.
 <!-- anvil:auto-end -->
 
 ## Modules
 
 <!-- anvil:auto-start:modules -->
-{{Cartographer fills this on /anvil map update-docs.}}
+| Module | Responsibility | Exports |
+|--------|----------------|---------|
+| Backups | Encrypts, writes, prunes and restores PostgreSQL and Neo4j backups under `BACKUP_KEY`. | 25 |
+| Console | Artisan commands for creating the first global admin, backing up and restoring. | 6 |
+| Graph | Opens the Neo4j connection from config. | 4 |
+| Health | Checks PostgreSQL, Redis and Neo4j for the `/up` endpoint. | 3 |
+| Http | Controllers and middleware for sign-in, the second step, Account › Security, realm admin, the realm switch and the PWA manifest and service worker. | 70 |
+| Models | Eloquent models for users, realms, memberships, recovery codes, trusted devices and WebAuthn credentials. | 13 |
+| Providers | Registers the Neo4j connection, the health check and the realm switcher view composer. | 3 |
+| Realms | Realm creation and renaming, memberships with one default per user, and resolving and switching the active realm. | 20 |
+| Security | Password check, login throttling, the pending second step, TOTP, recovery codes, WebAuthn, trusted devices and sign-in completion. | 46 |
+| View | Feeds the realm switcher with the user's realms. | 3 |
 <!-- anvil:auto-end -->
 
 ## Module dependencies
 
 <!-- anvil:auto-start:dependencies -->
-{{Cartographer fills this on /anvil map update-docs.}}
+```mermaid
+graph LR
+  Backups --> Graph
+  Console --> Backups
+  Console --> Models
+  Health --> Graph
+  Http --> Models
+  Http --> Realms
+  Http --> Security
+  Models --> Realms
+  Providers --> Graph
+  Providers --> Health
+  Providers --> View
+  Realms --> Models
+  Security --> Models
+  View --> Realms
+```
 <!-- anvil:auto-end -->
 
 ---
