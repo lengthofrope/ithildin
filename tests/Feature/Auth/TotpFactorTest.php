@@ -84,3 +84,10 @@ it('resets a confirmed secret to a new one that needs its own confirmation', fun
         ->and(app(SecondFactors::class)->hasConfirmed($user->refresh()))->toBeFalse()
         ->and(app(TotpFactor::class)->confirm($user, totpCode($newSecret)))->toBeTrue();
 });
+
+it('keeps the secret out of the serialised user', function () {
+    $user = User::factory()->create();
+    app(TotpFactor::class)->setUp($user);
+
+    expect($user->refresh()->toArray())->not->toHaveKey('totp_secret');
+});
