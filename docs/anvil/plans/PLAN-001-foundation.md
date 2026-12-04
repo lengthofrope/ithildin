@@ -155,7 +155,7 @@ sequenceDiagram
 - **Ralph:** yes
 - **PRD criteria:** 5, 6, 11
 - **Specs:**
-  - [ ] `GET /register` and `POST /register` return 404.
+  - [x] `GET /register` and `POST /register` return 404.
   - [ ] Wrong password and unknown username return the same validation message and both count as a failed attempt.
   - [ ] After 5 failures within a minute for one IP, or for one username from different IPs, further attempts (also correct ones) are rejected until the lockout period in `config/ithildin.php` has passed.
   - [ ] A correct password for a user with a confirmed factor leaves the user unauthenticated, stores a pending second step that expires after 10 minutes, and redirects to `/login/verify`.
@@ -258,6 +258,7 @@ Security-sensitive work (sign-in, factors, backups) and a foundation every later
 | 9 | 2 | Where does the "may this user be in this realm" rule live, and who switches? | `App\Realms\RealmAccess::allows` (global admin or membership) is the one rule; `App\Realms\ActiveRealmSwitcher::switch` uses it, throws `AuthorizationException` and persists `active_realm_id`. The next spec's active-realm resolution reuses `RealmAccess`. | One place for the rule (DRY); rejected: duplicating the check in the resolver. | detail | Builder | |
 | 10 | 2 | Where does active-realm resolution live, and what does it return without any realm? | `App\Realms\ActiveRealmResolver::resolve(User): ?Realm` returns the active realm when `RealmAccess` still allows it, otherwise the default membership's realm, otherwise `null` (user without membership, also a global admin without active or default realm). It only reads and never rewrites `active_realm_id`; a deleted realm is nulled by the foreign key and falls back the same way. | Keeps resolution side-effect free; rejected: persisting the fallback or throwing for users without a realm. | detail | Builder | |
 | 11 | 2 | How does create-admin validate and report? | Laravel `Validator` (username required, unique, max 255; password min 12, confirmed); errors are printed and the command exits `FAILURE`; the password is never echoed; `make create-admin` (`FORCE=1`) wraps it. | Reuses framework validation; rejected: re-prompting loops. | detail | Builder | |
+| 12 | 3 | How is "no registration" enforced, and what happens to the password reset broker? | No registration route is defined, so the framework's 404 already holds; `tests/Feature/Auth/RegistrationTest.php` is a regression guard (verified to fail when a `/register` route is added). `config/auth.php` drops `defaults.passwords` and the `passwords` broker, which pointed at the dropped `password_reset_tokens` table (decision 4). | No code to write, only a guard; flagged by the Phase 2 review; rejected: keeping a broker for a table that does not exist. | detail | Builder | |
 
 ## Amendment Log
 
