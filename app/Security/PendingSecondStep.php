@@ -24,13 +24,29 @@ class PendingSecondStep
 
     /**
      * Store the pending second step for the user, replacing any earlier one.
+     *
+     * @param bool $setupRequired whether the user must set up a second factor before the second step
      */
-    public function start(User $user): void
+    public function start(User $user, bool $setupRequired = false): void
     {
         $this->session->put(self::SESSION_KEY, [
             'user_id' => $user->getKey(),
             'expires_at' => now()->addMinutes(self::LIFETIME_MINUTES)->getTimestamp(),
+            'setup_required' => $setupRequired,
         ]);
+    }
+
+    /**
+     * Tell whether the pending second step was started for a user who must set up a second factor first;
+     * false when there is no unexpired pending second step.
+     */
+    public function setupRequired(): bool
+    {
+        if ($this->user() === null) {
+            return false;
+        }
+
+        return (bool) ($this->session->get(self::SESSION_KEY)['setup_required'] ?? false);
     }
 
     /**

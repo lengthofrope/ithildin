@@ -71,6 +71,12 @@ class LoginController extends Controller
             return redirect()->route('login.verify');
         }
 
+        if ($user->is_global_admin) {
+            $this->pendingSecondStep->start($user, setupRequired: true);
+
+            return redirect()->route('login.setup');
+        }
+
         $this->pendingSecondStep->clear();
         Auth::login($user);
 
