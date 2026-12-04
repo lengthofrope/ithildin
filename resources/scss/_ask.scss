@@ -12,6 +12,15 @@
         gap: var(--space-3);
     }
 
+    &__status {
+        margin: 0;
+        color: var(--text-body);
+
+        &:empty {
+            display: none;
+        }
+    }
+
     &__state,
     &__answer {
         max-width: 40rem;

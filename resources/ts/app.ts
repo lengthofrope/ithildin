@@ -1,3 +1,4 @@
+import { AskForm } from './ask/AskForm';
 import { SecurityKeyRemoval } from './auth/SecurityKeyRemoval';
 import { SecurityKeySignIn } from './auth/SecurityKeySignIn';
 import { SecurityKeySetup } from './auth/SecurityKeySetup';
@@ -35,4 +36,8 @@ document.querySelectorAll<HTMLFormElement>('[data-capture-form]').forEach((form)
         uuid: () => window.crypto.randomUUID(),
         now: () => Date.now(),
     }).bind();
+});
+
+document.querySelectorAll<HTMLFormElement>('.ask__form').forEach((form) => {
+    new AskForm(form).bind();
 });
