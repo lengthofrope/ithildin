@@ -103,3 +103,28 @@ it('rejects an assertion of a removed, foreign or unanswered credential, keeps t
         ->and(app(LoginThrottle::class)->usernameFailures('pippin'))->toBe($failures)
         ->and(app(LoginThrottle::class)->ipFailures('127.0.0.1'))->toBe($failures);
 })->with(['removed key', 'key of another user', 'reused challenge', 'other challenge', 'phishing origin']);
+
+it('rejects even a valid assertion during a lockout without counting it', function () {
+    $authenticator = pendingWebAuthnSecondStep();
+
+    foreach (range(1, 5) as $attempt) {
+        $options = $this->postJson('/login/verify/webauthn/options')->json();
+        $this->postJson('/login/verify/webauthn', ['credential' => (new FakeAuthenticator())->assert($options)]);
+    }
+
+    $options = $this->postJson('/login/verify/webauthn/options')->json();
+    $this->postJson('/login/verify/webauthn', ['credential' => $authenticator->assert($options)])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('credential');
+
+    $this->assertGuest();
+    expect(app(LoginThrottle::class)->usernameFailures('pippin'))->toBe(5)
+        ->and(WebAuthnCredential::sole()->last_used_at)->toBeNull();
+});
+
+it('answers a visitor without a pending password step with 401 and no challenge', function (string $uri) {
+    $this->postJson($uri, ['credential' => ['id' => 'x']])->assertUnauthorized()->assertJson(['redirect' => route('login')]);
+
+    $this->assertGuest();
+    expect(session()->has(WebAuthnFactor::ASSERTION_SESSION_KEY))->toBeFalse();
+})->with(['/login/verify/webauthn/options', '/login/verify/webauthn']);
