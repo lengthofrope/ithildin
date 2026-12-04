@@ -213,7 +213,7 @@ sequenceDiagram
 - **PRD criteria:** 8, 9, 10, 11, 12
 - **Specs:**
   - [x] `PermissionFilter` renders a Cypher condition with parameters for a chunk alias (realm, visibility, author, global admin) that matches the Eloquent rule, and a match-nothing condition for a realm the user may not be in.
-  - [ ] `NoteSearch` returns the top-k notes in the active realm by exact cosine similarity over permitted chunks of the realm's current embeddings model (best chunk per note, threshold applied), with score and chunk; ADR for exact search instead of a vector index.
+  - [x] `NoteSearch` returns the top-k notes in the active realm by exact cosine similarity over permitted chunks of the realm's current embeddings model (best chunk per note, threshold applied), with score and chunk; ADR for exact search instead of a vector index.
   - [ ] Realm isolation: a realm B note with exactly the question's text is never returned in realm A, also when realm A has no other notes.
   - [ ] Private notes: another user's private note that matches best is not returned; its author and a global admin do get it.
   - [ ] Chunks embedded with a model other than the realm's current one are ignored.
@@ -327,6 +327,10 @@ Every phase builds on the previous ones (notes → embeddings → search → Ask
 | 37 | 3 | Phase check: recent notes stale after a JS save; status region announces every keystroke; no `maxlength` | Fix specs: refresh the recent notes section after a round that saved a note, announce the draft message once, `maxlength` from `NoteCapture::MAX_LENGTH` | Phase goal is a usable capture screen; an over-long note was cleared and refused after sync | detail | Oracle | |
 | 38 | 3 | Phase check: refused notes are listed but cannot be acted on | Fix spec: "Not saved" heading, Edit (back into the textarea and draft) and Dismiss per refused note | A refused note's text was otherwise stuck on the device; adds behaviour beyond the phase goal | scope | Oracle | |
 | 39 | 5 | Cypher permission API | `PermissionFilter::cypher(User, Realm, alias): CypherCondition` (parenthesised `where` plus `parameters` prefixed `permission_`); match-nothing is `(false)`; an alias that is not a plain identifier throws `InvalidArgumentException` | The alias is written into the query text, so it must not carry Cypher; prefixed parameters avoid clashes with the caller's | detail | Builder | |
+| 40 | 5 | `NoteSearch` API | `search(User, Realm, question, ?k): list<NoteHit>` embeds the question itself (`embedQuery`, the realm's embeddings client, whose model is the current one); `NoteHit(noteId, score, chunkPosition, chunkStart, chunkLength)` | The search owns which model is current, so the vector and the model filter can never disagree; `RagAnswerer` reads the text by note id through `PermissionFilter` | detail | Builder | [ADR-009](../adrs/ADR-009-exact-cosine-search-instead-of-a-vector-index.md) |
+| 41 | 5 | Score scale | Plain cosine (-1 to 1): Neo4j's `vector.similarity.cosine` gives `(1 + cos) / 2`, converted back with `2s - 1` | The threshold and the score mean what their name says; rejected keeping Neo4j's scale, where unrelated text scores 0.5 | detail | Builder | [ADR-009](../adrs/ADR-009-exact-cosine-search-instead-of-a-vector-index.md) |
+| 42 | 5 | Retrieval config | `ithildin.retrieval.top_k` 5 and `min_similarity` 0.5, no env overrides | Plan names the `retrieval` section; 0.5 is a starting point that the eval set tunes | detail | Builder | |
+| 43 | 5 | Result order | Score descending, then note id and chunk position ascending | Equal scores give the same order every time, which the rebuild spec relies on | detail | Builder | |
 
 ## Amendment Log
 
