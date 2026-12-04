@@ -12,6 +12,10 @@ make models
 
 `docker compose exec ollama ollama list` shows what is pulled. `make gpu` checks that Ollama sees the GPU.
 
+## Answer time and timeouts
+
+Ollama keeps a model loaded for `OLLAMA_KEEP_ALIVE` (default `30m` in `compose.yaml`; Ollama's own default is 5 minutes). The first question after that loads the embeddings and query models onto the GPU again, which can take tens of seconds; `docker compose exec ollama ollama ps` shows what is loaded. The app waits up to `OLLAMA_TIMEOUT` seconds (default 120) for a model and then shows "Could not answer". A question makes two model calls (embeddings and chat), so web requests may run for 300 seconds (`php_ini max_execution_time` in `docker/app/Caddyfile`); keep that above twice `OLLAMA_TIMEOUT`, or PHP stops the request with a fatal error before the app can show "Could not answer"; commands and queue workers have no PHP time limit.
+
 ## Rebuild the note graph
 
 ```sh
