@@ -220,12 +220,12 @@ sequenceDiagram
 - **Depends on:** Phase 1, 2
 - **PRD criteria:** 14
 - **Specs:**
-  - [ ] Encryption round-trips a stream with `BACKUP_KEY`; decrypting with another key or a truncated file fails and yields no output.
-  - [ ] `ithildin:backup` writes `{timestamp}-postgres.dump.enc` and `{timestamp}-neo4j.cypher.enc` to the backups disk; when Neo4j is unreachable it fails and leaves no partial file.
-  - [ ] The backup is scheduled nightly at 03:00 and old backups beyond the retention in `config/ithildin.php` are removed.
-  - [ ] `ithildin:restore {timestamp}` restores both into empty databases; it refuses non-empty targets unless `--force`; a round-trip test (seed, backup, wipe, restore) yields the same row and node counts against the test databases.
-  - [ ] `Makefile` targets `backup` and `restore` (`TS=`), listed in `CLAUDE.md`.
-  - [ ] `docs/operations/backup-restore.md` documents key handling, the restore procedure and the restore drill log; the drill is executed once on the dev stack (manual).
+  - [x] Encryption round-trips a stream with `BACKUP_KEY`; decrypting with another key or a truncated file fails and yields no output.
+  - [x] `ithildin:backup` writes `{timestamp}-postgres.dump.enc` and `{timestamp}-neo4j.cypher.enc` to the backups disk; when Neo4j is unreachable it fails and leaves no partial file.
+  - [x] The backup is scheduled nightly at 03:00 and old backups beyond the retention in `config/ithildin.php` are removed.
+  - [x] `ithildin:restore {timestamp}` restores both into empty databases; it refuses non-empty targets unless `--force`; a round-trip test (seed, backup, wipe, restore) yields the same row and node counts against the test databases.
+  - [x] `Makefile` targets `backup` and `restore` (`TS=`), listed in `CLAUDE.md`.
+  - [x] `docs/operations/backup-restore.md` documents key handling, the restore procedure and the restore drill log; the drill is executed once on the dev stack (manual).
 - **Files:** `app/Backups/`, `app/Console/Commands/BackupCommand.php`, `app/Console/Commands/RestoreCommand.php`, `routes/console.php`, `config/ithildin.php`, `config/filesystems.php`, `tests/Feature/Backups/`, `docs/operations/backup-restore.md`, `Makefile`, `CLAUDE.md`
 
 ## Parallelization
@@ -301,6 +301,13 @@ Security-sensitive work (sign-in, factors, backups) and a foundation every later
 | 42 | 5 | How are the design tokens reused? | The token variables are copied into `resources/scss/_tokens.scss` with px converted to rem, and the fonts into `resources/fonts`, instead of importing `docs/design/theme.css`. | That file uses px and relative font paths, which conflict with the rem-only rule; rejected: importing it directly. The copy is kept in sync by hand. | detail | Builder | |
 | 43 | 5 | Do the auth views use the shell? | Not yet: the Phase 3 and 4 views keep their bare HTML; Phase 6 makes them extend `layouts.app`. | Phase 6 owns the designed screens; rejected: restyling them in Phase 5. | detail | Builder | |
 | 44 | 7 | A fresh `backups` named volume is root-owned, so `ithildin:backup` cannot write to it as uid 1000; may Phase 7 change `docker/app/Dockerfile` (outside its Files)? | Yes: `install -d -o ${UID} -g ${GID} /backups` joins the existing `RUN groupadd ... && chown` step before `USER ithildin`; nothing else in the Dockerfile changes. Existing installs get a one-time, non-destructive `docker compose run --rm --user root app chown 1000:1000 /backups`, documented in `docs/operations/backup-restore.md` and used on the dev stack before the drill. Phase 7 also corrects `docs/operations/setup.md`: the Backups tests wipe the shared `neo4j-test`, so Neo4j-touching tests must not run in parallel lanes. | Same pattern as `/config/caddy` and `/data/caddy`, and Docker seeds a new volume with the image directory's ownership, so the nightly job works on fresh installs; rejected: a root init container in compose (extra service and root execution), a runbook-only chown (fresh installs broken) and `docker volume rm` (irreversible if it ever holds backups). | scope | Oracle | |
+| 45 | 7 | Which Neo4j export format does the backup use? | APOC `apoc.export.cypher.all(null, {stream: true, format: 'plain'})` with default UNWIND batching, replayed statement by statement on restore. | Handles nodes without unique ids via the UNIQUE IMPORT LABEL and fits ADR-003; verified against `neo4j-test`; rejected: a hand-written exporter. | detail | Builder | |
+| 46 | 7 | Which PostgreSQL dump format? | `pg_dump` custom format with `--no-owner`; restore with `pg_restore --no-owner --exit-on-error`. | Portable across roles and fails loudly; rejected: plain SQL dumps. | detail | Builder | |
+| 47 | 7 | What does `ithildin:restore --force` clear first? | PostgreSQL: `Schema::dropAllTables()`; Neo4j: delete all nodes, drop constraints and non-lookup indexes; then restore. | The result equals the backup; rejected: restoring on top of existing data. | detail | Builder | |
+| 48 | 7 | In which order does restore work? | Both files are decrypted before any database is touched. | A wrong key or damaged file changes nothing; rejected: decrypting per database. | detail | Builder | |
+| 49 | 7 | How is retention judged? | By the timestamp in the file name, only for files matching the backup name pattern; `BACKUP_RETENTION_DAYS` defaults to 14; pruning runs only after a successful backup. | Independent of file mtime and leaves other files alone; rejected: mtime-based pruning. | detail | Builder | |
+| 50 | 7 | Which disk and config keys? | Filesystem disk `backups` (root `BACKUP_PATH`, default the backups volume mount) and `config('ithildin.backups')` with `disk`, `key` and `retention_days`. | Follows the existing `config/ithildin.php`; rejected: hard-coded paths. | detail | Builder | |
+| 51 | 7 | How do the backup tests isolate themselves? | A temp dir as the backups disk, and `migrate:fresh` around the round-trip tests instead of `RefreshDatabase`, because `pg_dump` needs committed data. They wipe the shared `neo4j-test` (see decision 44). | A transaction-wrapped test cannot be dumped; rejected: `RefreshDatabase` for these tests. | detail | Builder | |
 
 ## Amendment Log
 
