@@ -74,3 +74,22 @@ it('lets the same chunks through as the Eloquent rule lets notes through', funct
     expect($eloquent)->not->toBe([])
         ->and(cypherVisibleNoteIds($user, $scene['realm']))->toBe($eloquent);
 })->with(['member', 'other', 'admin']);
+
+it('matches no chunk for a user who may not be in the realm', function () {
+    $scene = permissionScene();
+
+    expect(cypherVisibleNoteIds(User::factory()->create(), $scene['realm']))->toBe([]);
+});
+
+it('applies the condition to the alias it is given', function () {
+    $scene = permissionScene();
+
+    expect(cypherVisibleNoteIds($scene['member'], $scene['realm'], 'k'))
+        ->toBe(cypherVisibleNoteIds($scene['member'], $scene['realm']));
+});
+
+it('refuses an alias that is not a plain identifier', function () {
+    $scene = permissionScene();
+
+    app(PermissionFilter::class)->cypher($scene['member'], $scene['realm'], 'chunk) OR (true');
+})->throws(InvalidArgumentException::class);

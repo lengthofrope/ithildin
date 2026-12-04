@@ -48,9 +48,15 @@ class PermissionFilter
 
     /**
      * The same rule as a Cypher condition on a node alias that carries `realm_id`, `visibility` and `author_id`, such as a note chunk.
+     *
+     * @throws \InvalidArgumentException when the alias is not a plain identifier, since it is written into the query text
      */
     public function cypher(User $user, Realm $realm, string $alias): CypherCondition
     {
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $alias) !== 1) {
+            throw new \InvalidArgumentException("Invalid Cypher alias [{$alias}].");
+        }
+
         if (! $this->access->allows($user, $realm)) {
             return new CypherCondition('(false)', []);
         }
