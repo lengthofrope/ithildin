@@ -4,6 +4,7 @@ namespace App\Invitations;
 
 use App\Models\Invitation;
 use App\Models\Realm;
+use App\Models\RealmMembership;
 use App\Models\User;
 use App\Realms\MembershipAction;
 use App\Realms\MembershipLog;
@@ -47,27 +48,24 @@ class Invitations
      */
     public function create(User $actor, Realm $realm, RealmRole $role, string $name, ?string $relation): string
     {
-        if (! $this->access->mayManageMembers($actor, $realm)) {
-            throw new AuthorizationException('You may not invite people to this realm.');
-        }
+        $this->authoriseInviting($actor, $realm);
 
-        $token = Str::random(self::TOKEN_LENGTH);
+        return $this->issue($actor, $realm, $role, $name, $relation, null);
+    }
 
-        DB::transaction(function () use ($actor, $realm, $role, $name, $relation, $token): void {
-            $invitation = Invitation::create([
-                'realm_id' => $realm->id,
-                'role' => $role,
-                'name' => $name,
-                'relation' => $relation,
-                'inviter_id' => $actor->id,
-                'token_hash' => $this->hash($token),
-                'expires_at' => now()->addDays(self::VALID_DAYS),
-            ]);
+    /**
+     * Invite a subject-only member of the realm to sign in with a role, named and related as their membership says, log it,
+     * and return the plain token; accepting gives that same user credentials.
+     *
+     * @throws AuthorizationException when the actor may not manage the members of the realm
+     */
+    public function createForSubject(User $actor, User $subject, Realm $realm, RealmRole $role): string
+    {
+        $this->authoriseInviting($actor, $realm);
 
-            $this->log->record($realm, $actor, MembershipAction::Invited, null, null, $role, $invitation);
-        });
+        $membership = RealmMembership::where('user_id', $subject->id)->where('realm_id', $realm->id)->first();
 
-        return $token;
+        return $this->issue($actor, $realm, $role, $subject->name, $membership?->relation, $subject);
     }
 
     /**
@@ -151,6 +149,43 @@ class Invitations
 
             return $user;
         });
+    }
+
+    /**
+     * Allow only the realm's admins and global admins to invite people to it.
+     *
+     * @throws AuthorizationException when the actor may not manage the members of the realm
+     */
+    private function authoriseInviting(User $actor, Realm $realm): void
+    {
+        if (! $this->access->mayManageMembers($actor, $realm)) {
+            throw new AuthorizationException('You may not invite people to this realm.');
+        }
+    }
+
+    /**
+     * Store an invitation under the hash of a new token, log it, and return the plain token.
+     */
+    private function issue(User $actor, Realm $realm, RealmRole $role, string $name, ?string $relation, ?User $subject): string
+    {
+        $token = Str::random(self::TOKEN_LENGTH);
+
+        DB::transaction(function () use ($actor, $realm, $role, $name, $relation, $subject, $token): void {
+            $invitation = Invitation::create([
+                'realm_id' => $realm->id,
+                'role' => $role,
+                'name' => $name,
+                'relation' => $relation,
+                'subject_id' => $subject?->id,
+                'inviter_id' => $actor->id,
+                'token_hash' => $this->hash($token),
+                'expires_at' => now()->addDays(self::VALID_DAYS),
+            ]);
+
+            $this->log->record($realm, $actor, MembershipAction::Invited, $subject, null, $role, $invitation);
+        });
+
+        return $token;
     }
 
     /**
