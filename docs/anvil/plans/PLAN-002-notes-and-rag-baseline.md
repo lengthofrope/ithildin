@@ -159,6 +159,7 @@ sequenceDiagram
   - [x] `OllamaDriver` chat: `POST {base}/api/chat` with model, messages, `stream: false` and an optional JSON schema `format`, returns the message content; a timeout raises `ModelTimeout`, a non-2xx response `ModelHttpError` with status, a missing message `ModelResponseInvalid`.
   - [x] Every call through a factory client writes exactly one `model_calls` row (realm, role, provider, model, duration in ms, success, error class and message on failure) and rethrows failures unchanged.
   - [x] In the test suite `DriverRegistry` resolves every driver to `Tests\Support\FakeModelDriver` (deterministic token-hash embeddings of the model's dimension, scripted or failing chat replies) and stray HTTP requests fail the test; driver tests can still build the real `OllamaDriver`.
+  - [ ] `ModelCallLog::record()` never lets a failing log write change the call's outcome: the insert runs inside `DB::transaction()` (a savepoint when nested), a write failure goes to `report()` and is swallowed, a successful result is still returned and a model failure is rethrown unchanged; tested by forcing the insert to fail (FK on an unknown realm id), with `Exceptions::fake()`, and inside an outer transaction a later query still succeeds.
 - **Files:** `database/migrations/2026_12_04_200000_create_model_provider_tables.php`, `database/migrations/2026_12_04_200001_seed_ollama_local_provider.php`, `app/Models/ModelProvider.php`, `app/Models/ProviderModel.php`, `app/Models/ModelRoleDefault.php`, `app/Models/RealmModelSetting.php`, `app/Models/ModelCall.php`, `app/ModelProviders/`, `app/Providers/AppServiceProvider.php`, `config/ithildin.php`, `tests/Support/FakeModelDriver.php`, `tests/TestCase.php`, `tests/Feature/ModelProviders/`
 
 ### Phase 3: Capture screen and offline capture
@@ -294,6 +295,7 @@ Every phase builds on the previous ones (notes → embeddings → search → Ask
 | 16 | 2 | `DataLocation` enum | `local`, `eu`, `us` on `model_providers.data_location` | Values from the briefing | detail | Builder | |
 | 17 | 2 | Fake driver and registry in tests | `FakeModelDriver` records requests, `failEmbeddingsWith()`, unscripted chat throws; `TestCase::fakeModels()`; `DriverRegistry::names()` maps every driver to the fake | Phases 4 and 5 need failing embeddings and a no-chat check; covers future drivers | detail | Builder | |
 | 18 | 2 | Provider records in tests | Created directly, no model factories | `database/factories/` was outside the phase's files | detail | Builder | |
+| 19 | 2 | Wave 1 review: override fallback, log-write masking, model_calls FKs, immutability outside Eloquent | Keep the fallback for every role (BL-006 for the admin warning); fix spec for `ModelCallLog::record()`; keep restrict FKs (disable only); keep the Eloquent guard (BL-007 for a trigger) | PRD-007 prescribes the fallback and the local-only guard; the log bug breaks Phase 2's "rethrows unchanged" contract. Rejected: refusing embeddings fallback, which turns a model switch into an outage | detail | Oracle | |
 
 ## Amendment Log
 
