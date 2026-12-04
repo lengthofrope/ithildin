@@ -8,6 +8,7 @@ use App\Security\PasswordVerifier;
 use App\Security\PendingSecondStep;
 use App\Security\SecondFactors;
 use App\Security\SignInCompletion;
+use App\Security\TrustedDevices;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -24,6 +25,7 @@ class LoginController extends Controller
      * @param SecondFactors $factors tells whether the user must pass a second step
      * @param PendingSecondStep $pendingSecondStep holds the user between the password step and the second step
      * @param SignInCompletion $signInCompletion logs in a user who needs no second step
+     * @param TrustedDevices $trustedDevices tells whether the device lets the user skip the second step
      */
     public function __construct(
         private readonly PasswordVerifier $verifier,
@@ -31,6 +33,7 @@ class LoginController extends Controller
         private readonly SecondFactors $factors,
         private readonly PendingSecondStep $pendingSecondStep,
         private readonly SignInCompletion $signInCompletion,
+        private readonly TrustedDevices $trustedDevices,
     ) {
     }
 
@@ -67,7 +70,7 @@ class LoginController extends Controller
 
         $request->session()->regenerate();
 
-        if ($this->factors->hasConfirmed($user)) {
+        if ($this->factors->hasConfirmed($user) && ! $this->trustedDevices->isTrusted($user, $request)) {
             $this->pendingSecondStep->start($user);
 
             return redirect()->route('login.verify');

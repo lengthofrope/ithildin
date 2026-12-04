@@ -4,6 +4,7 @@ namespace App\Security;
 
 use App\Models\TrustedDevice;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Str;
 
@@ -32,6 +33,20 @@ class TrustedDevices
         ]);
 
         Cookie::queue(Cookie::make(self::COOKIE, $token, (int) now()->diffInMinutes($expiresAt)));
+    }
+
+    /**
+     * Tell whether the request comes from a device the user trusted.
+     */
+    public function isTrusted(User $user, Request $request): bool
+    {
+        $token = $request->cookie(self::COOKIE);
+
+        if (! is_string($token) || $token === '') {
+            return false;
+        }
+
+        return TrustedDevice::query()->where('token_hash', $this->hash($token))->exists();
     }
 
     /**

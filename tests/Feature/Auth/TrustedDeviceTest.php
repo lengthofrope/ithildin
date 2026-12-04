@@ -2,6 +2,7 @@
 
 use App\Models\TrustedDevice;
 use App\Models\User;
+use App\Security\PendingSecondStep;
 use App\Security\TotpFactor;
 use App\Security\TrustedDevices;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -49,4 +50,31 @@ it('sets no trusted-device cookie and stores no token when the device is not tru
         ->assertCookieMissing(TrustedDevices::COOKIE);
 
     expect(TrustedDevice::count())->toBe(0);
+});
+
+/**
+ * Pass both steps for the user, trusting the device, sign out and return the token of the trusted-device cookie.
+ */
+function trustedDeviceToken(string $username, string $secret): string
+{
+    test()->post('/login', ['username' => $username, 'password' => 'password']);
+    $token = test()->post('/login/verify/totp', ['code' => totpCode($secret), 'trust_device' => '1'])
+        ->getCookie(TrustedDevices::COOKIE)
+        ->getValue();
+    test()->post('/logout');
+
+    return $token;
+}
+
+it('skips the second step on the next sign-in with a valid trusted-device cookie', function () {
+    $token = trustedDeviceToken('sam', userWithTotp('sam'));
+    $sessionId = session()->getId();
+
+    $this->withCookie(TrustedDevices::COOKIE, $token)
+        ->post('/login', ['username' => 'sam', 'password' => 'password'])
+        ->assertRedirect('/');
+
+    $this->assertAuthenticatedAs(User::firstWhere('username', 'sam'));
+    expect(session()->has(PendingSecondStep::SESSION_KEY))->toBeFalse()
+        ->and(session()->getId())->not->toBe($sessionId);
 });
