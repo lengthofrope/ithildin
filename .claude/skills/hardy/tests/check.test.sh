@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+#
+# Tests for scripts/check.sh: the deterministic checks the Hardy session runs
+# around every Ralph subagent, so loop control never depends on LLM judgement.
+
+setup() {
+    source "$HARDY_DIR/scripts/lib.sh"
+    WORK=$(mktemp -d)
+    trap 'rm -rf "$WORK"' EXIT
+    REPO="$WORK/repo"
+    mkdir -p "$REPO/docs/anvil/plans"
+    cp "$TESTS_DIR/fixtures/PLAN-001-sample.md" "$REPO/docs/anvil/plans/"
+    PLAN="docs/anvil/plans/PLAN-001-sample.md"
+    RUN_DIR="$REPO/docs/anvil/.private/runs/PLAN-001-sample"
+    CHECK="$HARDY_DIR/scripts/check.sh"
+    cd "$REPO"
+    git init -q -b develop
+    git config user.name "Test Author"
+    git config user.email "test@example.invalid"
+    git add . && git commit -q -m "Initial"
+}
+
+# Runs check.sh, capturing combined output in $OUT and the exit code in $CODE.
+check() {
+    set +e
+    OUT=$("$CHECK" "$@" 2>&1)
+    CODE=$?
+    set -e
+}
+
+# Checks off the first open spec and commits, like a successful builder.
+build_one_spec() {
+    awk '/^## / { inside = ($0 ~ /^## Implementation Phases/) }
+         inside && !done && /^[[:space:]]*- \[ \]/ { sub(/- \[ \]/, "- [x]"); done = 1 }
+         { print }' "$PLAN" > "$PLAN.tmp" && mv "$PLAN.tmp" "$PLAN"
+    git commit -q -am "Build spec"
+}
+
+test_preflight_accepts_an_approved_or_in_progress_plan_on_a_clean_tree() {
+    check preflight "$PLAN"
+    assert_eq "0" "$CODE" "In Progress on a clean tree is ready. Output: $OUT"
+    sed -i 's/\*\*Status:\*\* In Progress/**Status:** Approved/' "$PLAN" && git commit -q -am "Approve"
+    check preflight "$PLAN"
+    assert_eq "0" "$CODE" "Approved on a clean tree is ready. Output: $OUT"
+}
+
+test_preflight_rejects_a_draft_plan() {
+    sed -i 's/\*\*Status:\*\* In Progress/**Status:** Draft/' "$PLAN" && git commit -q -am "Draft"
+    check preflight "$PLAN"
+    assert_eq "2" "$CODE" "A Draft plan has not been approved and must not be built"
+    assert_contains "$OUT" "Draft" "The message names the actual status"
+}
+
+test_preflight_rejects_a_dirty_tree() {
+    echo "local change" > notes.txt
+    check preflight "$PLAN"
+    assert_eq "2" "$CODE" "Uncommitted work of the user must never end up in Hardy commits"
+}
+
+test_next_describes_the_first_open_spec_with_model_and_ralph_flag() {
+    check next "$PLAN"
+    assert_eq "0" "$CODE" "An open spec exists"
+    assert_eq $'1\t2\thaiku\tyes\tSecond spec in phase one & friends' "$OUT" \
+        "next prints phase, position, model, ralph flag and text"
+}
+
+test_next_exits_one_when_every_spec_is_done() {
+    sed -i 's/- \[ \]/- [x]/' "$PLAN"
+    check next "$PLAN"
+    assert_eq "1" "$CODE" "Nothing open must exit 1 so the loop ends"
+    assert_eq "" "$OUT" "Nothing open prints nothing"
+}
+
+test_verify_reports_done_when_a_commit_checks_off_a_spec() {
+    local snapshot
+    snapshot=$("$CHECK" snapshot "$PLAN")
+    build_one_spec
+    check verify "$PLAN" $snapshot
+    assert_eq "0" "$CODE" "Committed and checked off is done. Output: $OUT"
+    assert_eq "done" "$OUT" "verify prints done"
+}
+
+test_verify_reports_no_progress_when_nothing_was_committed() {
+    local snapshot
+    snapshot=$("$CHECK" snapshot "$PLAN")
+    check verify "$PLAN" $snapshot
+    assert_eq "1" "$CODE" "A builder that claims done without a commit has not finished"
+    assert_eq "no-progress" "$OUT" "verify prints no-progress"
+}
+
+test_verify_reports_no_progress_when_a_commit_does_not_check_off_the_spec() {
+    local snapshot
+    snapshot=$("$CHECK" snapshot "$PLAN")
+    echo "code" > feature.php && git add feature.php && git commit -q -m "Code only"
+    check verify "$PLAN" $snapshot
+    assert_eq "1" "$CODE" "Code without checking off the spec is not a finished spec"
+}
+
+test_verify_reports_dirty_before_anything_else() {
+    local snapshot
+    snapshot=$("$CHECK" snapshot "$PLAN")
+    build_one_spec
+    echo "leftover" > leftover.txt
+    check verify "$PLAN" $snapshot
+    assert_eq "2" "$CODE" "Leftover changes must stop the loop even after a good commit"
+    assert_eq "dirty" "$OUT" "verify prints dirty"
+}
+
+test_prompt_renders_the_builder_prompt_for_the_next_spec() {
+    check prompt "$PLAN" "$RUN_DIR"
+    assert_eq "0" "$CODE" "Prompt renders. Output: $OUT"
+    assert_contains "$OUT" "Second spec in phase one & friends" "The spec text is carried verbatim"
+    assert_contains "$OUT" "$PLAN" "The plan is named"
+    assert_contains "$OUT" "$HARDY_DIR/templates" "The templates directory is named"
+    assert_not_contains "$OUT" "{{" "No placeholders are left"
+}
+
+test_init_run_keeps_the_run_directory_out_of_git_status() {
+    check init-run "$PLAN" "$RUN_DIR"
+    assert_eq "0" "$CODE" "init-run succeeds. Output: $OUT"
+    echo "log" > "$RUN_DIR/iteration-01.log"
+    assert_eq "" "$(git status --porcelain)" "Run logs inside the repository must never make the tree dirty"
+    assert_contains "$(cat "$RUN_DIR/summary.md")" "PLAN-001-sample" "The summary is started"
+}
+
+test_record_continues_after_done_and_logs_the_iteration() {
+    "$CHECK" init-run "$PLAN" "$RUN_DIR"
+    check record "$RUN_DIR" 1.2 "Second spec & friends" haiku done
+    assert_eq "continue" "$OUT" "A finished spec moves on to the next"
+    assert_contains "$(cat "$RUN_DIR/summary.md")" "| 1 | 1.2 | Second spec & friends | haiku | done |" \
+        "Each iteration is a row in the summary"
+}
+
+test_record_retries_after_a_question_without_counting_a_failure() {
+    "$CHECK" init-run "$PLAN" "$RUN_DIR"
+    check record "$RUN_DIR" 1.2 "Spec" haiku question --max-failures 1
+    assert_eq "retry" "$OUT" "After the Oracle answers, the same spec runs again"
+    check record "$RUN_DIR" 1.2 "Spec" haiku failed --max-failures 2
+    assert_eq "retry" "$OUT" "A question before must not count towards the failure limit"
+}
+
+test_record_hands_a_spec_to_the_session_after_repeated_failures() {
+    "$CHECK" init-run "$PLAN" "$RUN_DIR"
+    check record "$RUN_DIR" 1.2 "Spec" haiku failed --max-failures 2
+    assert_eq "retry" "$OUT" "The first failure gets a fresh retry"
+    check record "$RUN_DIR" 1.2 "Spec" haiku failed --max-failures 2
+    assert_eq "takeover" "$OUT" "The second failure hands the spec to the main session"
+}
+
+test_record_resets_the_failure_count_on_another_spec() {
+    "$CHECK" init-run "$PLAN" "$RUN_DIR"
+    "$CHECK" record "$RUN_DIR" 1.2 "Spec" haiku failed --max-failures 2 >/dev/null
+    check record "$RUN_DIR" 2.1 "Other" sonnet failed --max-failures 2
+    assert_eq "retry" "$OUT" "Failures on one spec must not count against the next"
+}
+
+test_record_stops_at_the_iteration_limit() {
+    "$CHECK" init-run "$PLAN" "$RUN_DIR"
+    "$CHECK" record "$RUN_DIR" 1.2 "Spec" haiku done --max-iterations 2 >/dev/null
+    check record "$RUN_DIR" 2.1 "Spec" sonnet done --max-iterations 2
+    assert_eq "stop" "$OUT" "The run ends once the iteration budget is spent"
+}
+
+test_init_run_resets_counters_for_a_new_run() {
+    "$CHECK" init-run "$PLAN" "$RUN_DIR"
+    "$CHECK" record "$RUN_DIR" 1.2 "Spec" haiku done --max-iterations 2 >/dev/null
+    "$CHECK" init-run "$PLAN" "$RUN_DIR"
+    check record "$RUN_DIR" 2.1 "Spec" sonnet done --max-iterations 2
+    assert_eq "continue" "$OUT" "A new run starts with a fresh iteration budget"
+}
+
+test_unknown_command_fails_with_usage() {
+    check frobnicate
+    assert_eq "2" "$CODE" "Unknown commands are rejected"
+    assert_contains "$OUT" "Usage:" "The usage is shown"
+}
+
+test_result_parses_the_result_line_of_a_report_file() {
+    printf 'work log\nHARDY_RESULT: question; which column?\n' > "$WORK/report.md"
+    check result "$WORK/report.md"
+    assert_eq "question" "$OUT" "Herdr reports are files; result reads their HARDY_RESULT line"
+}
+
+test_record_questions_between_failures_neither_count_nor_reset() {
+    "$CHECK" init-run "$PLAN" "$RUN_DIR"
+    "$CHECK" record "$RUN_DIR" 1.2 "Spec" haiku failed --max-failures 3 >/dev/null
+    "$CHECK" record "$RUN_DIR" 1.2 "Spec" haiku question --max-failures 3 >/dev/null
+    check record "$RUN_DIR" 1.2 "Spec" haiku failed --max-failures 3
+    assert_eq "retry" "$OUT" "Two failures with a question in between are two failures, not three"
+    check record "$RUN_DIR" 1.2 "Spec" haiku failed --max-failures 3
+    assert_eq "takeover" "$OUT" "The third real failure hands over, so a question did not reset the count"
+}
+
+test_oracle_prompt_carries_the_query_verbatim() {
+    printf 'ORACLE_QUERY\nQuestion: use & or \\1 in the column name?\n' > "$WORK/query.md"
+    check oracle-prompt "$PLAN" "$WORK/query.md"
+    assert_eq "0" "$CODE" "Oracle prompt renders. Output: $OUT"
+    assert_contains "$OUT" 'Question: use & or \1 in the column name?' "The builder's query is carried literally"
+    assert_contains "$OUT" "$PLAN" "The plan is named"
+    assert_not_contains "$OUT" "{{" "No placeholders are left"
+}
