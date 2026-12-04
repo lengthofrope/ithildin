@@ -1,0 +1,283 @@
+# PLAN-002: Notes and RAG baseline
+
+**Created:** 2026-12-04
+**Status:** Approved
+**Author:** Bas de Kort
+**PRDs:** PRD-002
+
+## PRD References
+
+| PRD | Title | Status |
+|-----|-------|--------|
+| [PRD-002](../prds/PRD-002-notes-and-rag-baseline.md) | Notes and RAG baseline | Approved |
+
+## Problem Statement
+
+PLAN-001 delivered the stack, sign-in and realms, but nothing can be captured or asked yet. PRD-002 (roadmap phase 1) adds immutable notes with offline capture, the single provider factory with the `ollama` driver, embeddings in Neo4j, the first version of the single permission filter, plain RAG with cited answers, and the eval harness whose first run becomes the baseline for every later phase.
+
+## Acceptance Criteria
+
+Derived one-to-one from PRD-002:
+
+1. Submitting text creates exactly one note in the active realm with author, visibility and `created_at`; empty or whitespace-only text is rejected (PRD 1).
+2. No route updates or deletes a note; the `Note` model refuses updates and deletes after creation (PRD 2).
+3. A note captured offline reaches the server after reconnecting; replaying the same sync request creates no second note (PRD 3).
+4. The factory returns the seeded "Ollama local" default for a realm without override, a realm override wins, and a role whose model lacks the capability throws a clear error (PRD 4).
+5. The `ollama` driver maps embedding and chat requests to the right Ollama HTTP calls and back; a timeout or non-2xx response becomes a typed exception (faked HTTP) (PRD 5).
+6. Every model call writes one log row with realm, role, provider, model, duration and success or failure (PRD 6).
+7. After capture a queued job writes the `Note` node with its embedded chunks and `realm_id`; a failing embedding call is retried and the notes list shows the note as failed after the last retry (PRD 7).
+8. `php artisan ithildin:rebuild-notes` recreates every `Note` node and embedding from PostgreSQL; the vector search returns the same top-k for a fixed question afterwards (PRD 8).
+9. A vector search in realm A never returns a realm B note, also when that note is the closest match (PRD 9).
+10. A `private` note is returned only to its author and to global admins, in search and in Ask citations (PRD 10).
+11. Ask returns an answer and the cited note ids; every cited id was retrieved and is visible to the caller (PRD 11).
+12. When nothing is retrieved above the similarity threshold, the query model is not called and the user sees that no matching notes were found (PRD 12).
+13. `php artisan ithildin:eval` loads the fixture notes into the eval realm, runs every question, prints recall@k per question type and stores the run with its answers; two runs give two comparable runs (PRD 13).
+14. The eval file holds 30 questions across the eight briefing question types, and a first run is stored as the baseline (PRD 14).
+
+## Technical Design
+
+### Approach
+
+Everything is own code on top of what PLAN-001 built. Reused: `App\Graph\Neo4jConnection` (the single Neo4j client), `App\Realms\RealmAccess` and `ActiveRealmResolver` (who may be in which realm, the active realm), `RealmColumnAudit` with `config('ithildin.global_tables')` (every new realm-scoped table gets a non-null `realm_id` FK, global tables are added to the allowlist), the `queue` service on Redis, the PWA `ShellWorker` and the `shell` layout and SCSS tokens from `docs/design/theme.css`.
+
+New modules:
+
+| Module | Holds |
+|--------|-------|
+| `app/Notes/` | `NoteCapture` (validation, idempotent `client_id`, write rule), `NoteVisibility` and `NoteOrigin` enums, `Chunker`, `NoteEmbedder`, `EmbedNote` job, `NoteGraphWriter` |
+| `app/ModelProviders/` | `ModelRole` enum, `ModelClientFactory`, `DriverRegistry`, contracts `EmbeddingsClient` and `ChatClient`, the logging decorators, `Drivers/OllamaDriver`, typed exceptions (`ModelCallFailed` with `ModelTimeout`, `ModelHttpError`, `ModelResponseInvalid`; `ModelCapabilityMissing`, `ModelNotConfigured`) |
+| `app/Permissions/` | `PermissionFilter`: one rule, rendered as an Eloquent constraint for PostgreSQL reads and as a Cypher condition with parameters for Neo4j reads |
+| `app/Retrieval/` | `NoteSearch` (top-k notes), `RagAnswerer` (Ask), `Answer` and `NoteHit` value objects |
+| `app/Eval/` | fixture loader, runner, recall@k, run storage and report |
+
+**Notes stay immutable.** The `notes` row is never touched after insert; the derived embedding status lives in its own realm-scoped table `note_embeddings` (`note_id`, `realm_id`, `status` `pending`/`embedded`/`failed`, `provider_model_id`, `attempts`, `error`, `embedded_at`).
+
+**Provider data.** Global tables `model_providers` (name, driver, base URL, encrypted API key, enabled, data location), `provider_models` (provider, model name, capabilities: `embeddings`, `dimensions`, `structured_output`, `tool_calling`, `context_size`, plus optional `document_prefix` / `query_prefix` for embedding models such as `nomic-embed-text`) and `model_role_defaults` (one row per role). Realm-scoped `realm_model_settings` (realm, role, model; unique per realm and role) and `model_calls` (the call log). A data migration seeds "Ollama local" (`http://ollama:11434`) with an embeddings model and a chat model, names and dimension taken from `config('ithildin.ollama')` (defaults `nomic-embed-text`, 768 dimensions; `qwen3:4b` for query and extraction), and sets it as the default for all three roles.
+
+**Factory.** `ModelClientFactory::embeddings(Realm)` and `::chat(ModelRole, Realm)` resolve: realm override (when its provider is enabled), else the role default; check the role's required capability (`embeddings` → embeddings, `query` → tool calling, `extraction` → structured output); ask `DriverRegistry` for the driver of the provider; wrap the client in a decorator that writes one `model_calls` row per call, success or failure, and rethrows. Nothing else in the app names a vendor. In the test suite the registry resolves every driver to `Tests\Support\FakeModelDriver` (deterministic token-hash embeddings with the model's dimension, scripted chat replies), and stray HTTP is forbidden; only the Ollama driver tests use the real driver against `Http::fake()`.
+
+**Graph shape.** `(:Note {id, realm_id, author_id, visibility, created_at})` and `(:NoteChunk {id, note_id, realm_id, author_id, visibility, position, start, length, embedding, embedding_model_id})-[:CHUNK_OF]->(:Note)`. Every note has at least one chunk; long notes are split by `Chunker` into overlapping chunks on word boundaries (`config('ithildin.chunking')`, 1500 characters, 200 overlap). Chunks carry `realm_id`, `author_id` and `visibility` copied from the note so the permission filter applies on the chunk itself. Text is not stored in Neo4j: chunks hold offsets, and the text is read from PostgreSQL through the same permission filter (PostgreSQL stays the only text source, and Ask gets a second permission check for free). `NoteGraphWriter` merges the note node and replaces its chunks in one transaction, so writing twice is idempotent.
+
+**Vector search filters before ranking.** Neo4j 5 Community's vector index (`db.index.vector.queryNodes`) returns an approximate top-k first and can only be filtered afterwards, which breaks the PRD rule that the permission filter applies before ranking (and would return fewer than k hits in a small realm next to a large one). `NoteSearch` therefore matches the chunks the permission filter allows (`realm_id`, visibility, current `embedding_model_id`), scores them with exact `vector.similarity.cosine`, keeps the best chunk per note, drops scores below `config('ithildin.retrieval.min_similarity')` and returns the top `k` notes. This is exact and fine for tens of thousands of chunks; no vector index is created in this phase. This reinterprets the PRD's "with a vector index" and gets an ADR in Phase 5; the revisit trigger is Cypher 25's filtered `SEARCH` clause or a realm big enough to make the scan slow.
+
+**Permission filter, first version.** Input: user and realm. A user who may not be in the realm (`RealmAccess`) sees nothing. Inside the realm: every `shared` note, plus `private` notes the user authored; global admins see all notes, private included. PRD-003 extends this same class with roles.
+
+**Ask.** `RagAnswerer::ask(User, Realm, question)`: embed the question with the model's query prefix, run `NoteSearch`; with no hits, return a "no matching notes" answer without calling the query model. Otherwise send the query model a system prompt that allows only the given notes, each labelled with its id, and request JSON (`answer`, `cited_note_ids`) through the structured output format. Cited ids not among the retrieved notes are dropped. Malformed JSON gives a typed failure that the screen shows as "could not answer", never an uncited answer.
+
+**Offline capture.** The capture form is progressively enhanced: without JS it posts normally; with JS, `OfflineCaptureQueue` (IndexedDB) stores every note with a client-generated UUID first, then `NoteSync` posts queued notes as JSON to `POST /notes` with the CSRF token of the current page, on submit, on page load and on the `online` event. `201` (new) and `200` (replay of a known `client_id`) remove the note from the queue; network errors and `419` keep it for the next attempt; `403` and `422` mark it rejected and show it. The service worker serves the last successful `/` page from the cache when a navigation fails, so the form opens without a connection. The TypeScript logic gets unit tests with Vitest (`fake-indexeddb`), a new dev dependency recorded in an ADR in Phase 3.
+
+**Eval.** `evals/questions.json` (id, type from the eight briefing types, question, expected answer, expected fixture note ids) and `evals/fixtures/notes.json` (fixed UUIDs, text, visibility, `created_at`, author key). `ithildin:eval` makes sure the realm "Eval" exists, inserts missing fixture notes (immutable, skipped when present), embeds what is not embedded with the realm's current model, runs every question through `RagAnswerer` and stores `eval_runs` (realm, models, k, threshold, `is_baseline`, timestamps) and `eval_answers` (question id, type, answer, retrieved ids, cited ids, recall, `judgement` null until judged). Recall@k per question is |expected ∩ retrieved| / |expected|; questions without expected notes (discovery) count as `n/a`, not as zero. The first run without an existing baseline becomes the baseline; `--baseline` makes a later run the baseline. `ithildin:eval-judge {run}` asks correct / partially correct / wrong per answer; `ithildin:eval-report {run} [other]` prints recall and judgements per type side by side.
+
+### Affected Components
+
+| Component | Action | Description |
+|-----------|--------|-------------|
+| `database/migrations/` | Create | `notes`, `note_embeddings`, provider tables, seed of "Ollama local", `model_calls`, `realm_model_settings`, `eval_runs`, `eval_answers` |
+| `app/Models/` | Create | `Note`, `NoteEmbedding`, `ModelProvider`, `ProviderModel`, `ModelRoleDefault`, `RealmModelSetting`, `ModelCall`, `EvalRun`, `EvalAnswer` |
+| `app/Notes/`, `app/ModelProviders/`, `app/Permissions/`, `app/Retrieval/`, `app/Eval/` | Create | See Approach |
+| `app/Graph/` | Modify | `NoteGraphWriter` uses `Neo4jConnection` |
+| `app/Console/Commands/` | Create | `RebuildNotesCommand`, `ReembedCommand`, `EvalCommand`, `EvalJudgeCommand`, `EvalReportCommand` |
+| `app/Http/Controllers/Notes/`, `app/Http/Controllers/AskController.php` | Create | Capture, list, show, Ask |
+| `config/ithildin.php` | Modify | `global_tables`, `ollama`, `chunking`, `retrieval` |
+| `resources/views/`, `resources/scss/`, `resources/ts/` | Create / Modify | Capture screen, notes list, note page, Ask screen, offline queue and sync, service worker fallback |
+| `tests/Support/`, `tests/TestCase.php` | Create / Modify | Fake model driver, Neo4j cleanup helper |
+| `evals/` | Create | Questions and fixture notes |
+| `Makefile`, `CLAUDE.md`, `docs/operations/` | Modify | `test-js`, `models`, `eval`, `rebuild-notes`, `reembed` |
+
+### Data Flow
+
+```mermaid
+sequenceDiagram
+  participant P as PWA
+  participant Q as IndexedDB queue
+  participant A as App
+  participant PG as PostgreSQL
+  participant R as Redis queue
+  participant O as Ollama
+  participant N as Neo4j
+  P->>Q: store note with client_id
+  Q->>A: POST /notes (on submit, load, online)
+  A->>PG: insert note once per (author, client_id)
+  A-->>R: EmbedNote (after commit)
+  R->>O: embed chunks (factory, logged)
+  R->>N: MERGE Note, replace NoteChunks
+  R->>PG: note_embeddings status
+  P->>A: POST /ask
+  A->>O: embed question
+  A->>N: permission-filtered exact cosine top-k
+  A->>PG: note text through the permission filter
+  A->>O: chat with the retrieved notes only (JSON)
+  A-->>P: answer with cited notes
+```
+
+### Edge Cases & Error Handling
+
+- Empty, whitespace-only or over-long text (over 20,000 characters): `422`, no note.
+- Visibility missing defaults to `shared`; an unknown value is rejected.
+- Capture into a realm the user may not be in, also from an offline note captured before access was lost: `403`, the queue marks the note rejected.
+- Replay of a known `client_id` by the same author: `200` with the existing note, also when the text differs; the same `client_id` from another author is a separate note.
+- Save or delete on an existing `Note` throws; there are no update or delete routes.
+- Realm override pointing at a disabled provider: falls back to the role default. No default for a role: `ModelNotConfigured`. Model without the role's capability: `ModelCapabilityMissing` naming role, model and capability.
+- Ollama timeout, connection refused, non-2xx, missing fields, wrong embedding count or dimension: typed exceptions, never an empty result; each still writes a failed `model_calls` row.
+- Embedding job fails: retried (3 tries, backoff); after the last try `note_embeddings.status = failed` with the error, and the list shows it as failed.
+- Chunks embedded with an older model are ignored by search until re-embedded.
+- Rebuild on an empty Neo4j and rebuild run twice give the same graph.
+- Search in a realm with no notes, or all below threshold: empty result; Ask then does not call the query model.
+- Realm B note nearest to the question: never returned in realm A. Another user's private note nearest: never returned or cited; global admin does see it.
+- The query model cites an id that was not retrieved: dropped. Returns malformed JSON or no answer: typed failure, shown as "could not answer".
+- Eval with a question referencing an unknown fixture id: the command fails before running. Fixture loaded twice: no duplicate notes. Discovery questions without expected notes: recall `n/a`.
+
+## Implementation Phases
+
+### Phase 1: Immutable notes and capture endpoint
+- **Goal:** Notes can be captured into a realm through one endpoint, exactly once per client id, and listed through the first permission filter.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** none
+- **PRD criteria:** 1, 2, 3 (server side), 10 (list)
+- **Specs:**
+  - [ ] Migration `notes` (uuid primary key, `realm_id` non-null FK, `author_id` FK to users, `text`, `visibility`, `origin`, `client_id`, `created_at`; unique `(author_id, client_id)`) passes the realm column schema test; `NoteVisibility` (`shared`, `private`) and `NoteOrigin` (`capture`) enums.
+  - [ ] The `Note` model throws on save of an existing note and on delete; creating a note works.
+  - [ ] `NoteCapture` creates one note in the given realm with author, visibility (default `shared`) and origin `capture`; empty, whitespace-only and over-20,000-character text are rejected with a validation error.
+  - [ ] `NoteCapture` returns the existing note, without creating a second one, when the same author sends a known `client_id` (also with different text); another author with the same `client_id` gets a new note.
+  - [ ] `NoteCapture` refuses a realm the user may not be in (by `RealmAccess`) and creates nothing.
+  - [ ] `POST /notes` (auth) accepts form posts (redirect back with a status message, realm = active realm) and JSON (`client_id`, `text`, `visibility`, `realm_id`; `201` new, `200` replay, `403` foreign realm, `422` invalid); there are no update or delete routes for notes.
+  - [ ] `PermissionFilter` constrains an Eloquent note query to the realm when the user may be in it (none otherwise), returning shared notes plus the user's own private notes, and every note for a global admin.
+- **Files:** `database/migrations/2026_12_04_100000_create_notes_table.php`, `app/Models/Note.php`, `database/factories/NoteFactory.php`, `app/Notes/`, `app/Permissions/`, `app/Http/Controllers/Notes/NoteController.php`, `routes/web.php`, `tests/Feature/Notes/`, `tests/Feature/Permissions/`
+
+### Phase 2: Provider factory and the ollama driver
+- **Goal:** Every model call goes through one factory that resolves role and realm to a logged client; the Ollama driver speaks the real API.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** none
+- **PRD criteria:** 4, 5, 6
+- **Specs:**
+  - [ ] Migrations for `model_providers`, `provider_models`, `model_role_defaults` (global, added to `config('ithildin.global_tables')`), `realm_model_settings` and `model_calls` (realm-scoped); the realm column schema test stays green. API keys are encrypted casts.
+  - [ ] A data migration seeds "Ollama local" (`ollama`, `http://ollama:11434`, local, enabled) with the embeddings model (`embeddings`, `dimensions`, `document_prefix` `search_document: `, `query_prefix` `search_query: `) and the chat model (`structured_output`, `tool_calling`, `context_size`) from `config('ithildin.ollama')`, and makes it the default for `embeddings`, `query` and `extraction`; running it on a database that already has the provider adds nothing.
+  - [ ] `ModelClientFactory` returns the default model's client for a realm without override, the override's client when set, and the default when the override's provider is disabled; `ModelNotConfigured` without a default; `ModelCapabilityMissing` (naming role, model, capability) when the resolved model lacks the role's capability.
+  - [ ] `OllamaDriver` embeddings: `POST {base}/api/embed` with model and inputs (document or query prefix applied), returns one vector per input; a wrong count or dimension raises `ModelResponseInvalid` (tested with `Http::fake`).
+  - [ ] `OllamaDriver` chat: `POST {base}/api/chat` with model, messages, `stream: false` and an optional JSON schema `format`, returns the message content; a timeout raises `ModelTimeout`, a non-2xx response `ModelHttpError` with status, a missing message `ModelResponseInvalid`.
+  - [ ] Every call through a factory client writes exactly one `model_calls` row (realm, role, provider, model, duration in ms, success, error class and message on failure) and rethrows failures unchanged.
+  - [ ] In the test suite `DriverRegistry` resolves every driver to `Tests\Support\FakeModelDriver` (deterministic token-hash embeddings of the model's dimension, scripted or failing chat replies) and stray HTTP requests fail the test; driver tests can still build the real `OllamaDriver`.
+- **Files:** `database/migrations/2026_12_04_200000_create_model_provider_tables.php`, `database/migrations/2026_12_04_200001_seed_ollama_local_provider.php`, `app/Models/ModelProvider.php`, `app/Models/ProviderModel.php`, `app/Models/ModelRoleDefault.php`, `app/Models/RealmModelSetting.php`, `app/Models/ModelCall.php`, `app/ModelProviders/`, `app/Providers/AppServiceProvider.php`, `config/ithildin.php`, `tests/Support/FakeModelDriver.php`, `tests/TestCase.php`, `tests/Feature/ModelProviders/`
+
+### Phase 3: Capture screen and offline capture
+- **Goal:** The mobile-first capture screen and notes list, with notes typed offline queued on the device and synced exactly once.
+- **Model:** sonnet
+- **Ralph:** no
+- **Depends on:** Phase 1
+- **PRD criteria:** 1, 3, notes list
+- **Specs:**
+  - [ ] Vitest with `fake-indexeddb` runs the TypeScript unit tests through `npm run test` and a new `make test-js` target (Makefile and CLAUDE.md updated); ADR for the dependency.
+  - [ ] `OfflineCaptureQueue` stores a note (client UUID, text, visibility, realm id, captured at) in IndexedDB, lists pending notes oldest first, removes synced ones and marks rejected ones; it survives a reopen.
+  - [ ] `NoteSync` posts each pending note as JSON with the page's CSRF token: `201` and `200` remove it, a network error or `419` keeps it and stops the round, `403` and `422` mark it rejected; two concurrent sync rounds never post the same note twice.
+  - [ ] Capture form on `/` (design: Main, Desktop-Home "New note"): textarea, active realm shown, Shared/Private toggle, Save note; with JS a submit goes through the queue and sync (on submit, page load and `online`), shows "Saved", "Saved on this device, will sync" or the rejection, and keeps a draft in `localStorage` until saved ("Draft saved on this device"); without JS it posts the form.
+  - [ ] The service worker caches the last successful `/` response and serves it when a navigation to `/` fails, falling back to `/offline` otherwise.
+  - [ ] "Recent notes" on `/` (five newest) and `/notes` (all, newest first, paginated) list the active realm's notes through `PermissionFilter`, with text excerpt, author, date and a lock for private notes.
+- **Files:** `package.json`, `package-lock.json`, `vitest.config.ts`, `resources/ts/notes/`, `resources/ts/pwa/ShellWorker.ts`, `resources/ts/app.ts`, `tests/js/`, `resources/views/home.blade.php`, `resources/views/notes/`, `resources/scss/_capture.scss`, `resources/scss/_notes.scss`, `resources/scss/app.scss`, `app/Http/Controllers/Notes/NoteListController.php`, `app/Http/Controllers/HomeController.php`, `routes/web.php`, `Makefile`, `CLAUDE.md`, `docs/anvil/adrs/`
+
+### Phase 4: Embedding pipeline and rebuild
+- **Goal:** Every captured note is chunked, embedded through the factory and written to Neo4j; the Neo4j side is rebuildable and re-embeddable from PostgreSQL.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 1, 2
+- **PRD criteria:** 7, 8 (command), re-embedding
+- **Specs:**
+  - [ ] Tests that touch Neo4j use a helper that empties the `neo4j-test` graph before each test.
+  - [ ] `Chunker` returns one chunk for a short text and overlapping chunks on word boundaries (configured size and overlap) for a long one, each with position, start and length that cover the whole text.
+  - [ ] Migration `note_embeddings` (realm-scoped) and `NoteEmbedding` model; a note without a row counts as `pending`.
+  - [ ] `NoteGraphWriter` merges `(:Note)` with id, `realm_id`, `author_id`, visibility, `created_at`, and replaces its `(:NoteChunk)-[:CHUNK_OF]->` nodes (offsets, copied `realm_id`/`author_id`/visibility, embedding, `embedding_model_id`) in one transaction; writing the same note twice leaves one note node and one set of chunks.
+  - [ ] `NoteEmbedder` embeds a note's chunks with the realm's embeddings client (document prefix) and writes them, setting status `embedded`, the model and `embedded_at`.
+  - [ ] Capturing a note dispatches `EmbedNote` after commit; the job retries a failing call (3 tries, backoff) and after the last try sets status `failed` with the error.
+  - [ ] `php artisan ithildin:rebuild-notes [--realm=]` removes the `Note` and `NoteChunk` nodes in scope and re-embeds every note in scope from PostgreSQL; running it twice gives the same graph.
+  - [ ] `php artisan ithildin:reembed {model}` re-embeds every note of the realms whose embeddings client resolves to that provider model, and reports the count per realm.
+- **Files:** `database/migrations/2026_12_04_300000_create_note_embeddings_table.php`, `app/Models/NoteEmbedding.php`, `app/Notes/Chunker.php`, `app/Notes/NoteEmbedder.php`, `app/Notes/EmbedNote.php`, `app/Notes/NoteCapture.php`, `app/Graph/NoteGraphWriter.php`, `app/Console/Commands/RebuildNotesCommand.php`, `app/Console/Commands/ReembedCommand.php`, `tests/Support/RefreshesGraph.php`, `tests/Feature/Embedding/`
+
+### Phase 5: Permission-filtered vector search and Ask
+- **Goal:** Top-k notes by meaning with the permission filter inside the query, and RAG answers that cite only retrieved, visible notes.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 4
+- **PRD criteria:** 8, 9, 10, 11, 12
+- **Specs:**
+  - [ ] `PermissionFilter` renders a Cypher condition with parameters for a chunk alias (realm, visibility, author, global admin) that matches the Eloquent rule, and a match-nothing condition for a realm the user may not be in.
+  - [ ] `NoteSearch` returns the top-k notes in the active realm by exact cosine similarity over permitted chunks of the realm's current embeddings model (best chunk per note, threshold applied), with score and chunk; ADR for exact search instead of a vector index.
+  - [ ] Realm isolation: a realm B note with exactly the question's text is never returned in realm A, also when realm A has no other notes.
+  - [ ] Private notes: another user's private note that matches best is not returned; its author and a global admin do get it.
+  - [ ] Chunks embedded with a model other than the realm's current one are ignored.
+  - [ ] After `ithildin:rebuild-notes`, a fixed question returns the same top-k ids in the same order as before.
+  - [ ] `RagAnswerer` sends the query model only the retrieved notes (text read through `PermissionFilter`) with their ids and a JSON schema, and returns the answer with the cited ids that were retrieved; ids that were not retrieved are dropped.
+  - [ ] With no note above the threshold, `RagAnswerer` returns "no matching notes" and the query model is not called (no `model_calls` row for `query`).
+  - [ ] Malformed or empty JSON from the query model, or a failed call, gives a typed failure instead of an answer.
+- **Files:** `app/Permissions/PermissionFilter.php`, `app/Retrieval/`, `config/ithildin.php`, `tests/Feature/Retrieval/`, `docs/anvil/adrs/`
+
+### Phase 6: Ask screen, note page and statuses
+- **Goal:** The Ask screen shows cited answers, every note has a permission-checked page, and the notes lists show the embedding status.
+- **Model:** sonnet
+- **Ralph:** no
+- **Depends on:** Phase 3, 5
+- **PRD criteria:** 7 (list status), 11, 12 (screens)
+- **Specs:**
+  - [ ] `GET /ask` and `POST /ask` (design: Ask): question field "Ask the {realm} realm", the answer, and "Sources" with date and excerpt linking to each cited note; "No matching notes found" and "Could not answer" states; the realm and model location ("Family · local") in the header; the Ask navigation item is live.
+  - [ ] `GET /notes/{note}` shows the note through `PermissionFilter`: `404` for a note in another realm or another user's private note, visible to its author and to global admins.
+  - [ ] The recent notes and `/notes` show the status per note: "Embedding" (pending), "Searchable" (embedded) and "Failed".
+  - [ ] Desktop Home's Ask card posts to `/ask`.
+- **Files:** `app/Http/Controllers/AskController.php`, `app/Http/Controllers/Notes/NoteShowController.php`, `routes/web.php`, `resources/views/ask/`, `resources/views/notes/`, `resources/views/home.blade.php`, `resources/views/layouts/partials/navigation.blade.php`, `resources/scss/_ask.scss`, `resources/scss/_notes.scss`, `resources/scss/app.scss`, `tests/Feature/Ask/`
+
+### Phase 7: Eval harness and baseline
+- **Goal:** The eval set and the commands that run, judge and compare it, the operational make targets, and the recorded baseline.
+- **Model:** opus
+- **Ralph:** no
+- **Depends on:** Phase 6
+- **PRD criteria:** 13, 14
+- **Specs:**
+  - [ ] Migrations `eval_runs` and `eval_answers` (realm-scoped) with their models.
+  - [ ] `evals/fixtures/notes.json` (fixed UUIDs) and `evals/questions.json` with 30 questions across the eight question types (at least two each), each with expected answer and expected fixture note ids (empty only for discovery); a test validates the files: 30 questions, all eight types, every referenced id exists.
+  - [ ] The fixture loader creates the realm "Eval" if missing and inserts missing fixture notes only; loading twice creates no duplicates.
+  - [ ] Recall@k: |expected ∩ retrieved top-k| / |expected| per question, averaged per type; questions without expected notes count as `n/a`.
+  - [ ] `php artisan ithildin:eval` loads and embeds the fixture, runs every question through `RagAnswerer`, prints recall@k per type with k and the models, and stores the run with its answers; the first run without a baseline becomes the baseline, `--baseline` marks a later one; a second run is a separate, comparable run (fake client in tests).
+  - [ ] `ithildin:eval-judge {run}` records correct / partially correct / wrong per unjudged answer; `ithildin:eval-report {run} [other]` prints recall and judgements per type side by side.
+  - [ ] Make targets `models` (pull the configured Ollama models), `eval`, `rebuild-notes` and `reembed MODEL=`, documented in CLAUDE.md and `docs/operations/models-and-eval.md`.
+  - [ ] With the models pulled, `make eval` runs against the development stack and the stored run is the baseline (manual verification of answer quality).
+- **Files:** `database/migrations/2026_12_04_400000_create_eval_tables.php`, `app/Models/EvalRun.php`, `app/Models/EvalAnswer.php`, `app/Eval/`, `app/Console/Commands/EvalCommand.php`, `app/Console/Commands/EvalJudgeCommand.php`, `app/Console/Commands/EvalReportCommand.php`, `evals/`, `tests/Feature/Eval/`, `Makefile`, `CLAUDE.md`, `docs/operations/models-and-eval.md`
+
+## Parallelization
+
+**Strategy:** Parallel waves
+**Execution method:** Subagents
+**Ralph mode:** true
+
+Waves: **1** = Phase 1 + Phase 2; **2** = Phase 3 + Phase 4; **3** = Phase 5; **4** = Phase 6; **5** = Phase 7.
+
+- Wave 1: notes and the provider factory share no files, contracts or migrations. Only Phase 2 edits `config/ithildin.php` and `tests/TestCase.php`; neither touches Neo4j.
+- Wave 2: Phase 3 is frontend plus list controllers; Phase 4 is the backend embedding pipeline. The only shared contract is `NoteCapture`, which Phase 4 changes and Phase 3 only calls through the route. `Makefile`/`CLAUDE.md` belong to Phase 3 here; the embedding make targets are deferred to Phase 7.
+- **Neo4j rule:** lanes get their own PostgreSQL database but share the single `neo4j-test` container, and their realm ids collide. So at most one phase per wave touches Neo4j (Phase 4 in wave 2). Phases 5, 6 and 7 all hit Neo4j and run one after another.
+
+## Review
+
+**Review strategy:** per-phase
+
+Every phase builds on the previous ones (notes → embeddings → search → Ask → eval). The permission filter and the provider factory are security- and correctness-critical, and early mistakes there compound.
+
+## Out of Scope
+
+- Fulltext and hybrid search with RRF, agent tools, plain search, the `openai_compatible` and `anthropic` drivers, provider admin screens and the per-role settings page (PRD-007).
+- Roles beyond member and global admin, invitations (PRD-003).
+- Ontology, people, "About" subjects on the capture form, imports (PRD-004).
+- Editing or deleting notes; voice, photos and media.
+- A Neo4j vector index (see Approach; revisited when filtered vector search is available or a realm outgrows the exact scan).
+- Streaming answers and a stored Ask history.
+
+## Open Questions
+
+- Default models: `nomic-embed-text` (768 dimensions) for embeddings and `qwen3:4b` for query and extraction, chosen to fit next to each other in 6 GB VRAM. Both come from `config('ithildin.ollama')` and can be changed before the seed migration first runs. After that a change is a re-embed (`ithildin:reembed`), not a code change.
+
+## Decisions during execution
+
+| # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
+|---|-------|----------|----------|---------------------------|-------|----|-----|
+
+## Amendment Log
+
+| Date | Phase | Change | Reason | ADR |
+|------|-------|--------|--------|-----|
