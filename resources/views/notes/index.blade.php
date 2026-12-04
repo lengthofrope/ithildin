@@ -11,6 +11,13 @@
     @else
         <p class="shell__lede">{{ __(':realm realm', ['realm' => $realm->name]) }}</p>
         @include('notes._rows', ['notes' => $notes])
-        <div class="notes__pages">{{ $notes->links() }}</div>
+        <nav class="notes__pages" aria-label="{{ __('Pages') }}">
+            @if ($notes->previousPageUrl())
+                <a class="button" href="{{ $notes->previousPageUrl() }}" rel="prev">{{ __('Newer') }}</a>
+            @endif
+            @if ($notes->nextPageUrl())
+                <a class="button" href="{{ $notes->nextPageUrl() }}" rel="next">{{ __('Older') }}</a>
+            @endif
+        </nav>
     @endif
 @endsection
