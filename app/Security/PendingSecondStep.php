@@ -34,6 +34,14 @@ class PendingSecondStep
     }
 
     /**
+     * Remove the pending second step, if any.
+     */
+    public function clear(): void
+    {
+        $this->session->forget(self::SESSION_KEY);
+    }
+
+    /**
      * Return the user of the pending second step, or null when there is none or it has expired;
      * an expired pending second step is removed.
      */
@@ -46,7 +54,7 @@ class PendingSecondStep
         }
 
         if (now()->getTimestamp() > $pending['expires_at']) {
-            $this->session->forget(self::SESSION_KEY);
+            $this->clear();
 
             return null;
         }

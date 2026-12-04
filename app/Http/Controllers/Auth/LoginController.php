@@ -71,6 +71,7 @@ class LoginController extends Controller
             return redirect()->route('login.verify');
         }
 
+        $this->pendingSecondStep->clear();
         Auth::login($user);
 
         return redirect('/');

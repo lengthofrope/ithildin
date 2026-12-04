@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Security\PendingSecondStep;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -50,4 +51,19 @@ it('signs a non-admin without factors in directly with a new session', function 
 
     $this->assertAuthenticatedAs($user);
     expect(session()->getId())->not->toBe($sessionIdBefore);
+});
+
+it('drops an earlier pending second step when a non-admin without factors signs in directly', function () {
+    $other = User::factory()->create([
+        'username' => 'sam',
+        'totp_secret' => 'JBSWY3DPEHPK3PXP',
+        'totp_confirmed_at' => now(),
+    ]);
+    User::factory()->create(['username' => 'frodo']);
+    $this->post('/login', ['username' => 'sam', 'password' => 'password'])
+        ->assertSessionHas(PendingSecondStep::SESSION_KEY.'.user_id', $other->id);
+
+    $this->post('/login', ['username' => 'frodo', 'password' => 'password'])
+        ->assertRedirect('/')
+        ->assertSessionMissing(PendingSecondStep::SESSION_KEY);
 });
