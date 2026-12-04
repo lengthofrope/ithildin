@@ -35,6 +35,11 @@ return [
         'timeout' => (float) env('NEO4J_TIMEOUT', 3),
     ],
 
+    'chunking' => [
+        'size' => 1500,
+        'overlap' => 200,
+    ],
+
     'ollama' => [
         'base_url' => env('OLLAMA_BASE_URL', 'http://ollama:11434'),
         'timeout' => (int) env('OLLAMA_TIMEOUT', 120),
