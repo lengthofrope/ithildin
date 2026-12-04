@@ -188,9 +188,9 @@ Every read stays: controller → `ActiveRealmResolver` → `PermissionFilter` (E
 - **Depends on:** Phase 1
 - **PRD criteria:** PRD Account › Data
 - **Specs:**
-  - [ ] `/account/data` lists, per realm the user is a member of, the notes they authored (shared and private, newest first), each linking to its note page; queries go through `PermissionFilter`
-  - [ ] A realm the user was removed from does not appear, even though their notes in it remain; a user with no notes sees an empty state per realm
-  - [ ] The account navigation links to Account › Data next to Account › Security
+  - [x] `/account/data` lists, per realm the user is a member of, the notes they authored (shared and private, newest first), each linking to its note page; queries go through `PermissionFilter`
+  - [x] A realm the user was removed from does not appear, even though their notes in it remain; a user with no notes sees an empty state per realm
+  - [x] The account navigation links to Account › Data next to Account › Security
 - **Files:** `app/Http/Controllers/Account/DataController.php`, `resources/views/account/data.blade.php`, `resources/views/layouts/partials/navigation.blade.php`, `routes/web.php`, `tests/Feature/Account/DataScreenTest.php`
 
 ### Phase 6: Invitations
@@ -282,6 +282,9 @@ None at approval; the Oracle settles questions during the build.
 | 17 | 3 | How the relation reaches a membership | `MembershipManager::add()` gains an optional `?string $relation = null`; Phase 6 accept passes the invited relation the same way | Keeps `MembershipManager` the only writer of memberships | detail | Builder | |
 | 18 | 3 | Shape and authorisation order of `MemberAdministration` | Actor first: `changeRole(actor, member, realm, role)`, `remove(actor, member, realm)`, `addSubject(actor, realm, name, ?relation): User`; authorised before the transaction; a global admin may act on anyone including themselves, a realm admin never on themselves or a global admin | A refusal writes nothing; follows the plan's edge cases | detail | Builder | |
 | 19 | 3 | What the log holds per action | `role_changed`: old and new role; `removed`: old role, new null; `subject_added`: old null, new `reader_own` | The log shows each change before and after | detail | Builder | |
+| 20 | 5 | Which realms Account › Data lists | Only realms with a membership row, also for global admins | Matches "member of"; `AccessibleRealms` would list every realm for a global admin | detail | Builder | |
+| 21 | 5 | Pagination of authored notes | None; all authored notes per realm, newest first | Spec is silent; revisit when a user has many notes | detail | Builder | |
+| 22 | 5 | Navigation highlighting | `match` accepts an array; Security highlights on its own routes only, Data on `account.data.*` | The old `account.*` pattern would highlight Security on the Data page | detail | Builder | |
 
 ## Amendment Log
 
