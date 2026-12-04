@@ -6,6 +6,7 @@ use App\Http\Controllers\Account\TotpController;
 use App\Http\Controllers\Account\TrustedDeviceController;
 use App\Http\Controllers\Account\WebAuthnCredentialController;
 use App\Http\Controllers\Admin\RealmController;
+use App\Http\Controllers\AskController;
 use App\Http\Controllers\Auth\FactorSetupController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
@@ -46,6 +47,9 @@ Route::middleware('guest')->group(function () {
 
 Route::post('/notes', [NoteController::class, 'store'])->middleware('auth')->name('notes.store');
 Route::get('/notes', [NoteListController::class, 'index'])->middleware('auth')->name('notes.index');
+
+Route::get('/ask', [AskController::class, 'show'])->middleware('auth')->name('ask.show');
+Route::post('/ask', [AskController::class, 'store'])->middleware('auth')->name('ask.store');
 
 Route::post('/realm', [RealmSwitchController::class, 'store'])->middleware('auth')->name('realm.switch');
 Route::put('/realm/default', [DefaultRealmController::class, 'update'])->middleware('auth')->name('realm.default');
