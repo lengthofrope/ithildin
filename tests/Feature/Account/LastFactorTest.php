@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use App\Models\WebAuthnCredential;
+use App\Security\TotpFactor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -33,3 +34,33 @@ it('removes a security key when another confirmed factor remains or the user is 
 
     expect(WebAuthnCredential::query()->whereKey($key->id)->exists())->toBeFalse();
 })->with(['admin with a second key', 'admin with confirmed TOTP', 'user with only this key']);
+
+it('refuses to reset TOTP when it is the only confirmed factor of a global admin', function () {
+    $admin = User::factory()->globalAdmin()->create();
+    $secret = app(TotpFactor::class)->setUp($admin);
+    app(TotpFactor::class)->confirm($admin, totpCode($secret));
+
+    $this->actingAs($admin)
+        ->from('/account/security/totp')
+        ->post('/account/security/totp')
+        ->assertRedirect('/account/security/totp')
+        ->assertSessionHasErrors('totp');
+
+    $admin->refresh();
+
+    expect($admin->totp_secret)->toBe($secret)
+        ->and($admin->totp_confirmed_at)->not->toBeNull();
+});
+
+it('resets TOTP of a global admin who also has a security key', function () {
+    $admin = User::factory()->globalAdmin()->create();
+    $secret = app(TotpFactor::class)->setUp($admin);
+    app(TotpFactor::class)->confirm($admin, totpCode($secret));
+    $this->actingAs($admin);
+    registeredCredential($admin);
+
+    $this->post('/account/security/totp')->assertSessionHasNoErrors();
+
+    expect($admin->refresh()->totp_secret)->not->toBe($secret)
+        ->and($admin->totp_confirmed_at)->toBeNull();
+});

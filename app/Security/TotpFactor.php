@@ -4,6 +4,7 @@ namespace App\Security;
 
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\ValidationException;
 use PragmaRX\Google2FA\Google2FA;
 
 /**
@@ -14,29 +15,35 @@ class TotpFactor
 {
     /**
      * @param Google2FA $google2fa generates secrets and checks codes
+     * @param SecondFactors $secondFactors keeps a global admin from resetting their last factor
      */
-    public function __construct(private readonly Google2FA $google2fa)
+    public function __construct(private readonly Google2FA $google2fa, private readonly SecondFactors $secondFactors)
     {
     }
 
     /**
      * Give the user a new secret, stored encrypted, and drop any earlier confirmation and last used
      * time step, so the secret counts as a factor only after a code made from it is confirmed; also
-     * resets TOTP, whose old codes cannot match the new secret.
+     * resets TOTP, whose old codes cannot match the new secret. A global admin cannot reset TOTP that is
+     * their only confirmed factor.
      *
      * @return string the new base32 secret, to show to the user once for their authenticator app
+     *
+     * @throws ValidationException on `totp` when TOTP is the only confirmed factor of a global admin
      */
     public function setUp(User $user): string
     {
-        $secret = $this->google2fa->generateSecretKey();
+        return $this->secondFactors->keepingOneForGlobalAdmin($user, 'totp', function () use ($user) {
+            $secret = $this->google2fa->generateSecretKey();
 
-        $user->forceFill([
-            'totp_secret' => $secret,
-            'totp_confirmed_at' => null,
-            'totp_last_used_step' => null,
-        ])->save();
+            $user->forceFill([
+                'totp_secret' => $secret,
+                'totp_confirmed_at' => null,
+                'totp_last_used_step' => null,
+            ])->save();
 
-        return $secret;
+            return $secret;
+        });
     }
 
     /**
