@@ -74,27 +74,28 @@ class MembershipManager
     }
 
     /**
-     * Remove the user from a realm; when it was their default, their oldest remaining membership becomes the default.
+     * Remove the user from a realm and return the role they held there; when it was their default,
+     * their oldest remaining membership becomes the default.
      *
      * @throws \Illuminate\Database\Eloquent\ModelNotFoundException when the user is not a member of the realm
      */
-    public function remove(User $user, Realm $realm): void
+    public function remove(User $user, Realm $realm): RealmRole
     {
-        DB::transaction(function () use ($user, $realm): void {
+        return DB::transaction(function () use ($user, $realm): RealmRole {
             $this->lockMemberships($user);
 
             $membership = $this->membership($user, $realm);
             $membership->delete();
 
-            if (! $membership->is_default) {
-                return;
+            if ($membership->is_default) {
+                RealmMembership::where('user_id', $user->id)
+                    ->orderBy('created_at')
+                    ->orderBy('id')
+                    ->first()
+                    ?->update(['is_default' => true]);
             }
 
-            RealmMembership::where('user_id', $user->id)
-                ->orderBy('created_at')
-                ->orderBy('id')
-                ->first()
-                ?->update(['is_default' => true]);
+            return $membership->role;
         });
     }
 

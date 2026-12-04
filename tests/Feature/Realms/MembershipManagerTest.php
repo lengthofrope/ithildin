@@ -122,14 +122,15 @@ it('refuses to change the role in a realm without membership', function () {
         ->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class);
 });
 
-it('removes a membership that was not the default and keeps the default', function () {
+it('removes a membership that was not the default, keeps the default and returns the removed role', function () {
     $user = User::factory()->create();
     $manager = app(MembershipManager::class);
     $default = $manager->add($user, Realm::factory()->create(), RealmRole::ReaderOwn);
-    $other = $manager->add($user, Realm::factory()->create(), RealmRole::ReaderOwn);
+    $other = $manager->add($user, Realm::factory()->create(), RealmRole::Contributor);
 
-    $manager->remove($user, $other->realm);
+    $previous = $manager->remove($user, $other->realm);
 
+    expect($previous)->toBe(RealmRole::Contributor);
     expect(RealmMembership::find($other->id))->toBeNull();
     expect($default->fresh()->is_default)->toBeTrue();
 });

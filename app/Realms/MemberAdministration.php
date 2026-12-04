@@ -4,7 +4,6 @@ namespace App\Realms;
 
 use App\Models\MembershipEvent;
 use App\Models\Realm;
-use App\Models\RealmMembership;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -49,8 +48,7 @@ class MemberAdministration
         $this->authorise($actor, $member, $realm);
 
         DB::transaction(function () use ($actor, $member, $realm): void {
-            $oldRole = $this->access->role($member, $realm);
-            $this->memberships->remove($member, $realm);
+            $oldRole = $this->memberships->remove($member, $realm);
             $this->log($actor, $member, $realm, MembershipAction::Removed, $oldRole, null);
         });
     }
