@@ -18,7 +18,7 @@
                 <span>{{ config('app.name') }}</span>
             </a>
             <div class="shell__realm" data-realm-switcher>
-                @yield('realm-switcher')
+                @include('layouts.partials.realm-switcher')
             </div>
         </header>
 

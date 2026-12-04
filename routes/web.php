@@ -16,6 +16,7 @@ use App\Http\Controllers\Auth\WebAuthnSetupController;
 use App\Http\Controllers\Auth\WebAuthnVerificationController;
 use App\Http\Controllers\Pwa\ManifestController;
 use App\Http\Controllers\Pwa\ServiceWorkerController;
+use App\Http\Controllers\RealmSwitchController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'home')->name('home');
@@ -37,6 +38,8 @@ Route::middleware('guest')->group(function () {
     Route::post('/login/setup/webauthn/options', [WebAuthnSetupController::class, 'options'])->name('login.setup.webauthn.options');
     Route::post('/login/setup/webauthn', [WebAuthnSetupController::class, 'store'])->name('login.setup.webauthn');
 });
+
+Route::post('/realm', [RealmSwitchController::class, 'store'])->middleware('auth')->name('realm.switch');
 
 Route::post('/logout', [LogoutController::class, 'destroy'])->name('logout');
 

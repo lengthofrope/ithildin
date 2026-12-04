@@ -4,8 +4,10 @@ namespace App\Providers;
 
 use App\Graph\Neo4jConnection;
 use App\Health\ServiceHealthCheck;
+use App\View\Composers\RealmSwitcherComposer;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -32,5 +34,6 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(DiagnosingHealth::class, ServiceHealthCheck::class);
+        View::composer('layouts.partials.realm-switcher', RealmSwitcherComposer::class);
     }
 }
