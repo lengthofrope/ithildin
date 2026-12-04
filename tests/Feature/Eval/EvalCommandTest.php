@@ -84,7 +84,11 @@ it('stores the retrieved and cited ids per answer and the recall@k of the retrie
         $answer = EvalAnswer::where('question_id', $question['id'])->sole();
         expect($answer->retrieved_note_ids)->toHaveCount(5)
             ->and($answer->cited_note_ids)->toBe(in_array($fixtureIds[0], $answer->retrieved_note_ids, true) ? [$fixtureIds[0]] : [])
-            ->and($answer->recall)->toBe($recall->forQuestion($question['expected_note_ids'], $answer->retrieved_note_ids));
+            ->and($answer->recall === null)->toBe($question['expected_note_ids'] === []);
+
+        if ($answer->recall !== null) {
+            expect($answer->recall)->toEqualWithDelta($recall->forQuestion($question['expected_note_ids'], $answer->retrieved_note_ids), 1e-9);
+        }
     }
 
     expect(EvalAnswer::whereNotNull('recall')->where('recall', '>', 0)->exists())->toBeTrue('no question found any expected note')
