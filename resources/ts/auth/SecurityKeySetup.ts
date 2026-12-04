@@ -49,9 +49,15 @@ export class SecurityKeySetup extends SecurityKeyCeremony {
     }
 
     /**
-     * Follow the redirect of a successful or expired setup, or show the first validation error.
+     * Reload the Account › Security list after a stored key, follow the redirect of a successful or expired forced setup, or show the first validation error.
      */
-    private finish(result: { status: number; body: WebAuthnJsonResponse }): void {
+    private finish(result: { status: number; body: WebAuthnJsonResponse & { id?: unknown } }): void {
+        if (result.body.id !== undefined && this.root.hasAttribute('data-reload-on-success')) {
+            this.win.location.reload();
+
+            return;
+        }
+
         if (result.body.redirect !== undefined) {
             this.win.location.assign(result.body.redirect);
 

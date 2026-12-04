@@ -1,3 +1,4 @@
+import { SecurityKeyRemoval } from './auth/SecurityKeyRemoval';
 import { SecurityKeySignIn } from './auth/SecurityKeySignIn';
 import { SecurityKeySetup } from './auth/SecurityKeySetup';
 import { ServiceWorkerRegistrar } from './pwa/ServiceWorkerRegistrar';
@@ -12,4 +13,8 @@ document.querySelectorAll<HTMLElement>('[data-security-key-sign-in]').forEach((r
 
 document.querySelectorAll<HTMLElement>('[data-security-key-setup]').forEach((root) => {
     new SecurityKeySetup(root, csrfToken, window).bind();
+});
+
+document.querySelectorAll<HTMLElement>('[data-security-key-manager]').forEach((root) => {
+    new SecurityKeyRemoval(root, csrfToken, window).bind();
 });
