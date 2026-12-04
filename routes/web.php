@@ -7,6 +7,7 @@ use App\Http\Controllers\Account\TotpController;
 use App\Http\Controllers\Account\TrustedDeviceController;
 use App\Http\Controllers\Account\WebAuthnCredentialController;
 use App\Http\Controllers\Admin\RealmController;
+use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AskController;
 use App\Http\Controllers\Auth\FactorSetupController;
 use App\Http\Controllers\Auth\LoginController;
@@ -63,6 +64,8 @@ Route::middleware('auth')->prefix('admin/realms')->name('admin.realms.')->group(
     Route::post('/', [RealmController::class, 'store'])->name('store');
     Route::patch('/{realm}', [RealmController::class, 'update'])->whereNumber('realm')->name('update');
 });
+
+Route::get('/admin/users', [UserController::class, 'index'])->middleware('auth')->name('admin.users.index');
 
 Route::middleware('throttle:20,1')->prefix('invitations')->name('invitations.')->group(function () {
     Route::get('/{token}', [InvitationController::class, 'show'])->name('show');

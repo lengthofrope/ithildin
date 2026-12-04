@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Realms\ActiveRealmResolver;
+use App\Realms\RealmAccess;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+/**
+ * Users and roles screen for the active realm.
+ */
+class UserController extends Controller
+{
+    /**
+     * @param ActiveRealmResolver $resolver resolves the realm the user is working in
+     * @param RealmAccess $access the single rule for who may manage members
+     */
+    public function __construct(
+        private readonly ActiveRealmResolver $resolver,
+        private readonly RealmAccess $access,
+    ) {
+    }
+
+    /**
+     * Show the screen to a global admin or the realm admin of the active realm.
+     *
+     * @throws AuthorizationException when the user may not manage the active realm's members
+     */
+    public function index(Request $request): View
+    {
+        $user = $request->user();
+        $realm = $this->resolver->resolve($user);
+
+        if ($realm === null || ! $this->access->mayManageMembers($user, $realm)) {
+            throw new AuthorizationException('Only an admin of the active realm can manage its users.');
+        }
+
+        return view('admin.users.index', ['realm' => $realm]);
+    }
+}
