@@ -1,0 +1,112 @@
+<?php
+
+use App\Models\Note;
+use App\Models\Realm;
+use App\Models\User;
+use App\Notes\NoteCapture;
+use App\Notes\NoteOrigin;
+use App\Notes\NoteVisibility;
+use App\Realms\MembershipManager;
+use App\Realms\RealmRole;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
+
+uses(RefreshDatabase::class);
+
+/**
+ * A user and a realm the user is a member of.
+ *
+ * @return array{0: User, 1: Realm}
+ */
+function memberWithRealm(): array
+{
+    $user = User::factory()->create();
+    $realm = Realm::factory()->create();
+    app(MembershipManager::class)->add($user, $realm, RealmRole::Contributor);
+
+    return [$user, $realm];
+}
+
+it('creates one shared capture note with author and realm by default', function () {
+    [$user, $realm] = memberWithRealm();
+
+    $result = app(NoteCapture::class)->capture($user, $realm, 'Met Anna at the market.');
+
+    expect($result->created)->toBeTrue()
+        ->and(Note::count())->toBe(1)
+        ->and($result->note->realm_id)->toBe($realm->id)
+        ->and($result->note->author_id)->toBe($user->id)
+        ->and($result->note->visibility)->toBe(NoteVisibility::Shared)
+        ->and($result->note->origin)->toBe(NoteOrigin::Capture)
+        ->and($result->note->created_at)->not->toBeNull();
+});
+
+it('stores a private note and trims nothing from the text', function () {
+    [$user, $realm] = memberWithRealm();
+
+    $note = app(NoteCapture::class)->capture($user, $realm, "  hello\n", NoteVisibility::Private)->note;
+
+    expect($note->visibility)->toBe(NoteVisibility::Private)->and($note->text)->toBe("  hello\n");
+});
+
+it('rejects empty, whitespace-only and over-long text', function (string $text) {
+    [$user, $realm] = memberWithRealm();
+
+    expect(fn () => app(NoteCapture::class)->capture($user, $realm, $text))->toThrow(ValidationException::class);
+    expect(Note::count())->toBe(0);
+})->with([
+    'empty' => [''],
+    'whitespace' => ["  \n\t "],
+    'too long' => [str_repeat('a', 20001)],
+]);
+
+it('accepts text of exactly 20,000 characters', function () {
+    [$user, $realm] = memberWithRealm();
+
+    app(NoteCapture::class)->capture($user, $realm, str_repeat('a', 20000));
+
+    expect(Note::count())->toBe(1);
+});
+
+it('returns the existing note for a replayed client id, also with different text', function () {
+    [$user, $realm] = memberWithRealm();
+    $capture = app(NoteCapture::class);
+
+    $first = $capture->capture($user, $realm, 'original', clientId: 'c-1');
+    $replay = $capture->capture($user, $realm, 'different', clientId: 'c-1');
+
+    expect($first->created)->toBeTrue()
+        ->and($replay->created)->toBeFalse()
+        ->and($replay->note->id)->toBe($first->note->id)
+        ->and($replay->note->text)->toBe('original')
+        ->and(Note::count())->toBe(1);
+});
+
+it('gives another author with the same client id a separate note', function () {
+    [$user, $realm] = memberWithRealm();
+    $other = User::factory()->create();
+    app(MembershipManager::class)->add($other, $realm, RealmRole::Contributor);
+
+    app(NoteCapture::class)->capture($user, $realm, 'one', clientId: 'c-1');
+    $second = app(NoteCapture::class)->capture($other, $realm, 'two', clientId: 'c-1');
+
+    expect($second->created)->toBeTrue()->and(Note::count())->toBe(2);
+});
+
+it('refuses a realm the user may not be in and creates nothing', function () {
+    [$user] = memberWithRealm();
+    $foreign = Realm::factory()->create();
+
+    expect(fn () => app(NoteCapture::class)->capture($user, $foreign, 'secret'))->toThrow(AuthorizationException::class);
+    expect(Note::count())->toBe(0);
+});
+
+it('refuses a replay into a realm the user lost access to without leaking the note', function () {
+    [$user, $realm] = memberWithRealm();
+    app(NoteCapture::class)->capture($user, $realm, 'old', clientId: 'c-1');
+    $foreign = Realm::factory()->create();
+
+    expect(fn () => app(NoteCapture::class)->capture($user, $foreign, 'old', clientId: 'c-1'))
+        ->toThrow(AuthorizationException::class);
+});
