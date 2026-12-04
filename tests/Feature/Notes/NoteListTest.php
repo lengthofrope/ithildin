@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Note;
+use App\Notes\NoteCapture;
 use App\Models\Realm;
 use App\Models\User;
 use App\Realms\ActiveRealmSwitcher;
@@ -38,6 +39,13 @@ it('shows the capture form with the active realm on the home page', function () 
         ->assertSee('data-realm-id="'.$user->active_realm_id.'"', false)
         ->assertSeeText('Family')
         ->assertSeeText('Save note');
+});
+
+it('limits the capture textarea to the maximum note length', function () {
+    [$user] = listMember();
+
+    $this->actingAs($user)->get('/')
+        ->assertSee('maxlength="'.NoteCapture::MAX_LENGTH.'"', false);
 });
 
 it('posts the form without JavaScript to the notes endpoint with a CSRF token', function () {

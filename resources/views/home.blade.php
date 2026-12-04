@@ -17,7 +17,7 @@
                 <form class="capture__form" method="POST" action="{{ route('notes.store') }}" data-capture-form data-realm-id="{{ $realm->id }}" data-user-id="{{ auth()->id() }}">
                     @csrf
                     <label class="capture__label" for="capture-text">{{ __('Note text') }}</label>
-                    <textarea class="capture__text" id="capture-text" name="text" rows="5" required placeholder="{{ __('Type it plainly. The structure is Ithildin\'s job.') }}" data-capture-text>{{ old('text') }}</textarea>
+                    <textarea class="capture__text" id="capture-text" name="text" rows="5" maxlength="{{ $maxLength }}" required placeholder="{{ __('Type it plainly. The structure is Ithildin\'s job.') }}" data-capture-text>{{ old('text') }}</textarea>
                     <p class="capture__realm">{{ __('Saving to the :realm realm', ['realm' => $realm->name]) }}</p>
                     <div class="capture__actions">
                         <fieldset class="capture__visibility">

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Notes\NoteCapture;
 use App\Permissions\PermissionFilter;
 use App\Realms\ActiveRealmResolver;
 use Illuminate\Http\Request;
@@ -34,6 +35,7 @@ class HomeController extends Controller
 
         return view('home', [
             'realm' => $realm,
+            'maxLength' => NoteCapture::MAX_LENGTH,
             'notes' => $realm
                 ? $this->filter->notes($user, $realm)->with('author')->latest('created_at')->limit(self::RECENT_NOTES)->get()
                 : collect(),
