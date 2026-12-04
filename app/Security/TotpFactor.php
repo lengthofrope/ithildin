@@ -65,4 +65,20 @@ class TotpFactor
 
         return true;
     }
+
+    /**
+     * Return the secret that is set up but not yet confirmed, or null when there is none.
+     */
+    public function unconfirmedSecret(User $user): ?string
+    {
+        return $user->totp_confirmed_at === null ? $user->totp_secret : null;
+    }
+
+    /**
+     * Build the otpauth link an authenticator app reads, usually from a QR code, to add the secret.
+     */
+    public function provisioningUri(User $user, string $secret): string
+    {
+        return $this->google2fa->getQRCodeUrl((string) config('app.name'), $user->username, $secret);
+    }
 }
