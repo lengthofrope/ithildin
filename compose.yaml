@@ -69,6 +69,11 @@ services:
       POSTGRES_USER: ${DB_USERNAME:-ithildin}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
       ITHILDIN_TEST_DATABASE: ${DB_TEST_DATABASE:-ithildin_test}
+      ITHILDIN_TEST_USERNAME: ${DB_TEST_USERNAME:-ithildin_test}
+      ITHILDIN_TEST_PASSWORD: ${DB_TEST_PASSWORD:-ithildin_test}
+    networks:
+      - default
+      - test
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./docker/postgres/initdb:/docker-entrypoint-initdb.d:ro
@@ -92,7 +97,7 @@ services:
   neo4j:
     image: neo4j:5-community
     restart: unless-stopped
-    environment: &neo4j-env
+    environment:
       NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?NEO4J_PASSWORD is required}
       NEO4J_PLUGINS: '["apoc"]'
       NEO4J_server_memory_heap_initial__size: 512m
@@ -129,6 +134,73 @@ services:
       timeout: 10s
       retries: 5
       start_period: 20s
+
+  neo4j-test:
+    image: neo4j:5-community
+    profiles: [test]
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_TEST_PASSWORD:-ithildin_test}
+      NEO4J_PLUGINS: '["apoc"]'
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 128m
+    tmpfs:
+      - /data
+    volumes:
+      - neo4j_plugins:/plugins
+    networks:
+      - test
+    healthcheck: *neo4j-health
+
+  test:
+    image: ithildin-app:dev
+    profiles: [test]
+    command: ["./vendor/bin/pest"]
+    volumes:
+      - .:/app
+    environment:
+      APP_ENV: testing
+      APP_KEY: base64:dGVzdC1vbmx5LWtleS1ub3QtZm9yLXByb2R1Y3Rpb24hIQ==
+      BCRYPT_ROUNDS: 4
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_TEST_DATABASE:-ithildin_test}
+      DB_USERNAME: ${DB_TEST_USERNAME:-ithildin_test}
+      DB_PASSWORD: ${DB_TEST_PASSWORD:-ithildin_test}
+      DB_DEVELOPMENT_DATABASE: ${DB_DATABASE:-ithildin}
+      REDIS_HOST: redis-test
+      NEO4J_URI: bolt://neo4j-test:7687
+      NEO4J_USERNAME: neo4j
+      NEO4J_PASSWORD: ${NEO4J_TEST_PASSWORD:-ithildin_test}
+    networks:
+      - test
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis-test:
+        condition: service_healthy
+      neo4j-test:
+        condition: service_healthy
+
+  redis-test:
+    image: redis:7-alpine
+    profiles: [test]
+    networks:
+      - test
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+networks:
+  default:
+  test:
 
 volumes:
   backups:
