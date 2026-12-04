@@ -37,6 +37,14 @@ final readonly class ContextBudget
     }
 
     /**
+     * The budget left once the question's characters are taken from it, never below zero.
+     */
+    public function withoutQuestion(string $question): self
+    {
+        return new self(max(0, $this->characters - mb_strlen($question)));
+    }
+
+    /**
      * The note blocks within the budget, in retrieval order: whole notes while they fit, then the first that does not cut to a window around its best chunk when that chunk fits and labelled as an excerpt, the top note always; the hits are the ones that made it in.
      *
      * @param list<NoteHit> $hits

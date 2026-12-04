@@ -82,7 +82,7 @@ class RagAnswerer
         }
 
         $client = $this->models->chat(ModelRole::Query, $realm);
-        ['context' => $context, 'hits' => $hits] = $this->budget($client->model())->fit($hits, $notes->all());
+        ['context' => $context, 'hits' => $hits] = $this->budget($client->model())->withoutQuestion($question)->fit($hits, $notes->all());
         $ids = array_map(fn (NoteHit $hit): string => $hit->noteId, $hits);
 
         $reply = $this->reply($client->chat([

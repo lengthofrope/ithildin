@@ -294,7 +294,7 @@ it('budgets with the configured fallback context size when the query model has n
     $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Anna lives in Utrecht');
 
     expect($answer->hits)->toHaveCount(2)
-        ->and(mb_strlen(askNoteContext($this->fakeModels()->chatRequests())))->toBe(16000 * 3 - 4000 * 3);
+        ->and(mb_strlen(askNoteContext($this->fakeModels()->chatRequests())))->toBe(16000 * 3 - 4000 * 3 - mb_strlen('Anna lives in Utrecht'));
 });
 
 it('labels a cut note as an excerpt, explains excerpts in the system prompt and still maps a citation of it', function () {
@@ -312,4 +312,29 @@ it('labels a cut note as an excerpt, explains excerpts in the system prompt and 
         ->not->toContain("[{$whole->noteId}] (excerpt)")
         ->toContain('(excerpt)" is only part of that note')
         ->and($answer->citedNoteIds)->toBe([$cut->noteId]);
+});
+
+it('subtracts the question length from the note budget', function () {
+    askContextSize(16000);
+    collect([2000, 6000, 10000])->each(fn (int $at): Note => longAskNote($at));
+    $question = trim(str_repeat('Anna lives in Utrecht ', 90));
+    $this->fakeModels()->replyWith(json_encode(['answer' => 'Utrecht', 'cited_note_ids' => []]));
+
+    app(RagAnswerer::class)->ask($this->member, $this->realm, $question);
+
+    expect(mb_strlen(askNoteContext($this->fakeModels()->chatRequests())))->toBe(16000 * 3 - 4000 * 3 - mb_strlen($question));
+});
+
+it('still sends the top note as a window of its best chunk when the question takes up the whole note budget', function () {
+    askContextSize(2048);
+    $notes = collect([2000, 6000])->map(fn (int $at): Note => longAskNote($at))->keyBy('id');
+    $question = trim(str_repeat('Anna lives in Utrecht ', 180));
+    $this->fakeModels()->replyWith(json_encode(['answer' => 'Utrecht', 'cited_note_ids' => []]));
+
+    $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, $question);
+
+    [$top] = $answer->hits;
+    expect($answer->hits)->toHaveCount(1)
+        ->and(askNoteContext($this->fakeModels()->chatRequests()))
+        ->toBe("[{$top->noteId}] (excerpt)\n".mb_substr($notes[$top->noteId]->text, $top->chunkStart, $top->chunkLength));
 });
