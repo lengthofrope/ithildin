@@ -28,6 +28,7 @@
                         <button class="button button--primary" type="submit">{{ __('Save note') }}</button>
                     </div>
                     <p class="capture__feedback" role="status" data-capture-feedback></p>
+                    <h3 class="capture__rejected-title" data-capture-rejected-heading hidden>{{ __('Not saved') }}</h3>
                     <ul class="capture__rejected" data-capture-rejected></ul>
                 </form>
             </section>

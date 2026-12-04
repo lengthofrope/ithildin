@@ -23,6 +23,7 @@ export class CaptureForm {
     private readonly text: HTMLTextAreaElement;
     private readonly feedback: HTMLElement | null;
     private readonly rejected: HTMLElement | null;
+    private readonly rejectedHeading: HTMLElement | null;
     private submitting = false;
 
     /**
@@ -36,6 +37,7 @@ export class CaptureForm {
         this.text = form.querySelector<HTMLTextAreaElement>('[data-capture-text]') as HTMLTextAreaElement;
         this.feedback = form.querySelector<HTMLElement>('[data-capture-feedback]');
         this.rejected = form.querySelector<HTMLElement>('[data-capture-rejected]');
+        this.rejectedHeading = form.querySelector<HTMLElement>('[data-capture-rejected-heading]');
         this.userId = form.dataset.userId ? Number(form.dataset.userId) : null;
         this.draftKey = `${CaptureForm.DRAFT_KEY}.${this.userId}`;
     }
@@ -175,17 +177,59 @@ export class CaptureForm {
         const notes = (await this.deps.queue.rejected()).filter((note) => note.authorId === this.userId);
 
         this.rejected.replaceChildren(...notes.map((note) => this.rejectedItem(note)));
+
+        if (this.rejectedHeading) {
+            this.rejectedHeading.hidden = notes.length === 0;
+        }
     }
 
     /**
-     * One list item for a refused note.
+     * One list item for a refused note, with buttons to edit or dismiss it.
      */
     private rejectedItem(note: QueuedNote): HTMLLIElement {
         const item = this.deps.window.document.createElement('li');
+        const label = this.deps.window.document.createElement('span');
 
-        item.textContent = `${note.text} (${note.rejection})`;
+        label.textContent = `${note.text} (${note.rejection})`;
+        item.append(
+            label,
+            this.rejectedButton('Edit', () => this.editRejected(note)),
+            this.rejectedButton('Dismiss', () => this.dismissRejected(note)),
+        );
 
         return item;
+    }
+
+    /**
+     * A small button inside a refused note's list item.
+     */
+    private rejectedButton(caption: string, action: () => Promise<void>): HTMLButtonElement {
+        const button = this.deps.window.document.createElement('button');
+
+        button.type = 'button';
+        button.className = 'capture__rejected-action';
+        button.textContent = caption;
+        button.addEventListener('click', () => void action());
+
+        return button;
+    }
+
+    /**
+     * Put a refused note back into the textarea as the draft and take it out of the queue.
+     */
+    private async editRejected(note: QueuedNote): Promise<void> {
+        this.text.value = note.text;
+        this.saveDraft();
+        await this.deps.queue.remove(note.clientId);
+        await this.listRejected();
+    }
+
+    /**
+     * Take a refused note out of the queue.
+     */
+    private async dismissRejected(note: QueuedNote): Promise<void> {
+        await this.deps.queue.remove(note.clientId);
+        await this.listRejected();
     }
 
     /**

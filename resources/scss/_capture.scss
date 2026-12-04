@@ -105,6 +105,23 @@
         color: var(--text-secondary);
     }
 
+    &__rejected-title {
+        margin: 0;
+        font-size: 0.875rem;
+        color: var(--status-danger-fg);
+    }
+
+    &__rejected-action {
+        margin-left: var(--space-2);
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--text-secondary);
+        font: inherit;
+        text-decoration: underline;
+        cursor: pointer;
+    }
+
     &__rejected {
         margin: 0;
         padding: 0 0 0 var(--space-4);

@@ -48,6 +48,7 @@ describe('CaptureForm', () => {
                 <input type="radio" name="visibility" value="shared" checked>
                 <input type="radio" name="visibility" value="private">
                 <p data-capture-feedback></p>
+                <h3 data-capture-rejected-heading hidden>Not saved</h3>
                 <ul data-capture-rejected></ul>
             </form>
             <div data-recent-notes><p>Old list</p></div>`;
@@ -174,6 +175,54 @@ describe('CaptureForm', () => {
 
         expect(rejected.textContent).toContain('Rejected before');
         expect(rejected.textContent).toContain('No access.');
+    });
+
+    const refuse = async (clientId: string, noteText: string) => {
+        await queue.add({ clientId, text: noteText, visibility: 'shared', realmId: 7, authorId: 1, capturedAt: 1 });
+        await queue.markRejected(clientId, 'No access.');
+    };
+
+    const press = async (label: string) => {
+        const button = Array.from(rejected.querySelectorAll('button')).find((b) => b.textContent === label) as HTMLButtonElement;
+        button.click();
+        await flush();
+    };
+
+    it('shows the "Not saved" heading only while refused notes are listed', async () => {
+        const heading = form.querySelector('[data-capture-rejected-heading]') as HTMLElement;
+        await refuse('r', 'Refused');
+
+        build().bind();
+        await flush();
+        expect(heading.hidden).toBe(false);
+
+        await press('Dismiss');
+        expect(heading.hidden).toBe(true);
+    });
+
+    it('dismisses a refused note from the queue and the list', async () => {
+        await refuse('r', 'Refused');
+        await refuse('s', 'Other');
+
+        build().bind();
+        await flush();
+        await press('Dismiss');
+
+        expect((await queue.rejected()).length).toBe(1);
+        expect(rejected.querySelectorAll('li').length).toBe(1);
+    });
+
+    it('puts a refused note back into the textarea as the draft and removes it from the queue', async () => {
+        await refuse('r', 'Refused text');
+
+        build().bind();
+        await flush();
+        await press('Edit');
+
+        expect(text.value).toBe('Refused text');
+        expect(storage.getItem('ithildin.capture.draft.1')).toBe('Refused text');
+        expect(await queue.rejected()).toEqual([]);
+        expect(rejected.querySelectorAll('li').length).toBe(0);
     });
 
     it('never lists notes another user had rejected on this device', async () => {
