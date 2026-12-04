@@ -21,7 +21,7 @@
         <ul class="account__list">
             @foreach ($realms as $realm)
                 <li class="account__item account__item--stack">
-                    @php($renameErrors = $errors->getBag('renameRealm'.$realm->id))
+                    @php($renameErrors = $errors->getBag($renameErrorBagPrefix.$realm->id))
                     <form class="form" method="POST" action="{{ route('admin.realms.update', $realm) }}">
                         @csrf
                         @method('PATCH')
@@ -55,8 +55,8 @@
                 @csrf
                 <div class="form__field">
                     <label class="form__label" for="new-realm-name">{{ __('Name') }}</label>
-                    <input class="form__input" id="new-realm-name" name="name" type="text" maxlength="255" value="{{ $errors->createRealm->any() ? old('name') : '' }}" required @error('name', 'createRealm') aria-invalid="true" aria-describedby="new-realm-error"@enderror>
-                    @error('name', 'createRealm')
+                    <input class="form__input" id="new-realm-name" name="name" type="text" maxlength="255" value="{{ $errors->getBag($createErrorBag)->any() ? old('name') : '' }}" required @error('name', $createErrorBag) aria-invalid="true" aria-describedby="new-realm-error"@enderror>
+                    @error('name', $createErrorBag)
                         <p class="form__error" id="new-realm-error" role="alert">{{ $message }}</p>
                     @enderror
                 </div>

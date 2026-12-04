@@ -49,6 +49,8 @@ class RealmController extends Controller
             'realms' => $this->accessible->for($user),
             'defaultRealmId' => RealmMembership::where('user_id', $user->id)->where('is_default', true)->value('realm_id'),
             'memberRealmIds' => RealmMembership::where('user_id', $user->id)->pluck('realm_id')->all(),
+            'createErrorBag' => self::CREATE_ERROR_BAG,
+            'renameErrorBagPrefix' => self::RENAME_ERROR_BAG_PREFIX,
         ]);
     }
 
