@@ -1,7 +1,7 @@
 # PLAN-002: Notes and RAG baseline
 
 **Created:** 2026-12-04
-**Status:** Approved
+**Status:** In Progress
 **Author:** Bas de Kort
 **PRDs:** PRD-002
 
