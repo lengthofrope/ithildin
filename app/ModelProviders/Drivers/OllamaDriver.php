@@ -110,7 +110,9 @@ class OllamaDriver implements ModelDriver
 
         return array_map(function (mixed $vector) use ($dimensions): array {
             if (! is_array($vector) || ! array_is_list($vector) || ($dimensions !== null && count($vector) !== $dimensions)) {
-                throw new ModelResponseInvalid("Ollama returned an embedding that is not a vector of {$dimensions} numbers.");
+                throw new ModelResponseInvalid($dimensions === null
+                    ? 'Ollama returned an embedding that is not a list of numbers.'
+                    : "Ollama returned an embedding that is not a vector of {$dimensions} numbers.");
             }
 
             foreach ($vector as $value) {

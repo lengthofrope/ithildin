@@ -79,3 +79,9 @@ it('logs a failed embeddings call and rethrows it unchanged', function () {
         ->error_class->toBe(ModelResponseInvalid::class)
         ->error_message->toBe('wrong dimension');
 });
+
+it('embeds an empty list of documents without calling or logging the model', function () {
+    expect($this->factory->embeddings($this->realm)->embedDocuments([]))->toBe([])
+        ->and($this->fakeModels()->embedRequests())->toBe([])
+        ->and(ModelCall::query()->count())->toBe(0);
+});

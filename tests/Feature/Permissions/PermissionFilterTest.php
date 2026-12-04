@@ -68,3 +68,16 @@ it('keeps constraints already on the query', function () {
 
     expect($ids)->toBe([$wanted->id]);
 });
+
+it('does not let an orWhere already on the query escape the realm or visibility', function () {
+    $realm = Realm::factory()->create();
+    $me = User::factory()->create();
+    app(MembershipManager::class)->add($me, $realm, RealmRole::Contributor);
+    Note::factory()->create(['realm_id' => Realm::factory()->create()->id, 'text' => 'elsewhere']);
+    Note::factory()->private()->create(['realm_id' => $realm->id, 'text' => 'secret']);
+
+    $query = Note::where('text', 'elsewhere')->orWhere('text', 'secret');
+    $ids = app(PermissionFilter::class)->apply($query, $me, $realm)->pluck('id')->all();
+
+    expect($ids)->toBe([]);
+});

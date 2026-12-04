@@ -46,13 +46,17 @@ final class ModelEmbeddingsClient implements EmbeddingsClient
     }
 
     /**
-     * Embed the texts through the driver as one logged call.
+     * Embed the texts through the driver as one logged call; an empty list needs no call.
      *
      * @param  list<string>  $texts
      * @return list<list<float>>
      */
     private function embed(array $texts, EmbeddingPurpose $purpose): array
     {
+        if ($texts === []) {
+            return [];
+        }
+
         return $this->log->record(
             $this->realm,
             ModelRole::Embeddings,

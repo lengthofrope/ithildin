@@ -9,7 +9,10 @@ use App\Notes\NoteVisibility;
 use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
@@ -109,4 +112,32 @@ it('refuses a replay into a realm the user lost access to without leaking the no
 
     expect(fn () => app(NoteCapture::class)->capture($user, $foreign, 'old', clientId: 'c-1'))
         ->toThrow(AuthorizationException::class);
+});
+
+it('returns the note a concurrent request inserted first for the same client id, also inside a transaction', function () {
+    [$user, $realm] = memberWithRealm();
+    $racedId = (string) Str::uuid();
+    $raced = false;
+    DB::listen(function (QueryExecuted $query) use (&$raced, $user, $realm, $racedId): void {
+        if ($raced || ! str_starts_with($query->sql, 'select') || ! str_contains($query->sql, '"notes"')) {
+            return;
+        }
+
+        $raced = true;
+        DB::table('notes')->insert([
+            'id' => $racedId,
+            'realm_id' => $realm->id,
+            'author_id' => $user->id,
+            'text' => 'first',
+            'visibility' => NoteVisibility::Shared->value,
+            'origin' => NoteOrigin::Capture->value,
+            'client_id' => 'c-race',
+        ]);
+    });
+
+    $result = DB::transaction(fn () => app(NoteCapture::class)->capture($user, $realm, 'second', clientId: 'c-race'));
+
+    expect($result->created)->toBeFalse()
+        ->and($result->note->id)->toBe($racedId)
+        ->and(Note::count())->toBe(1);
 });

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Realms\RealmAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -51,14 +52,14 @@ class NoteCapture
         }
 
         try {
-            $note = Note::create([
+            $note = DB::transaction(fn (): Note => Note::create([
                 'realm_id' => $realm->id,
                 'author_id' => $author->id,
                 'text' => $text,
                 'visibility' => $visibility,
                 'origin' => NoteOrigin::Capture,
                 'client_id' => $clientId,
-            ]);
+            ]));
         } catch (UniqueConstraintViolationException $exception) {
             return new CaptureResult($this->existing($author, $clientId) ?? throw $exception, false);
         }

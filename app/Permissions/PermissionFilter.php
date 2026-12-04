@@ -32,24 +32,40 @@ class PermissionFilter
     }
 
     /**
-     * Constrain a note query to what the user may see in the realm.
+     * Constrain a note query to what the user may see in the realm, grouped apart from any orWhere already on it.
      *
      * @param Builder<Note> $query
      * @return Builder<Note>
      */
     public function apply(Builder $query, User $user, Realm $realm): Builder
     {
-        if (! $this->access->allows($user, $realm)) {
-            return $query->whereRaw('1 = 0');
+        $allowed = $this->access->allows($user, $realm);
+
+        return $query->withGlobalScope(self::class, function (Builder $scoped) use ($allowed, $user, $realm): void {
+            $this->constrain($scoped, $allowed, $user, $realm);
+        });
+    }
+
+    /**
+     * Add the realm and visibility constraints, or match nothing when the user may not be in the realm.
+     *
+     * @param Builder<Note> $query
+     */
+    private function constrain(Builder $query, bool $allowed, User $user, Realm $realm): void
+    {
+        if (! $allowed) {
+            $query->whereRaw('1 = 0');
+
+            return;
         }
 
         $query->where('notes.realm_id', $realm->id);
 
         if ($user->is_global_admin) {
-            return $query;
+            return;
         }
 
-        return $query->where(function (Builder $visible) use ($user): void {
+        $query->where(function (Builder $visible) use ($user): void {
             $visible->where('notes.visibility', NoteVisibility::Shared->value)
                 ->orWhere('notes.author_id', $user->id);
         });
