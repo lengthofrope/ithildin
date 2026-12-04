@@ -5,6 +5,7 @@ use App\Http\Controllers\Account\SecurityController;
 use App\Http\Controllers\Account\TotpController;
 use App\Http\Controllers\Account\TrustedDeviceController;
 use App\Http\Controllers\Account\WebAuthnCredentialController;
+use App\Http\Controllers\Admin\RealmController;
 use App\Http\Controllers\Auth\FactorSetupController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\Auth\TotpSetupController;
 use App\Http\Controllers\Auth\TotpVerificationController;
 use App\Http\Controllers\Auth\WebAuthnSetupController;
 use App\Http\Controllers\Auth\WebAuthnVerificationController;
+use App\Http\Controllers\DefaultRealmController;
 use App\Http\Controllers\Pwa\ManifestController;
 use App\Http\Controllers\Pwa\ServiceWorkerController;
 use App\Http\Controllers\RealmSwitchController;
@@ -40,6 +42,13 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::post('/realm', [RealmSwitchController::class, 'store'])->middleware('auth')->name('realm.switch');
+Route::put('/realm/default', [DefaultRealmController::class, 'update'])->middleware('auth')->name('realm.default');
+
+Route::middleware('auth')->prefix('admin/realms')->name('admin.realms.')->group(function () {
+    Route::get('/', [RealmController::class, 'index'])->name('index');
+    Route::post('/', [RealmController::class, 'store'])->name('store');
+    Route::patch('/{realm}', [RealmController::class, 'update'])->whereNumber('realm')->name('update');
+});
 
 Route::post('/logout', [LogoutController::class, 'destroy'])->name('logout');
 
