@@ -4,6 +4,7 @@ use App\Models\User;
 use App\Models\WebAuthnCredential;
 use App\Security\TotpFactor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
 
@@ -63,4 +64,14 @@ it('resets TOTP of a global admin who also has a security key', function () {
 
     expect($admin->refresh()->totp_secret)->not->toBe($secret)
         ->and($admin->totp_confirmed_at)->toBeNull();
+});
+
+it('leaves the user model on the stored TOTP after a refused reset', function () {
+    $admin = User::factory()->globalAdmin()->create();
+    $secret = app(TotpFactor::class)->setUp($admin);
+    app(TotpFactor::class)->confirm($admin, totpCode($secret));
+
+    expect(fn () => app(TotpFactor::class)->setUp($admin))->toThrow(ValidationException::class)
+        ->and($admin->totp_secret)->toBe($secret)
+        ->and($admin->totp_confirmed_at)->not->toBeNull();
 });

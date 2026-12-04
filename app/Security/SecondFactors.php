@@ -27,7 +27,8 @@ class SecondFactors
     /**
      * Run a change that may take away one of the user's confirmed factors, and undo it when it would leave
      * a global admin who had a confirmed factor without one. The user's row stays locked meanwhile, so two
-     * concurrent removals cannot each leave the other's factor as the last one and then both succeed.
+     * concurrent removals cannot each leave the other's factor as the last one and then both succeed. After a
+     * refusal the user model is reloaded, so it shows the stored factors rather than the undone change.
      *
      * @template TResult
      *
@@ -40,20 +41,26 @@ class SecondFactors
      */
     public function keepingOneForGlobalAdmin(User $user, string $field, Closure $change): mixed
     {
-        return DB::transaction(function () use ($user, $field, $change) {
-            User::query()->whereKey($user->getKey())->lockForUpdate()->first();
+        try {
+            return DB::transaction(function () use ($user, $field, $change) {
+                User::query()->whereKey($user->getKey())->lockForUpdate()->first();
+                $user->refresh();
+                $hadConfirmed = $this->hasConfirmed($user);
+
+                $result = $change();
+
+                if ($user->is_global_admin && $hadConfirmed && ! $this->hasConfirmed($user->refresh())) {
+                    throw ValidationException::withMessages([
+                        $field => __('A global admin must keep at least one second factor.'),
+                    ]);
+                }
+
+                return $result;
+            });
+        } catch (ValidationException $refusal) {
             $user->refresh();
-            $hadConfirmed = $this->hasConfirmed($user);
 
-            $result = $change();
-
-            if ($user->is_global_admin && $hadConfirmed && ! $this->hasConfirmed($user->refresh())) {
-                throw ValidationException::withMessages([
-                    $field => __('A global admin must keep at least one second factor.'),
-                ]);
-            }
-
-            return $result;
-        });
+            throw $refusal;
+        }
     }
 }
