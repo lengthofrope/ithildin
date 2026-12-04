@@ -52,11 +52,14 @@ The script prints the path of `rootCA.pem` (`mkcert -CAROOT`). Copy that file to
 ```sh
 make build
 make up
+make assets
 make migrate
 make ps
 ```
 
-All of `app`, `queue`, `scheduler`, `postgres`, `redis`, `neo4j` and `ollama` should show `healthy`. `make gpu` should list the RTX A1000. Open `https://<APP_HOSTNAME>/up`: it answers 200 only while PostgreSQL, Redis and Neo4j answer. Plain HTTP redirects to HTTPS.
+`make assets` runs `npm ci` and the Vite build inside the app container and writes `public/build`; `/`, `/offline` and `/sw.js` need it (without it `/` fails on the missing Vite manifest and `/sw.js` returns 404). Run it again after changing anything under `resources/`.
+
+All of `app`, `queue`, `scheduler`, `postgres`, `redis`, `neo4j` and `ollama` should show `healthy`. `make gpu` should list the RTX A1000. Open `https://<APP_HOSTNAME>/up`: it answers 200 only while PostgreSQL, Redis and Neo4j answer. `https://<APP_HOSTNAME>/` renders the app shell. Plain HTTP redirects to HTTPS.
 
 The Neo4j browser is at `http://127.0.0.1:7474` on the workstation only.
 
