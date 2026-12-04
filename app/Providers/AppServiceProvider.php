@@ -32,6 +32,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(DriverRegistry::class, fn ($app) => new DriverRegistry($app, [
             'ollama' => OllamaDriver::class,
         ]));
+
+        $this->app->when(OllamaDriver::class)->needs('$timeoutSeconds')->giveConfig('ithildin.ollama.timeout');
     }
 
     /**
