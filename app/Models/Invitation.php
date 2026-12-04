@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Models;
+
+use App\Realms\RealmRole;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * A single-use invitation to a realm with a role, identified by the SHA-256 hash of its token; optionally gives credentials to an existing subject-only member.
+ */
+#[Fillable([
+    'realm_id', 'role', 'name', 'relation', 'subject_id', 'inviter_id',
+    'token_hash', 'expires_at', 'accepted_at', 'accepted_by_id', 'revoked_at',
+])]
+#[Hidden(['token_hash'])]
+class Invitation extends Model
+{
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'role' => RealmRole::class,
+            'expires_at' => 'datetime',
+            'accepted_at' => 'datetime',
+            'revoked_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * The realm the invitation is for.
+     *
+     * @return BelongsTo<Realm, $this>
+     */
+    public function realm(): BelongsTo
+    {
+        return $this->belongsTo(Realm::class);
+    }
+
+    /**
+     * The subject-only member the invitation gives credentials to, or null for a new person.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function subject(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'subject_id');
+    }
+
+    /**
+     * The user who created the invitation, or null when that user no longer exists.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function inviter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'inviter_id');
+    }
+
+    /**
+     * The user who accepted the invitation, or null while it is open or when that user no longer exists.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function acceptedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'accepted_by_id');
+    }
+}
