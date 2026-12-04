@@ -1,0 +1,168 @@
+import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
+import { IDBFactory } from 'fake-indexeddb';
+import { CaptureForm } from '../../resources/ts/notes/CaptureForm';
+import { NoteSync } from '../../resources/ts/notes/NoteSync';
+import { OfflineCaptureQueue } from '../../resources/ts/notes/OfflineCaptureQueue';
+
+const reply = (status: number, body: object = {}) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+const flush = async () => {
+    for (let i = 0; i < 20; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+};
+
+describe('CaptureForm', () => {
+    let form: HTMLFormElement;
+    let text: HTMLTextAreaElement;
+    let feedback: HTMLElement;
+    let rejected: HTMLElement;
+    let queue: OfflineCaptureQueue;
+    let fetcher: Mock<(input: string, init: RequestInit) => Promise<Response>>;
+    let storage: Storage;
+    let ids: number;
+
+    const build = (): CaptureForm =>
+        new CaptureForm(form, {
+            queue,
+            sync: new NoteSync(queue, fetcher, 'token'),
+            storage,
+            window,
+            uuid: () => `id-${++ids}`,
+            now: () => 1000 + ids,
+        });
+
+    const submit = async () => {
+        form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        await flush();
+    };
+
+    beforeEach(() => {
+        document.body.innerHTML = `
+            <form data-capture-form data-realm-id="7">
+                <textarea name="text" data-capture-text></textarea>
+                <input type="radio" name="visibility" value="shared" checked>
+                <input type="radio" name="visibility" value="private">
+                <p data-capture-feedback></p>
+                <ul data-capture-rejected></ul>
+            </form>`;
+        form = document.querySelector('form') as HTMLFormElement;
+        text = form.querySelector('textarea') as HTMLTextAreaElement;
+        feedback = form.querySelector('[data-capture-feedback]') as HTMLElement;
+        rejected = form.querySelector('[data-capture-rejected]') as HTMLElement;
+        queue = new OfflineCaptureQueue(new IDBFactory());
+        fetcher = vi.fn<(input: string, init: RequestInit) => Promise<Response>>().mockResolvedValue(reply(201));
+        storage = window.localStorage;
+        storage.clear();
+        ids = 0;
+    });
+
+    it('queues the note, syncs it and says Saved', async () => {
+        build().bind();
+        text.value = 'Met Mara in 2003';
+        (form.querySelector('[value="private"]') as HTMLInputElement).checked = true;
+
+        await submit();
+
+        const body = JSON.parse(fetcher.mock.calls[0][1].body as string);
+        expect(body).toEqual({ client_id: 'id-1', text: 'Met Mara in 2003', visibility: 'private', realm_id: 7 });
+        expect(feedback.textContent).toBe('Saved');
+        expect(text.value).toBe('');
+        expect(await queue.pending()).toEqual([]);
+    });
+
+    it('prevents the normal form post when JavaScript handles the submit', async () => {
+        build().bind();
+        text.value = 'x';
+        const event = new Event('submit', { cancelable: true, bubbles: true });
+
+        form.dispatchEvent(event);
+        await flush();
+
+        expect(event.defaultPrevented).toBe(true);
+    });
+
+    it('says the note waits on the device when the server cannot be reached', async () => {
+        fetcher.mockRejectedValue(new TypeError('Failed to fetch'));
+        build().bind();
+        text.value = 'Offline thought';
+
+        await submit();
+
+        expect(feedback.textContent).toBe('Saved on this device, will sync');
+        expect(await queue.pending()).toHaveLength(1);
+        expect(text.value).toBe('');
+    });
+
+    it('shows the rejection when the server refuses the note', async () => {
+        fetcher.mockResolvedValue(reply(422, { message: 'The text field is required.' }));
+        build().bind();
+        text.value = 'Bad';
+
+        await submit();
+
+        expect(feedback.textContent).toBe('Not saved: The text field is required.');
+        expect(rejected.textContent).toContain('Bad');
+        expect(rejected.textContent).toContain('The text field is required.');
+    });
+
+    it('ignores a blank submit', async () => {
+        build().bind();
+        text.value = '   ';
+
+        await submit();
+
+        expect(fetcher).not.toHaveBeenCalled();
+        expect(await queue.pending()).toEqual([]);
+    });
+
+    it('keeps a draft in localStorage until the note is saved', async () => {
+        build().bind();
+
+        text.value = 'Half a thought';
+        text.dispatchEvent(new Event('input', { bubbles: true }));
+
+        expect(feedback.textContent).toBe('Draft saved on this device');
+        expect(storage.getItem('ithildin.capture.draft')).toBe('Half a thought');
+
+        await submit();
+
+        expect(storage.getItem('ithildin.capture.draft')).toBeNull();
+    });
+
+    it('restores a draft on load', () => {
+        storage.setItem('ithildin.capture.draft', 'Left over');
+
+        build().bind();
+
+        expect(text.value).toBe('Left over');
+    });
+
+    it('syncs pending notes on page load and when the browser comes online', async () => {
+        await queue.add({ clientId: 'old', text: 'Earlier', visibility: 'shared', realmId: 7, capturedAt: 1 });
+        build().bind();
+        await flush();
+
+        expect(fetcher).toHaveBeenCalledTimes(1);
+        expect(await queue.pending()).toEqual([]);
+
+        await queue.add({ clientId: 'later', text: 'Later', visibility: 'shared', realmId: 7, capturedAt: 2 });
+        window.dispatchEvent(new Event('online'));
+        await flush();
+
+        expect(fetcher).toHaveBeenCalledTimes(2);
+        expect(await queue.pending()).toEqual([]);
+    });
+
+    it('lists notes rejected earlier on load', async () => {
+        await queue.add({ clientId: 'r', text: 'Rejected before', visibility: 'shared', realmId: 7, capturedAt: 1 });
+        await queue.markRejected('r', 'No access.');
+
+        build().bind();
+        await flush();
+
+        expect(rejected.textContent).toContain('Rejected before');
+        expect(rejected.textContent).toContain('No access.');
+    });
+});

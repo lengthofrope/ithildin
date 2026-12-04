@@ -1,0 +1,176 @@
+import { NoteSync } from './NoteSync';
+import { NoteVisibility, OfflineCaptureQueue, QueuedNote } from './OfflineCaptureQueue';
+
+export interface CaptureFormDependencies {
+    queue: OfflineCaptureQueue;
+    sync: NoteSync;
+    storage: Storage;
+    window: Window;
+    uuid: () => string;
+    now: () => number;
+}
+
+/**
+ * Progressive enhancement of the capture form: notes go through the offline queue and sync, and a draft survives a reload.
+ */
+export class CaptureForm {
+    private static readonly DRAFT_KEY = 'ithildin.capture.draft';
+
+    private readonly text: HTMLTextAreaElement;
+    private readonly feedback: HTMLElement | null;
+    private readonly rejected: HTMLElement | null;
+
+    /**
+     * @param form The capture form element, carrying the realm id in data-realm-id.
+     * @param deps The queue, sync, storage and environment the form works with.
+     */
+    constructor(
+        private readonly form: HTMLFormElement,
+        private readonly deps: CaptureFormDependencies,
+    ) {
+        this.text = form.querySelector<HTMLTextAreaElement>('[data-capture-text]') as HTMLTextAreaElement;
+        this.feedback = form.querySelector<HTMLElement>('[data-capture-feedback]');
+        this.rejected = form.querySelector<HTMLElement>('[data-capture-rejected]');
+    }
+
+    /**
+     * Restore the draft, attach the listeners and run a first sync round.
+     */
+    bind(): void {
+        this.restoreDraft();
+        this.form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            void this.submit();
+        });
+        this.text.addEventListener('input', () => this.saveDraft());
+        this.deps.window.addEventListener('online', () => void this.syncAndList());
+        void this.syncAndList();
+    }
+
+    /**
+     * Queue the typed note, sync, and report what happened to it.
+     */
+    private async submit(): Promise<void> {
+        const text = this.text.value;
+
+        if (text.trim() === '') {
+            return;
+        }
+
+        const note = await this.deps.queue.add({
+            clientId: this.deps.uuid(),
+            text,
+            visibility: this.visibility(),
+            realmId: Number(this.form.dataset.realmId),
+            capturedAt: this.deps.now(),
+        });
+
+        this.text.value = '';
+        this.clearDraft();
+        await this.deps.sync.sync();
+        await this.report(note.clientId);
+        await this.listRejected();
+    }
+
+    /**
+     * Run a sync round and refresh the list of refused notes.
+     */
+    private async syncAndList(): Promise<void> {
+        await this.deps.sync.sync();
+        await this.listRejected();
+    }
+
+    /**
+     * Tell the user whether the note was saved, is waiting on the device or was refused.
+     */
+    private async report(clientId: string): Promise<void> {
+        const refused = (await this.deps.queue.rejected()).find((note) => note.clientId === clientId);
+
+        if (refused) {
+            this.say(`Not saved: ${refused.rejection}`);
+        } else if ((await this.deps.queue.pending()).some((note) => note.clientId === clientId)) {
+            this.say('Saved on this device, will sync');
+        } else {
+            this.say('Saved');
+        }
+    }
+
+    /**
+     * Show the notes the server refused, with the reason.
+     */
+    private async listRejected(): Promise<void> {
+        if (!this.rejected) {
+            return;
+        }
+
+        const notes = await this.deps.queue.rejected();
+
+        this.rejected.replaceChildren(...notes.map((note) => this.rejectedItem(note)));
+    }
+
+    /**
+     * One list item for a refused note.
+     */
+    private rejectedItem(note: QueuedNote): HTMLLIElement {
+        const item = this.deps.window.document.createElement('li');
+
+        item.textContent = `${note.text} (${note.rejection})`;
+
+        return item;
+    }
+
+    /**
+     * The visibility chosen in the toggle.
+     */
+    private visibility(): NoteVisibility {
+        const chosen = this.form.querySelector<HTMLInputElement>('input[name="visibility"]:checked');
+
+        return chosen?.value === 'private' ? 'private' : 'shared';
+    }
+
+    /**
+     * Keep the typed text on this device until it is saved.
+     */
+    private saveDraft(): void {
+        this.write(() => this.deps.storage.setItem(CaptureForm.DRAFT_KEY, this.text.value));
+        this.say('Draft saved on this device');
+    }
+
+    /**
+     * Put a stored draft back into the textarea.
+     */
+    private restoreDraft(): void {
+        try {
+            this.text.value = this.deps.storage.getItem(CaptureForm.DRAFT_KEY) ?? this.text.value;
+        } catch {
+            return;
+        }
+    }
+
+    /**
+     * Forget the draft after the note went into the queue.
+     */
+    private clearDraft(): void {
+        this.write(() => this.deps.storage.removeItem(CaptureForm.DRAFT_KEY));
+    }
+
+    /**
+     * Run a storage write that may fail in a private window.
+     */
+    private write(action: () => void): void {
+        try {
+            action();
+        } catch {
+            return;
+        }
+    }
+
+    /**
+     * Show a status message.
+     */
+    private say(message: string): void {
+        if (this.feedback) {
+            this.feedback.textContent = message;
+        }
+    }
+}
