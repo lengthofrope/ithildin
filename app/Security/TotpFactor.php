@@ -3,6 +3,7 @@
 namespace App\Security;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use PragmaRX\Google2FA\Google2FA;
 
 /**
@@ -48,16 +49,7 @@ class TotpFactor
     {
         $step = $this->acceptableStep($user, $code);
 
-        if ($step === null) {
-            return false;
-        }
-
-        $user->forceFill([
-            'totp_confirmed_at' => now(),
-            'totp_last_used_step' => $step,
-        ])->save();
-
-        return true;
+        return $step !== null && $this->claimStep($user, $step, ['totp_confirmed_at' => now()]);
     }
 
     /**
@@ -74,13 +66,7 @@ class TotpFactor
 
         $step = $this->acceptableStep($user, $code);
 
-        if ($step === null) {
-            return false;
-        }
-
-        $user->forceFill(['totp_last_used_step' => $step])->save();
-
-        return true;
+        return $step !== null && $this->claimStep($user, $step);
     }
 
     /**
@@ -114,5 +100,26 @@ class TotpFactor
         $step = $this->google2fa->verifyKeyNewer($user->totp_secret, $code, $user->totp_last_used_step ?? 0);
 
         return $step === false ? null : $step;
+    }
+
+    /**
+     * Store the time step as the user's last used one, together with the given attributes, only while the
+     * stored last used time step is still older, so two requests with the same code cannot both succeed.
+     *
+     * @param array<string, mixed> $attributes further columns to store with the time step
+     * @return bool whether this call stored the time step
+     */
+    private function claimStep(User $user, int $step, array $attributes = []): bool
+    {
+        $claimed = User::query()
+            ->whereKey($user->getKey())
+            ->where(fn (Builder $query) => $query
+                ->whereNull('totp_last_used_step')
+                ->orWhere('totp_last_used_step', '<', $step))
+            ->update(['totp_last_used_step' => $step, ...$attributes]) === 1;
+
+        $user->refresh();
+
+        return $claimed;
     }
 }

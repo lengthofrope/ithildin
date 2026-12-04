@@ -138,3 +138,15 @@ it('does not verify a code for a secret that is not confirmed', function () {
     expect(app(TotpFactor::class)->verify($user, totpCode($secret)))->toBeFalse()
         ->and($user->refresh()->totp_last_used_step)->toBeNull();
 });
+
+it('accepts a code only once when two requests verify it at the same time', function () {
+    $user = User::factory()->create();
+    $secret = app(TotpFactor::class)->setUp($user);
+    app(TotpFactor::class)->confirm($user, totpCode($secret, -1));
+    $firstRequest = User::find($user->id);
+    $secondRequest = User::find($user->id);
+    $code = totpCode($secret);
+
+    expect(app(TotpFactor::class)->verify($firstRequest, $code))->toBeTrue()
+        ->and(app(TotpFactor::class)->verify($secondRequest, $code))->toBeFalse();
+});
