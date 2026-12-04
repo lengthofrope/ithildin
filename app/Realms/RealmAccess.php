@@ -5,9 +5,11 @@ namespace App\Realms;
 use App\Models\Realm;
 use App\Models\RealmMembership;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
- * The single rule for whether a user may be in a realm: global admins always, others by membership.
+ * The single rule for whether a user may be in a realm and which role they hold there:
+ * global admins may always be in a realm, others by membership.
  */
 class RealmAccess
 {
@@ -16,7 +18,24 @@ class RealmAccess
      */
     public function allows(User $user, Realm $realm): bool
     {
-        return $user->is_global_admin
-            || RealmMembership::where('user_id', $user->id)->where('realm_id', $realm->id)->exists();
+        return $user->is_global_admin || $this->membership($user, $realm)->exists();
+    }
+
+    /**
+     * The role the user holds in the realm through their membership, or null without one.
+     */
+    public function role(User $user, Realm $realm): ?RealmRole
+    {
+        return $this->membership($user, $realm)->value('role');
+    }
+
+    /**
+     * The query for the user's membership of the realm.
+     *
+     * @return Builder<RealmMembership>
+     */
+    private function membership(User $user, Realm $realm): Builder
+    {
+        return RealmMembership::where('user_id', $user->id)->where('realm_id', $realm->id);
     }
 }
