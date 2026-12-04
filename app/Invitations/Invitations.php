@@ -11,6 +11,7 @@ use App\Realms\MembershipManager;
 use App\Realms\RealmAccess;
 use App\Realms\RealmRole;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -124,11 +125,15 @@ class Invitations
 
             $this->validateCredentials($username, $password);
 
-            $user = User::create([
-                'name' => $invitation->name,
-                'username' => $username,
-                'password' => $password,
-            ]);
+            try {
+                $user = User::create([
+                    'name' => $invitation->name,
+                    'username' => $username,
+                    'password' => $password,
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                throw $this->usernameTaken();
+            }
 
             $this->memberships->add($user, $invitation->realm, $invitation->role, $invitation->relation);
 
@@ -162,6 +167,14 @@ class Invitations
                 'password' => ['required', 'string', 'min:'.self::MIN_PASSWORD_LENGTH],
             ],
         )->validate();
+    }
+
+    /**
+     * The validation error for a username another account took after the uniqueness check.
+     */
+    private function usernameTaken(): ValidationException
+    {
+        return ValidationException::withMessages(['username' => __('validation.unique', ['attribute' => 'username'])]);
     }
 
     /**

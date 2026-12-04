@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Realms\MembershipAction;
 use App\Realms\RealmRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
@@ -164,3 +165,25 @@ it('refuses invalid credentials as a validation error and leaves the invitation 
     'password one character short of twelve' => [fn () => null, 'sam', '12345678901', 'password'],
     'empty password' => [fn () => null, 'sam', '', 'password'],
 ]);
+
+it('refuses a username taken between the check and the insert as a validation error and leaves the invitation usable', function () {
+    $token = invitationToken(Realm::factory()->create());
+    $before = acceptSnapshot();
+    $raced = false;
+    User::creating(function () use (&$raced): void {
+        if (! $raced) {
+            $raced = true;
+            DB::table('users')->insert(['name' => 'Other Sam', 'username' => 'sam', 'password' => 'x', 'created_at' => now(), 'updated_at' => now()]);
+        }
+    });
+
+    try {
+        app(Invitations::class)->accept($token, 'sam', 'correct horse battery');
+        $this->fail('Expected a validation error.');
+    } catch (ValidationException $exception) {
+        expect(array_keys($exception->errors()))->toBe(['username']);
+    }
+
+    expect(acceptSnapshot())->toBe($before)
+        ->and(Invitation::sole()->isUsable())->toBeTrue();
+});
