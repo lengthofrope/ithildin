@@ -2,6 +2,7 @@
 
 use App\Backups\BackupCipher;
 use App\Graph\Neo4jConnection;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 
@@ -70,4 +71,15 @@ test('the backup command fails without a valid BACKUP_KEY', function () {
     $this->artisan('ithildin:backup')->assertFailed();
 
     expect(File::files($this->backupDirectory))->toBeEmpty();
+});
+
+test('the backup command fails and keeps an existing backup with the same timestamp', function () {
+    Carbon::setTestNow('2026-12-04 03:00:00');
+    $existing = $this->backupDirectory.'/20261204-030000-postgres.dump.enc';
+    file_put_contents($existing, 'earlier backup');
+
+    $this->artisan('ithildin:backup')->assertFailed();
+
+    expect(file_get_contents($existing))->toBe('earlier backup')
+        ->and(collect(File::files($this->backupDirectory))->map->getFilename()->all())->toBe(['20261204-030000-postgres.dump.enc']);
 });

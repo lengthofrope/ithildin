@@ -19,29 +19,41 @@ final class BackupStore
      *
      * @param array<string, resource> $sources File name => plaintext stream.
      *
-     * @throws BackupException When encrypting or writing fails.
+     * @throws BackupException When a file with the same name exists, or encrypting or writing fails.
      */
     public function writeEncrypted(BackupCipher $cipher, array $sources): void
     {
         $disk = $this->disk();
         $written = [];
+        $moved = [];
+
+        foreach (array_keys($sources) as $name) {
+            if ($disk->exists($name)) {
+                throw new BackupException('A backup with this timestamp already exists: '.$name);
+            }
+        }
 
         try {
             foreach ($sources as $name => $stream) {
                 $partial = $name.'.partial';
                 $written[] = $partial;
                 $target = fopen('php://temp', 'w+b');
-                $cipher->encrypt($stream, $target);
-                rewind($target);
-                $disk->writeStream($partial, $target);
-                fclose($target);
+
+                try {
+                    $cipher->encrypt($stream, $target);
+                    rewind($target);
+                    $disk->writeStream($partial, $target);
+                } finally {
+                    fclose($target);
+                }
             }
 
             foreach (array_keys($sources) as $name) {
                 $disk->move($name.'.partial', $name);
+                $moved[] = $name;
             }
         } catch (Throwable $exception) {
-            foreach ([...$written, ...array_keys($sources)] as $file) {
+            foreach ([...$written, ...$moved] as $file) {
                 $disk->delete($file);
             }
 

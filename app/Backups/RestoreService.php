@@ -30,12 +30,23 @@ final class RestoreService
      */
     public function restore(string $timestamp, bool $force): void
     {
+        if (preg_match('/^\d{8}-\d{6}$/', $timestamp) !== 1) {
+            throw new BackupException('Invalid backup timestamp: '.$timestamp.' (expected YYYYMMDD-HHMMSS).');
+        }
+
         $cipher = new BackupCipher((string) config('ithildin.backups.key'));
         $dumpFile = tempnam(sys_get_temp_dir(), 'ithildin-pg-');
         $graph = fopen('php://temp', 'w+b');
 
         try {
-            $this->decryptTo($cipher, $timestamp.'-postgres.dump.enc', fopen($dumpFile, 'wb'));
+            $dump = fopen($dumpFile, 'wb');
+
+            try {
+                $this->decryptTo($cipher, $timestamp.'-postgres.dump.enc', $dump);
+            } finally {
+                fclose($dump);
+            }
+
             $this->decryptTo($cipher, $timestamp.'-neo4j.cypher.enc', $graph);
             rewind($graph);
 
@@ -57,7 +68,7 @@ final class RestoreService
     }
 
     /**
-     * Decrypts a stored backup file into the stream and closes the stream unless it stays open for the caller.
+     * Decrypts a stored backup file into the stream; the caller keeps ownership of the target stream.
      *
      * @param resource $target Writable stream.
      *

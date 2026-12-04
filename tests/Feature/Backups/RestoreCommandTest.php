@@ -88,6 +88,10 @@ test('a backup restores into emptied databases with the same row and node counts
     expect(Schema::hasTable('users'))->toBeTrue();
 });
 
+test('the restore rejects a timestamp that is not in the backup format', function () {
+    $this->artisan('ithildin:restore', ['timestamp' => '../20261204-030000'])->assertFailed();
+});
+
 test('the restore refuses a non-empty PostgreSQL database unless forced', function () {
     $timestamp = seededBackup();
     User::factory()->create();

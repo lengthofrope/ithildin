@@ -40,6 +40,8 @@ The restore reads both files and decrypts them before touching a database, so a 
 3. `make restore TS=20261204-030000`.
 4. Check `make artisan CMD="migrate:status"` and `/up`.
 
+PostgreSQL is restored before Neo4j and the two are not one transaction: if the Neo4j replay fails (for example because an empty Neo4j still holds a constraint or index from the backup), PostgreSQL is already restored. Fix the cause and run the restore again with `FORCE=1`.
+
 To replace the contents of databases that are not empty, add `FORCE=1`: PostgreSQL tables are dropped and Neo4j is cleared (nodes, constraints, indexes) before the restore.
 
 ## Restore drill log

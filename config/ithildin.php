@@ -22,7 +22,7 @@ return [
     'backups' => [
         'disk' => 'backups',
         'key' => env('BACKUP_KEY'),
-        'retention_days' => (int) env('BACKUP_RETENTION_DAYS', 14),
+        'retention_days' => max(1, (int) (env('BACKUP_RETENTION_DAYS') ?: 14)),
     ],
 
     'neo4j' => [

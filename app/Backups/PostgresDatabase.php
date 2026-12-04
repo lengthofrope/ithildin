@@ -22,11 +22,16 @@ final class PostgresDatabase
     {
         $process = $this->process('pg_dump', ['--format=custom', '--no-owner', $this->config()['database']]);
         $process->setTimeout(null);
-        $process->run(function (string $type, string $buffer) use ($out): void {
-            if ($type === Process::OUT) {
-                fwrite($out, $buffer);
+        $writeFailed = false;
+        $process->run(function (string $type, string $buffer) use ($out, &$writeFailed): void {
+            if ($type === Process::OUT && fwrite($out, $buffer) !== strlen($buffer)) {
+                $writeFailed = true;
             }
         });
+
+        if ($writeFailed) {
+            throw new BackupException('Writing the pg_dump output to the temporary buffer failed.');
+        }
 
         if (! $process->isSuccessful()) {
             throw new BackupException('pg_dump failed: '.trim($process->getErrorOutput()));

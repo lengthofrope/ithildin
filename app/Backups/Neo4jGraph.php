@@ -30,7 +30,11 @@ final class Neo4jGraph
     {
         try {
             foreach ($this->connection->client()->run(self::EXPORT_QUERY) as $row) {
-                fwrite($out, (string) $row->get('cypherStatements'));
+                $statements = (string) $row->get('cypherStatements');
+
+                if (fwrite($out, $statements) !== strlen($statements)) {
+                    throw new BackupException('Writing the Neo4j export to the temporary buffer failed.');
+                }
             }
         } catch (Throwable $exception) {
             throw new BackupException('The Neo4j export failed: '.$exception->getMessage(), 0, $exception);
