@@ -14,6 +14,13 @@ Ideas that came up during development but are not part of a plan yet. Promote an
 **Dropped:** {reason, only when dropped}
 -->
 
+### BL-010: Responsive design pass for the PLAN-002 screens
+
+**Status:** Open
+**Added:** 2026-12-04
+**Source:** conversation; after PLAN-002
+**Idea:** The capture screen, Ask, the notes lists and the note page do not match the design yet, especially on phones at different resolutions. Check them against the Main, Ask and Desktop-Home artboards in `docs/design/` at common phone widths and on desktop, and fix spacing, the Sources card, the status colours and the notes table at narrow widths (no horizontal overflow of the page body). Include the open manual checks from PLAN-002's phase checks.
+
 ### BL-009: Asynchronous Ask
 
 **Status:** Open
