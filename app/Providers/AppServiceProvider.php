@@ -2,8 +2,15 @@
 
 namespace App\Providers;
 
+use App\Graph\Neo4jConnection;
+use App\Health\ServiceHealthCheck;
+use Illuminate\Foundation\Events\DiagnosingHealth;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
+/**
+ * Registers the application's own services and listeners.
+ */
 class AppServiceProvider extends ServiceProvider
 {
     /**
@@ -11,7 +18,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(Neo4jConnection::class, fn () => new Neo4jConnection(
+            (string) config('ithildin.neo4j.uri'),
+            (string) config('ithildin.neo4j.username'),
+            (string) config('ithildin.neo4j.password'),
+            (float) config('ithildin.neo4j.timeout'),
+        ));
     }
 
     /**
@@ -19,6 +31,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Event::listen(DiagnosingHealth::class, ServiceHealthCheck::class);
     }
 }
