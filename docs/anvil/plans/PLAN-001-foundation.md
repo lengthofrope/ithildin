@@ -140,7 +140,7 @@ sequenceDiagram
 - **Ralph:** yes
 - **PRD criteria:** 5, 12, 13
 - **Specs:**
-  - [ ] Migrations for `users` (username unique, `is_global_admin`, `active_realm_id`, TOTP columns), `realms` (unique name), `realm_memberships` (`role`, `is_default`, unique user and realm, partial unique default per user).
+  - [x] Migrations for `users` (username unique, `is_global_admin`, `active_realm_id`, TOTP columns), `realms` (unique name), `realm_memberships` (`role`, `is_default`, unique user and realm, partial unique default per user).
   - [ ] Schema test: every table outside the global allowlist in `config/ithildin.php` has a non-null `realm_id` with a foreign key to `realms`; a test table without it makes the check fail.
   - [ ] A global admin can create a realm (becomes its member with role `realm_admin`) and rename it; a non-admin cannot; a duplicate name is rejected.
   - [ ] The first membership of a user becomes the default; setting another default unsets the previous one; a user never has two defaults.
@@ -250,6 +250,8 @@ Security-sensitive work (sign-in, factors, backups) and a foundation every later
 | 1 | 1 | How does the test run prove it cannot reach development data? | The `test` service uses its own PostgreSQL role `ithildin_test` (owner of `ithildin_test`, `CONNECT` on the development database revoked from `PUBLIC`) and its own `test` network with `neo4j-test` and `redis-test`; only `postgres` joins both networks. | Makes "cannot reach" true by construction instead of by configuration; rejected: same DB user with only a different database name, which can still connect to the development database. | detail | Session | |
 | 2 | 1 | Where do the important commands live? | A root `Makefile` holds every important command and is kept current; CLAUDE.md and `docs/operations/` refer to `make` targets. | Requested by the user during the run; rejected: raw `docker compose` commands in the docs only. | detail | User | |
 | 3 | 1 | How is `.env` filled with secrets? | `bin/init-env.sh` (`make init-env`) writes `.env` from `.env.example` with fresh secrets and refuses to overwrite without `--force`; `.env.example` keeps empty placeholders. | Secrets never pass through the assistant or the repository; rejected: hand-editing only. | detail | Session | |
+| 4 | 2 | Which users columns does sign-in by username need? | `users` drops `name`, `email`, `email_verified_at` and the `password_reset_tokens` table (no registration, no e-mail flow); adds `username`, `is_global_admin`, `totp_secret` (encrypted text), `totp_confirmed_at`, `totp_last_used_step`. `active_realm_id` is added in the realms migration so its foreign key can exist. | Create-admin asks only username and password, so a required unique e-mail cannot exist; rejected: keeping a nullable e-mail. | detail | Builder | |
+| 5 | 2 | Which role values does `realm_memberships.role` hold? | A plain string column; values `reader_own`, `reader_all`, `contributor`, `realm_admin` from the briefing's roles table, enforced by a PHP enum in a later spec. | Avoids a database check constraint that every new role would need a migration for. | detail | Builder | |
 
 ## Amendment Log
 
