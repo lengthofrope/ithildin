@@ -19,7 +19,8 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 RUN groupadd --gid ${GID} ithildin \
     && useradd --uid ${UID} --gid ${GID} --create-home ithildin \
     && setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp \
-    && chown -R ${UID}:${GID} /config/caddy /data/caddy
+    && chown -R ${UID}:${GID} /config/caddy /data/caddy \
+    && install -d -o ${UID} -g ${GID} /backups
 
 COPY docker/app/Caddyfile /etc/frankenphp/Caddyfile
 

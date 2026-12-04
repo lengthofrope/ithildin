@@ -15,6 +15,14 @@ Both files are encrypted with libsodium secretstream under `BACKUP_KEY`, a separ
 - Changing `BACKUP_KEY` makes earlier backups unreadable with the new key. Keep the old key for as long as you keep old backups.
 - Copy the files in the `backups` volume off the machine as well; the volume lives on the same disk as the data it protects.
 
+## Existing installs
+
+The image creates the backups directory owned by the app user. A `backups` volume created before that change is owned by root; after rebuilding the image (`make build`), fix it once without deleting anything:
+
+```sh
+docker compose run --rm --user root app chown 1000:1000 /backups
+```
+
 ## Take a backup now
 
 ```sh
