@@ -17,6 +17,7 @@ Laravel 13 on PHP 8.5 at the repository root, run in Docker Compose (FrankenPHP 
 | Migrations | `make migrate` |
 | Frontend assets (Vite; `/`, `/offline` and `/sw.js` need `public/build`) | `make assets` installs and builds; `make npm run build` for any other npm command |
 | Full test suite (Pest, throwaway `ithildin_test` + `neo4j-test`) | `make test` (= `docker compose --profile test run --rm test`) |
+| TypeScript unit tests (Vitest, `fake-indexeddb`) | `make test-js` |
 | Single test or file | `make test-filter F="HealthTest"` |
 | ANVIL lane tests (own database `ithildin_test_{SLOT}`, never recreates shared containers) | `make test-lane-dbs` once, then `make test-lane SLOT=1 F="HealthTest"` |
 | Encrypted backup, restore | `make backup`, `make restore TS=20261204-030000` (`FORCE=1` replaces non-empty databases); see [docs/operations/backup-restore.md](docs/operations/backup-restore.md) |
