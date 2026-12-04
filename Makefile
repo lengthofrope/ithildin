@@ -5,7 +5,29 @@ APP := $(COMPOSE) exec app
 TEST := $(COMPOSE) --profile test run --rm test
 TEST_DB ?= ithildin_test
 
-.PHONY: help npm assets init-env certs build up down restart ps logs shell artisan migrate create-admin composer test test-filter test-lane test-lane-dbs test-down gpu backup restore
+PASSTHROUGH := artisan composer npm
+
+.PHONY: $(PASSTHROUGH)
+
+ifneq ($(filter $(firstword $(MAKECMDGOALS)),$(PASSTHROUGH)),)
+CMD := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
+
+%:
+	@:
+endif
+
+artisan: ## Run an artisan command (make artisan migrate:status, or CMD="...")
+	$(APP) php artisan $(CMD)
+
+npm: ## Run an npm command in the app container (make npm install, or CMD="...")
+	$(APP) npm $(CMD)
+
+composer: ## Run a Composer command in the app container (make composer require foo/bar, or CMD="...")
+	$(APP) composer $(CMD)
+
+ifeq ($(filter $(firstword $(MAKECMDGOALS)),$(PASSTHROUGH)),)
+
+.PHONY: help assets init-env certs build up down restart ps logs shell migrate create-admin test test-filter test-lane test-lane-dbs test-down gpu backup restore
 
 help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -38,23 +60,14 @@ logs: ## Follow the logs (S=<service> for one service)
 shell: ## Open a shell in the app container
 	$(APP) bash
 
-artisan: ## Run an artisan command (CMD="migrate:status")
-	$(APP) php artisan $(CMD)
-
 migrate: ## Run the database migrations
 	$(APP) php artisan migrate --force
 
 create-admin: ## Create a global admin (asks username and password; FORCE=1 when one exists)
 	$(APP) php artisan ithildin:create-admin $(if $(FORCE),--force)
 
-npm: ## Run an npm command in the app container (CMD="install")
-	$(APP) npm $(CMD)
-
 assets: ## Install frontend dependencies and build the Vite assets
 	$(APP) sh -c "npm ci && npm run build"
-
-composer: ## Run a Composer command in the app container (CMD="require foo/bar")
-	$(APP) composer $(CMD)
 
 test: ## Run the full Pest suite against the throwaway test databases
 	$(TEST)
@@ -81,3 +94,5 @@ restore: ## Restore a backup into empty databases (TS=20261204-030000, FORCE=1 t
 
 gpu: ## Check that Ollama sees the GPU
 	$(COMPOSE) exec ollama nvidia-smi
+
+endif
