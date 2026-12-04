@@ -20,6 +20,8 @@ describe('CaptureForm', () => {
     let rejected: HTMLElement;
     let queue: OfflineCaptureQueue;
     let fetcher: Mock<(input: string, init: RequestInit) => Promise<Response>>;
+    let pages: Mock<(input: string, init: RequestInit) => Promise<Response>>;
+    let recent: HTMLElement;
     let storage: Storage;
     let ids: number;
 
@@ -29,6 +31,7 @@ describe('CaptureForm', () => {
             sync: new NoteSync(queue, fetcher, 'token', 1),
             storage,
             window,
+            pages,
             uuid: () => `id-${++ids}`,
             now: () => 1000 + ids,
         });
@@ -46,11 +49,18 @@ describe('CaptureForm', () => {
                 <input type="radio" name="visibility" value="private">
                 <p data-capture-feedback></p>
                 <ul data-capture-rejected></ul>
-            </form>`;
+            </form>
+            <div data-recent-notes><p>Old list</p></div>`;
         form = document.querySelector('form') as HTMLFormElement;
         text = form.querySelector('textarea') as HTMLTextAreaElement;
         feedback = form.querySelector('[data-capture-feedback]') as HTMLElement;
         rejected = form.querySelector('[data-capture-rejected]') as HTMLElement;
+        recent = document.querySelector('[data-recent-notes]') as HTMLElement;
+        pages = vi
+            .fn<(input: string, init: RequestInit) => Promise<Response>>()
+            .mockResolvedValue(
+                new Response('<html><body><div data-recent-notes><p>New list</p></div></body></html>', { status: 200 }),
+            );
         queue = new OfflineCaptureQueue(new IDBFactory());
         fetcher = vi.fn<(input: string, init: RequestInit) => Promise<Response>>().mockResolvedValue(reply(201));
         storage = window.localStorage;
@@ -228,5 +238,56 @@ describe('CaptureForm', () => {
 
         expect(post).toHaveBeenCalledTimes(1);
         expect(await queue.pending()).toEqual([]);
+    });
+
+    it('replaces the recent notes with the freshly fetched list after a note was saved', async () => {
+        build().bind();
+        await flush();
+        text.value = 'Fresh';
+
+        await submit();
+
+        expect(pages).toHaveBeenCalledWith('/', expect.objectContaining({ headers: expect.objectContaining({ Accept: 'text/html' }) }));
+        expect(recent.innerHTML).toBe('<p>New list</p>');
+    });
+
+    it('does not fetch the recent notes when the note only waits on the device', async () => {
+        fetcher.mockRejectedValue(new TypeError('Failed to fetch'));
+        build().bind();
+        text.value = 'Offline';
+
+        await submit();
+
+        expect(pages).not.toHaveBeenCalled();
+        expect(recent.innerHTML).toBe('<p>Old list</p>');
+    });
+
+    it('does not fetch the recent notes when a round synced nothing', async () => {
+        build().bind();
+        await flush();
+
+        expect(pages).not.toHaveBeenCalled();
+    });
+
+    it('keeps the old recent notes when the refresh fails', async () => {
+        pages.mockRejectedValue(new TypeError('Failed to fetch'));
+        build().bind();
+        await flush();
+        text.value = 'Fresh';
+
+        await submit();
+
+        expect(recent.innerHTML).toBe('<p>Old list</p>');
+    });
+
+    it('keeps the old recent notes when the refresh answers with an error status', async () => {
+        pages.mockResolvedValue(new Response('<div data-recent-notes><p>Error page</p></div>', { status: 500 }));
+        build().bind();
+        await flush();
+        text.value = 'Fresh';
+
+        await submit();
+
+        expect(recent.innerHTML).toBe('<p>Old list</p>');
     });
 });

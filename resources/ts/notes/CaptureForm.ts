@@ -1,4 +1,4 @@
-import { NoteSync } from './NoteSync';
+import { NoteSync, SyncResult } from './NoteSync';
 import { NoteVisibility, OfflineCaptureQueue, QueuedNote } from './OfflineCaptureQueue';
 
 export interface CaptureFormDependencies {
@@ -6,6 +6,7 @@ export interface CaptureFormDependencies {
     sync: NoteSync;
     storage: Storage;
     window: Window;
+    pages: (input: string, init: RequestInit) => Promise<Response>;
     uuid: () => string;
     now: () => number;
 }
@@ -105,17 +106,47 @@ export class CaptureForm {
 
         this.text.value = '';
         this.clearDraft();
-        await this.deps.sync.sync();
+        const result = await this.deps.sync.sync();
         await this.report(note.clientId);
         await this.listRejected();
+        await this.refreshRecent(result);
     }
 
     /**
      * Run a sync round and refresh the list of refused notes.
      */
     private async syncAndList(): Promise<void> {
-        await this.deps.sync.sync();
+        const result = await this.deps.sync.sync();
         await this.listRejected();
+        await this.refreshRecent(result);
+    }
+
+    /**
+     * Replace the "Recent notes" list with the one the server renders now, after a round that saved a note; a failed fetch keeps the list as it was.
+     */
+    private async refreshRecent(result: SyncResult): Promise<void> {
+        const current = this.deps.window.document.querySelector<HTMLElement>('[data-recent-notes]');
+
+        if (result.synced === 0 || current === null) {
+            return;
+        }
+
+        try {
+            const response = await this.deps.pages('/', { headers: { Accept: 'text/html' }, credentials: 'same-origin' });
+
+            if (!response.ok) {
+                return;
+            }
+
+            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const fresh = page.querySelector<HTMLElement>('[data-recent-notes]');
+
+            if (fresh !== null) {
+                current.replaceChildren(...Array.from(fresh.childNodes).map((node) => current.ownerDocument.importNode(node, true)));
+            }
+        } catch {
+            return;
+        }
     }
 
     /**

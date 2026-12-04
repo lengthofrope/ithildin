@@ -31,6 +31,7 @@ document.querySelectorAll<HTMLFormElement>('[data-capture-form]').forEach((form)
         sync: new NoteSync(queue, (input, init) => window.fetch(input, init), csrfToken, userId),
         storage: window.localStorage,
         window,
+        pages: (input, init) => window.fetch(input, init),
         uuid: () => window.crypto.randomUUID(),
         now: () => Date.now(),
     }).bind();

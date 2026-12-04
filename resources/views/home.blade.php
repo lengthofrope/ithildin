@@ -37,11 +37,13 @@
                     <h2 class="capture__title" id="recent-title">{{ __('Recent notes') }}</h2>
                     <a class="recent__all" href="{{ route('notes.index') }}">{{ __('All notes') }}</a>
                 </div>
-                @if ($notes->isEmpty())
-                    <p class="shell__lede">{{ __('No notes yet.') }}</p>
-                @else
-                    @include('notes._rows', ['notes' => $notes])
-                @endif
+                <div data-recent-notes>
+                    @if ($notes->isEmpty())
+                        <p class="shell__lede">{{ __('No notes yet.') }}</p>
+                    @else
+                        @include('notes._rows', ['notes' => $notes])
+                    @endif
+                </div>
             </section>
         @else
             <p class="shell__lede">{{ __('You are not in a realm yet. Ask an admin to add you to one.') }}</p>
