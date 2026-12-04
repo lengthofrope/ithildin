@@ -6,8 +6,8 @@
     <h1 class="shell__title">{{ __('Data') }}</h1>
     <p class="shell__lede">{{ __('The notes you wrote, per realm.') }}</p>
     @forelse ($sections as $section)
-        <section aria-labelledby="data-realm-{{ $section['realm']->id }}">
-            <h2 id="data-realm-{{ $section['realm']->id }}" class="shell__title">{{ $section['realm']->name }}</h2>
+        <section class="account-data__realm" aria-labelledby="data-realm-{{ $section['realm']->id }}">
+            <h2 id="data-realm-{{ $section['realm']->id }}" class="account-data__heading">{{ $section['realm']->name }}</h2>
             @if ($section['notes']->isEmpty())
                 <p class="shell__lede">{{ __('No notes of yours in :realm yet.', ['realm' => $section['realm']->name]) }}</p>
             @else

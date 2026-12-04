@@ -168,3 +168,17 @@ it('links a note of the active realm plainly and a note of another member realm 
         ->toContain('<input type="hidden" name="note_id" value="'.$workNote->id.'">')
         ->toContain('<button class="notes__link" type="submit">');
 });
+
+it('styles each realm as its own section with a heading that is not the page title', function () {
+    $user = User::factory()->create();
+    $family = Realm::factory()->create(['name' => 'Family']);
+    app(MembershipManager::class)->add($user, $family, RealmRole::Contributor);
+    Note::factory()->create(['realm_id' => $family->id, 'author_id' => $user->id, 'text' => 'Family note']);
+
+    $html = $this->actingAs($user)->get('/account/data')->assertOk()->getContent();
+
+    expect($html)
+        ->toMatch('/<section class="account-data__realm" aria-labelledby="data-realm-'.$family->id.'">/')
+        ->toMatch('/<h2 id="data-realm-'.$family->id.'" class="account-data__heading">Family<\/h2>/')
+        ->not->toContain('<h2 id="data-realm-'.$family->id.'" class="shell__title"');
+});
