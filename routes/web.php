@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Account\RecoveryCodeController;
 use App\Http\Controllers\Account\TotpController;
 use App\Http\Controllers\Auth\FactorSetupController;
 use App\Http\Controllers\Auth\LoginController;
@@ -31,4 +32,6 @@ Route::middleware('auth')->prefix('account/security')->name('account.')->group(f
     Route::get('/totp', [TotpController::class, 'show'])->name('totp.show');
     Route::post('/totp', [TotpController::class, 'store'])->name('totp.store');
     Route::post('/totp/confirm', [TotpController::class, 'confirm'])->name('totp.confirm');
+    Route::get('/recovery-codes', [RecoveryCodeController::class, 'show'])->name('recovery-codes.show');
+    Route::post('/recovery-codes', [RecoveryCodeController::class, 'store'])->name('recovery-codes.store');
 });
