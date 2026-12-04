@@ -11,6 +11,7 @@ use App\Http\Controllers\Auth\RecoveryCodeVerificationController;
 use App\Http\Controllers\Auth\SecondStepController;
 use App\Http\Controllers\Auth\TotpSetupController;
 use App\Http\Controllers\Auth\TotpVerificationController;
+use App\Http\Controllers\Auth\WebAuthnSetupController;
 use App\Http\Controllers\Auth\WebAuthnVerificationController;
 use App\Http\Controllers\Pwa\ManifestController;
 use App\Http\Controllers\Pwa\ServiceWorkerController;
@@ -32,6 +33,8 @@ Route::middleware('guest')->group(function () {
     Route::get('/login/setup', [FactorSetupController::class, 'create'])->name('login.setup');
     Route::post('/login/setup/totp', [TotpSetupController::class, 'store'])->name('login.setup.totp');
     Route::post('/login/setup/totp/confirm', [TotpSetupController::class, 'confirm'])->name('login.setup.totp.confirm');
+    Route::post('/login/setup/webauthn/options', [WebAuthnSetupController::class, 'options'])->name('login.setup.webauthn.options');
+    Route::post('/login/setup/webauthn', [WebAuthnSetupController::class, 'store'])->name('login.setup.webauthn');
 });
 
 Route::post('/logout', [LogoutController::class, 'destroy'])->name('logout');
