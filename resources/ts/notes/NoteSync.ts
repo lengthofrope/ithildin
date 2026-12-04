@@ -21,11 +21,13 @@ export class NoteSync {
      * @param queue The queue holding the notes captured on this device.
      * @param fetcher The fetch function used to reach the server.
      * @param csrfToken The CSRF token of the current page.
+     * @param userId The signed-in user; only this user's entries are posted, and without one nothing syncs.
      */
     constructor(
         private readonly queue: OfflineCaptureQueue,
         private readonly fetcher: Fetcher,
         private readonly csrfToken: string,
+        private readonly userId: number | null,
     ) {}
 
     /**
@@ -66,10 +68,16 @@ export class NoteSync {
     }
 
     /**
-     * The pending notes this round has not posted yet.
+     * The pending notes of the signed-in user this round has not posted yet.
      */
     private async unattempted(attempted: Set<string>): Promise<QueuedNote[]> {
-        return (await this.queue.pending()).filter((note) => !attempted.has(note.clientId));
+        if (this.userId === null) {
+            return [];
+        }
+
+        return (await this.queue.pending()).filter(
+            (note) => note.authorId === this.userId && !attempted.has(note.clientId),
+        );
     }
 
     /**

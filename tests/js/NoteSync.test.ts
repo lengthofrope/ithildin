@@ -8,6 +8,7 @@ const note = (clientId: string, capturedAt: number) => ({
     text: `Text ${clientId}`,
     visibility: 'private' as const,
     realmId: 7,
+    authorId: 1,
     capturedAt,
 });
 
@@ -25,7 +26,7 @@ describe('NoteSync', () => {
         await queue.add(note('a', 1));
         const fetcher = vi.fn().mockResolvedValue(reply(201, { id: 'x' }));
 
-        await new NoteSync(queue, fetcher, 'token-1').sync();
+        await new NoteSync(queue, fetcher, 'token-1', 1).sync();
 
         expect(fetcher).toHaveBeenCalledTimes(1);
         const [url, init] = fetcher.mock.calls[0];
@@ -41,7 +42,7 @@ describe('NoteSync', () => {
         await queue.add(note('replay', 2));
         const fetcher = vi.fn().mockResolvedValueOnce(reply(201)).mockResolvedValueOnce(reply(200));
 
-        const result = await new NoteSync(queue, fetcher, 't').sync();
+        const result = await new NoteSync(queue, fetcher, 't', 1).sync();
 
         expect(await queue.pending()).toEqual([]);
         expect(result).toEqual({ synced: 2, rejected: 0, stopped: false });
@@ -52,7 +53,7 @@ describe('NoteSync', () => {
         await queue.add(note('b', 2));
         const fetcher = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
 
-        const result = await new NoteSync(queue, fetcher, 't').sync();
+        const result = await new NoteSync(queue, fetcher, 't', 1).sync();
 
         expect(fetcher).toHaveBeenCalledTimes(1);
         expect((await queue.pending()).map((entry) => entry.clientId)).toEqual(['a', 'b']);
@@ -64,7 +65,7 @@ describe('NoteSync', () => {
         await queue.add(note('b', 2));
         const fetcher = vi.fn().mockResolvedValue(reply(419));
 
-        const result = await new NoteSync(queue, fetcher, 't').sync();
+        const result = await new NoteSync(queue, fetcher, 't', 1).sync();
 
         expect(fetcher).toHaveBeenCalledTimes(1);
         expect(await queue.pending()).toHaveLength(2);
@@ -75,7 +76,7 @@ describe('NoteSync', () => {
         await queue.add(note('a', 1));
         const fetcher = vi.fn().mockResolvedValue(reply(500));
 
-        const result = await new NoteSync(queue, fetcher, 't').sync();
+        const result = await new NoteSync(queue, fetcher, 't', 1).sync();
 
         expect(await queue.pending()).toHaveLength(1);
         expect(result.stopped).toBe(true);
@@ -91,7 +92,7 @@ describe('NoteSync', () => {
             .mockResolvedValueOnce(reply(422, { message: 'The text field is required.' }))
             .mockResolvedValueOnce(reply(201));
 
-        const result = await new NoteSync(queue, fetcher, 't').sync();
+        const result = await new NoteSync(queue, fetcher, 't', 1).sync();
 
         expect(result).toEqual({ synced: 1, rejected: 2, stopped: false });
         expect(await queue.pending()).toEqual([]);
@@ -106,7 +107,7 @@ describe('NoteSync', () => {
         await queue.markRejected('a', 'No.');
         const fetcher = vi.fn();
 
-        await new NoteSync(queue, fetcher, 't').sync();
+        await new NoteSync(queue, fetcher, 't', 1).sync();
 
         expect(fetcher).not.toHaveBeenCalled();
     });
@@ -118,7 +119,7 @@ describe('NoteSync', () => {
 
             return reply(201);
         });
-        const sync = new NoteSync(queue, fetcher, 't');
+        const sync = new NoteSync(queue, fetcher, 't', 1);
 
         const [first, second] = await Promise.all([sync.sync(), sync.sync()]);
 
@@ -128,7 +129,7 @@ describe('NoteSync', () => {
 
     it('allows a new round after the previous one finished', async () => {
         const fetcher = vi.fn().mockResolvedValue(reply(201));
-        const sync = new NoteSync(queue, fetcher, 't');
+        const sync = new NoteSync(queue, fetcher, 't', 1);
         await sync.sync();
         await queue.add(note('a', 1));
 
@@ -147,10 +148,43 @@ describe('NoteSync', () => {
             return reply(201);
         });
 
-        const result = await new NoteSync(queue, fetcher, 't').sync();
+        const result = await new NoteSync(queue, fetcher, 't', 1).sync();
 
         expect(fetcher).toHaveBeenCalledTimes(2);
         expect(result).toEqual({ synced: 2, rejected: 0, stopped: false });
         expect(await queue.pending()).toEqual([]);
+    });
+
+    it('posts only the entries of the signed-in user', async () => {
+        await queue.add(note('mine', 1));
+        await queue.add({ ...note('theirs', 2), authorId: 2 });
+        const fetcher = vi.fn().mockResolvedValue(reply(201));
+
+        await new NoteSync(queue, fetcher, 't', 1).sync();
+
+        expect(fetcher).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(fetcher.mock.calls[0][1].body).client_id).toBe('mine');
+        expect((await queue.pending()).map((entry) => entry.clientId)).toEqual(['theirs']);
+    });
+
+    it('never posts an entry without an author', async () => {
+        const { authorId, ...legacy } = note('legacy', 1);
+        await queue.add(legacy as never);
+        const fetcher = vi.fn().mockResolvedValue(reply(201));
+
+        await new NoteSync(queue, fetcher, 't', 1).sync();
+
+        expect(fetcher).not.toHaveBeenCalled();
+        expect(await queue.pending()).toHaveLength(1);
+    });
+
+    it('does not sync without a user id', async () => {
+        await queue.add(note('a', 1));
+        const fetcher = vi.fn().mockResolvedValue(reply(201));
+
+        const result = await new NoteSync(queue, fetcher, 't', null).sync();
+
+        expect(fetcher).not.toHaveBeenCalled();
+        expect(result).toEqual({ synced: 0, rejected: 0, stopped: false });
     });
 });

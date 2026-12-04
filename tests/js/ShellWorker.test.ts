@@ -188,7 +188,7 @@ describe('ShellWorker navigations', () => {
 
     it('leaves the offline capture queue untouched on logout', async () => {
         const queue = new OfflineCaptureQueue(new IDBFactory());
-        await queue.add({ clientId: 'a', text: 'Unsynced', visibility: 'shared', realmId: 7, capturedAt: 1 });
+        await queue.add({ clientId: 'a', text: 'Unsynced', visibility: 'shared', realmId: 7, authorId: 1, capturedAt: 1 });
 
         await navigate('/logout', 'POST');
 

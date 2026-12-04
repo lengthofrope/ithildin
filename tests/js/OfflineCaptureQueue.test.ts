@@ -7,6 +7,7 @@ const note = (clientId: string, capturedAt: number) => ({
     text: `Text ${clientId}`,
     visibility: 'shared' as const,
     realmId: 7,
+    authorId: 1,
     capturedAt,
 });
 

@@ -5,6 +5,7 @@ export interface NewNote {
     text: string;
     visibility: NoteVisibility;
     realmId: number;
+    authorId: number;
     capturedAt: number;
 }
 
