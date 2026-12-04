@@ -23,3 +23,44 @@ it('stores a named security key for the signed-in user after a valid registratio
         ->and($credential->name)->toBe('YubiKey 5C')
         ->and($credential->credential_id)->toBe($authenticator->encodedCredentialId());
 });
+
+it('rejects a registration that answers a used, missing or expired challenge, or comes from another origin', function (string $case) {
+    $user = User::factory()->create();
+    $authenticator = new FakeAuthenticator();
+    $options = $this->actingAs($user)->postJson('/account/security/webauthn/options')->json();
+    $overrides = [];
+
+    match ($case) {
+        'reused challenge' => $this->postJson('/account/security/webauthn', [
+            'name' => 'First',
+            'credential' => (new FakeAuthenticator())->attest($options),
+        ])->assertCreated(),
+        'no challenge in session' => session()->forget('webauthn.registration'),
+        'expired challenge' => $this->travel(config('webauthn.timeout_seconds') + 1)->seconds(),
+        'other challenge' => $overrides['challenge'] = 'b3RoZXItY2hhbGxlbmdlLW9mLTMyLWJ5dGVzLWxvbmc',
+        'phishing origin' => $overrides['origin'] = 'https://ithildin.example.com',
+    };
+
+    $this->postJson('/account/security/webauthn', [
+        'name' => 'YubiKey',
+        'credential' => $authenticator->attest($options, $overrides),
+    ])->assertUnprocessable()->assertJsonValidationErrors('credential');
+
+    expect(WebAuthnCredential::query()->where('credential_id', $authenticator->encodedCredentialId())->exists())->toBeFalse();
+})->with(['reused challenge', 'no challenge in session', 'expired challenge', 'other challenge', 'phishing origin']);
+
+it('rejects a registration that answers the challenge of another user in the same session', function () {
+    $victim = User::factory()->create();
+    $options = $this->actingAs(User::factory()->create())->postJson('/account/security/webauthn/options')->json();
+
+    $this->actingAs($victim)->postJson('/account/security/webauthn', [
+        'name' => 'YubiKey',
+        'credential' => (new FakeAuthenticator())->attest($options),
+    ])->assertUnprocessable();
+
+    expect(WebAuthnCredential::query()->count())->toBe(0);
+});
+
+it('sends a guest away from security key registration', function (string $uri) {
+    $this->post($uri)->assertRedirect('/login');
+})->with(['/account/security/webauthn/options', '/account/security/webauthn']);
