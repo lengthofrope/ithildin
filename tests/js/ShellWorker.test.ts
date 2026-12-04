@@ -52,10 +52,10 @@ describe('ShellWorker navigations', () => {
     let page: Response;
 
     const navigate = async (path: string): Promise<Response> => {
-        let answer: Promise<Response> = Promise.reject(new Error('not handled'));
+        let answer: Promise<Response> | null = null;
         fetchHandler({ request: navigation(path), respondWith: (response: Promise<Response>) => (answer = response) });
 
-        return answer;
+        return answer ?? Promise.reject(new Error('not handled'));
     };
 
     beforeEach(async () => {
