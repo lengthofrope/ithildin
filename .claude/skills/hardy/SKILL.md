@@ -7,7 +7,7 @@ description: |
   and an Oracle settles open questions, recorded in the plan. Same files, numbering and statuses as ANVIL, so a
   project can switch between /hardy and /anvil at any point.
 user-invocable: true
-argument-hint: "[prd \"idea\" | plan [PRD-NNN] | build [PLAN-NNN] | adr \"title\" | glossary [add|update|audit] | map | status | commit | init]"
+argument-hint: "[prd \"idea\" | plan [PRD-NNN ...] | build [PLAN-NNN] | adr \"title\" | glossary [add|update|audit] | map | status | commit | init]"
 ---
 
 # HARDY; Hammered Artifacts, Ralph-Driven Yield
@@ -73,7 +73,7 @@ If the handoff exists, show its saved time and next steps; when it contradicts t
 ### Auto (`/hardy`)
 
 1. Detect the state (and read the handoff if it exists).
-2. Ask one AskUserQuestion: "What next?" The recommended action from the State table comes first, marked "(Recommended)", with the document it applies to in the label (for example "Build PLAN-003 (Recommended)"). Add up to three sensible alternatives: other open documents when there are several candidates, `status`, or starting new work with `prd`. When the working tree has uncommitted changes, `commit` is one of the alternatives.
+2. Ask one AskUserQuestion: "What next?" The recommended action from the State table comes first, marked "(Recommended)", with the document it applies to in the label (for example "Build PLAN-003 (Recommended)"). Add up to three sensible alternatives: other open documents when there are several candidates, `status`, or starting new work with `prd`. In `PRD_READY` with several unplanned PRDs, add a combined option (for example "Plan PRD-002 + PRD-003 together") when they qualify as described under `plan`. When the working tree has uncommitted changes, `commit` is one of the alternatives.
 3. Run the chosen mode right away, in this turn, as if the user had typed that subcommand. An answer through "Other" is handled the same way: map it to a mode and run it.
 4. Never advance without an answer, and never ask twice for the same step.
 
@@ -93,14 +93,15 @@ If the handoff exists, show its saved time and next steps; when it contradicts t
 4. Write `{prds}/PRD-{NNN}-{kebab-title}.md` from `prd.md` with status `Draft`, and add a row to `{prds}/README.md`. Acceptance criteria are concrete and testable.
 5. Present it. AskUserQuestion "Approve" / "Request changes". On approve, set `Approved` in the PRD and the index. Then propose new domain terms for the glossary in one multi-select AskUserQuestion (see Glossary).
 
-### `plan [PRD-NNN]`
+### `plan [PRD-NNN ...]`
 
-1. Read the PRD, the project CLAUDE.md, `{architecture}`, the glossary, and the ADR index plus the ADRs that constrain this work. Searching the codebase for reuse is mandatory; name what the plan reuses.
+0. **One plan or one per PRD.** Without PRDs in the arguments, or with one while other `Approved` PRDs have no plan, check whether combining makes sense. Propose one plan for several PRDs only when each is small (roughly two phases or fewer on its own) and they touch the same components or one cannot ship usefully without the other; never combine PRDs that belong to different roadmap phases with their own eval gate. When they qualify, ask with AskUserQuestion: "One plan for PRD-00X + PRD-00Y" (recommended only when they qualify) / "Only PRD-00X". With several PRDs in the arguments, plan them together without asking. A combined plan lists every PRD in `**PRDs:**` and the PRD References table, and prefixes each derived criterion with its PRD.
+1. Read the PRD (every PRD for a combined plan), the project CLAUDE.md, `{architecture}`, the glossary, and the ADR index plus the ADRs that constrain this work. Searching the codebase for reuse is mandatory; name what the plan reuses.
 2. Number `PLAN-{NNN}` like PRDs, across `{plans}/`, `{archive}/` and `{plans}/README.md`. Write `{plans}/PLAN-{NNN}-{kebab-title}.md` from `plan.md`, status `Draft`, and add the index row.
 3. Phases are small and shippable. Every spec is one testable behaviour that a fresh session can build alone: this is the unit of a Ralph iteration. `**Files:**` are concrete paths or directories ending in `/`.
 4. `**Model:**` per phase: `haiku` for mechanical work (scaffolding, config, simple CRUD, code that follows an existing pattern), `sonnet` for standard features and business logic (the default), `opus` for novel architecture, security-sensitive code, complex algorithms. Never `fable` unless the user asks.
 5. `**Ralph:**` per phase: `yes` when its specs can be built by fresh subagents without anyone watching (domain logic, services, drivers, imports), `no` when the phase needs eyes (UI, exploratory or design-heavy work). Parallelization: `**Strategy:** Sequential`, `**Execution method:** Subagents`, `**Ralph mode:** true` when any phase has `**Ralph:** yes`. `**Review strategy:** per-phase`: HARDY reviews every phase.
-6. Self-check before presenting: every PRD acceptance criterion maps to at least one spec, and every edge case in the design becomes a spec. Fix gaps.
+6. Self-check before presenting: every acceptance criterion of every PRD in the plan maps to at least one spec, and every edge case in the design becomes a spec. Fix gaps.
 7. Present. AskUserQuestion "Approve" / "Request changes". On approve, set `Approved` in the plan and the index.
 
 ### `build [PLAN-NNN]`
