@@ -48,6 +48,9 @@ Feature work runs through the project skill `/hardy` ([.claude/skills/hardy/SKIL
 ## Branching and versioning
 
 - **Git flow** (initialised with `git flow init`): `main` holds releases, `develop` is the integration branch, work happens on `feature/*` and `bugfix/*` off `develop`, releases go through `release/*`, urgent fixes on `hotfix/*` off `main`. The version tag prefix is empty, so tags are plain `0.4.1`, not `v0.4.1`.
+- **Plans get their own feature branch** off `develop`, named after the plan file: `feature/PLAN-001-foundation` (English kebab-case). HARDY creates or reuses it with `.claude/skills/hardy/scripts/check.sh branch {plan}`; merging it back is done by hand.
+- **Commit prefix from the branch** (`check.sh commit-prefix` prints it): `feature/PLAN-001-...` and `bugfix/PLAN-001-...` give `PLAN-001 | Add realm switcher`; a ticket key works the same (`ICE-704 | ...`); `release/0.4.0` gives `RELEASE 0.4.0 | ...`, `hotfix/0.4.1` gives `HOTFIX 0.4.1 | ...`, `support/0.3` gives `SUPPORT 0.3 | ...`; `develop`, `main` and branches without a key get no prefix.
+- **Many small commits** over a few large ones: one commit per green TDD cycle, status change or fix.
 - **Semver, but pre-1.0 for as long as it takes**: until the project deliberately declares 1.0.0, versions stay `0.x.y` indefinitely (`0.9.0` is followed by `0.10.0`, never by an automatic `1.0.0`). Bump the minor for new features or breaking changes, the patch for fixes.
 - **No backwards compatibility in 0.x**, with one exception: **database migrations**. Code, APIs, config and internal contracts may change freely, but an existing install must always upgrade by running the new migrations without data loss. Never edit or delete a migration that has been in a release; add a new forward migration instead.
 
