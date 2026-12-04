@@ -57,15 +57,20 @@ class Invitations
      * Invite a subject-only member of the realm to sign in with a role, named and related as their membership says, log it,
      * and return the plain token; accepting gives that same user credentials.
      *
-     * @throws AuthorizationException when the actor may not manage the members of the realm
+     * @throws AuthorizationException when the actor may not manage the members of the realm, or the user already has credentials
+     *     or is not a member of the realm
      */
     public function createForSubject(User $actor, User $subject, Realm $realm, RealmRole $role): string
     {
         $this->authoriseInviting($actor, $realm);
 
-        $membership = RealmMembership::where('user_id', $subject->id)->where('realm_id', $realm->id)->first();
+        $membership = $this->subjectMembership($subject, $realm);
 
-        return $this->issue($actor, $realm, $role, $subject->name, $membership?->relation, $subject);
+        if ($membership === null) {
+            throw new AuthorizationException('Only a member without a login can be invited to sign in.');
+        }
+
+        return $this->issue($actor, $realm, $role, $subject->name, $membership->relation, $subject);
     }
 
     /**
@@ -161,6 +166,18 @@ class Invitations
         if (! $this->access->mayManageMembers($actor, $realm)) {
             throw new AuthorizationException('You may not invite people to this realm.');
         }
+    }
+
+    /**
+     * The subject's membership of the realm while they are a subject-only member: no username and no password; null otherwise.
+     */
+    private function subjectMembership(User $subject, Realm $realm): ?RealmMembership
+    {
+        if ($subject->username !== null || $subject->password !== null) {
+            return null;
+        }
+
+        return RealmMembership::where('user_id', $subject->id)->where('realm_id', $realm->id)->first();
     }
 
     /**
