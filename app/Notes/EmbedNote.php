@@ -50,7 +50,7 @@ class EmbedNote implements ShouldQueue
         $note = Note::query()->find($this->noteId);
 
         if ($note !== null) {
-            app(NoteEmbedder::class)->markFailed($note, $failure, $this->tries);
+            app(NoteEmbedder::class)->markFailed($note, $failure, $this->attempts());
         }
     }
 }

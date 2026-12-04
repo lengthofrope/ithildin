@@ -63,7 +63,19 @@ it('marks the note failed with the error after the last try', function () {
     $embedding = $note->fresh()->embedding;
     expect($embedding->status)->toBe(EmbeddingStatus::Failed)
         ->and($embedding->error)->toContain('503')
-        ->and($embedding->attempts)->toBe(3);
+        ->and($embedding->attempts)->toBe(1);
+});
+
+it('records the attempt count the queue reports when the job fails', function () {
+    $note = Note::factory()->create();
+    $queueJob = Mockery::mock(Illuminate\Contracts\Queue\Job::class);
+    $queueJob->shouldReceive('attempts')->andReturn(2);
+    $job = new EmbedNote($note->id);
+    $job->setJob($queueJob);
+
+    $job->failed(new ModelHttpError(503, 'unavailable'));
+
+    expect($note->fresh()->embedding->attempts)->toBe(2);
 });
 
 it('dispatches the job for a captured note only after the commit', function () {
