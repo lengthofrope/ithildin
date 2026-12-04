@@ -129,7 +129,7 @@ sequenceDiagram
   - [x] `compose.yaml` defines `app`, `queue`, `scheduler`, `postgres`, `redis`, `neo4j` (with APOC) and `ollama` with healthchecks; `docker compose up -d` reaches healthy for all (verified by running).
   - [x] `ollama` reserves the NVIDIA GPU; `docker compose exec ollama nvidia-smi` lists the RTX A1000 (verified by running).
   - [x] Only `app` publishes ports 80 and 443, bound to `${LAN_BIND_IP}`; Neo4j browser on `127.0.0.1` only; `bin/mkcert-lan.sh` generates the certificate; HTTP redirects to HTTPS (verified by curl).
-  - [ ] `GET /up` reports healthy only when PostgreSQL, Redis and Neo4j answer; a feature test covers the Neo4j-down case through a failing connection.
+  - [x] `GET /up` reports healthy only when PostgreSQL, Redis and Neo4j answer; a feature test covers the Neo4j-down case through a failing connection.
   - [x] `docker compose --profile test run --rm test` runs Pest against `ithildin_test` and `neo4j-test`; a test proves the test run cannot reach the development database name or the `neo4j` host.
   - [ ] `CLAUDE.md` "Project status" is replaced by the real commands; `docs/operations/setup.md` covers `.env`, mkcert, trusting the CA on the phone and the NVIDIA Container Toolkit.
 - **Files:** `compose.yaml`, `docker/`, `.env.example`, `bin/mkcert-lan.sh`, `composer.json`, `phpunit.xml`, `tests/Pest.php`, `tests/Feature/HealthTest.php`, `tests/Feature/TestIsolationTest.php`, `app/Graph/`, `routes/web.php`, `bootstrap/app.php`, `config/`, `docs/operations/setup.md`, `CLAUDE.md`
