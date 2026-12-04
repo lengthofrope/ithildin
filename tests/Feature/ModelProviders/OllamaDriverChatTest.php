@@ -43,8 +43,31 @@ it('posts model, messages and stream false to /api/chat and returns the message 
 
     Http::assertSent(fn (Request $request) => $request->method() === 'POST'
         && $request->url() === config('ithildin.ollama.base_url').'/api/chat'
-        && $request->data() === ['model' => $this->model->name, 'messages' => $this->messages, 'stream' => false]);
+        && $request->data() === [
+            'model' => $this->model->name,
+            'messages' => $this->messages,
+            'stream' => false,
+            'options' => ['num_ctx' => $this->model->context_size],
+        ]);
 });
+
+it('sends the model context size as num_ctx', function () {
+    $this->model->update(['context_size' => 4096]);
+    Http::fake(['*' => Http::response(['message' => ['role' => 'assistant', 'content' => 'Anna plays cello.']])]);
+
+    $this->driver->chat($this->model, $this->messages);
+
+    Http::assertSent(fn (Request $request) => $request['options'] === ['num_ctx' => 4096]);
+});
+
+it('sends no options when the model has no positive context size', function (?int $contextSize) {
+    $this->model->update(['context_size' => $contextSize]);
+    Http::fake(['*' => Http::response(['message' => ['role' => 'assistant', 'content' => 'Anna plays cello.']])]);
+
+    $this->driver->chat($this->model, $this->messages);
+
+    Http::assertSent(fn (Request $request) => ! array_key_exists('options', $request->data()));
+})->with(['null' => [null], 'zero' => [0], 'negative' => [-1]]);
 
 it('sends the JSON schema as format when one is given', function () {
     $schema = ['type' => 'object', 'properties' => ['answer' => ['type' => 'string']], 'required' => ['answer']];
