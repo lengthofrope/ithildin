@@ -195,17 +195,32 @@ class Invitations
     }
 
     /**
+     * The invitation stored under the token's hash, to show before it is accepted; nothing is locked or changed.
+     *
+     * @throws InvitationUnavailable when the token is unknown, expired, revoked or already accepted
+     */
+    public function findUsable(string $token): Invitation
+    {
+        return $this->usable(Invitation::query()->where('token_hash', $this->hash($token))->first());
+    }
+
+    /**
      * The invitation stored under the token's hash, with its row locked for the rest of the transaction.
      *
      * @throws InvitationUnavailable when the token is unknown, expired, revoked or already accepted
      */
     private function lockedUsableInvitation(string $token): Invitation
     {
-        $invitation = Invitation::query()
-            ->where('token_hash', $this->hash($token))
-            ->lockForUpdate()
-            ->first();
+        return $this->usable(Invitation::query()->where('token_hash', $this->hash($token))->lockForUpdate()->first());
+    }
 
+    /**
+     * The invitation when it can still be accepted.
+     *
+     * @throws InvitationUnavailable when there is no invitation, or it is expired, revoked or already accepted
+     */
+    private function usable(?Invitation $invitation): Invitation
+    {
         if ($invitation === null || ! $invitation->isUsable()) {
             throw new InvitationUnavailable();
         }

@@ -19,6 +19,7 @@ use App\Http\Controllers\Auth\WebAuthnSetupController;
 use App\Http\Controllers\Auth\WebAuthnVerificationController;
 use App\Http\Controllers\DefaultRealmController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\Notes\NoteController;
 use App\Http\Controllers\Notes\NoteListController;
 use App\Http\Controllers\Notes\NoteShowController;
@@ -62,6 +63,8 @@ Route::middleware('auth')->prefix('admin/realms')->name('admin.realms.')->group(
     Route::post('/', [RealmController::class, 'store'])->name('store');
     Route::patch('/{realm}', [RealmController::class, 'update'])->whereNumber('realm')->name('update');
 });
+
+Route::get('/invitations/{token}', [InvitationController::class, 'show'])->name('invitations.show');
 
 Route::post('/logout', [LogoutController::class, 'destroy'])->name('logout');
 
