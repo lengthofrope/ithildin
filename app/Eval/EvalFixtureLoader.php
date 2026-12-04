@@ -40,7 +40,7 @@ class EvalFixtureLoader
      *
      * @throws AuthorizationException when the owner is not a global admin
      * @throws \JsonException when the fixture file is not valid JSON
-     * @throws InvalidArgumentException when a fixture note names an author key other than the owner, or its id already exists in another realm
+     * @throws InvalidArgumentException when a fixture note names an author key other than the owner, its id already exists in another realm, or an existing realm "Eval" holds a note that is not in the fixture
      */
     public function load(User $owner, string $path = self::DEFAULT_PATH): Realm
     {
@@ -57,7 +57,7 @@ class EvalFixtureLoader
         }
 
         return DB::transaction(function () use ($owner, $fixtures): Realm {
-            $realm = $this->realm($owner);
+            $realm = $this->realm($owner, array_column($fixtures, 'id'));
 
             $elsewhere = Note::whereKey(array_column($fixtures, 'id'))->where('realm_id', '!=', $realm->id)->pluck('id')->all();
             if ($elsewhere !== []) {
@@ -88,13 +88,22 @@ class EvalFixtureLoader
 
     /**
      * Return the realm "Eval" with the owner as a member, creating the realm when it is missing.
+     *
+     * @param  list<string>  $fixtureIds  the ids of the fixture notes; an existing realm holding any other note is refused
+     *
+     * @throws InvalidArgumentException when the existing realm holds a note that is not in the fixture
      */
-    private function realm(User $owner): Realm
+    private function realm(User $owner, array $fixtureIds): Realm
     {
         $realm = Realm::where('name', self::REALM_NAME)->first();
 
         if ($realm === null) {
             return $this->realms->create($owner, self::REALM_NAME);
+        }
+
+        $foreign = Note::where('realm_id', $realm->id)->whereKeyNot($fixtureIds)->pluck('id')->all();
+        if ($foreign !== []) {
+            throw new InvalidArgumentException('The realm "'.self::REALM_NAME.'" holds notes that are not in the fixture: '.implode(', ', $foreign));
         }
 
         if (! RealmMembership::where('realm_id', $realm->id)->where('user_id', $owner->id)->exists()) {

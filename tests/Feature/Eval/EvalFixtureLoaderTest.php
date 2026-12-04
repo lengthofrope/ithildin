@@ -117,3 +117,13 @@ it('refuses a fixture note id that already exists in another realm instead of sk
     expect(fn () => $loader->load($owner))->toThrow(InvalidArgumentException::class, fixtureNotes()[0]['id'])
         ->and(Realm::where('name', EvalFixtureLoader::REALM_NAME)->exists())->toBeFalse();
 });
+
+it('refuses an existing Eval realm that holds a note not in the fixture, without inserting or adding membership', function () {
+    $realm = Realm::factory()->create(['name' => EvalFixtureLoader::REALM_NAME]);
+    $foreign = Note::factory()->create(['realm_id' => $realm->id]);
+    $owner = User::factory()->globalAdmin()->create();
+
+    expect(fn () => app(EvalFixtureLoader::class)->load($owner))->toThrow(InvalidArgumentException::class, $foreign->id)
+        ->and(Note::count())->toBe(1)
+        ->and(RealmMembership::where('user_id', $owner->id)->exists())->toBeFalse();
+});
