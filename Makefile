@@ -3,8 +3,9 @@
 COMPOSE := docker compose
 APP := $(COMPOSE) exec app
 TEST := $(COMPOSE) --profile test run --rm test
+TEST_DB ?= ithildin_test
 
-.PHONY: help init-env certs build up down restart ps logs shell artisan migrate create-admin composer test test-filter test-down gpu
+.PHONY: help init-env certs build up down restart ps logs shell artisan migrate create-admin composer test test-filter test-lane test-lane-dbs test-down gpu
 
 help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -54,6 +55,13 @@ test: ## Run the full Pest suite against the throwaway test databases
 
 test-filter: ## Run tests matching a name or file (F="HealthTest")
 	$(TEST) ./vendor/bin/pest --filter="$(F)"
+
+test-lane: ## Run tests matching F in lane database ithildin_test_SLOT (SLOT=1 F="HealthTest")
+	$(COMPOSE) --profile test up -d --no-recreate --wait postgres neo4j-test redis-test
+	DB_TEST_DATABASE=$(TEST_DB)_$(SLOT) $(COMPOSE) --profile test run --rm --no-deps test ./vendor/bin/pest --filter="$(F)"
+
+test-lane-dbs: ## Create the lane test databases ithildin_test_1 up to _N if missing (N=3)
+	$(COMPOSE) exec -T postgres sh -s -- $(TEST_DB) $(or $(N),3) < docker/postgres/lanes/create-test-lane-databases.sh
 
 test-down: ## Stop the test containers
 	$(COMPOSE) --profile test stop neo4j-test redis-test

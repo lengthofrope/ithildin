@@ -171,6 +171,7 @@ services:
       DB_HOST: postgres
       DB_PORT: 5432
       DB_DATABASE: ${DB_TEST_DATABASE:-ithildin_test}
+      DB_TEST_DATABASE: ${DB_TEST_DATABASE:-ithildin_test}
       DB_USERNAME: ${DB_TEST_USERNAME:-ithildin_test}
       DB_PASSWORD: ${DB_TEST_PASSWORD:-ithildin_test}
       DB_DEVELOPMENT_DATABASE: ${DB_DATABASE:-ithildin}

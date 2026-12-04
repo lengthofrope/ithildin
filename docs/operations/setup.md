@@ -69,4 +69,6 @@ make test-filter F="HealthTest"
 
 The `test` profile runs Pest in the app image against database `ithildin_test` (own role, which cannot connect to the development database) and a separate `neo4j-test` container on tmpfs. The test containers sit on their own network and cannot resolve the development `neo4j` or `redis` hosts.
 
+Parallel ANVIL lanes each get their own PostgreSQL database. `make test-lane-dbs` creates `ithildin_test_1` up to `_3` (`N=` for another count) and is safe to run again; `make test-lane SLOT=2 F="HealthTest"` runs filtered tests against `ithildin_test_2`. It starts the shared test dependencies with `--no-recreate` and runs with `--no-deps`, because a run from a lane worktree would otherwise recreate the development `postgres` container (its initdb bind path differs per checkout). `neo4j-test` and `redis-test` stay shared between lanes, which is safe while tests do not write to the graph.
+
 The test database role is created by `docker/postgres/initdb/` on the first start of an empty PostgreSQL volume. If the volume already existed before that script, recreate it (this deletes the development data): `make down`, `docker volume rm ithildin_postgres_data`, `make up`, `make migrate`.
