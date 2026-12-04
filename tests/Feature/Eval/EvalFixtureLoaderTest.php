@@ -6,6 +6,8 @@ use App\Models\Realm;
 use App\Models\RealmMembership;
 use App\Models\User;
 use App\Notes\NoteOrigin;
+use App\Realms\RealmRole;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -66,4 +68,24 @@ it('inserts only the fixture notes that are missing', function () {
 
     expect(Note::where('realm_id', $realm->id)->count())->toBe(count(fixtureNotes()))
         ->and(Note::whereKey($missingId)->exists())->toBeTrue();
+});
+
+it('makes the owner realm admin of an existing Eval realm they are not a member of', function () {
+    $realm = Realm::factory()->create(['name' => EvalFixtureLoader::REALM_NAME]);
+    $owner = User::factory()->globalAdmin()->create();
+
+    $loaded = app(EvalFixtureLoader::class)->load($owner);
+
+    expect($loaded->id)->toBe($realm->id)
+        ->and(RealmMembership::where('realm_id', $realm->id)->where('user_id', $owner->id)->sole()->role)->toBe(RealmRole::RealmAdmin)
+        ->and(Note::where('realm_id', $realm->id)->count())->toBe(count(fixtureNotes()));
+});
+
+it('refuses an owner who is not a global admin, also when the Eval realm exists', function () {
+    Realm::factory()->create(['name' => EvalFixtureLoader::REALM_NAME]);
+    $user = User::factory()->create();
+
+    expect(fn () => app(EvalFixtureLoader::class)->load($user))->toThrow(AuthorizationException::class)
+        ->and(Note::count())->toBe(0)
+        ->and(RealmMembership::count())->toBe(0);
 });

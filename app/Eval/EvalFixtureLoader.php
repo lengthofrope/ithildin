@@ -4,9 +4,13 @@ namespace App\Eval;
 
 use App\Models\Note;
 use App\Models\Realm;
+use App\Models\RealmMembership;
 use App\Models\User;
 use App\Notes\NoteOrigin;
+use App\Realms\MembershipManager;
 use App\Realms\RealmManager;
+use App\Realms\RealmRole;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -20,25 +24,30 @@ class EvalFixtureLoader
     public const DEFAULT_PATH = 'evals/fixtures/notes.json';
 
     /**
-     * @param RealmManager $realms creates the realm with the owner as realm admin
+     * @param  RealmManager  $realms  creates the realm with the owner as realm admin
+     * @param  MembershipManager  $memberships  adds the owner to a realm that already exists
      */
-    public function __construct(private readonly RealmManager $realms)
-    {
-    }
+    public function __construct(
+        private readonly RealmManager $realms,
+        private readonly MembershipManager $memberships,
+    ) {}
 
     /**
      * Ensure the realm "Eval" holds every fixture note, written by the owner, and return the realm.
      *
-     * @throws \Illuminate\Auth\Access\AuthorizationException when the owner is not a global admin
+     * @throws AuthorizationException when the owner is not a global admin
      * @throws \JsonException when the fixture file is not valid JSON
      */
     public function load(User $owner, string $path = self::DEFAULT_PATH): Realm
     {
+        if (! $owner->is_global_admin) {
+            throw new AuthorizationException('Only a global admin can load the eval fixture.');
+        }
+
         $fixtures = json_decode(file_get_contents(base_path($path)), true, flags: JSON_THROW_ON_ERROR);
 
         return DB::transaction(function () use ($owner, $fixtures): Realm {
-            $realm = Realm::where('name', self::REALM_NAME)->first()
-                ?? $this->realms->create($owner, self::REALM_NAME);
+            $realm = $this->realm($owner);
 
             $existing = Note::whereKey(array_column($fixtures, 'id'))->pluck('id')->all();
 
@@ -60,5 +69,23 @@ class EvalFixtureLoader
 
             return $realm;
         });
+    }
+
+    /**
+     * Return the realm "Eval" with the owner as a member, creating the realm when it is missing.
+     */
+    private function realm(User $owner): Realm
+    {
+        $realm = Realm::where('name', self::REALM_NAME)->first();
+
+        if ($realm === null) {
+            return $this->realms->create($owner, self::REALM_NAME);
+        }
+
+        if (! RealmMembership::where('realm_id', $realm->id)->where('user_id', $owner->id)->exists()) {
+            $this->memberships->add($owner, $realm, RealmRole::RealmAdmin);
+        }
+
+        return $realm;
     }
 }
