@@ -44,11 +44,17 @@ class TotpFactor
      */
     public function confirm(User $user, string $code): bool
     {
-        $step = $this->google2fa->verifyKeyNewer(
-            $user->totp_secret,
-            preg_replace('/\s+/', '', $code),
-            $user->totp_last_used_step ?? 0,
-        );
+        $code = preg_replace('/\s+/', '', $code);
+
+        if ($user->totp_secret === null || preg_match('/^\d{6}$/', $code) !== 1) {
+            return false;
+        }
+
+        $step = $this->google2fa->verifyKeyNewer($user->totp_secret, $code, $user->totp_last_used_step ?? 0);
+
+        if ($step === false) {
+            return false;
+        }
 
         $user->forceFill([
             'totp_confirmed_at' => now(),

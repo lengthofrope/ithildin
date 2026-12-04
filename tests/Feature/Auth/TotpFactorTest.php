@@ -55,3 +55,20 @@ it('accepts a confirmation code typed with spaces', function () {
 
     expect(app(TotpFactor::class)->confirm($user, ' '.substr($code, 0, 3).' '.substr($code, 3).' '))->toBeTrue();
 });
+
+it('rejects a confirmation code that does not belong to the current time', function (string $kind) {
+    $user = User::factory()->create();
+    $secret = app(TotpFactor::class)->setUp($user);
+    $code = $kind === 'old code' ? totpCode($secret, -10) : 'abcdef';
+
+    expect(app(TotpFactor::class)->confirm($user, $code))->toBeFalse()
+        ->and($user->refresh()->totp_confirmed_at)->toBeNull()
+        ->and($user->totp_last_used_step)->toBeNull();
+})->with(['old code', 'not a code']);
+
+it('rejects a confirmation for a user who has no secret', function () {
+    $user = User::factory()->create();
+
+    expect(app(TotpFactor::class)->confirm($user, '123456'))->toBeFalse()
+        ->and($user->refresh()->totp_confirmed_at)->toBeNull();
+});
