@@ -119,14 +119,7 @@ class Invitations
     public function accept(string $token, string $username, string $password): User
     {
         return DB::transaction(function () use ($token, $username, $password): User {
-            $invitation = Invitation::query()
-                ->where('token_hash', $this->hash($token))
-                ->lockForUpdate()
-                ->first();
-
-            if ($invitation === null || ! $invitation->isUsable()) {
-                throw new InvitationUnavailable();
-            }
+            $invitation = $this->lockedUsableInvitation($token);
 
             $subject = $this->lockedSubject($invitation);
 
@@ -158,6 +151,66 @@ class Invitations
 
             return $user;
         });
+    }
+
+    /**
+     * Accept an invitation for the signed-in user's existing account: they get a membership with the invited role and relation,
+     * the invitation is marked accepted by them and the change logged, all with the invitation and user rows locked.
+     *
+     * @throws InvitationUnavailable when the token is unknown, expired, revoked or already accepted
+     * @throws InvitationRefused when the user is already a member of the realm, or the invitation gives a subject-only member credentials;
+     *     nothing changes and the invitation stays usable
+     */
+    public function acceptForAccount(string $token, User $user): RealmMembership
+    {
+        return DB::transaction(function () use ($token, $user): RealmMembership {
+            $invitation = $this->lockedUsableInvitation($token);
+
+            if ($invitation->subject_id !== null) {
+                throw InvitationRefused::forSubject();
+            }
+
+            User::query()->lockForUpdate()->findOrFail($user->id);
+
+            if (RealmMembership::where('user_id', $user->id)->where('realm_id', $invitation->realm_id)->exists()) {
+                throw InvitationRefused::alreadyMember();
+            }
+
+            $membership = $this->memberships->add($user, $invitation->realm, $invitation->role, $invitation->relation);
+
+            $invitation->update(['accepted_at' => now(), 'accepted_by_id' => $user->id]);
+
+            $this->log->record(
+                $invitation->realm,
+                $user,
+                MembershipAction::Joined,
+                $user,
+                null,
+                $invitation->role,
+                $invitation,
+            );
+
+            return $membership;
+        });
+    }
+
+    /**
+     * The invitation stored under the token's hash, with its row locked for the rest of the transaction.
+     *
+     * @throws InvitationUnavailable when the token is unknown, expired, revoked or already accepted
+     */
+    private function lockedUsableInvitation(string $token): Invitation
+    {
+        $invitation = Invitation::query()
+            ->where('token_hash', $this->hash($token))
+            ->lockForUpdate()
+            ->first();
+
+        if ($invitation === null || ! $invitation->isUsable()) {
+            throw new InvitationUnavailable();
+        }
+
+        return $invitation;
     }
 
     /**
