@@ -338,3 +338,15 @@ it('still sends the top note as a window of its best chunk when the question tak
         ->and(askNoteContext($this->fakeModels()->chatRequests()))
         ->toBe("[{$top->noteId}] (excerpt)\n".mb_substr($notes[$top->noteId]->text, $top->chunkStart, $top->chunkLength));
 });
+
+it('budgets with the configured fallback context size when the query model has a context size of zero or less', function (int $contextSize) {
+    askContextSize($contextSize);
+    config()->set('ithildin.retrieval.fallback_context_size', 16000);
+    collect([2000, 6000, 10000])->each(fn (int $at): Note => longAskNote($at));
+    $this->fakeModels()->replyWith(json_encode(['answer' => 'Utrecht', 'cited_note_ids' => []]));
+
+    $answer = app(RagAnswerer::class)->ask($this->member, $this->realm, 'Anna lives in Utrecht');
+
+    expect($answer->hits)->toHaveCount(2)
+        ->and(mb_strlen(askNoteContext($this->fakeModels()->chatRequests())))->toBe(16000 * 3 - 4000 * 3 - mb_strlen('Anna lives in Utrecht'));
+})->with([0, -1]);

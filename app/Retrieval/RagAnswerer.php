@@ -142,10 +142,12 @@ class RagAnswerer
     }
 
     /**
-     * The character budget for the notes from the query model's context size, or the configured fallback when the model has none.
+     * The character budget for the notes from the query model's context size, or the configured fallback when the model has none or one of zero or less.
      */
     private function budget(ProviderModel $model): ContextBudget
     {
-        return ContextBudget::forContextSize($model->context_size ?? (int) config('ithildin.retrieval.fallback_context_size'));
+        $tokens = $model->context_size;
+
+        return ContextBudget::forContextSize($tokens !== null && $tokens > 0 ? $tokens : (int) config('ithildin.retrieval.fallback_context_size'));
     }
 }
