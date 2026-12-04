@@ -108,8 +108,9 @@ class Invitations
     }
 
     /**
-     * Accept an invitation as a new person: create their user named after the invitation with the chosen username and password,
-     * add them to the realm with the invited role and relation, mark the invitation accepted and log it, all with the invitation row locked.
+     * Accept an invitation with the chosen username and password: a new person gets a user named after the invitation and a membership
+     * with the invited role and relation; a subject-only member gets the credentials on their own user and the invited role on their membership.
+     * The invitation is marked accepted and the change logged, all with the invitation row locked.
      *
      * @throws InvitationUnavailable when the token is unknown, expired, revoked or already accepted
      * @throws ValidationException when the username is blank or taken or the password is shorter than 12 characters; the invitation stays usable
@@ -128,17 +129,17 @@ class Invitations
 
             $this->validateCredentials($username, $password);
 
-            try {
-                $user = User::create([
-                    'name' => $invitation->name,
-                    'username' => $username,
-                    'password' => $password,
-                ]);
-            } catch (UniqueConstraintViolationException) {
-                throw $this->usernameTaken();
-            }
+            $credentials = ['username' => $username, 'password' => $password];
 
-            $this->memberships->add($user, $invitation->realm, $invitation->role, $invitation->relation);
+            if ($invitation->subject === null) {
+                $user = $this->withUniqueUsername(fn (): User => User::create(['name' => $invitation->name, ...$credentials]));
+                $this->memberships->add($user, $invitation->realm, $invitation->role, $invitation->relation);
+                $oldRole = null;
+            } else {
+                $user = $invitation->subject;
+                $this->withUniqueUsername(fn (): bool => $user->update($credentials));
+                $oldRole = $this->memberships->changeRole($user, $invitation->realm, $invitation->role);
+            }
 
             $invitation->update(['accepted_at' => now(), 'accepted_by_id' => $user->id]);
 
@@ -147,7 +148,7 @@ class Invitations
                 $user,
                 MembershipAction::Joined,
                 $user,
-                null,
+                $oldRole,
                 $invitation->role,
                 $invitation,
             );
@@ -222,11 +223,22 @@ class Invitations
     }
 
     /**
-     * The validation error for a username another account took after the uniqueness check.
+     * Run a write that stores the chosen username, turning a username another account took after the uniqueness check into a validation error.
+     *
+     * @template TResult
+     *
+     * @param \Closure(): TResult $write
+     * @return TResult
+     *
+     * @throws ValidationException
      */
-    private function usernameTaken(): ValidationException
+    private function withUniqueUsername(\Closure $write): mixed
     {
-        return ValidationException::withMessages(['username' => __('validation.unique', ['attribute' => 'username'])]);
+        try {
+            return $write();
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['username' => __('validation.unique', ['attribute' => 'username'])]);
+        }
     }
 
     /**

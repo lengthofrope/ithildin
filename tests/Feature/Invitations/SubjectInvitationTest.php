@@ -11,6 +11,7 @@ use App\Realms\MembershipAction;
 use App\Realms\RealmRole;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 
 uses(RefreshDatabase::class);
 
@@ -64,3 +65,53 @@ it('refuses to invite a user who already signs in or is not a member of the real
     }],
     'a subject-only member of another realm' => [fn (Realm $realm): User => subjectOnlyMember(Realm::factory()->create())],
 ]);
+
+/**
+ * Invite the subject-only member to sign in as contributor through a global admin, remove the events so far, and return the plain token.
+ */
+function subjectInvitationToken(User $subject, Realm $realm): string
+{
+    $token = app(Invitations::class)->createForSubject(User::factory()->globalAdmin()->create(), $subject, $realm, RealmRole::Contributor);
+    MembershipEvent::query()->delete();
+
+    return $token;
+}
+
+it('gives the subject-only member the chosen credentials and the invited role instead of creating a user', function () {
+    $realm = Realm::factory()->create();
+    $subject = subjectOnlyMember($realm);
+    $token = subjectInvitationToken($subject, $realm);
+    $users = User::count();
+
+    $user = app(Invitations::class)->accept($token, 'mila', 'correct horse battery');
+
+    $subject->refresh();
+    $membership = RealmMembership::where('user_id', $subject->id)->sole();
+    expect($user->id)->toBe($subject->id)
+        ->and(User::count())->toBe($users)
+        ->and($subject->username)->toBe('mila')
+        ->and(Hash::check('correct horse battery', $subject->password))->toBeTrue()
+        ->and($subject->name)->toBe('Mila')
+        ->and($membership->realm_id)->toBe($realm->id)
+        ->and($membership->role)->toBe(RealmRole::Contributor)
+        ->and($membership->relation)->toBe('daughter');
+});
+
+it('marks the subject invitation accepted by the subject and logs joined from their old role', function () {
+    $realm = Realm::factory()->create();
+    $subject = subjectOnlyMember($realm);
+    $token = subjectInvitationToken($subject, $realm);
+
+    app(Invitations::class)->accept($token, 'mila', 'correct horse battery');
+
+    $invitation = Invitation::sole();
+    $event = MembershipEvent::sole();
+    expect($invitation->accepted_at)->not->toBeNull()
+        ->and($invitation->accepted_by_id)->toBe($subject->id)
+        ->and($event->action)->toBe(MembershipAction::Joined)
+        ->and($event->actor_id)->toBe($subject->id)
+        ->and($event->subject_id)->toBe($subject->id)
+        ->and($event->invitation_id)->toBe($invitation->id)
+        ->and($event->old_role)->toBe(RealmRole::ReaderOwn)
+        ->and($event->new_role)->toBe(RealmRole::Contributor);
+});
