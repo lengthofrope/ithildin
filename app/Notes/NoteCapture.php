@@ -64,6 +64,8 @@ class NoteCapture
             return new CaptureResult($this->existing($author, $clientId) ?? throw $exception, false);
         }
 
+        EmbedNote::dispatch($note->id);
+
         return new CaptureResult($note, true);
     }
 
