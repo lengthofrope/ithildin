@@ -43,3 +43,17 @@ it('keeps the pending second step for 10 minutes and then sends the user back to
     $this->get('/login/verify')->assertRedirect('/login');
     $this->assertGuest();
 });
+
+it('does not count an unconfirmed TOTP secret as a factor', function () {
+    $user = User::factory()->create([
+        'username' => 'frodo',
+        'totp_secret' => 'JBSWY3DPEHPK3PXP',
+        'totp_confirmed_at' => null,
+    ]);
+
+    $this->post('/login', ['username' => 'frodo', 'password' => 'password'])
+        ->assertRedirect('/')
+        ->assertSessionMissing(PendingSecondStep::SESSION_KEY);
+
+    $this->assertAuthenticatedAs($user);
+});
