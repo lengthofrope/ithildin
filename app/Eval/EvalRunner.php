@@ -13,6 +13,7 @@ use App\Notes\NoteEmbedder;
 use App\Retrieval\CouldNotAnswer;
 use App\Retrieval\NoteHit;
 use App\Retrieval\RagAnswerer;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -36,9 +37,9 @@ class EvalRunner
     ) {}
 
     /**
-     * Run every question as the owner in the realm "Eval" and return the stored run.
+     * Run every question as the owner in the realm "Eval" and return the stored run; it becomes the realm's only baseline when asked to or when the realm has no baseline yet.
      */
-    public function run(User $owner): EvalRun
+    public function run(User $owner, bool $baseline = false): EvalRun
     {
         $realm = $this->fixtures->load($owner);
         $this->embedMissing($realm);
@@ -63,7 +64,13 @@ class EvalRunner
             ]);
         }
 
-        $run->update(['finished_at' => now()]);
+        DB::transaction(function () use ($run, $realm, $baseline): void {
+            $makeBaseline = $baseline || ! EvalRun::where('realm_id', $realm->id)->where('is_baseline', true)->exists();
+            if ($makeBaseline) {
+                EvalRun::where('realm_id', $realm->id)->where('is_baseline', true)->update(['is_baseline' => false]);
+            }
+            $run->update(['finished_at' => now(), 'is_baseline' => $makeBaseline]);
+        });
 
         return $run;
     }

@@ -11,7 +11,7 @@ use Illuminate\Console\Command;
  */
 class EvalCommand extends Command
 {
-    protected $signature = 'ithildin:eval';
+    protected $signature = 'ithildin:eval {--baseline : Make this run the baseline}';
 
     protected $description = 'Run the eval questions through RAG and store the run';
 
@@ -22,7 +22,7 @@ class EvalCommand extends Command
     {
         $owner = User::query()->where('is_global_admin', true)->orderBy('id')->first();
 
-        $runner->run($owner);
+        $runner->run($owner, (bool) $this->option('baseline'));
 
         return self::SUCCESS;
     }

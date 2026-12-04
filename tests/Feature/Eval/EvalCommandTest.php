@@ -94,3 +94,31 @@ it('stores the retrieved and cited ids per answer and the recall@k of the retrie
     expect(EvalAnswer::whereNotNull('recall')->where('recall', '>', 0)->exists())->toBeTrue('no question found any expected note')
         ->and(EvalAnswer::where('question_type', 'discovery')->whereNotNull('recall')->exists())->toBeFalse();
 });
+
+it('makes the first run the baseline and stores a second run separately, without a baseline flag and with its own answers', function () {
+    scriptEvalReplies();
+    $this->artisan('ithildin:eval')->assertSuccessful();
+    scriptEvalReplies();
+
+    $this->artisan('ithildin:eval')->assertSuccessful();
+
+    [$first, $second] = EvalRun::orderBy('id')->get()->all();
+    expect($first->is_baseline)->toBeTrue()
+        ->and($second->is_baseline)->toBeFalse()
+        ->and($second->realm_id)->toBe($first->realm_id)
+        ->and($second->answers()->count())->toBe(count(evalQuestions()))
+        ->and($first->answers()->count())->toBe(count(evalQuestions()))
+        ->and(Realm::where('name', EvalFixtureLoader::REALM_NAME)->count())->toBe(1);
+});
+
+it('marks a later run as the only baseline with --baseline', function () {
+    scriptEvalReplies();
+    $this->artisan('ithildin:eval')->assertSuccessful();
+    scriptEvalReplies();
+
+    $this->artisan('ithildin:eval', ['--baseline' => true])->assertSuccessful();
+
+    [$first, $second] = EvalRun::orderBy('id')->get()->all();
+    expect($first->is_baseline)->toBeFalse()
+        ->and($second->is_baseline)->toBeTrue();
+});
