@@ -14,6 +14,13 @@ Ideas that came up during development but are not part of a plan yet. Promote an
 **Dropped:** {reason, only when dropped}
 -->
 
+### BL-005: Re-confirm the password for sensitive security actions
+
+**Status:** Open
+**Added:** 2026-12-04
+**Source:** conversation; during PLAN-001
+**Idea:** Ask for the password again (Laravel's `password.confirm` middleware) before setting up or resetting TOTP, adding or removing security keys, regenerating recovery codes and revoking trusted devices under Account › Security. Without it, anyone at an unlocked signed-in device can replace the second factor without knowing the password.
+
 ### BL-004: Voyage embeddings driver
 
 **Status:** Open
