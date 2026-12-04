@@ -237,7 +237,7 @@ sequenceDiagram
   - [x] `GET /ask` and `POST /ask` (design: Ask): question field "Ask the {realm} realm", the answer, and "Sources" with date and excerpt linking to each cited note; "No matching notes found" and "Could not answer" states; the realm and model location ("Family · local") in the header; the Ask navigation item is live. `POST /ask` validates the question as required, string, at most 2000 characters (422 with a field error), with a test.
   - [x] `GET /notes/{note}` shows the note through `PermissionFilter`: `404` for a note in another realm or another user's private note, visible to its author and to global admins.
   - [x] The recent notes and `/notes` show the status per note: "Embedding" (pending), "Searchable" (embedded) and "Failed".
-  - [ ] Desktop Home's Ask card posts to `/ask`.
+  - [x] Desktop Home's Ask card posts to `/ask`.
 - **Files:** `app/Http/Controllers/AskController.php`, `app/Http/Controllers/Notes/NoteShowController.php`, `routes/web.php`, `resources/views/ask/`, `resources/views/notes/`, `resources/views/home.blade.php`, `resources/views/layouts/partials/navigation.blade.php`, `resources/scss/_ask.scss`, `resources/scss/_notes.scss`, `resources/scss/app.scss`, `tests/Feature/Ask/`
 
 ### Phase 7: Eval harness and baseline
