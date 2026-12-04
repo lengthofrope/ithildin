@@ -27,3 +27,26 @@ it('returns no role without a membership, also for a global admin', function () 
     expect(app(RealmAccess::class)->role(User::factory()->create(), $realm))->toBeNull()
         ->and(app(RealmAccess::class)->role(User::factory()->globalAdmin()->create(), $realm))->toBeNull();
 });
+
+it('lets only contributors and realm admins of that realm write', function (?RealmRole $role, bool $mayWrite) {
+    $user = User::factory()->create();
+    $realm = Realm::factory()->create();
+    RealmMembership::factory()->for($user)->for(Realm::factory())->create(['role' => RealmRole::RealmAdmin]);
+    if ($role !== null) {
+        RealmMembership::factory()->for($user)->for($realm)->create(['role' => $role]);
+    }
+
+    expect(app(RealmAccess::class)->mayWrite($user, $realm))->toBe($mayWrite);
+})->with([
+    'reader_own' => [RealmRole::ReaderOwn, false],
+    'reader_all' => [RealmRole::ReaderAll, false],
+    'contributor' => [RealmRole::Contributor, true],
+    'realm_admin' => [RealmRole::RealmAdmin, true],
+    'non-member, realm admin elsewhere' => [null, false],
+]);
+
+it('lets a global admin write in a realm they are not a member of', function () {
+    $realm = Realm::factory()->create();
+
+    expect(app(RealmAccess::class)->mayWrite(User::factory()->globalAdmin()->create(), $realm))->toBeTrue();
+});

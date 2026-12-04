@@ -30,6 +30,15 @@ class RealmAccess
     }
 
     /**
+     * Whether the user may write notes in the realm: contributors, realm admins and global admins.
+     */
+    public function mayWrite(User $user, Realm $realm): bool
+    {
+        return $user->is_global_admin
+            || in_array($this->role($user, $realm), [RealmRole::Contributor, RealmRole::RealmAdmin], true);
+    }
+
+    /**
      * The query for the user's membership of the realm.
      *
      * @return Builder<RealmMembership>
