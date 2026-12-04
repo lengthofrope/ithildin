@@ -1,0 +1,20 @@
+{
+  "project": {
+    "name": "ithildin"
+  },
+  "paths": {
+    "plans": "docs/anvil/plans",
+    "prds": "docs/anvil/prds",
+    "adrs": "docs/anvil/adrs",
+    "archive": "docs/anvil/plans/archive",
+    "research": "docs/anvil/.private/research",
+    "documents": "docs/anvil/.private",
+    "security_reports": "docs/anvil/.private/security-reports",
+    "glossary": "UBIQUITOUS_LANGUAGE.md",
+    "architecture": "ARCHITECTURE.md",
+    "architecture_topical": "docs/architecture",
+    "index": "docs/anvil/.private/index",
+    "handoff": "docs/anvil/.private/session-handoff.md",
+    "backlog": "docs/anvil/BACKLOG.md"
+  }
+}

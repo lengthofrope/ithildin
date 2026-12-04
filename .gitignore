@@ -1,0 +1,5 @@
+# ANVIL; local/generated files
+.anvil.local.json
+.claude/session-handoff.md
+.claude/settings.local.json
+docs/anvil/.private/
