@@ -16,6 +16,7 @@ use App\Http\Controllers\Auth\TotpVerificationController;
 use App\Http\Controllers\Auth\WebAuthnSetupController;
 use App\Http\Controllers\Auth\WebAuthnVerificationController;
 use App\Http\Controllers\DefaultRealmController;
+use App\Http\Controllers\Notes\NoteController;
 use App\Http\Controllers\Pwa\ManifestController;
 use App\Http\Controllers\Pwa\ServiceWorkerController;
 use App\Http\Controllers\RealmSwitchController;
@@ -40,6 +41,8 @@ Route::middleware('guest')->group(function () {
     Route::post('/login/setup/webauthn/options', [WebAuthnSetupController::class, 'options'])->name('login.setup.webauthn.options');
     Route::post('/login/setup/webauthn', [WebAuthnSetupController::class, 'store'])->name('login.setup.webauthn');
 });
+
+Route::post('/notes', [NoteController::class, 'store'])->middleware('auth')->name('notes.store');
 
 Route::post('/realm', [RealmSwitchController::class, 'store'])->middleware('auth')->name('realm.switch');
 Route::put('/realm/default', [DefaultRealmController::class, 'update'])->middleware('auth')->name('realm.default');

@@ -1,0 +1,11 @@
+<?php
+
+namespace App\Notes;
+
+/**
+ * How a note entered the system.
+ */
+enum NoteOrigin: string
+{
+    case Capture = 'capture';
+}
