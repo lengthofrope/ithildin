@@ -11,6 +11,9 @@
             @if ($confirmed)
                 <p>{{ __('TOTP is set up. Resetting it needs a new confirmation.') }}</p>
             @endif
+            @error('totp')
+                <p>{{ $message }}</p>
+            @enderror
             @include('account.partials.totp-setup', [
                 'setUpAction' => route('account.totp.store'),
                 'confirmAction' => route('account.totp.confirm'),
