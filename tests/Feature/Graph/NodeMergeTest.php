@@ -17,6 +17,7 @@ use App\Models\NoteFact;
 use App\Models\Realm;
 use App\Models\RealmMembership;
 use App\Models\User;
+use App\Realms\ActiveRealmSwitcher;
 use App\Realms\MembershipAction;
 use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
@@ -217,4 +218,36 @@ it('merges a node that has no property the survivor lacks', function () {
     app(NodeMerge::class)->merge($this->admin, $this->realm, $this->jantje, $jansen);
 
     expect($this->graph()->run('MATCH (n {id: $id}) RETURN count(n) AS c', ['id' => $jansen])->first()->get('c'))->toBe(0);
+});
+
+it('merges through the merge action for a realm admin in the active realm', function () {
+    app(ActiveRealmSwitcher::class)->switch($this->admin, $this->realm);
+
+    $this->actingAs($this->admin->refresh())
+        ->from(route('graph.people'))
+        ->post(route('graph.nodes.merge', $this->jan), ['removed' => $this->jantje])
+        ->assertRedirect(route('graph.people'))
+        ->assertSessionHas('status');
+
+    expect(NodeRedirect::query()->sole()->to_id)->toBe($this->jan);
+});
+
+it('gives 403 on the merge action to everyone but admins', function () {
+    $member = User::factory()->create();
+    app(MembershipManager::class)->add($member, $this->realm, RealmRole::Contributor);
+    app(ActiveRealmSwitcher::class)->switch($member, $this->realm);
+
+    $this->actingAs($member->refresh())->post(route('graph.nodes.merge', $this->jan), ['removed' => $this->jantje])->assertForbidden();
+
+    expect(NodeRedirect::query()->count())->toBe(0);
+});
+
+it('sends a refused merge back with the reason', function () {
+    app(ActiveRealmSwitcher::class)->switch($this->admin, $this->realm);
+
+    $this->actingAs($this->admin->refresh())
+        ->from(route('graph.people'))
+        ->post(route('graph.nodes.merge', $this->jan), ['removed' => $this->jan])
+        ->assertRedirect(route('graph.people'))
+        ->assertSessionHasErrors('removed');
 });

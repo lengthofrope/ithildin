@@ -40,9 +40,7 @@ class NodeMerge
      */
     public function merge(User $actor, Realm $realm, string $survivorId, string $removedId): GraphAmendment
     {
-        if (! $actor->is_global_admin && $this->access->role($actor, $realm) !== RealmRole::RealmAdmin) {
-            throw new AuthorizationException('Only realm admins and global admins may merge nodes.');
-        }
+        $this->authorize($actor, $realm);
 
         if ($survivorId === $removedId) {
             throw new GraphWriteRefused('A node cannot be merged into itself.');
@@ -60,6 +58,18 @@ class NodeMerge
 
             return $this->amendments->merge($actor, $realm, $survivorId, $removedId, [$removed['name'], ...$removed['aliases']]);
         });
+    }
+
+    /**
+     * Throw unless the actor is a realm admin of the realm or a global admin.
+     *
+     * @throws AuthorizationException when the actor may not merge nodes in the realm
+     */
+    public function authorize(User $actor, Realm $realm): void
+    {
+        if (! $actor->is_global_admin && $this->access->role($actor, $realm) !== RealmRole::RealmAdmin) {
+            throw new AuthorizationException('Only realm admins and global admins may merge nodes.');
+        }
     }
 
     /**
