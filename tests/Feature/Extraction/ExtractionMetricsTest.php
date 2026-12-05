@@ -104,3 +104,19 @@ it('measures one Word batch only', function () {
         ->and($metrics->approvedWithoutEdits)->toBe(1)
         ->and($metrics->duplicates)->toBe(1);
 });
+
+it('shows the metrics on the review list', function () {
+    metricsExtraction($this->realm, $this->user, [[ExtractionItemStatus::Approved, null, false], [ExtractionItemStatus::Rejected, null, true]]);
+    app(\App\Realms\ActiveRealmSwitcher::class)->switch($this->user, $this->realm);
+
+    $this->actingAs($this->user->refresh())->get(route('review.index'))
+        ->assertOk()->assertSee('50% approved without edits')->assertSee('1 duplicate');
+});
+
+it('shows the metrics on the Word batch page', function () {
+    $batch = ImportBatch::factory()->create(['realm_id' => $this->realm->id, 'kind' => 'word', 'uploader_id' => $this->user->id, 'visibility' => 'shared']);
+    metricsExtraction($this->realm, $this->user, [[ExtractionItemStatus::Approved, null, false]], $batch->id);
+
+    $this->actingAs($this->user)->get(route('imports.word.show', $batch))
+        ->assertOk()->assertSee('100% approved without edits')->assertSee('0 duplicates');
+});

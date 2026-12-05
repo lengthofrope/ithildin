@@ -11,6 +11,8 @@
     @endif
     @error('undo')<p class="capture__error" role="alert">{{ $message }}</p>@enderror
 
+    @include('review._metrics', ['metrics' => $metrics])
+
     @include('imports.word._rejected', ['rejected' => $rejected])
 
     @if ($mayManage && $batch->status->value === 'done')

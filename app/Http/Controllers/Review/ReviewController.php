@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Review;
 
 use App\Extraction\ExtractionItemStatus;
+use App\Extraction\ExtractionMetrics;
 use App\Extraction\ExtractionRequeue;
 use App\Extraction\ReviewDecisionRefused;
 use App\Extraction\ReviewQueue;
@@ -23,11 +24,13 @@ class ReviewController extends Controller
      * @param ActiveRealmResolver $resolver resolves the realm the user is working in
      * @param ReviewQueue $queue the extractions the user may review
      * @param ExtractionRequeue $requeue runs a failed extraction again
+     * @param ExtractionMetrics $metrics the figures over the last reviewed notes
      */
     public function __construct(
         private readonly ActiveRealmResolver $resolver,
         private readonly ReviewQueue $queue,
         private readonly ExtractionRequeue $requeue,
+        private readonly ExtractionMetrics $metrics,
     ) {
     }
 
@@ -41,6 +44,7 @@ class ReviewController extends Controller
 
         return view('review.index', [
             'realm' => $realm,
+            'metrics' => $realm === null ? null : $this->metrics->forRealm($user, $realm),
             'open' => $realm === null ? collect() : $this->queue->extractions($user, $realm)->with('note.author')->withCount(['items as open_items_count' => fn ($items) => $items->whereIn('status', [ExtractionItemStatus::Proposed->value, ExtractionItemStatus::WaitingType->value])])->latest('id')->get(),
             'failed' => $realm === null ? collect() : $this->queue->failed($user, $realm)->with('note.author')->latest('id')->get(),
         ]);

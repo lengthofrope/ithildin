@@ -10,6 +10,8 @@
     @else
         <p class="shell__lede">{{ __(':realm realm', ['realm' => $realm->name]) }}</p>
 
+        @include('review._metrics', ['metrics' => $metrics])
+
         @error('review')<p class="capture__error" role="alert">{{ $message }}</p>@enderror
 
         @if (session('status'))

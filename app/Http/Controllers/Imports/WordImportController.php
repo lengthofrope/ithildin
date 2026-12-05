@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Imports;
 
+use App\Extraction\ExtractionMetrics;
 use App\Http\Controllers\Controller;
 use App\Imports\ImportBatchStatus;
 use App\Imports\ImportReviewRefused;
@@ -29,12 +30,14 @@ class WordImportController extends Controller
      * @param RealmAccess $access the rule for who may write in and manage which realm
      * @param WordImport $import turns the uploads into a batch of notes
      * @param WordImportUndo $undo takes a batch out of the realm again
+     * @param ExtractionMetrics $metrics the figures over the reviewed notes of a batch
      */
     public function __construct(
         private readonly ActiveRealmResolver $resolver,
         private readonly RealmAccess $access,
         private readonly WordImport $import,
         private readonly WordImportUndo $undo,
+        private readonly ExtractionMetrics $metrics,
     ) {
     }
 
@@ -101,6 +104,7 @@ class WordImportController extends Controller
 
         return view('imports.word.show', [
             'batch' => $batch,
+            'metrics' => $this->metrics->forBatch($batch),
             'rows' => $batch->rows()->orderBy('row_number')->get(),
             'mayManage' => $this->access->mayManageMembers($request->user(), $batch->realm),
             'rejected' => $request->session()->get('word_rejected', []),
