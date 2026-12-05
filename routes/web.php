@@ -37,6 +37,7 @@ use App\Http\Controllers\Graph\FactHidingController;
 use App\Http\Controllers\Graph\NodeMergeController;
 use App\Http\Controllers\Graph\NodeSearchController;
 use App\Http\Controllers\Graph\PeopleController;
+use App\Http\Controllers\DiscoveryController;
 use App\Http\Controllers\Graph\PersonController;
 use App\Http\Controllers\Graph\PersonPageController;
 use App\Http\Controllers\Graph\RelationController;
@@ -91,6 +92,7 @@ Route::get('/ask', [AskController::class, 'show'])->middleware('auth')->name('as
 Route::post('/ask', [AskController::class, 'store'])->middleware('auth')->name('ask.store');
 Route::delete('/ask', [AskController::class, 'clear'])->middleware('auth')->name('ask.clear');
 Route::get('/search', [SearchController::class, 'show'])->middleware('auth')->name('search');
+Route::get('/discovery', [DiscoveryController::class, 'show'])->middleware('auth')->name('discovery');
 
 Route::middleware('auth')->prefix('graph')->name('graph.')->group(function () {
     Route::get('/people', [PeopleController::class, 'index'])->name('people');
