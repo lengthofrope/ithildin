@@ -260,6 +260,8 @@ dataset('refused edits', [
     'a type extraction may not propose' => ['me-LIKES->bjork', ['type' => 'SAME_AS']],
     'a type the endpoints do not allow' => ['me-LIKES->bjork', ['type' => 'PARENT_OF']],
     'a malformed valid_from' => ['me-LIKES->bjork', ['valid_from' => 'last summer']],
+    'a valid_from that is not a calendar day' => ['me-LIKES->bjork', ['valid_from' => '2019-02-30']],
+    'a valid_from with month 13' => ['me-LIKES->bjork', ['valid_from' => '2019-13']],
     'a node field on an edge' => ['me-LIKES->bjork', ['label' => 'Person']],
     'an unknown label' => ['bjork', ['label' => 'Band']],
     'the Note label' => ['bjork', ['label' => 'Note']],
