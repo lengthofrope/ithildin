@@ -6,6 +6,7 @@ use App\Extraction\ExtractionStatus;
 use App\Extraction\ReviewDecisionRefused;
 use App\Graph\GraphAmendmentKind;
 use App\Graph\GraphRebuilder;
+use App\Graph\UnknownOntologyType;
 use App\Graph\ManualEntry;
 use App\Graph\NodeMerge;
 use App\Models\Extraction;
@@ -190,4 +191,16 @@ it('offers a node picker of the item label to link to another node', function ()
         ->assertSee('data-node-picker data-url="'.route('graph.nodes').'" data-label="Person"', false)
         ->assertSee('name="node_id"', false)
         ->assertSee(route('review.items.link', [$this->extraction, $item]), false);
+});
+
+it('leaves no node or mention behind when the alias of a link is refused', function () {
+    config(['ontology.labels.Person.properties' => ['name', 'birth_year']]);
+
+    expect(fn () => app(ExtractionReview::class)->link($this->author, linkItem($this->extraction, 'p'), $this->jan))->toThrow(UnknownOntologyType::class);
+
+    expect(linkItem($this->extraction, 'p')->status)->toBe(ExtractionItemStatus::Proposed)
+        ->and(GraphAmendment::query()->count())->toBe(0)
+        ->and(NoteFact::query()->where('note_id', $this->extraction->note_id)->count())->toBe(0)
+        ->and($this->graph()->run('MATCH (:Person {realm_id: $r}) RETURN count(*) AS c', ['r' => $this->realm->id])->first()->get('c'))->toBe(1)
+        ->and($this->graph()->run('MATCH ()-[m:MENTIONED_IN {source_note_id: $note}]->() RETURN count(m) AS c', ['note' => $this->extraction->note_id])->first()->get('c'))->toBe(0);
 });

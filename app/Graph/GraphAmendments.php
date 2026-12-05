@@ -49,17 +49,20 @@ class GraphAmendments
     }
 
     /**
-     * Add names to the aliases of a node of the realm: record the amendment and add every name the node does not carry yet (normalised) as name or alias, all or nothing.
+     * Add names to the aliases of a node of the realm: record the amendment and add every name the node does not carry yet (normalised) as name or alias, all or nothing;
+     * writes that belong with the alias, such as the fact of a review link, go first in the same graph transaction, so a refused alias leaves none of them behind.
      *
      * @param User $actor who adds the names
      * @param string $nodeId the id of the node
      * @param list<string> $names the names to add
+     * @param list<GraphWrite> $writes facts written before the alias in the same graph transaction
      *
-     * @throws GraphWriteRefused when the node is unknown or of another realm
+     * @throws GraphWriteRefused when the node is unknown or of another realm, or a write is refused
+     * @throws UnknownOntologyType when a write or the aliases do not fit the ontology
      */
-    public function alias(User $actor, Realm $realm, string $nodeId, array $names): GraphAmendment
+    public function alias(User $actor, Realm $realm, string $nodeId, array $names, array $writes = []): GraphAmendment
     {
-        return $this->record($realm, $actor, GraphAmendmentKind::Alias, ['node_ids' => [$nodeId], 'payload' => ['names' => array_values($names)]], "node:{$nodeId}");
+        return $this->record($realm, $actor, GraphAmendmentKind::Alias, ['node_ids' => [$nodeId], 'payload' => ['names' => array_values($names)]], "node:{$nodeId}", $writes);
     }
 
     /**
@@ -98,15 +101,16 @@ class GraphAmendments
      *
      * @param array<string, mixed> $attributes the columns of the amendment besides realm, kind and actor
      * @param string $lock what the amendment touches, so concurrent amendments of it run one after the other
+     * @param list<GraphWrite> $writes facts written before the amendment's change in the same graph transaction
      */
-    private function record(Realm $realm, User $actor, GraphAmendmentKind $kind, array $attributes, string $lock): GraphAmendment
+    private function record(Realm $realm, User $actor, GraphAmendmentKind $kind, array $attributes, string $lock, array $writes = []): GraphAmendment
     {
-        return DB::transaction(function () use ($realm, $actor, $kind, $attributes, $lock): GraphAmendment {
+        return DB::transaction(function () use ($realm, $actor, $kind, $attributes, $lock, $writes): GraphAmendment {
             DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ["graph-amendment:{$lock}"]);
 
             $amendment = GraphAmendment::create([...$attributes, 'realm_id' => $realm->id, 'kind' => $kind, 'actor_id' => $actor->id]);
 
-            $this->writer->writeAll([$this->change($amendment)]);
+            $this->writer->writeAll([...$writes, $this->change($amendment)]);
 
             return $amendment;
         });

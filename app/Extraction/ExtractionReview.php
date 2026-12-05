@@ -167,7 +167,7 @@ class ExtractionReview
         $proposed = $proposal['properties'][$naming] ?? null;
         $known = array_map($this->normaliser->normalise(...), [$existing['name'], ...$existing['aliases']]);
         $alias = is_string($proposed) && trim($proposed) !== '' && ! in_array($this->normaliser->normalise($proposed), $known, true)
-            ? fn () => $this->amendments->alias($user, $item->extraction->realm, $nodeId, [$proposed])
+            ? fn (GraphWrite $fact) => $this->amendments->alias($user, $item->extraction->realm, $nodeId, [$proposed], [$fact])
             : null;
 
         $this->decide($user, $item, ExtractionItemStatus::Approved, ['linked_node_id' => $nodeId], ['nodes' => [$node], 'edges' => []], $alias);
@@ -419,13 +419,13 @@ class ExtractionReview
      *
      * @param array<string, mixed> $attributes further columns to set with the decision
      * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>}|null $payload the fact to write, null for none
-     * @param (callable(): mixed)|null $after runs after the fact is written, in the same database transaction
+     * @param (callable(GraphWrite): mixed)|null $write writes the fact to the graph in place of a plain write, such as together with an alias in one graph transaction
      *
      * @throws ReviewDecisionRefused when another decision came first
      */
-    private function decide(User $user, ExtractionItem $item, ExtractionItemStatus $status, array $attributes = [], ?array $payload = null, ?callable $after = null): void
+    private function decide(User $user, ExtractionItem $item, ExtractionItemStatus $status, array $attributes = [], ?array $payload = null, ?callable $write = null): void
     {
-        DB::transaction(function () use ($user, $item, $status, $attributes, $payload, $after): void {
+        DB::transaction(function () use ($user, $item, $status, $attributes, $payload, $write): void {
             $open = Extraction::query()->whereKey($item->extraction_id)->where('status', ExtractionStatus::Proposed->value)->lockForUpdate()->exists();
 
             if (! $open) {
@@ -442,11 +442,13 @@ class ExtractionReview
             }
 
             if ($payload !== null) {
-                $this->writeFact($item->extraction, $payload);
-            }
+                $fact = $this->keepFact($item->extraction, $payload);
 
-            if ($after !== null) {
-                $after();
+                if ($write === null) {
+                    $this->writer->write($fact);
+                } else {
+                    $write($fact);
+                }
             }
 
             if ($status === ExtractionItemStatus::Rejected && $item->kind === 'node') {
@@ -460,18 +462,18 @@ class ExtractionReview
     }
 
     /**
-     * Keep the fact for rebuilds and write it with the note's author, visibility and time as provenance; an edge carries its own confidence and start of validity.
+     * Keep the fact for rebuilds and return its graph write with the note's author, visibility and time as provenance; an edge carries its own confidence and start of validity.
      *
      * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>} $payload
      */
-    private function writeFact(Extraction $extraction, array $payload): void
+    private function keepFact(Extraction $extraction, array $payload): GraphWrite
     {
         $note = $extraction->note;
         NoteFact::create(['note_id' => $note->id, 'realm_id' => $extraction->realm_id, 'payload' => $payload]);
 
         $edge = $payload['edges'][0] ?? null;
 
-        $this->writer->write(new GraphWrite(
+        return new GraphWrite(
             realmId: $extraction->realm_id,
             provenance: new Provenance(
                 authorId: $note->author_id,
@@ -482,7 +484,7 @@ class ExtractionReview
             ),
             nodes: array_map(fn (array $node) => new NodeWrite($node['label'], $node['id'], $node['properties'], $node['create_only'] ?? false), $payload['nodes']),
             edges: array_map(fn (array $edge) => new EdgeWrite($edge['type'], $edge['from'], $edge['to']), $payload['edges']),
-        ));
+        );
     }
 
     /**
