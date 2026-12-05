@@ -1,9 +1,15 @@
 <?php
 
+use App\ModelProviders\ChatDriver;
+use App\ModelProviders\ChatMessage;
 use App\ModelProviders\DriverRegistry;
 use App\ModelProviders\EmbeddingPurpose;
+use App\ModelProviders\EmbeddingsDriver;
 use App\ModelProviders\Exceptions\ModelNotConfigured;
 use App\ModelProviders\Exceptions\ModelTimeout;
+use App\ModelProviders\ToolCall;
+use App\ModelProviders\ToolChatDriver;
+use App\ModelProviders\ToolDefinition;
 use App\Models\ProviderModel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\StrayRequestException;
@@ -88,3 +94,41 @@ it('fails the test on a chat request without a scripted reply', function () {
 it('fails the test on a stray HTTP request', function () {
     Http::get('http://ollama:11434/api/tags');
 })->throws(StrayRequestException::class);
+
+it('implements every driver role interface', function () {
+    expect($this->fakeModels())->toBeInstanceOf(EmbeddingsDriver::class)
+        ->toBeInstanceOf(ChatDriver::class)
+        ->toBeInstanceOf(ToolChatDriver::class);
+});
+
+it('scripts tool-call replies and records the tools and messages it received', function () {
+    $model = ProviderModel::query()->where('tool_calling', true)->sole();
+    $call = new ToolCall('call_1', 'find_entity', ['name' => 'Anna']);
+    $tool = new ToolDefinition('find_entity', 'Find an entity.', ['type' => 'object']);
+    $fake = $this->fakeModels()->replyWithToolCalls($call)->replyWith('Anna plays cello.');
+
+    $first = $fake->chatWithTools($model, [ChatMessage::user('Who is Anna?')], [$tool]);
+    $messages = [ChatMessage::user('Who is Anna?'), ChatMessage::assistant('', [$call]), ChatMessage::toolResult('call_1', 'find_entity', '{}')];
+    $second = $fake->chatWithTools($model, $messages, [$tool]);
+
+    expect($first->toolCalls)->toBe([$call])
+        ->and($first->content)->toBe('')
+        ->and($second->content)->toBe('Anna plays cello.')
+        ->and($second->toolCalls)->toBe([])
+        ->and($fake->toolChatRequests())->toHaveCount(2)
+        ->and($fake->toolChatRequests()[0]['tools'])->toBe([$tool])
+        ->and($fake->toolChatRequests()[1]['messages'])->toBe($messages)
+        ->and($fake->toolChatRequests()[1]['model'])->toBe($model->name);
+});
+
+it('throws the scripted failure for tool chat', function () {
+    $fake = $this->fakeModels()->failWith(new ModelTimeout('slow'));
+
+    $fake->chatWithTools(ProviderModel::query()->where('tool_calling', true)->sole(), [], []);
+})->throws(ModelTimeout::class);
+
+it('fails the test when a plain chat call meets a scripted tool-call reply', function () {
+    $fake = $this->fakeModels()->replyWithToolCalls(new ToolCall('call_1', 'find_entity', []));
+
+    $fake->chat(ProviderModel::query()->where('tool_calling', true)->sole(), []);
+})->throws(LogicException::class);

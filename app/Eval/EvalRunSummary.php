@@ -11,6 +11,8 @@ use App\Models\ProviderModel;
  */
 class EvalRunSummary
 {
+    private const array GRAPH_TOOLS = ['find_entity', 'get_neighbors', 'shortest_path', 'common_neighbors', 'run_cypher'];
+
     /**
      * @param  EvalRun  $run  the summarised run
      * @param  array<string, array{recall: ?float, judgements: array<string, int>}>  $perType  per type in order of first question id, judgement counts keyed by `EvalJudgement` value
@@ -46,6 +48,40 @@ class EvalRunSummary
         }
 
         return new self($run, $perType, $answers->whereNull('judgement')->count());
+    }
+
+    /**
+     * How many answers of the type used a graph tool, search_notes and the fallback, as "graph / search / fallback"; "rag" for a run that was asked through RAG.
+     */
+    public function toolCounts(string $type): string
+    {
+        if ($this->run->mode === 'rag') {
+            return 'rag';
+        }
+
+        $counts = ['graph' => 0, 'search' => 0, 'fallback' => 0];
+        foreach ($this->run->answers->where('question_type', $type) as $answer) {
+            $names = array_column($answer->tool_calls ?? [], 'name');
+            $counts['graph'] += array_intersect($names, self::GRAPH_TOOLS) === [] ? 0 : 1;
+            $counts['search'] += in_array('search_notes', $names, true) ? 1 : 0;
+            $counts['fallback'] += $answer->mode_used === 'fallback' ? 1 : 0;
+        }
+
+        return implode(' / ', $counts);
+    }
+
+    /**
+     * Per question, in question id order: the id, who answered (with the fallback reason) and the tools called, "-" for none.
+     *
+     * @return list<array{0: string, 1: string, 2: string}>
+     */
+    public function questionTools(): array
+    {
+        return $this->run->answers->sortBy('question_id')->map(fn (EvalAnswer $answer): array => [
+            $answer->question_id,
+            $answer->mode_used === 'fallback' ? "fallback ({$answer->fallback_reason})" : $answer->mode_used,
+            implode(', ', array_column($answer->tool_calls ?? [], 'name')) ?: '-',
+        ])->values()->all();
     }
 
     /**

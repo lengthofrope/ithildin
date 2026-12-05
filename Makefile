@@ -110,8 +110,8 @@ models: ## Pull every model of the enabled Ollama providers into the ollama cont
 	test -n "$$names" || { echo "No enabled Ollama provider offers a model."; exit 1; }; \
 	for name in $$names; do $(COMPOSE) exec -T ollama ollama pull "$$name" || exit 1; done
 
-eval: ## Run the eval set against the realm "Eval" (BASELINE=1 marks the run as baseline)
-	$(APP) php artisan ithildin:eval $(if $(BASELINE),--baseline)
+eval: ## Run the eval set through the agent in the realm "Eval" (BASELINE=1 marks the run as baseline, RAG=1 asks through plain RAG)
+	$(APP) php artisan ithildin:eval $(if $(BASELINE),--baseline) $(if $(RAG),--rag)
 
 rebuild-notes: ## Re-embed every note and rewrite the note graph (REALM=<id> for one realm)
 	$(APP) php artisan ithildin:rebuild-notes $(if $(REALM),--realm=$(REALM))

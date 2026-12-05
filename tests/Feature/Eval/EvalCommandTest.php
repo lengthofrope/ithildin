@@ -59,7 +59,7 @@ function defaultModelId(ModelRole $role): int
 it('stores a run in the Eval realm with its models, k, threshold and an answer per question', function () {
     scriptEvalReplies();
 
-    $this->artisan('ithildin:eval')->assertSuccessful();
+    $this->artisan('ithildin:eval', ['--rag' => true])->assertSuccessful();
 
     $run = EvalRun::sole();
     $realm = Realm::where('name', EvalFixtureLoader::REALM_NAME)->sole();
@@ -87,7 +87,7 @@ it('stores the retrieved and cited ids per answer and the recall@k of the retrie
     $citesFirstFixture = json_encode(['answer' => 'From the notes.', 'cited_note_ids' => [$fixtureIds[0], 'not-a-retrieved-id']]);
     $this->fakeModels()->replyWith(...array_fill(0, count(evalQuestions()), $citesFirstFixture));
 
-    $this->artisan('ithildin:eval')->assertSuccessful();
+    $this->artisan('ithildin:eval', ['--rag' => true])->assertSuccessful();
 
     $recall = new RecallAtK(5);
     foreach (evalQuestions() as $question) {
@@ -107,10 +107,10 @@ it('stores the retrieved and cited ids per answer and the recall@k of the retrie
 
 it('makes the first run the baseline and stores a second run separately, without a baseline flag and with its own answers', function () {
     scriptEvalReplies();
-    $this->artisan('ithildin:eval')->assertSuccessful();
+    $this->artisan('ithildin:eval', ['--rag' => true])->assertSuccessful();
     scriptEvalReplies();
 
-    $this->artisan('ithildin:eval')->assertSuccessful();
+    $this->artisan('ithildin:eval', ['--rag' => true])->assertSuccessful();
 
     [$first, $second] = EvalRun::orderBy('id')->get()->all();
     expect($first->is_baseline)->toBeTrue()
@@ -123,10 +123,10 @@ it('makes the first run the baseline and stores a second run separately, without
 
 it('marks a later run as the only baseline with --baseline', function () {
     scriptEvalReplies();
-    $this->artisan('ithildin:eval')->assertSuccessful();
+    $this->artisan('ithildin:eval', ['--rag' => true])->assertSuccessful();
     scriptEvalReplies();
 
-    $this->artisan('ithildin:eval', ['--baseline' => true])->assertSuccessful();
+    $this->artisan('ithildin:eval', ['--baseline' => true, '--rag' => true])->assertSuccessful();
 
     [$first, $second] = EvalRun::orderBy('id')->get()->all();
     expect($first->is_baseline)->toBeFalse()
@@ -135,11 +135,11 @@ it('marks a later run as the only baseline with --baseline', function () {
 
 it('leaves a run with failing embeddings unflagged when there is no baseline and makes the next clean run the baseline', function () {
     $this->fakeModels()->failEmbeddingsWith(new ModelTimeout('Embeddings model timed out.'));
-    $this->artisan('ithildin:eval')->assertFailed();
+    $this->artisan('ithildin:eval', ['--rag' => true])->assertFailed();
     $this->fakeModels()->failEmbeddingsWith(null);
     scriptEvalReplies();
 
-    $this->artisan('ithildin:eval')->assertSuccessful();
+    $this->artisan('ithildin:eval', ['--rag' => true])->assertSuccessful();
 
     [$failed, $clean] = EvalRun::orderBy('id')->get()->all();
     expect($failed->finished_at)->not->toBeNull()
@@ -151,7 +151,7 @@ it('leaves a run unflagged when a fixture note stays unembedded even though ever
     $this->fakeModels()->failEmbeddingsWith(new ModelTimeout('Embeddings model timed out.'), EmbeddingPurpose::Document);
     scriptEvalReplies();
 
-    $this->artisan('ithildin:eval')->assertFailed();
+    $this->artisan('ithildin:eval', ['--rag' => true])->assertFailed();
 
     $run = EvalRun::sole();
     expect($run->answers()->whereNotNull('error')->exists())->toBeFalse()
@@ -163,7 +163,7 @@ it('leaves a run unflagged when one answer could not be given', function () {
     $usable = json_encode(['answer' => 'Not in the notes.', 'cited_note_ids' => []]);
     $this->fakeModels()->replyWith('{"answer": "", "cited_note_ids": []}', ...array_fill(0, count(evalQuestions()) - 1, $usable));
 
-    $this->artisan('ithildin:eval')->assertFailed();
+    $this->artisan('ithildin:eval', ['--rag' => true])->assertFailed();
 
     $run = EvalRun::sole();
     expect($run->answers()->whereNotNull('error')->count())->toBe(1)
@@ -174,19 +174,19 @@ it('still makes a run with errors the baseline with --baseline', function () {
     config()->set('ithildin.retrieval.min_similarity', -1.0);
     $this->fakeModels()->failWith(new ModelTimeout('Query model timed out.'));
 
-    $this->artisan('ithildin:eval', ['--baseline' => true])->assertFailed();
+    $this->artisan('ithildin:eval', ['--baseline' => true, '--rag' => true])->assertFailed();
 
     expect(EvalRun::sole()->is_baseline)->toBeTrue();
 });
 
 it('embeds every fixture note on the first run and none again on the next', function () {
     scriptEvalReplies();
-    $this->artisan('ithildin:eval')->assertSuccessful();
+    $this->artisan('ithildin:eval', ['--rag' => true])->assertSuccessful();
     $documentRequests = fn (): int => count(array_filter($this->fakeModels()->embedRequests(), fn (array $request): bool => $request['purpose'] === EmbeddingPurpose::Document));
     $afterFirst = $documentRequests();
     scriptEvalReplies();
 
-    $this->artisan('ithildin:eval')->assertSuccessful();
+    $this->artisan('ithildin:eval', ['--rag' => true])->assertSuccessful();
 
     $realm = Realm::where('name', EvalFixtureLoader::REALM_NAME)->sole();
     expect($afterFirst)->toBe(Note::where('realm_id', $realm->id)->count())
@@ -196,7 +196,7 @@ it('embeds every fixture note on the first run and none again on the next', func
 it('prints k, the threshold, both models and the stored recall@k per type with n/a for types without expected notes', function () {
     scriptEvalReplies();
 
-    expect(Artisan::call('ithildin:eval'))->toBe(0);
+    expect(Artisan::call('ithildin:eval', ['--rag' => true]))->toBe(0);
 
     $output = Artisan::output();
     $run = EvalRun::sole();
@@ -215,7 +215,7 @@ it('stores an answer the query model could not give with its error, the notes it
     config()->set('ithildin.retrieval.min_similarity', -1.0);
     $this->fakeModels()->failWith(new ModelTimeout('Query model timed out.'));
 
-    $this->artisan('ithildin:eval')
+    $this->artisan('ithildin:eval', ['--rag' => true])
         ->expectsOutputToContain('could not be answered')
         ->assertFailed();
 
@@ -242,7 +242,7 @@ it('stores the notes sent to the query model and their recall@k when it replies 
     config()->set('ithildin.retrieval.min_similarity', -1.0);
     $this->fakeModels()->replyWith(...array_fill(0, count(evalQuestions()), '{"answer": "", "cited_note_ids": []}'));
 
-    $this->artisan('ithildin:eval')->assertFailed();
+    $this->artisan('ithildin:eval', ['--rag' => true])->assertFailed();
 
     $recall = new RecallAtK(5);
     foreach (evalQuestions() as $question) {
@@ -263,7 +263,7 @@ it('stores the notes sent to the query model and their recall@k when it replies 
 it('fails without touching anything when there is no global admin', function () {
     $this->owner->forceFill(['is_global_admin' => false])->save();
 
-    $this->artisan('ithildin:eval')
+    $this->artisan('ithildin:eval', ['--rag' => true])
         ->expectsOutputToContain('global admin')
         ->assertFailed();
 
@@ -274,7 +274,7 @@ it('fails without touching anything when there is no global admin', function () 
 it('fails with the message on one line, embeds nothing and stores no run when no query model is enabled', function () {
     ModelRoleDefault::where('role', ModelRole::Query)->delete();
 
-    $this->artisan('ithildin:eval')
+    $this->artisan('ithildin:eval', ['--rag' => true])
         ->expectsOutput('No enabled model is configured for the query role.')
         ->assertFailed();
 
@@ -286,7 +286,7 @@ it('fails with the message on one line and stores no run when the Eval realm hol
     $realm = Realm::factory()->create(['name' => EvalFixtureLoader::REALM_NAME]);
     $foreign = Note::factory()->create(['realm_id' => $realm->id]);
 
-    $this->artisan('ithildin:eval')
+    $this->artisan('ithildin:eval', ['--rag' => true])
         ->expectsOutputToContain($foreign->id)
         ->assertFailed();
 
@@ -296,7 +296,7 @@ it('fails with the message on one line and stores no run when the Eval realm hol
 it('fails and names the fixture notes that could not be embedded', function () {
     $this->fakeModels()->failEmbeddingsWith(new ModelTimeout('Embeddings model timed out.'));
 
-    $this->artisan('ithildin:eval')
+    $this->artisan('ithildin:eval', ['--rag' => true])
         ->expectsOutputToContain('fixture notes could not be embedded')
         ->assertFailed();
 });
@@ -305,7 +305,7 @@ it('removes the unfinished run when a question fails with an unexpected error', 
     config()->set('ithildin.retrieval.min_similarity', -1.0);
     $this->fakeModels()->failWith(new RuntimeException('Graph went away.'));
 
-    expect(fn () => Artisan::call('ithildin:eval'))->toThrow(RuntimeException::class, 'Graph went away.')
+    expect(fn () => Artisan::call('ithildin:eval', ['--rag' => true]))->toThrow(RuntimeException::class, 'Graph went away.')
         ->and(EvalRun::count())->toBe(0)
         ->and(EvalAnswer::count())->toBe(0);
 });
@@ -326,13 +326,13 @@ function evalRealmNodeCount(): int
 
 it('leaves the expected graph nodes in the Eval realm, embeds the manual notes and adds no duplicates on a second run', function () {
     scriptEvalReplies();
-    $this->artisan('ithildin:eval')->assertSuccessful();
+    $this->artisan('ithildin:eval', ['--rag' => true])->assertSuccessful();
     $realm = Realm::where('name', EvalFixtureLoader::REALM_NAME)->sole();
     $nodes = evalRealmNodeCount();
     $notes = Note::where('realm_id', $realm->id)->count();
     scriptEvalReplies();
 
-    $this->artisan('ithildin:eval')->assertSuccessful();
+    $this->artisan('ithildin:eval', ['--rag' => true])->assertSuccessful();
 
     expect($nodes)->toBeGreaterThan(0)
         ->and(evalRealmNodeCount())->toBe($nodes)
@@ -344,7 +344,7 @@ it('leaves the expected graph nodes in the Eval realm, embeds the manual notes a
 it('writes nothing to the graph and embeds nothing when no query model is enabled', function () {
     ModelRoleDefault::where('role', ModelRole::Query)->delete();
 
-    $this->artisan('ithildin:eval')->assertFailed();
+    $this->artisan('ithildin:eval', ['--rag' => true])->assertFailed();
 
     expect(evalRealmNodeCount())->toBe(0)
         ->and($this->fakeModels()->embedRequests())->toBe([]);

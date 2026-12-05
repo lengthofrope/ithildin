@@ -18,6 +18,7 @@ return [
         'model_providers',
         'provider_models',
         'model_role_defaults',
+        'provider_checks',
         'realm_links',
         'same_as_proposals',
     ],
@@ -125,6 +126,38 @@ return [
 
     'duplicates' => [
         'rare_type_threshold' => (int) env('DUPLICATES_RARE_TYPE_THRESHOLD', 3),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Model providers
+    |--------------------------------------------------------------------------
+    |
+    | Request timeout in seconds for the drivers of external providers
+    | (openai_compatible, anthropic). Local Ollama keeps ollama.timeout.
+    |
+    */
+
+    'providers' => [
+        'timeout' => (int) env('MODEL_PROVIDER_TIMEOUT', 60),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Agent
+    |--------------------------------------------------------------------------
+    |
+    | The agent loop stops after max_steps tool steps without an answer and
+    | lets the fixed pipeline answer. history_turns is how many earlier Ask
+    | turns of the session go along with a question; a tool result longer
+    | than max_tool_result_chars is cut with a truncation note.
+    |
+    */
+
+    'agent' => [
+        'max_steps' => 6,
+        'history_turns' => 10,
+        'max_tool_result_chars' => 6000,
     ],
 
 ];

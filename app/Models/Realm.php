@@ -36,4 +36,16 @@ class Realm extends Model
     {
         return $this->hasMany(Note::class);
     }
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'local_models_only' => 'boolean',
+        ];
+    }
 }

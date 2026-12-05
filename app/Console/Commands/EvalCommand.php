@@ -16,9 +16,10 @@ use InvalidArgumentException;
  */
 class EvalCommand extends Command
 {
-    protected $signature = 'ithildin:eval {--baseline : Make this run the baseline}';
+    protected $signature = 'ithildin:eval {--baseline : Make this run the baseline}
+        {--rag : Ask through the RAG answerer instead of the agent}';
 
-    protected $description = 'Run the eval questions through RAG and store the run';
+    protected $description = 'Run the eval questions through the agent (or RAG with --rag) and store the run';
 
     /**
      * Run the eval as the first global admin and print the run's settings and recall@k per type; exits non-zero when there is no global admin, no usable model serves a role, the fixture cannot be loaded, a fixture note could not be embedded or a question could not be answered.
@@ -33,7 +34,7 @@ class EvalCommand extends Command
         }
 
         try {
-            $run = $runner->run($owner, (bool) $this->option('baseline'));
+            $run = $runner->run($owner, (bool) $this->option('baseline'), $this->option('rag') ? EvalRunner::MODE_RAG : EvalRunner::MODE_AGENT);
         } catch (ModelNotConfigured | ModelCapabilityMissing | InvalidArgumentException $failure) {
             $this->error($failure->getMessage());
 

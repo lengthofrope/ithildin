@@ -1,5 +1,6 @@
 <?php
 
+use App\Graph\GraphSchema;
 use App\ModelProviders\Exceptions\ModelTimeout;
 use App\Models\Note;
 use App\Models\Realm;
@@ -11,11 +12,14 @@ use App\Realms\RealmRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\RefreshesGraph;
 
+require_once __DIR__.'/../../Fixtures/querying/graph.php';
+require_once __DIR__.'/../../Fixtures/querying/agent.php';
+
 uses(RefreshDatabase::class, RefreshesGraph::class);
 
 beforeEach(function () {
-    $this->withoutVite();
-    config()->set('ithildin.retrieval', ['top_k' => 5, 'min_similarity' => 0.2]);
+    app(GraphSchema::class)->apply();
+    config()->set('ithildin.retrieval', ['top_k' => 5, 'min_similarity' => 0.2, 'fallback_context_size' => 8192]);
     $this->realm = Realm::factory()->create(['name' => 'Family']);
     $this->member = User::factory()->create();
     app(MembershipManager::class)->add($this->member, $this->realm, RealmRole::Contributor);
@@ -24,12 +28,17 @@ beforeEach(function () {
 });
 
 /**
- * Capture and embed a shared note in the test realm.
+ * Capture and embed a shared note in the test realm and write the given nodes from it.
+ *
+ * @param array<string, array{0: string, 1: string}> $nodes
  */
-function askScreenNote(string $text, string $createdAt = '2026-03-12 10:00:00'): Note
+function askScreenNote(string $text, array $nodes = [], string $createdAt = '2026-03-12 10:00:00'): Note
 {
     $note = Note::factory()->create(['realm_id' => test()->realm->id, 'author_id' => test()->member->id, 'text' => $text, 'created_at' => $createdAt]);
     app(NoteEmbedder::class)->embed($note);
+    if ($nodes !== []) {
+        queryingWrite($note, $nodes, []);
+    }
 
     return $note;
 }
@@ -47,37 +56,88 @@ it('makes the Ask navigation item a live link', function () {
         ->assertSee('href="'.route('ask.show').'"', false);
 });
 
-it('answers with the cited notes as sources showing date and excerpt and linking to each note', function () {
-    $anna = askScreenNote('Anna lives in Utrecht', '2026-03-12 10:00:00');
+it('answers through the agent with cited notes and people as links and the tools used', function () {
+    $anna = askScreenNote('Anna lives in Utrecht', ['p-anna' => ['Person', 'Anna']]);
     askScreenNote('The garden needs water');
-    $this->fakeModels()->replyWith(json_encode(['answer' => 'Anna lives in Utrecht.', 'cited_note_ids' => [$anna->id]]));
+    $this->fakeModels()
+        ->replyWithToolCalls(agentCall('find_entity', ['name' => 'Anna']))
+        ->replyWithToolCalls(agentCall('search_notes', ['query' => 'Anna Utrecht']))
+        ->replyWithToolCalls(agentCall('answer', ['answer' => 'Anna lives in Utrecht.', 'cited_node_ids' => ['p-anna'], 'cited_note_ids' => [$anna->id]]));
 
     $this->actingAs($this->member)->post('/ask', ['question' => 'Where does Anna live in Utrecht'])
         ->assertOk()
         ->assertSeeText('Anna lives in Utrecht.')
-        ->assertSeeText('Sources')
-        ->assertSeeText('12 Mar 2026')
+        ->assertSeeText('How Ithildin knows')
+        ->assertSeeText('find_entity')
+        ->assertSeeText('search_notes')
         ->assertSee('href="'.url('/notes/'.$anna->id).'"', false)
-        ->assertDontSeeText('The garden needs water');
+        ->assertSee('href="'.route('graph.people.show', 'p-anna').'"', false)
+        ->assertDontSeeText('The garden needs water')
+        ->assertDontSeeText('Answered by the fixed search pipeline');
 });
 
-it('says no matching notes were found without calling the query model', function () {
-    $this->actingAs($this->member)->post('/ask', ['question' => 'Where does Anna live'])
+it('shows the turns of the session in order and sends them to the agent', function () {
+    $this->fakeModels()
+        ->replyWithToolCalls(agentCall('answer', ['answer' => 'First answer.']))
+        ->replyWithToolCalls(agentCall('answer', ['answer' => 'Second answer.']));
+
+    $this->actingAs($this->member)->post('/ask', ['question' => 'First question']);
+    $response = $this->actingAs($this->member)->post('/ask', ['question' => 'Second question']);
+
+    $response->assertSeeTextInOrder(['First question', 'First answer.', 'Second question', 'Second answer.']);
+    $messages = array_map(fn ($m) => $m->content, $this->fakeModels()->toolChatRequests()[1]['messages']);
+    expect($messages)->toContain('First question')->toContain('First answer.');
+});
+
+it('shows another realm no history and clears the history on request', function () {
+    $this->fakeModels()->replyWithToolCalls(agentCall('answer', ['answer' => 'First answer.']));
+    $this->actingAs($this->member)->post('/ask', ['question' => 'First question']);
+
+    $other = Realm::factory()->create(['name' => 'Work']);
+    app(MembershipManager::class)->add($this->member, $other, RealmRole::Contributor);
+    app(ActiveRealmSwitcher::class)->switch($this->member, $other);
+    $this->actingAs($this->member->refresh())->get('/ask')->assertDontSeeText('First question');
+
+    app(ActiveRealmSwitcher::class)->switch($this->member, $this->realm);
+    $this->actingAs($this->member->refresh())->get('/ask')->assertSeeText('First question');
+    $this->actingAs($this->member)->delete('/ask')->assertRedirect(route('ask.show'));
+    $this->actingAs($this->member)->get('/ask')->assertDontSeeText('First question');
+});
+
+it('marks enrichment facts', function () {
+    $turn = [
+        'question' => 'What is Dummy', 'answer' => 'It is an album.',
+        'citations' => [['kind' => 'edge', 'id' => 'e1', 'label' => 'Portishead MADE Dummy', 'origin' => 'enrichment', 'type' => null]],
+        'mode' => 'agent', 'fallback_reason' => null, 'tool_log' => [],
+    ];
+
+    $this->actingAs($this->member)->withSession(['ask.history.'.$this->realm->id => [$turn]])->get('/ask')
+        ->assertSeeText('Portishead MADE Dummy')
+        ->assertSeeText('Added by enrichment');
+});
+
+it('says the fixed search pipeline answered, with the reason', function () {
+    agentQueryModel($this->realm, 'local', ['tool_calling' => false, 'structured_output' => true]);
+    $note = askScreenNote('Anna lives in Utrecht');
+    $this->fakeModels()->replyWith(json_encode(['answer' => 'Anna lives in Utrecht.', 'cited_node_ids' => [], 'cited_edge_ids' => [], 'cited_note_ids' => [$note->id]]));
+
+    $this->actingAs($this->member)->post('/ask', ['question' => 'Where does Anna live in Utrecht'])
         ->assertOk()
-        ->assertSeeText('No matching notes found')
-        ->assertDontSeeText('Sources');
-
-    expect($this->fakeModels()->chatRequests())->toBe([]);
+        ->assertSeeText('Answered by the fixed search pipeline')
+        ->assertSeeText('The query model cannot call tools.')
+        ->assertSeeText('Anna lives in Utrecht.');
 });
 
-it('says the question could not be answered when the query model fails', function () {
+it('says the question could not be answered and stores no turn when the query model fails', function () {
+    agentQueryModel($this->realm, 'local', ['tool_calling' => false, 'structured_output' => true]);
     askScreenNote('Anna lives in Utrecht');
     $this->fakeModels()->failWith(new ModelTimeout('slow'));
 
     $this->actingAs($this->member)->post('/ask', ['question' => 'Where does Anna live in Utrecht'])
         ->assertOk()
-        ->assertSeeText('Could not answer')
-        ->assertDontSeeText('Sources');
+        ->assertSeeText('Could not answer');
+
+    $this->actingAs($this->member)->get('/ask')->assertDontSeeText('Where does Anna live in Utrecht');
 });
 
 it('rejects a missing, non-string or over-long question with a field error', function (mixed $question) {
@@ -85,7 +145,7 @@ it('rejects a missing, non-string or over-long question with a field error', fun
         ->assertStatus(422)
         ->assertJsonValidationErrors('question');
 
-    expect($this->fakeModels()->chatRequests())->toBe([]);
+    expect($this->fakeModels()->toolChatRequests())->toBe([]);
 })->with([
     'missing' => [null],
     'array' => [['a']],
@@ -93,6 +153,8 @@ it('rejects a missing, non-string or over-long question with a field error', fun
 ]);
 
 it('accepts a question of exactly 2000 characters', function () {
+    $this->fakeModels()->replyWithToolCalls(agentCall('answer', ['answer' => 'Fine.']));
+
     $this->actingAs($this->member)->postJson('/ask', ['question' => str_repeat('a', 2000)])
         ->assertOk();
 });
@@ -100,6 +162,7 @@ it('accepts a question of exactly 2000 characters', function () {
 it('redirects guests to sign in', function () {
     $this->get('/ask')->assertRedirect('/login');
     $this->post('/ask', ['question' => 'x'])->assertRedirect('/login');
+    $this->delete('/ask')->assertRedirect('/login');
 });
 
 it('shows an Ask card on Home that posts the question to the Ask screen', function () {

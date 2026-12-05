@@ -11,6 +11,7 @@ use App\Models\Note;
 use App\Permissions\PermissionFilter;
 use App\Permissions\Validity;
 use App\Realms\PersonLinks;
+use App\Retrieval\ReciprocalRankFusion;
 
 /**
  * Finds the existing entities a note may refer to, limited to what the note's author may see in the note's realm through edges valid now:
@@ -24,8 +25,6 @@ class CandidateLookup
     private const MAX_TERMS = 64;
 
     private const INDEX = 'entity_names';
-
-    private const RRF_K = 60;
 
     private const GRAPH_SCORE = 1.0;
 
@@ -139,18 +138,20 @@ class CandidateLookup
     private function byName(Note $note): array
     {
         $nodes = [];
-        $scores = [];
+        $rankings = [];
 
         foreach ([$this->fulltext($note), $this->cosine($note)] as $ranking) {
-            foreach ($ranking as $rank => $node) {
+            foreach ($ranking as $node) {
                 $nodes[$node['id']] = $node;
-                $scores[$node['id']] = ($scores[$node['id']] ?? 0.0) + 1 / (self::RRF_K + $rank + 1);
             }
+
+            $rankings[] = array_column($ranking, 'id');
         }
 
-        uksort($scores, fn (string $a, string $b): int => [$scores[$b], $a] <=> [$scores[$a], $b]);
-
-        return array_map(fn (string $id): array => $this->candidate($nodes[$id], $scores[$id], 'name'), array_keys($scores));
+        return array_map(
+            fn (array $fused): array => $this->candidate($nodes[$fused['id']], $fused['score'], 'name'),
+            ReciprocalRankFusion::merge($rankings),
+        );
     }
 
     /**

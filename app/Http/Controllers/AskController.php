@@ -6,19 +6,17 @@ use App\ModelProviders\Exceptions\ModelCapabilityMissing;
 use App\ModelProviders\Exceptions\ModelNotConfigured;
 use App\ModelProviders\ModelClientFactory;
 use App\ModelProviders\ModelRole;
-use App\Models\Note;
 use App\Models\Realm;
-use App\Models\User;
-use App\Permissions\PermissionFilter;
+use App\Querying\AgentAnswerer;
+use App\Querying\AskHistory;
 use App\Realms\ActiveRealmResolver;
-use App\Retrieval\Answer;
 use App\Retrieval\CouldNotAnswer;
-use App\Retrieval\RagAnswerer;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * The Ask screen: a question about the active realm, answered from its notes with the cited notes as sources.
+ * The Ask screen: a question about the active realm, answered by the agent with the session's earlier turns, its citations and how it knew.
  */
 class AskController extends Controller
 {
@@ -26,30 +24,28 @@ class AskController extends Controller
 
     /**
      * @param ActiveRealmResolver $resolver resolves the realm the user is working in
-     * @param RagAnswerer $answerer answers a question from the retrieved notes
-     * @param PermissionFilter $filter the single rule for which notes a user may see
+     * @param AgentAnswerer $answerer answers through the agent loop or the fixed fallback pipeline
      * @param ModelClientFactory $models the single entry point for model clients
      */
     public function __construct(
         private readonly ActiveRealmResolver $resolver,
-        private readonly RagAnswerer $answerer,
-        private readonly PermissionFilter $filter,
+        private readonly AgentAnswerer $answerer,
         private readonly ModelClientFactory $models,
     ) {
     }
 
     /**
-     * Show the empty question form.
+     * Show the history of the active realm and the question form.
      */
     public function show(Request $request): View
     {
         $realm = $this->resolver->resolve($request->user());
 
-        return view('ask.show', $this->screen($realm) + ['question' => '', 'answer' => null, 'sources' => collect(), 'failed' => false]);
+        return view('ask.show', $this->screen($request, $realm) + ['question' => '', 'failed' => false]);
     }
 
     /**
-     * Answer the question; a failed answer is shown as "could not answer", never as an uncited answer.
+     * Answer the question and add the turn to the history; a failed answer is shown as "could not answer", never stored as an uncited answer.
      */
     public function store(Request $request): View
     {
@@ -61,30 +57,44 @@ class AskController extends Controller
         $realm = $this->resolver->resolve($user);
         abort_if($realm === null, 403);
 
-        $answer = null;
+        $history = new AskHistory($request->session());
         $failed = false;
+
         try {
-            $answer = $this->answerer->ask($user, $realm, $data['question']);
+            $history->record($realm, $data['question'], $this->answerer->ask($user, $realm, $data['question'], $history->forAgent($realm)));
         } catch (CouldNotAnswer) {
             $failed = true;
         }
 
-        return view('ask.show', $this->screen($realm) + [
-            'question' => $data['question'],
-            'answer' => $answer,
-            'sources' => $answer ? $this->sources($user, $realm, $answer) : collect(),
-            'failed' => $failed,
-        ]);
+        return view('ask.show', $this->screen($request, $realm) + ['question' => $failed ? $data['question'] : '', 'failed' => $failed]);
     }
 
     /**
-     * The realm and the data location of its query model, for the header.
-     *
-     * @return array{realm: ?Realm, location: ?string}
+     * Empty the history of the active realm.
      */
-    private function screen(?Realm $realm): array
+    public function clear(Request $request): RedirectResponse
     {
-        return ['realm' => $realm, 'location' => $realm ? $this->location($realm) : null];
+        $realm = $this->resolver->resolve($request->user());
+
+        if ($realm !== null) {
+            (new AskHistory($request->session()))->clear($realm);
+        }
+
+        return redirect()->route('ask.show');
+    }
+
+    /**
+     * The realm, the data location of its query model and the history, for the page.
+     *
+     * @return array{realm: ?Realm, location: ?string, turns: list<array<string, mixed>>}
+     */
+    private function screen(Request $request, ?Realm $realm): array
+    {
+        return [
+            'realm' => $realm,
+            'location' => $realm ? $this->location($realm) : null,
+            'turns' => $realm ? (new AskHistory($request->session()))->turns($realm) : [],
+        ];
     }
 
     /**
@@ -97,17 +107,5 @@ class AskController extends Controller
         } catch (ModelNotConfigured|ModelCapabilityMissing) {
             return null;
         }
-    }
-
-    /**
-     * The cited notes in citation order, read through the permission filter.
-     *
-     * @return \Illuminate\Support\Collection<int, Note>
-     */
-    private function sources(User $user, Realm $realm, Answer $answer): \Illuminate\Support\Collection
-    {
-        $notes = $this->filter->notes($user, $realm)->whereIn('id', $answer->citedNoteIds)->get()->keyBy('id');
-
-        return collect($answer->citedNoteIds)->map(fn (string $id): ?Note => $notes->get($id))->filter()->values();
     }
 }

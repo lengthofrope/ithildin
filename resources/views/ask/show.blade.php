@@ -20,29 +20,68 @@
                 </form>
             </section>
 
+            @if ($turns !== [])
+                <ol class="ask__turns">
+                    @foreach ($turns as $turn)
+                        <li class="ask__turn" @if ($loop->last) id="ask-latest" @endif>
+                            <p class="ask__question">{{ $turn['question'] }}</p>
+                            <section class="ask__answer" aria-label="{{ __('Answer') }}">
+                                @if ($turn['mode'] === 'fallback')
+                                    <p class="ask__notice" role="status">
+                                        {{ __('Answered by the fixed search pipeline') }}@if ($reason = \App\Querying\FallbackReason::tryFrom((string) $turn['fallback_reason'])): {{ __($reason->description()) }}@endif
+                                    </p>
+                                @endif
+                                <p class="ask__text">{{ $turn['answer'] }}</p>
+                                @if ($turn['citations'] === [])
+                                    <p class="ask__hint">{{ __('No cited sources') }}</p>
+                                @else
+                                    <h3 class="ask__sources-title">{{ __('Sources') }}</h3>
+                                    <ul class="ask__sources">
+                                        @foreach ($turn['citations'] as $citation)
+                                            <li class="ask__source">
+                                                @php
+                                                    $href = match (true) {
+                                                        $citation['kind'] === 'note' => route('notes.show', $citation['id']),
+                                                        $citation['kind'] === 'node' && $citation['type'] === 'Person' => route('graph.people.show', $citation['id']),
+                                                        default => null,
+                                                    };
+                                                @endphp
+                                                @if ($href)
+                                                    <a href="{{ $href }}"><span class="ask__kind">{{ __($citation['kind']) }}</span> <span>{{ \Illuminate\Support\Str::limit($citation['label'], 140) }}</span></a>
+                                                @else
+                                                    <span><span class="ask__kind">{{ __($citation['kind']) }}</span> <span>{{ \Illuminate\Support\Str::limit($citation['label'], 140) }}</span></span>
+                                                @endif
+                                                @if ($citation['origin'] === 'enrichment')
+                                                    <span class="ask__enrichment">{{ __('Added by enrichment') }}</span>
+                                                @endif
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+                                @if ($turn['tool_log'] !== [])
+                                    <details class="ask__knows">
+                                        <summary>{{ __('How Ithildin knows') }}</summary>
+                                        <ul>
+                                            @foreach ($turn['tool_log'] as $call)
+                                                <li>{{ $call['name'] }}: {{ __(':nodes entities, :edges facts, :notes notes', ['nodes' => $call['nodes'], 'edges' => $call['edges'], 'notes' => $call['notes']]) }}@if ($call['error']) ({{ $call['error'] }})@endif</li>
+                                            @endforeach
+                                        </ul>
+                                    </details>
+                                @endif
+                            </section>
+                        </li>
+                    @endforeach
+                </ol>
+                <form method="POST" action="{{ route('ask.clear') }}">
+                    @csrf
+                    @method('DELETE')
+                    <button class="button" type="submit">{{ __('Clear history') }}</button>
+                </form>
+            @endif
+
             @if ($failed)
                 <x-empty class="ask__state" role="status">{{ __('Could not answer') }}</x-empty>
-            @elseif ($answer && ! $answer->foundNotes())
-                <x-empty class="ask__state" role="status" :title="__('No matching notes found')">{{ __('Try other words, or capture a note about it first.') }}</x-empty>
-            @elseif ($answer)
-                <section class="ask__answer" aria-labelledby="ask-answer-title">
-                    <h2 class="capture__title" id="ask-answer-title">{{ __('Answer') }}</h2>
-                    <p class="ask__text">{{ $answer->text }}</p>
-                    @if ($sources->isNotEmpty())
-                        <h3 class="ask__sources-title">{{ __('Sources') }}</h3>
-                        <ul class="ask__sources">
-                            @foreach ($sources as $note)
-                                <li class="ask__source">
-                                    <a href="{{ route('notes.show', $note->id) }}">
-                                        <time datetime="{{ $note->created_at->toIso8601String() }}">{{ $note->created_at->format('j M Y') }}</time>
-                                        <span>{{ \Illuminate\Support\Str::limit($note->text, 140) }}</span>
-                                    </a>
-                                </li>
-                            @endforeach
-                        </ul>
-                    @endif
-                </section>
-            @else
+            @elseif ($turns === [])
                 <section class="ask__suggestions" aria-labelledby="ask-suggestions-title">
                     <h2 class="ask__sources-title" id="ask-suggestions-title">{{ __('Questions to try') }}</h2>
                     <ul class="ask__hints">

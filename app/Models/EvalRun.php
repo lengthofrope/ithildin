@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'k',
     'min_similarity',
     'is_baseline',
+    'mode',
     'started_at',
     'finished_at',
 ])]

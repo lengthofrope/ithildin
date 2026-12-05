@@ -47,6 +47,15 @@ class EvalReportCommand extends Command
 
         $this->table($this->headers($summaries), $this->rows($summaries));
 
+        $this->newLine();
+        $this->table($this->toolHeaders($summaries), $this->toolRows($summaries));
+
+        foreach ($summaries as $summary) {
+            $this->newLine();
+            $this->line("Tools per question, run {$summary->run->id}");
+            $this->table(['Question', 'Answered by', 'Tools'], $summary->questionTools());
+        }
+
         if ($other !== null && ($comparison = $report->comparison($run, $other)) !== null) {
             $this->line($comparison);
         }
@@ -82,6 +91,33 @@ class EvalReportCommand extends Command
         }
 
         return $headers;
+    }
+
+    /**
+     * The tool table headers: the type, then the graph, search and fallback counts per run.
+     *
+     * @param  list<EvalRunSummary>  $summaries
+     * @return list<string>
+     */
+    private function toolHeaders(array $summaries): array
+    {
+        return ['Type', ...array_map(fn (EvalRunSummary $summary): string => "#{$summary->run->id} Graph / search / fallback", $summaries)];
+    }
+
+    /**
+     * One row per type with each run's tool counts; a type a run has no answers for shows "-".
+     *
+     * @param  list<EvalRunSummary>  $summaries
+     * @return list<list<string>>
+     */
+    private function toolRows(array $summaries): array
+    {
+        $types = array_values(array_unique(array_merge(...array_map(fn (EvalRunSummary $summary): array => array_keys($summary->perType), $summaries))));
+
+        return array_map(fn (string $type): array => [
+            $type,
+            ...array_map(fn (EvalRunSummary $summary): string => isset($summary->perType[$type]) ? $summary->toolCounts($type) : '-', $summaries),
+        ], $types);
     }
 
     /**

@@ -16,6 +16,20 @@ make models
 
 Ollama keeps a model loaded for `OLLAMA_KEEP_ALIVE` (default `30m` in `compose.yaml`; Ollama's own default is 5 minutes). The first question after that loads the embeddings and query models onto the GPU again, which can take tens of seconds; `docker compose exec ollama ollama ps` shows what is loaded. The app waits up to `OLLAMA_TIMEOUT` seconds (default 120) for a model and then shows "Could not answer". A question makes two model calls (embeddings and chat), so web requests may run for 300 seconds (`php_ini max_execution_time` in `docker/app/Caddyfile`); keep that above twice `OLLAMA_TIMEOUT`, or PHP stops the request with a fatal error before the app can show "Could not answer"; commands and queue workers have no PHP time limit.
 
+## Model settings screen
+
+Global admins open Admin > Model providers (`/admin/models`; the providers page is linked from its actions). It has one tab for the defaults and one per realm, and below them the last 50 model calls (when, realm, role, provider, model, duration, failures marked).
+
+**Add a provider.** Open "Model providers" > "Add provider", give it a driver, base URL, data location and key, add its models with their capabilities (tool calling, structured output, embeddings), press Test, then Enable. A new provider starts disabled; its models only appear in the settings once it is enabled.
+
+**Settings per role and realm.** Each role has a card with a select: embeddings needs a model with embeddings, query needs tool calling, extraction needs structured output. A realm tab starts with "Use defaults"; choosing a model there overrides the default for that realm only. A model without the capability, or an external model for a local-only realm, is refused with a message. Each card ends with "Leaves this machine", saying which data goes to which provider and region; OpenRouter also says that each request is forwarded to an upstream host whose data policy applies.
+
+**Local-only realms.** The toggle on a realm tab restricts it to models that run on this machine. It is refused while a role of the realm uses or inherits an external model; change those first.
+
+**Switch the embeddings model.** Choosing another embeddings model for a realm (or a new default, which moves every realm that follows it) starts an embedding switch: a queued job re-embeds all notes of the realm with the new model while search keeps using the old one. The embeddings card shows the progress (embedded of total). A failed switch shows its error and a Retry button that embeds only the notes still missing; the realm moves to the new model only when every note is embedded.
+
+**Tokens per second.** The Ollama card shows the base URL and "Measure tokens per second", which times a fixed prompt on the default query model (only for a local Ollama model) and shows the last result.
+
 ## Rebuild the note graph
 
 ```sh
@@ -69,6 +83,7 @@ Candidate lookup before extraction compares the note with the names and aliases 
 ```sh
 make eval
 make eval BASELINE=1
+make eval RAG=1
 ```
 
 The eval set lives in `evals/`: `fixtures/notes.json` (41 fixture notes with fixed ids) and `questions.json` (30 questions over the briefing's eight question types, each with an expected answer and the fixture notes that hold it). It is the yardstick for every change to prompts, models, ontology or retrieval.
@@ -77,8 +92,10 @@ The eval set lives in `evals/`: `fixtures/notes.json` (41 fixture notes with fix
 
 1. loads the fixture into the realm "Eval" (created if missing, the admin becomes realm admin) and inserts only the notes that are not there yet;
 2. embeds the fixture notes that have no embedding for the realm's current embeddings model;
-3. asks every question through the same RAG path as the Ask screen and stores the run with its answers;
+3. asks every question through the agent, the same path as the Ask screen, and stores the run with its answers; `RAG=1` (`--rag`) asks through the plain RAG answerer instead and marks the run `rag`;
 4. prints the run id, k, the minimum similarity, the embeddings and query models, and recall@k per question type.
+
+In agent mode each answer stores its tool log (tool names, arguments, how many nodes, edges and notes each call returned, and its error), whether the agent or the fallback pipeline answered and, for the fallback, why (`no_tool_calling`, `step_limit`, `malformed`, `model_failed`). The retrieved notes of an agent answer are the notes its `search_notes` calls returned, so recall@k means the same as in RAG mode; an answer that never searched the notes has none. A high fallback rate means the query model is unreliable at tool calling; `make artisan ithildin:eval-report {run}` shows it per type.
 
 Recall@k is the share of a question's expected notes among the first k retrieved notes, averaged per type; questions that expect no notes (discovery) count as `n/a`. The models must be pulled, and a run with a local 4B model takes several minutes.
 
@@ -102,4 +119,4 @@ make artisan ithildin:eval-report 4 2
 
 `ithildin:eval-judge {run}` walks the unjudged answers of a run: it shows the question, the expected answer, the given answer and its cited notes, and asks correct, partially correct or wrong. Every judgement is stored at once, so an interrupted session can be resumed by running the command again.
 
-`ithildin:eval-report {run} [other]` prints both runs' headers and, per question type, recall@k and the counts correct / partial / wrong side by side. Without `other` it compares the run with the realm's baseline. Change one thing at a time (prompt, model, k, minimum similarity), run `make eval`, judge, and compare with the baseline.
+`ithildin:eval-report {run} [other]` prints both runs' headers and, per question type, recall@k and the counts correct / partial / wrong side by side. It also prints, per question type, how many answers used a graph tool, `search_notes` and the fallback ("graph / search / fallback"; a RAG run shows `rag`), and per question who answered and which tools ran. Without `other` it compares the run with the realm's baseline. Change one thing at a time (prompt, model, k, minimum similarity), run `make eval`, judge, and compare with the baseline.

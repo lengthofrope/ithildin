@@ -9,12 +9,16 @@ use App\Http\Controllers\Account\WebAuthnCredentialController;
 use App\Http\Controllers\Admin\GraphConsoleController;
 use App\Http\Controllers\Admin\InvitationController as AdminInvitationController;
 use App\Http\Controllers\Admin\MemberController;
+use App\Http\Controllers\Admin\ModelSettingsController;
 use App\Http\Controllers\Admin\OntologyController;
 use App\Http\Controllers\Admin\MergeCandidateController;
+use App\Http\Controllers\Admin\ProviderController;
+use App\Http\Controllers\Admin\ProviderModelController;
 use App\Http\Controllers\Admin\RealmController;
 use App\Http\Controllers\Admin\RealmLinkController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AskController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\Auth\FactorSetupController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
@@ -83,6 +87,8 @@ Route::get('/notes/{note}', [NoteShowController::class, 'show'])->whereUuid('not
 
 Route::get('/ask', [AskController::class, 'show'])->middleware('auth')->name('ask.show');
 Route::post('/ask', [AskController::class, 'store'])->middleware('auth')->name('ask.store');
+Route::delete('/ask', [AskController::class, 'clear'])->middleware('auth')->name('ask.clear');
+Route::get('/search', [SearchController::class, 'show'])->middleware('auth')->name('search');
 
 Route::middleware('auth')->prefix('graph')->name('graph.')->group(function () {
     Route::get('/people', [PeopleController::class, 'index'])->name('people');
@@ -152,6 +158,29 @@ Route::middleware('auth')->prefix('admin/realm-links')->name('admin.realm-links.
     Route::delete('/{link}', [RealmLinkController::class, 'destroy'])->whereNumber('link')->name('destroy');
     Route::post('/proposals/{proposal}/approve', [RealmLinkController::class, 'approve'])->whereNumber('proposal')->name('approve');
     Route::post('/proposals/{proposal}/reject', [RealmLinkController::class, 'reject'])->whereNumber('proposal')->name('reject');
+});
+
+Route::middleware('auth')->prefix('admin/providers')->name('admin.providers.')->group(function () {
+    Route::get('/', [ProviderController::class, 'index'])->name('index');
+    Route::get('/create', [ProviderController::class, 'create'])->name('create');
+    Route::post('/', [ProviderController::class, 'store'])->name('store');
+    Route::get('/{provider}/edit', [ProviderController::class, 'edit'])->whereNumber('provider')->name('edit');
+    Route::patch('/{provider}', [ProviderController::class, 'update'])->whereNumber('provider')->name('update');
+    Route::delete('/{provider}', [ProviderController::class, 'destroy'])->whereNumber('provider')->name('destroy');
+    Route::post('/{provider}/enable', [ProviderController::class, 'enable'])->whereNumber('provider')->name('enable');
+    Route::post('/{provider}/disable', [ProviderController::class, 'disable'])->whereNumber('provider')->name('disable');
+    Route::post('/{provider}/test', [ProviderController::class, 'test'])->whereNumber('provider')->name('test');
+    Route::post('/{provider}/models', [ProviderModelController::class, 'store'])->whereNumber('provider')->name('models.store');
+    Route::patch('/{provider}/models/{model}', [ProviderModelController::class, 'update'])->whereNumber(['provider', 'model'])->scopeBindings()->name('models.update');
+    Route::delete('/{provider}/models/{model}', [ProviderModelController::class, 'destroy'])->whereNumber(['provider', 'model'])->scopeBindings()->name('models.destroy');
+});
+
+Route::middleware('auth')->prefix('admin/models')->name('admin.models.')->group(function () {
+    Route::get('/', [ModelSettingsController::class, 'show'])->name('show');
+    Route::patch('/roles/{role}', [ModelSettingsController::class, 'updateRole'])->name('update-role');
+    Route::patch('/realms/{realm}/local-only', [ModelSettingsController::class, 'updateLocalOnly'])->whereNumber('realm')->name('local-only');
+    Route::post('/tokens-per-second', [ModelSettingsController::class, 'measure'])->name('measure');
+    Route::post('/switches/{switch}/retry', [ModelSettingsController::class, 'retrySwitch'])->whereNumber('switch')->name('retry-switch');
 });
 
 Route::middleware('auth')->prefix('admin/graph')->name('admin.graph.')->group(function () {
