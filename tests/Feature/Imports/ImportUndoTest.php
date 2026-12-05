@@ -148,3 +148,13 @@ it('lets only realm admins and global admins undo', function () {
     expect($batch->fresh()->status)->toBe(ImportBatchStatus::Done)
         ->and(undoGraph()['edges'])->toHaveCount(2);
 });
+
+it('removes a node of an earlier undone batch once the batch that still linked it is undone', function () {
+    $first = undoImport("Artist,Title,release_id\nNova,Night Signals,100007\n", $this->realm, $this->admin);
+    $second = undoImport("Artist,Title,release_id\nNova,Daybreak Tapes,100023\n", $this->realm, $this->admin);
+
+    app(ImportUndo::class)->undo($this->admin, $first);
+    app(ImportUndo::class)->undo($this->admin, $second);
+
+    expect(undoGraph())->toBe(['nodes' => [], 'edges' => []]);
+});
