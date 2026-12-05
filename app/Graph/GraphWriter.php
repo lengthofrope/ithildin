@@ -2,6 +2,7 @@
 
 namespace App\Graph;
 
+use App\Imports\NameNormaliser;
 use DateTimeInterface;
 use Laudis\Neo4j\Contracts\TransactionInterface;
 use Throwable;
@@ -19,11 +20,13 @@ class GraphWriter
      * @param Neo4jConnection $connection the app's Neo4j client binding
      * @param Ontology $ontology the only reader of the ontology config
      * @param NodeRedirects $redirects where merged nodes of a realm live on
+     * @param NameNormaliser $normaliser the form names are compared in
      */
     public function __construct(
         private readonly Neo4jConnection $connection,
         private readonly Ontology $ontology,
         private readonly NodeRedirects $redirects,
+        private readonly NameNormaliser $normaliser,
     ) {
     }
 
@@ -39,9 +42,9 @@ class GraphWriter
     }
 
     /**
-     * Write every write and apply every edge closure in order in one transaction, all or nothing; a later write sees the nodes an earlier one created.
+     * Write every write and apply every amendment change in order in one transaction, all or nothing; a later write sees the nodes an earlier one created.
      *
-     * @param iterable<GraphWrite|EdgeClosure> $writes
+     * @param iterable<GraphWrite|EdgeClosure|AliasAddition> $writes
      * @param (callable(TransactionInterface): void)|null $prepare runs first in the same transaction, so what it changes is rolled back with a failed write
      *
      * @throws UnknownOntologyType when a label, property or relationship type is not in the ontology
@@ -57,7 +60,11 @@ class GraphWriter
             }
 
             foreach ($writes as $write) {
-                $write instanceof EdgeClosure ? $this->closeIn($tx, $write) : $this->writeIn($tx, $write);
+                match (true) {
+                    $write instanceof EdgeClosure => $this->closeIn($tx, $write),
+                    $write instanceof AliasAddition => $this->aliasIn($tx, $write),
+                    default => $this->writeIn($tx, $write),
+                };
             }
 
             $tx->commit();
@@ -163,6 +170,50 @@ class GraphWriter
                 'amendmentId' => $closure->amendmentId,
             ],
         );
+    }
+
+    /**
+     * Add the names a node of the realm (or its survivor) does not carry yet, as name or alias in normalised form, to its aliases in the open transaction, keeping their spelling and order.
+     *
+     * @throws GraphWriteRefused when the node is unknown (outside a replay) or of another realm
+     */
+    private function aliasIn(TransactionInterface $tx, AliasAddition $addition): void
+    {
+        $nodeId = $this->redirects->resolve($addition->realmId, [$addition->nodeId])[$addition->nodeId] ?? $addition->nodeId;
+        $rows = $tx->run(
+            'MATCH (n {id: $id}) RETURN n.realm_id AS realm_id, labels(n)[0] AS label, coalesce(n.name, n.title) AS name, coalesce(n.aliases, []) AS aliases LIMIT 1',
+            ['id' => $nodeId],
+        );
+
+        if ($rows->isEmpty()) {
+            if ($addition->replay) {
+                return;
+            }
+
+            throw new GraphWriteRefused("Node {$addition->nodeId} is not in the graph.");
+        }
+
+        $node = $rows->first();
+
+        if ($node->get('realm_id') !== $addition->realmId) {
+            throw new GraphWriteRefused("Node {$addition->nodeId} belongs to another realm than realm {$addition->realmId}.");
+        }
+
+        $aliases = $node->get('aliases')->toArray();
+        $known = array_flip(array_map($this->normaliser->normalise(...), [(string) $node->get('name'), ...$aliases]));
+
+        foreach ($addition->names as $name) {
+            $normalised = $this->normaliser->normalise($name);
+
+            if ($normalised !== '' && ! isset($known[$normalised])) {
+                $aliases[] = trim($name);
+                $known[$normalised] = true;
+            }
+        }
+
+        $this->ontology->assertProperties($node->get('label'), ['aliases' => $aliases]);
+
+        $tx->run('MATCH (n {id: $id, realm_id: $realmId}) SET n.aliases = $aliases', ['id' => $nodeId, 'realmId' => $addition->realmId, 'aliases' => $aliases]);
     }
 
     /**

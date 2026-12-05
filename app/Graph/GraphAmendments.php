@@ -40,17 +40,39 @@ class GraphAmendments
             throw new GraphWriteRefused("Note {$sourceNoteId} is not a note of realm {$realm->id}.");
         }
 
-        return DB::transaction(function () use ($actor, $realm, $edgeId, $validTo, $sourceNoteId): GraphAmendment {
-            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ["graph-amendment:{$edgeId}"]);
+        return $this->record($realm, $actor, GraphAmendmentKind::Close, [
+            'edge_id' => $edgeId,
+            'payload' => ['valid_to' => $validTo->format(DateTimeInterface::RFC3339_EXTENDED)],
+            'source_note_id' => $sourceNoteId,
+        ], $edgeId);
+    }
 
-            $amendment = GraphAmendment::create([
-                'realm_id' => $realm->id,
-                'kind' => GraphAmendmentKind::Close,
-                'edge_id' => $edgeId,
-                'payload' => ['valid_to' => $validTo->format(DateTimeInterface::RFC3339_EXTENDED)],
-                'actor_id' => $actor->id,
-                'source_note_id' => $sourceNoteId,
-            ]);
+    /**
+     * Add names to the aliases of a node of the realm: record the amendment and add every name the node does not carry yet (normalised) as name or alias, all or nothing.
+     *
+     * @param User $actor who adds the names
+     * @param string $nodeId the id of the node
+     * @param list<string> $names the names to add
+     *
+     * @throws GraphWriteRefused when the node is unknown or of another realm
+     */
+    public function alias(User $actor, Realm $realm, string $nodeId, array $names): GraphAmendment
+    {
+        return $this->record($realm, $actor, GraphAmendmentKind::Alias, ['node_ids' => [$nodeId], 'payload' => ['names' => array_values($names)]], "node:{$nodeId}");
+    }
+
+    /**
+     * Record an amendment and apply its graph change in one database transaction; amendments of the same edge or node wait for each other.
+     *
+     * @param array<string, mixed> $attributes the columns of the amendment besides realm, kind and actor
+     * @param string $lock what the amendment touches, so concurrent amendments of it run one after the other
+     */
+    private function record(Realm $realm, User $actor, GraphAmendmentKind $kind, array $attributes, string $lock): GraphAmendment
+    {
+        return DB::transaction(function () use ($realm, $actor, $kind, $attributes, $lock): GraphAmendment {
+            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ["graph-amendment:{$lock}"]);
+
+            $amendment = GraphAmendment::create([...$attributes, 'realm_id' => $realm->id, 'kind' => $kind, 'actor_id' => $actor->id]);
 
             $this->writer->writeAll([$this->change($amendment)]);
 
@@ -61,14 +83,23 @@ class GraphAmendments
     /**
      * The graph change a recorded amendment makes, for applying it live or replaying it in a rebuild.
      */
-    public function change(GraphAmendment $amendment, bool $replay = false): EdgeClosure
+    public function change(GraphAmendment $amendment, bool $replay = false): EdgeClosure|AliasAddition
     {
-        return new EdgeClosure(
-            realmId: $amendment->realm_id,
-            edgeId: $amendment->edge_id,
-            validTo: CarbonImmutable::parse($amendment->payload['valid_to']),
-            amendmentId: $amendment->id,
-            replay: $replay,
-        );
+        return match ($amendment->kind) {
+            GraphAmendmentKind::Close => new EdgeClosure(
+                realmId: $amendment->realm_id,
+                edgeId: $amendment->edge_id,
+                validTo: CarbonImmutable::parse($amendment->payload['valid_to']),
+                amendmentId: $amendment->id,
+                replay: $replay,
+            ),
+            GraphAmendmentKind::Alias => new AliasAddition(
+                realmId: $amendment->realm_id,
+                nodeId: $amendment->node_ids[0],
+                names: $amendment->payload['names'],
+                amendmentId: $amendment->id,
+                replay: $replay,
+            ),
+        };
     }
 }
