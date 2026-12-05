@@ -22,7 +22,7 @@ The map of this system. Manual prose explains intent and trade-offs; fenced auto
 ## Overview
 
 <!-- anvil:auto-start:overview -->
-Laravel 13 on PHP 8.5 (FrankenPHP in Docker Compose), organised as a layered monolith: thin HTTP controllers and console commands delegate to small domain services grouped per concern under `app/`, with Eloquent models for PostgreSQL and one Neo4j connection for the graph. Nineteen modules: domain modules (`Realms`, `RealmLinks`, `Invitations`, `Security`, `Imports`, `Extraction`, `Backups`, `Notes`, `Permissions`, `Retrieval`, `Eval`), every model call through `ModelProviders`, the delivery layers (`Http`, `Console`, `View`), and infrastructure (`Models`, `Graph`, `Health`, `Providers`). The frontend is server-rendered Blade on a shared `<x-page>` layout (main column plus optional aside) with TypeScript and SCSS built by Vite into a PWA shell with offline capture, a grouped sidebar on desktop and four tabs plus a More sheet on a phone.
+Laravel 13 on PHP 8.5 (FrankenPHP in Docker Compose), organised as a layered monolith: thin HTTP controllers and console commands delegate to small domain services grouped per concern under `app/`, with Eloquent models for PostgreSQL and one Neo4j connection for the graph. Twenty modules: domain modules (`Realms`, `RealmLinks`, `Invitations`, `Security`, `Imports`, `Extraction`, `Backups`, `Notes`, `Permissions`, `Retrieval`, `Querying`, `Eval`), every model call through `ModelProviders` (drivers `ollama`, `openai_compatible` and `anthropic`), the delivery layers (`Http`, `Console`, `View`), and infrastructure (`Models`, `Graph`, `Health`, `Providers`). The frontend is server-rendered Blade on a shared `<x-page>` layout (main column plus optional aside) with TypeScript and SCSS built by Vite into a PWA shell with offline capture, a grouped sidebar on desktop and four tabs plus a More sheet on a phone.
 <!-- anvil:auto-end -->
 
 ## Modules
@@ -32,21 +32,22 @@ Laravel 13 on PHP 8.5 (FrankenPHP in Docker Compose), organised as a layered mon
 |--------|----------------|---------|
 | Backups | Encrypts, writes, prunes and restores PostgreSQL and Neo4j backups under `BACKUP_KEY`. | 25 |
 | Console | Artisan commands for the first global admin, backup and restore, rebuilding and re-embedding notes, the graph schema and graph rebuild, embedding entity names, the duplicate check, listing Ollama models, and running, judging and reporting the eval. | 28 |
-| Eval | Loads the note and graph fixtures into the realm "Eval", runs the questions through `RagAnswerer`, scores recall@k and entity resolution, and stores, judges and compares runs. | 30 |
-| Graph | The ontology with its approved additions file and symmetric types, the Neo4j schema, the single graph write path with deterministic edge ids and provenance, append-only graph amendments (closing, aliases, SAME_AS, hiding) and node merges with redirects, contradiction detection, fact corrections and hiding, person facts, the duplicate check, node search, manual entry, the people directory, the graph rebuild, the read-only Cypher console, and the `Note`/`NoteChunk` writer. | 134 |
+| Eval | Loads the note and graph fixtures into the realm "Eval", runs the questions through the agent (`AgentAnswerer`, with its tool log and fallback reason per answer) or through `RagAnswerer`, scores recall@k and entity resolution, and stores, judges and compares runs. | 32 |
+| Graph | The ontology with its approved additions file and symmetric types, the Neo4j schema, the single graph write path with deterministic edge ids and provenance, append-only graph amendments (closing, aliases, SAME_AS, hiding) and node merges with redirects, contradiction detection, fact corrections and hiding, person facts, the duplicate check, node search, manual entry, the people directory, the graph rebuild, the read-only Cypher console, and the `Note`/`NoteChunk` writer with chunks per embeddings model. | 138 |
 | Extraction | Extracts proposals from notes through the realm's extraction client inside the ontology (own JSON schema, name candidates by fulltext and embedding merged with RRF, relational terms, temporal fields, ambiguous options, prompt, parser, retries), queues the work on its own worker, embeds entity names, and lets authors and admins review, edit, link, approve or reject items, closures and corrections into the graph write path; ontology type governance, re-extraction and extraction metrics. | 89 |
 | Health | Checks PostgreSQL, Redis and Neo4j for the `/up` endpoint. | 3 |
-| Http | Controllers and middleware for sign-in, the second step and forced factor setup, Account › Security and Data, realm admin, Users and roles with member-person links, invitations, realm links, merge candidates, the graph console, People and facts with corrections and hiding, imports, the realm switch, capture, notes lists and pages, Ask, the phone menu page, last-activity tracking and the PWA manifest and service worker. | 213 |
+| Http | Controllers and middleware for sign-in, the second step and forced factor setup, Account › Security and Data, realm admin, Users and roles with member-person links, invitations, realm links, merge candidates, the graph console, People and facts with corrections and hiding, imports, the realm switch, capture, notes lists and pages, Ask through the agent with its session history, plain search, Admin > Models (providers, their models, tests, tokens per second, model settings per role and realm, embedding switches), the phone menu page, last-activity tracking and the PWA manifest and service worker. | 241 |
 | Imports | Reads CSV and XLSX uploads into batches with an optional owner, validates column mappings, fixed nodes and presets against the ontology, splits Discogs name lists, proposes rows deterministically with entity matching, and writes, reviews and undoes batches through the graph write path; splits Word documents into notes as idempotent, undoable Word batches whose undo withdraws the notes. | 108 |
 | Invitations | Creates, revokes and accepts single-use realm invitations stored as SHA-256 token hashes, including credentials for subject-only members. | 13 |
-| ModelProviders | Resolves a model client by role and realm, drives Ollama embeddings and chat, and logs every call in `model_calls`. | 48 |
-| Models | Eloquent models for users, realms, memberships, membership events, invitations, security records, notes, note facts, embeddings, import presets, batches and rows, providers, model calls, eval runs, graph amendments, node redirects, realm links and merge candidates. | 103 |
-| Notes | Captures immutable notes idempotently, chunks them, embeds them through the factory and tracks the embedding status, and gathers the home overview (greeting, counts, recent notes with status). | 30 |
+| ModelProviders | Resolves a model client by role and realm through one factory, with driver role interfaces (embeddings, chat, tool chat) and an own vendor-neutral tool-call format for the `ollama`, `openai_compatible` and `anthropic` drivers; administers providers and models with encrypted keys and a usage check, tests them and measures tokens per second, chooses the model per role as a default and per realm (local only for local-only realms), tells what data leaves this machine, runs embedding switches as a queued job, and logs every call in `model_calls`. | 152 |
+| Models | Eloquent models for users, realms, memberships, membership events, invitations, security records, notes, note facts, embeddings, import presets, batches and rows, providers, model calls, eval runs and answers, graph amendments, node redirects, realm links, merge candidates, provider checks and embedding switches. | 113 |
+| Notes | Captures immutable notes idempotently, chunks them, embeds them through the factory (with both models while an embedding switch is open) and tracks the embedding status, and gathers the home overview (greeting, counts, recent notes with status). | 34 |
 | Permissions | Applies the realm, role, visibility, validity (now, at, between) and hidden-fact matrix to Eloquent note queries and to graph edges and nodes as Cypher conditions, and audits `app/` for note queries outside the filter. | 16 |
 | Providers | Registers the Neo4j connection, the health check, the driver registry and the realm switcher view composer. | 3 |
+| Querying | Answers Ask questions through an own agent loop over the six tools (`find_entity`, `get_neighbors`, `shortest_path`, `common_neighbors`, `search_notes`, `run_cypher`) plus a terminal `answer` tool, each tool running in the caller's realm and permission context; a fixed fallback pipeline when the query model cannot call tools or the loop stops, a citation ledger that only allows ids a tool returned, the tool call log, the Ask history per realm, plain search without a chat model, and the guard that keeps `run_cypher` to global admins with a local query model. | 107 |
 | RealmLinks | Links and unlinks realms by global admins, proposes SAME_AS pairs between linked realms, and approves, rejects and closes those cross-realm edges. | 14 |
 | Realms | Realm creation and renaming, roles and the write and manage rules, memberships with one default per user and a linked person node, member administration with the membership log, the members directory, and resolving and switching the active realm. | 48 |
-| Retrieval | Exact cosine search over permitted chunks of the realm's current model, and RAG answers within a context budget citing only retrieved notes. | 19 |
+| Retrieval | Exact cosine search over permitted chunks of the realm's current model, PostgreSQL fulltext search over permitted notes, reciprocal rank fusion of rankings, and RAG answers within a context budget citing only retrieved notes. | 24 |
 | Security | Password check, login throttling, the pending second step, the second-factor policy per role, TOTP, recovery codes, WebAuthn, trusted devices and sign-in completion. | 47 |
 | View | Feeds the realm switcher with the user's realms and the navigation with its realm, admin and account groups, filtered to what the user may see, with the phone tab flags. | 6 |
 <!-- anvil:auto-end -->
@@ -70,6 +71,7 @@ graph LR
   Eval --> ModelProviders
   Eval --> Models
   Eval --> Notes
+  Eval --> Querying
   Eval --> Realms
   Eval --> Retrieval
   Extraction --> Graph
@@ -79,6 +81,7 @@ graph LR
   Extraction --> Notes
   Extraction --> Permissions
   Extraction --> Realms
+  Extraction --> Retrieval
   Graph --> Extraction
   Graph --> Imports
   Graph --> Models
@@ -95,6 +98,7 @@ graph LR
   Http --> Models
   Http --> Notes
   Http --> Permissions
+  Http --> Querying
   Http --> RealmLinks
   Http --> Realms
   Http --> Retrieval
@@ -107,7 +111,10 @@ graph LR
   Imports --> Realms
   Invitations --> Models
   Invitations --> Realms
+  ModelProviders --> Extraction
+  ModelProviders --> Graph
   ModelProviders --> Models
+  ModelProviders --> Notes
   Models --> Eval
   Models --> Extraction
   Models --> Graph
@@ -130,6 +137,11 @@ graph LR
   Providers --> ModelProviders
   Providers --> Models
   Providers --> View
+  Querying --> Graph
+  Querying --> ModelProviders
+  Querying --> Models
+  Querying --> Permissions
+  Querying --> Retrieval
   RealmLinks --> Graph
   RealmLinks --> Imports
   RealmLinks --> Models
@@ -154,6 +166,13 @@ graph LR
 ## Trade-offs and history
 
 {{Manual section. Record the structural decisions and trade-offs that shape the current layout, especially ones future maintainers might second-guess. Link to relevant ADRs.}}
+
+| Decision | Trade-off | ADR |
+|----------|-----------|-----|
+| Drivers implement only the role interfaces their API offers (`EmbeddingsDriver`, `ChatDriver`, `ToolChatDriver`) and map an own tool-call format (`ChatMessage`, `ToolDefinition`, `ToolCall`, `ToolChatReply`) | Anthropic needs no fake embeddings and the agent depends on one message format, but every driver carries its own mapping code, and `chat()` and `chatWithTools()` use different message shapes | [ADR-021](docs/anvil/adrs/ADR-021-driver-role-interfaces-and-own-tool-call-format.md) |
+| `search_notes` merges exact cosine search with PostgreSQL fulltext (GIN expression index, `simple` configuration) through reciprocal rank fusion, shared with candidate lookup | The immutable notes table gets no tsvector column and permissions stay in one filter, but there is no stemming and one more index on note inserts | [ADR-022](docs/anvil/adrs/ADR-022-hybrid-note-search-with-postgres-fulltext-and-rrf.md) |
+| An own agent loop that ends only through a terminal `answer` tool, with a citation ledger and a fixed fallback pipeline; `run_cypher` only for global admins with a local query model | No framework, structured citations limited to returned ids, and an answer even without tool calling, but the fallback rate stays high until a local model calls tools reliably | [ADR-023](docs/anvil/adrs/ADR-023-own-agent-loop-with-answer-tool-and-fallback.md) |
+| Changing a realm's embeddings model runs as an embedding switch: chunks per model coexist (`{note}:{model}:{position}`) and the realm moves only after a queued job embedded every note | Search never mixes models or has gaps and a failed switch can be retried, but Neo4j holds two sets of chunks during a switch and new captures are embedded twice | [ADR-024](docs/anvil/adrs/ADR-024-embedding-switch-with-chunks-per-model.md) |
 
 ## Related documents
 
