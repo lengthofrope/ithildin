@@ -296,6 +296,28 @@ it('refuses an edge whose endpoint was edited to a label the relationship type d
         ->and(reviewRows('MATCH ({realm_id: $realm})-[r:LIKES]->() RETURN r'))->toBe([]);
 });
 
+it('refuses to approve a node whose label is not in the ontology and writes nothing', function () {
+    $extraction = reviewExtraction($this->author, $this->realm, [
+        ['kind' => 'node', 'key' => 'band', 'proposal' => ['label' => 'Band', 'properties' => ['name' => 'Sugarcubes']]],
+    ]);
+
+    expect(fn () => approveKeys($this->author, $extraction, 'band'))->toThrow(ReviewDecisionRefused::class);
+
+    expect(reviewItem($extraction, 'band')->status)->toBe(ExtractionItemStatus::Proposed)
+        ->and(reviewRows('MATCH (n:Band {realm_id: $realm}) RETURN n'))->toBe([]);
+});
+
+it('refuses approve all when an edge no longer fits the ontology', function () {
+    $extraction = reviewExtraction($this->author, $this->realm, likesItems());
+    approveKeys($this->author, $extraction, 'me');
+    app(ExtractionReview::class)->edit($this->author, reviewItem($extraction, 'bjork'), ['label' => 'Person']);
+
+    expect(fn () => app(ExtractionReview::class)->approveAll($this->author, $extraction))->toThrow(ReviewDecisionRefused::class);
+
+    expect(reviewItem($extraction, 'me-LIKES->bjork')->status)->toBe(ExtractionItemStatus::Proposed)
+        ->and(reviewRows('MATCH ({realm_id: $realm})-[r:LIKES]->() RETURN r'))->toBe([]);
+});
+
 /**
  * An Artist "Björk" with an alias already in the realm's graph, written from an earlier note of the author; returns its id, unique because parallel lanes share the test graph.
  */
