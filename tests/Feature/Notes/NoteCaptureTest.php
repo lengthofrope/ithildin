@@ -223,3 +223,22 @@ it('checks the origin and batch pair before the write right', function () {
 
     app(NoteCapture::class)->capture($user, Realm::factory()->create(), 'Imported text.', origin: NoteOrigin::Import);
 })->throws(InvalidArgumentException::class);
+
+it('lets a reader capture a correction note but no other origin', function () {
+    $reader = User::factory()->create();
+    $realm = Realm::factory()->create();
+    app(MembershipManager::class)->add($reader, $realm, RealmRole::ReaderOwn);
+
+    $note = app(NoteCapture::class)->capture($reader, $realm, 'Bas no longer lives in Utrecht.', origin: NoteOrigin::Correction)->note;
+
+    expect($note->origin)->toBe(NoteOrigin::Correction)->and($note->author_id)->toBe($reader->id);
+    expect(fn () => app(NoteCapture::class)->capture($reader, $realm, 'A plain note.'))->toThrow(AuthorizationException::class);
+});
+
+it('refuses a correction note from a user outside the realm', function () {
+    $outsider = User::factory()->create();
+    $realm = Realm::factory()->create();
+
+    expect(fn () => app(NoteCapture::class)->capture($outsider, $realm, 'Not mine to correct.', origin: NoteOrigin::Correction))
+        ->toThrow(AuthorizationException::class);
+});
