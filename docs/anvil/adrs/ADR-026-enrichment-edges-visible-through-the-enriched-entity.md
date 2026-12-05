@@ -17,6 +17,7 @@ Every edge inherits its visibility from its source note. An enrichment fact has 
   - it is valid at the asked moment or period;
   - its `enriched_node_id` node (same realm) has at least one edge without origin enrichment that passes the normal role rule and validity for that user at that moment.
 - The enrichment edge's own `visibility` and `author_id` are ignored.
+- In `visibleNode()`, an enrichment edge only makes a node visible when enrichment created that node (`created_by_enrichment`); an existing node is never revealed through an enrichment edge alone.
 - Every edge of the enriched node counts as a witness, in either direction, `MENTIONED_IN` included, because it carries the note's visibility, author and validity.
 
 ## PRD Reference
