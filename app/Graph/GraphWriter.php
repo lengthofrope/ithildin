@@ -1,0 +1,166 @@
+<?php
+
+namespace App\Graph;
+
+use Laudis\Neo4j\Contracts\TransactionInterface;
+use Throwable;
+
+/**
+ * The single write path of the graph: validates a write against the ontology and the realm, then merges its nodes and creates its edges with provenance in one transaction.
+ */
+class GraphWriter
+{
+    /**
+     * @param Neo4jConnection $connection the app's Neo4j client binding
+     * @param Ontology $ontology the only reader of the ontology config
+     */
+    public function __construct(
+        private readonly Neo4jConnection $connection,
+        private readonly Ontology $ontology,
+    ) {
+    }
+
+    /**
+     * Write the nodes and edges, all or nothing.
+     *
+     * @throws UnknownOntologyType when a label, property or relationship type is not in the ontology
+     * @throws GraphWriteRefused when the write breaks a rule of the write path
+     */
+    public function write(GraphWrite $write): void
+    {
+        $tx = $this->connection->client()->beginTransaction();
+
+        try {
+            $existing = $this->existingNodes($tx, $write);
+            $labels = $this->labelsById($write, $existing);
+            $edges = $this->validatedEdges($write, $labels);
+
+            $this->mergeNodes($tx, $write);
+            $this->createEdges($tx, $write, $edges);
+            $tx->commit();
+        } catch (Throwable $e) {
+            if (! $tx->isFinished()) {
+                $tx->rollback();
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Look up the label and realm of every node the write refers to that is already in the graph.
+     *
+     * @return array<string, array{label: string, realm_id: mixed}>
+     */
+    private function existingNodes(TransactionInterface $tx, GraphWrite $write): array
+    {
+        $ids = array_values(array_unique([
+            ...array_map(fn (NodeWrite $node) => $node->id, $write->nodes),
+            ...array_merge([], ...array_map(fn (EdgeWrite $edge) => [$edge->fromId, $edge->toId], $write->edges)),
+        ]));
+
+        $existing = [];
+
+        foreach ($tx->run('MATCH (n) WHERE n.id IN $ids RETURN n.id AS id, labels(n) AS labels, n.realm_id AS realm_id', ['ids' => $ids]) as $row) {
+            $existing[$row->get('id')] = [
+                'label' => $row->get('labels')->first(),
+                'realm_id' => $row->get('realm_id'),
+            ];
+        }
+
+        return $existing;
+    }
+
+    /**
+     * Map every node id the write refers to onto its label.
+     *
+     * @param array<string, array{label: string, realm_id: mixed}> $existing
+     * @return array<string, string>
+     */
+    private function labelsById(GraphWrite $write, array $existing): array
+    {
+        $labels = array_map(fn (array $node) => $node['label'], $existing);
+
+        foreach ($write->nodes as $node) {
+            $this->ontology->assertLabel($node->label);
+            $this->ontology->assertProperties($node->label, $node->properties);
+            $labels[$node->id] = $node->label;
+        }
+
+        return $labels;
+    }
+
+    /**
+     * Validate every edge and return it with its canonical type.
+     *
+     * @param array<string, string> $labels
+     * @return list<array{type: string, from: string, to: string}>
+     */
+    private function validatedEdges(GraphWrite $write, array $labels): array
+    {
+        return array_map(function (EdgeWrite $edge) use ($labels): array {
+            foreach ([$edge->fromId, $edge->toId] as $id) {
+                if (! isset($labels[$id])) {
+                    throw new GraphWriteRefused("Edge {$edge->type} refers to node {$id}, which is neither in the write nor in the graph.");
+                }
+            }
+
+            return [
+                'type' => $this->ontology->assertRelationship($edge->type, $labels[$edge->fromId], $labels[$edge->toId]),
+                'from' => $edge->fromId,
+                'to' => $edge->toId,
+            ];
+        }, $write->edges);
+    }
+
+    /**
+     * Merge the write's nodes on id, one statement per label.
+     */
+    private function mergeNodes(TransactionInterface $tx, GraphWrite $write): void
+    {
+        $byLabel = [];
+
+        foreach ($write->nodes as $node) {
+            $byLabel[$node->label][] = ['id' => $node->id, 'properties' => $node->properties];
+        }
+
+        foreach ($byLabel as $label => $nodes) {
+            $tx->run(
+                sprintf('UNWIND $nodes AS node MERGE (n:%s {id: node.id}) ON CREATE SET n.realm_id = $realmId SET n += node.properties', $this->identifier($label)),
+                ['nodes' => $nodes, 'realmId' => $write->realmId],
+            );
+        }
+    }
+
+    /**
+     * Create the validated edges with the write's provenance, one statement per type.
+     *
+     * @param list<array{type: string, from: string, to: string}> $edges
+     */
+    private function createEdges(TransactionInterface $tx, GraphWrite $write, array $edges): void
+    {
+        $byType = [];
+
+        foreach ($edges as $edge) {
+            $byType[$edge['type']][] = ['from' => $edge['from'], 'to' => $edge['to']];
+        }
+
+        foreach ($byType as $type => $pairs) {
+            $tx->run(
+                sprintf(
+                    'UNWIND $pairs AS pair MATCH (a {id: pair.from, realm_id: $realmId}), (b {id: pair.to, realm_id: $realmId}) CREATE (a)-[r:%s]->(b) SET r = $provenance, r.realm_id = $realmId, r.valid_from = datetime($provenance.valid_from)',
+                    $this->identifier($type),
+                ),
+                ['pairs' => $pairs, 'provenance' => $write->provenance->edgeProperties(), 'realmId' => $write->realmId],
+            );
+        }
+    }
+
+    /**
+     * Quote an ontology label or type for the query text.
+     */
+    private function identifier(string $name): string
+    {
+        return '`'.str_replace('`', '``', $name).'`';
+    }
+}
