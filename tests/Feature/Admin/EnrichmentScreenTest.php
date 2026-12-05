@@ -61,6 +61,19 @@ it('lists the enrichments of the active realm with counts, names, source, id, st
         ->assertDontSeeText('777');
 });
 
+it('acts only on enrichments of the active realm, also for a global admin', function () {
+    app(ActiveRealmSwitcher::class)->switch($this->global, $this->realm);
+    $foreign = screenEnrichment($this->other, 'w-3', EnrichmentStatus::Failed);
+    $global = $this->global->refresh();
+
+    $this->actingAs($global)->post("/admin/enrichment/{$foreign->id}/retry")->assertForbidden();
+    $this->actingAs($global)->get("/admin/enrichment/{$foreign->id}/remove")->assertForbidden();
+    $this->actingAs($global)->delete("/admin/enrichment/{$foreign->id}")->assertForbidden();
+    $this->actingAs($global)->post("/admin/enrichment/{$foreign->id}/reenrich")->assertForbidden();
+
+    expect($foreign->refresh()->status)->toBe(EnrichmentStatus::Failed);
+});
+
 it('shows an empty state when nothing was enriched', function () {
     $this->actingAs($this->realmAdmin)->get('/admin/enrichment')
         ->assertOk()

@@ -62,7 +62,7 @@ class EnrichmentController extends Controller
     /**
      * Queue a failed, not found or skipped enrichment again.
      *
-     * @throws AuthorizationException when the user may not manage the realm of the enrichment
+     * @throws AuthorizationException when the enrichment is not of the active realm or the user may not manage that realm
      * @throws ValidationException when the enrichment cannot be queued from its status
      */
     public function retry(Request $request, Enrichment $enrichment): RedirectResponse
@@ -73,7 +73,7 @@ class EnrichmentController extends Controller
     /**
      * Queue a removed enrichment again.
      *
-     * @throws AuthorizationException when the user may not manage the realm of the enrichment
+     * @throws AuthorizationException when the enrichment is not of the active realm or the user may not manage that realm
      * @throws ValidationException when the enrichment cannot be queued from its status
      */
     public function reenrich(Request $request, Enrichment $enrichment): RedirectResponse
@@ -84,11 +84,11 @@ class EnrichmentController extends Controller
     /**
      * Ask for confirmation before the enrichment is taken off the graph.
      *
-     * @throws AuthorizationException when the user may not manage the realm of the enrichment
+     * @throws AuthorizationException when the enrichment is not of the active realm or the user may not manage that realm
      */
     public function confirmRemove(Request $request, Enrichment $enrichment): View
     {
-        $this->authorize($request, $enrichment->realm);
+        $this->authorizeEnrichment($request, $enrichment);
 
         return view('admin.enrichment.confirm-remove', [
             'enrichment' => $enrichment,
@@ -99,12 +99,12 @@ class EnrichmentController extends Controller
     /**
      * Remove the enrichment: its edges leave the graph and nothing queues it again until someone enriches it again.
      *
-     * @throws AuthorizationException when the user may not manage the realm of the enrichment
+     * @throws AuthorizationException when the enrichment is not of the active realm or the user may not manage that realm
      * @throws ValidationException when the enrichment's job is running
      */
     public function destroy(Request $request, Enrichment $enrichment): RedirectResponse
     {
-        $this->authorize($request, $enrichment->realm);
+        $this->authorizeEnrichment($request, $enrichment);
 
         try {
             $this->removal->remove($request->user(), $enrichment);
@@ -118,12 +118,12 @@ class EnrichmentController extends Controller
     /**
      * Re-queue the enrichment and go back to the list.
      *
-     * @throws AuthorizationException when the user may not manage the realm of the enrichment
+     * @throws AuthorizationException when the enrichment is not of the active realm or the user may not manage that realm
      * @throws ValidationException when the enrichment cannot be queued from its status
      */
     private function requeue(Request $request, Enrichment $enrichment, string $status): RedirectResponse
     {
-        $this->authorize($request, $enrichment->realm);
+        $this->authorizeEnrichment($request, $enrichment);
 
         try {
             $this->removal->reenrich($request->user(), $enrichment);
@@ -132,6 +132,20 @@ class EnrichmentController extends Controller
         }
 
         return redirect()->route('admin.enrichment.index')->with('status', $status);
+    }
+
+    /**
+     * Require that the enrichment belongs to the active realm and that the user may manage that realm.
+     *
+     * @throws AuthorizationException when it does not or the user may not
+     */
+    private function authorizeEnrichment(Request $request, Enrichment $enrichment): void
+    {
+        if ($enrichment->realm_id !== $this->managedRealm($request, $this->resolver)->id) {
+            throw new AuthorizationException('Switch to the realm of this enrichment first.');
+        }
+
+        $this->authorize($request, $enrichment->realm);
     }
 
     /**
