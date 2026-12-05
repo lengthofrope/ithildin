@@ -33,6 +33,16 @@ class DiscogsNames
             return $name;
         }
 
+        return $this->stripNumber($name);
+    }
+
+    /**
+     * The name without a trailing " (n)", for names that come straight from the Discogs API where the label is known to be numbered.
+     */
+    public function stripNumber(string $name): string
+    {
+        $name = trim($name);
+
         return preg_match(self::SUFFIX, $name, $parts) === 1 ? $parts[1] : $name;
     }
 

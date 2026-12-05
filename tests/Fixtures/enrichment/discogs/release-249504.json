@@ -1,0 +1,16 @@
+{
+  "id": 249504,
+  "title": "Definitely Maybe",
+  "artists": [
+    {"id": 3040, "name": "Oasis (2)", "anv": "", "join": "", "role": ""}
+  ],
+  "labels": [
+    {"id": 2294, "name": "Creation Records", "catno": "CRE LP 169", "entity_type": "1"}
+  ],
+  "extraartists": [
+    {"id": 55555, "name": "Owen Morris", "role": "Produced By"},
+    {"id": 66666, "name": "Mark Coyle", "role": "Engineer"}
+  ],
+  "genres": ["Rock"],
+  "styles": ["Britpop", "Indie Rock", "Rock"]
+}
