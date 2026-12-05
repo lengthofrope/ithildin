@@ -236,6 +236,19 @@ it('still marks the batch failed and reports the error when taking it out of the
     Exceptions::assertReportedCount(1);
 });
 
+it('removes what an earlier attempt left in the graph before writing, so a re-approval writes every edge once', function () {
+    $batch = writeJobBatch("artist_id,Artist,Title,release_id\n501,Nova,Night Signals,100007\n503,Cobalt Sky,Album 3,100003\n", $this->realm, $this->admin);
+    app(ImportReview::class)->approve($this->admin, $batch);
+    $batch->rows()->where('status', ImportRowStatus::Written->value)->update(['status' => ImportRowStatus::Proposed->value]);
+    $batch->refresh()->update(['status' => ImportBatchStatus::Failed, 'error' => 'The cleanup could not reach Neo4j.']);
+
+    app(ImportReview::class)->approve($this->admin, $batch);
+
+    expect($batch->fresh()->status)->toBe(ImportBatchStatus::Done)
+        ->and(writeJobMade())->toHaveCount(2)
+        ->and(writeJobRows('MATCH ()-[r:PART_OF]->() RETURN count(r) AS c'))->toBe([['c' => 2]]);
+});
+
 it('leaves a batch alone that is not being written', function (ImportBatchStatus $status) {
     $batch = writeJobBatch("artist_id,Artist,Title,release_id\n501,Nova,Night Signals,100007\n", $this->realm, $this->admin);
     $batch->update(['status' => $status]);

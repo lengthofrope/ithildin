@@ -33,9 +33,9 @@ class WriteImportBatch implements ShouldQueue
     }
 
     /**
-     * Write the batch when it is being written, then mark its proposed rows written and the batch done.
+     * Write the batch when it is being written, after removing what an earlier attempt left in the graph, then mark its proposed rows written and the batch done.
      */
-    public function handle(GraphWriter $writer, ImportRowWrites $rowWrites): void
+    public function handle(GraphWriter $writer, ImportRowWrites $rowWrites, ImportGraphRemoval $removal): void
     {
         $batch = ImportBatch::query()->find($this->batchId);
 
@@ -43,6 +43,7 @@ class WriteImportBatch implements ShouldQueue
             return;
         }
 
+        $removal->remove($batch);
         $writer->writeAll($this->writes($batch, $rowWrites));
 
         DB::transaction(function () use ($batch): void {
