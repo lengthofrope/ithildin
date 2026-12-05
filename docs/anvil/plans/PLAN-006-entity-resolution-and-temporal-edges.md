@@ -471,6 +471,7 @@ The write path, the permission filter and the amendments are data-integrity and 
 | 121 | 7 | Word before a bare term | the word right before it, separated only by whitespace and made of letters, digits and apostrophes (straight and curly); punctuation in between ("Dad, my son") or nothing before it counts as no word; "'s" checked with both apostrophes | "Lisa’s dad" from a phone keyboard must not resolve through the author | detail | Builder | |
 | 122 | 7 | Skipped occurrence | an occurrence that does not count does not use up its term, so "her sister and my sister" still gives "my sister" | once-per-term dedup applies to counted terms only | detail | Builder | |
 | 123 | 7 | Spec 8 tests | new `tests/Feature/Extraction/RelationalTermsTest.php` calls `RelationalTerms::in()` directly with the spec's phrases | the rule lives in that class; the graph path is already covered by CandidateResolutionTest | detail | Builder | |
+| 124 | 7 | Spec 7.9's test ("my dad"/"my father", one parent) cannot go red | Test the partial overlap instead: parents Jan and Ria, siblings Jan and Eva, "my dad and my sister" gives Eva's item [Eva, Jan] and the parent item [Jan, Ria]; CandidateLookup attaches per-phrase `options` before the dedup and the parser uses them | Same fix, a test that fails when it is reverted; rejected: a regression test that passes from the start, dropping the spec | detail | Oracle | |
 
 ## Amendment Log
 
