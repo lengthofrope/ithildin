@@ -398,11 +398,11 @@ sequenceDiagram
 - **Depends on:** Phase 9, 11
 - **PRD criteria:** #12, #13, #14 (screens)
 - **Specs:**
-  - [ ] Routes under `admin/providers` (index, create, store, edit, update, destroy, enable, disable, test, model store, update and destroy), all 403 for non-global admins (realm admin test).
-  - [ ] NavigationComposer adds "Model providers" to the `admin` group for global admins only. Test: a realm admin does not see it; a global admin does.
-  - [ ] The provider list shows name, driver, data location, enabled, models with capability badges and the last check; the form shows the key field empty with "Key saved, ends in ••••abcd" and a remove-key checkbox. Test: the edit page HTML never contains the full key.
-  - [ ] "Test" shows the connection and sample-call result on the page; a 401 shows the wrong-key message.
-  - [ ] Deleting a provider in use shows the usage reasons and keeps it; "Disable" is offered instead.
+  - [x] Routes under `admin/providers` (index, create, store, edit, update, destroy, enable, disable, test, model store, update and destroy), all 403 for non-global admins (realm admin test).
+  - [x] NavigationComposer adds "Model providers" to the `admin` group for global admins only. Test: a realm admin does not see it; a global admin does.
+  - [x] The provider list shows name, driver, data location, enabled, models with capability badges and the last check; the form shows the key field empty with "Key saved, ends in ••••abcd" and a remove-key checkbox. Test: the edit page HTML never contains the full key.
+  - [x] "Test" shows the connection and sample-call result on the page; a 401 shows the wrong-key message.
+  - [x] Deleting a provider in use shows the usage reasons and keeps it; "Disable" is offered instead.
 - **Files:** `app/Http/Controllers/Admin/ProviderController.php`, `app/Http/Controllers/Admin/ProviderModelController.php`, `routes/web.php`, `app/View/Composers/NavigationComposer.php`, `resources/views/admin/providers/`, `resources/scss/_admin.scss`, `tests/Feature/Admin/ProviderScreensTest.php`
 
 ### Phase 15: Model settings screen and recent calls
@@ -634,6 +634,11 @@ All questions below were settled at planning on 2026-12-05 by the orchestrator o
 | 161 | 13 | Overview switch | the realm's newest switch when it is open or failed (failed so Phase 15 can show the retry button); a done switch or an older failed one under a newer switch is not shown | Phase 15 spec needs a retry button for a failed switch; EmbeddingSwitches::retry refuses superseded switches anyway | detail | Builder | |
 | 162 | 13 | Open switch usage reason | sentence "Open embedding switch in realm \"Music\"." once per realm (distinct), ordered by realm name, placed after realm settings and before history counts | same style as the existing reasons | detail | Builder | |
 | 163 | 13 | Open point (not built, outside the spec): setDefault for the query or extraction role to an external model does not pin anything on local-only realms that inherit the default, so those realms then get ExternalModelRefused from the factory until an admin sets a local override; the Oracle may want the same pin-the-old-local-model rule as for embeddings, or a refusal |  |  | detail | Builder | |
+| 164 | 14 | Test result display | POST test redirects to the list, where the recorded last check shows the message | no new storage needed, the tester already records a ProviderCheck | detail | Builder | |
+| 165 | 14 | Refusals (ProviderChangeRefused) | redirect to the list with a `provider` error (`model` error on the edit page) | reuses the error bag, same as the ontology screen | detail | Builder | |
+| 166 | 14 | Guard | new trait RequiresGlobalAdmin for the index/create/edit/test actions; mutating actions rely on ProviderAdministration's own authorization | DRY with the existing admin controllers' pattern | detail | Builder | |
+| 167 | 14 | Model forms | inline on the edit page, no separate model routes for create/edit views | plan lists only store/update/destroy for models | detail | Builder | |
+| 168 | 14 | Test provider deletion asserts on the specific record, since migrations seed providers |  |  | detail | Builder | |
 
 ## Amendment Log
 
