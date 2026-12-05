@@ -96,6 +96,7 @@ class Note extends Model
         return [
             'visibility' => NoteVisibility::class,
             'origin' => NoteOrigin::class,
+            'metadata' => 'array',
             'created_at' => 'datetime',
         ];
     }

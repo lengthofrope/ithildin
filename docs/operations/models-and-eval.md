@@ -34,6 +34,18 @@ make rebuild-graph REALM=3
 
 The graph is rebuildable from its sources. `make rebuild-graph` (`ithildin:rebuild-graph`) deletes the ontology nodes and edges of the realm (never `Note` or `NoteChunk` nodes, nothing of other realms) and replays the stored note facts of manual entries and the approved, not undone import rows with their decisions through the graph write path, in creation order. All writes are built before anything is deleted, so a broken source stops the run with the graph untouched. The command prints the facts and import rows replayed per realm; an unknown realm fails.
 
+## Extraction queue worker
+
+Extraction runs on its own worker, the `queue-extraction` service in `compose.yaml` (`php artisan queue:work redis-extraction --queue=extraction --timeout=270 --tries=3`), apart from the `queue` worker that handles embeddings and everything else (ADR-016). A model call can outlast the default worker timeout, so extraction has a dedicated Redis connection whose `retry_after` is above the job timeout. The job timeout comes from `ithildin.extraction.timeout` (default `2 x OLLAMA_TIMEOUT + 30`); keep the worker `--timeout` equal to it, and raise both when you raise `OLLAMA_TIMEOUT`. `make up` starts the worker and `make restart` restarts it; `make logs S=queue-extraction` shows its output. Without a running worker, queued extractions simply wait.
+
+## Re-extract a realm
+
+```sh
+make reextract REALM=3
+```
+
+`make reextract` (`ithildin:reextract`) queues a new extraction for every capture and import note of the realm that is not withdrawn, and prints how many were queued and how many failed to queue (the command then exits non-zero); an unknown realm fails. The `queue-extraction` worker processes them one by one. When a new extraction produces the same output as the last reviewed one, the earlier decisions are copied and the extraction is marked reviewed without a graph write; otherwise it waits on the review list and the existing facts stay in place until you approve it. The review list and the Word batch page show how many extractions were approved without edits and how many duplicates there were, so a prompt or model change can be judged before reviewing.
+
 ## Change the embedding model
 
 ```sh
@@ -62,6 +74,14 @@ The eval set lives in `evals/`: `fixtures/notes.json` (41 fixture notes with fix
 Recall@k is the share of a question's expected notes among the first k retrieved notes, averaged per type; questions that expect no notes (discovery) count as `n/a`. The models must be pulled, and a run with a local 4B model takes several minutes.
 
 A question the model could not answer is stored with its error; the run is kept and the command exits non-zero. A fixture note that could not be embedded also makes the command exit non-zero, because it cannot be retrieved and lowers recall. Any other error while asking (for example Neo4j going away) removes the unfinished run. A fixture note id that already exists in another realm (say after renaming the realm "Eval") stops the load before anything is inserted, and so does a note in the realm "Eval" that is not in the fixture (notes are immutable, so after removing a note from the fixture, rename the realm to start a fresh one). A missing or incapable embeddings or query model stops the run with one error line before anything is embedded. The first finished run without errors or unembedded fixture notes becomes its baseline; `BASELINE=1` makes the new run the baseline instead, errors or not, and unflags the previous one.
+
+## Extraction eval set
+
+`docs/eval/` holds a second, small set for the Fuzzy recall and Temporal question types that measure extraction plus retrieval: `extraction-notes.json` (fixture notes with fixed ids) and `extraction-questions.json` (questions with the expected notes and the facts that extraction must put in the graph). `EvalFixtureLoader::extract()` inserts these notes into the realm "Eval", runs each through the `Extractor` with the realm's extraction model and approves every proposal in that realm only; it checks the extraction model first and skips notes whose extraction is reviewed, so a second run changes nothing, while a note whose extraction failed is extracted again. The set is not yet part of `make eval`; the wiring into the run follows in a later change.
+
+## Word import chunk size
+
+`WORD_IMPORT_MAX_CHARS` (`ithildin.word_import.max_chars`, default 2000) is the longest chunk a Word document is split into. Changing it re-chunks documents, so the row hashes of an already imported document no longer match and importing it again adds new notes next to the old ones. Undo the old `word` batch first, then import the document again.
 
 ## Judge and compare runs
 

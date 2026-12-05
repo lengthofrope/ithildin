@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The single rule for which notes a user may see in a realm: nothing without realm access, only own notes for `reader_own`,
- * shared plus own notes for `reader_all` and `contributor`, and every note for realm admins and global admins.
+ * shared plus own notes for `reader_all` and `contributor`, and every note for realm admins and global admins; withdrawn notes
+ * are invisible to everyone.
  */
 class PermissionFilter
 {
@@ -51,7 +52,8 @@ class PermissionFilter
 
     /**
      * The same rule as a Cypher condition on a node or relationship alias that carries `realm_id`, `visibility` and `author_id`,
-     * such as a note chunk or a graph edge, which inherits them from its source note or import batch.
+     * such as a note chunk or a graph edge, which inherits them from its source note or import batch; an alias with a
+     * `withdrawn_at` is hidden.
      *
      * @throws \InvalidArgumentException when the alias is not a plain identifier, since it is written into the query text
      */
@@ -63,7 +65,7 @@ class PermissionFilter
             return new CypherCondition('(false)', []);
         }
 
-        $realmOnly = "{$alias}.realm_id = \$permission_realm_id";
+        $realmOnly = "{$alias}.realm_id = \$permission_realm_id AND {$alias}.withdrawn_at IS NULL";
         $role = $this->access->role($user, $realm);
 
         if ($user->is_global_admin || $role === RealmRole::RealmAdmin) {
@@ -137,7 +139,7 @@ class PermissionFilter
             return;
         }
 
-        $query->where('notes.realm_id', $realm->id);
+        $query->where('notes.realm_id', $realm->id)->whereNull('notes.withdrawn_at');
 
         if ($user->is_global_admin || $role === RealmRole::RealmAdmin) {
             return;

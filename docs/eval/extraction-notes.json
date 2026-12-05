@@ -1,0 +1,30 @@
+[
+    {
+        "id": "0e7a1000-0000-4000-8000-000000000101",
+        "author": "owner",
+        "visibility": "shared",
+        "created_at": "2024-03-09T19:40:00Z",
+        "text": "Had dinner at the Thai place near the station. The green curry with the tiny eggplants was the best I have had in years."
+    },
+    {
+        "id": "0e7a1000-0000-4000-8000-000000000102",
+        "author": "owner",
+        "visibility": "shared",
+        "created_at": "2024-05-20T08:10:00Z",
+        "text": "Someone at the climbing gym told me to read Piranesi by Susanna Clarke, a short strange book about a man living in a house full of statues."
+    },
+    {
+        "id": "0e7a1000-0000-4000-8000-000000000103",
+        "author": "owner",
+        "visibility": "shared",
+        "created_at": "2021-09-01T17:00:00Z",
+        "text": "First day at Lantern Labs today. September 2021 will be the start of something new."
+    },
+    {
+        "id": "0e7a1000-0000-4000-8000-000000000104",
+        "author": "owner",
+        "visibility": "shared",
+        "created_at": "2023-06-15T20:30:00Z",
+        "text": "Moved to Ghent this month, after years in Antwerp. The boxes are still everywhere."
+    }
+]

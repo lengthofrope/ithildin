@@ -1,0 +1,491 @@
+<?php
+
+namespace App\Extraction;
+
+use App\Graph\EdgeWrite;
+use App\Graph\GraphWrite;
+use App\Graph\GraphWriter;
+use App\Graph\NodeWrite;
+use App\Graph\Ontology;
+use App\Graph\Provenance;
+use App\Graph\UnknownOntologyType;
+use App\Imports\EntityMatcher;
+use App\Imports\MatchStatus;
+use App\Models\Extraction;
+use App\Models\ExtractionItem;
+use App\Models\NoteFact;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Ramsey\Uuid\Uuid;
+
+/**
+ * The human review of an extraction's proposals: every approval goes through the single graph write path with the note as source and is kept as a note fact for rebuilds; a rejection writes nothing.
+ */
+class ExtractionReview
+{
+    private const NAMESPACE = '4c0f6f53-6d1e-4f43-9a55-2a8f3c1d7e90';
+
+    private const CLOSED = 'This extraction is no longer open for review.';
+
+    private const NODE_FIELDS = ['label', 'properties'];
+
+    private const EDGE_FIELDS = ['type', 'valid_from'];
+
+    /**
+     * @param GraphWriter $writer the single write path of the graph
+     * @param Ontology $ontology the only reader of the ontology config
+     * @param ExtractableTypes $types the labels and relationship types an extraction may propose
+     * @param EntityMatcher $matcher finds existing nodes of a label by normalised name
+     */
+    public function __construct(
+        private readonly GraphWriter $writer,
+        private readonly Ontology $ontology,
+        private readonly ExtractableTypes $types,
+        private readonly EntityMatcher $matcher,
+    ) {
+    }
+
+    /**
+     * Approve a proposed item as it stands (its edit when it has one) and write it to the graph.
+     *
+     * @throws AuthorizationException when the user may not decide on the extraction
+     * @throws ReviewDecisionRefused when the item no longer fits the ontology, is no longer proposed or an edge endpoint is not approved yet
+     */
+    public function approve(User $user, ExtractionItem $item): void
+    {
+        $this->authorize($user, $item->extraction);
+
+        $this->approveAs($user, $item, $item->edited ?? $item->proposal);
+    }
+
+    /**
+     * Edit a proposed item (label and properties of a node, relation type and valid_from of an edge), keep the edit next to the untouched proposal and approve the edited version.
+     *
+     * @param array<string, mixed> $changes the fields to change
+     *
+     * @throws AuthorizationException when the user may not decide on the extraction
+     * @throws ReviewDecisionRefused when the edit leaves the ontology, the item is no longer proposed or an edge endpoint is not approved yet
+     */
+    public function edit(User $user, ExtractionItem $item, array $changes): void
+    {
+        $this->authorize($user, $item->extraction);
+
+        $fields = $item->kind === 'node' ? self::NODE_FIELDS : self::EDGE_FIELDS;
+        $unknown = array_diff(array_keys($changes), $fields);
+
+        if ($unknown !== []) {
+            throw new ReviewDecisionRefused('A '.$item->kind.' edit cannot change '.implode(', ', $unknown).'.');
+        }
+
+        $current = $item->edited ?? $item->proposal;
+        $edited = [...$current, ...$changes];
+
+        if ($item->kind === 'node') {
+            $edited['properties'] = $this->carryNamingProperty($current, $edited);
+        }
+
+        $this->approveAs($user, $item, $edited, true);
+    }
+
+    /**
+     * The properties of an edited node; when its label changed to one with another naming property, the old naming value moves to the new key unless that key was submitted non-empty.
+     *
+     * @param array<string, mixed> $current the node before the edit
+     * @param array<string, mixed> $edited the node with the submitted changes
+     * @return mixed the properties to validate
+     */
+    private function carryNamingProperty(array $current, array $edited): mixed
+    {
+        $properties = $edited['properties'] ?? null;
+
+        if (! is_array($properties) || ! is_string($edited['label'] ?? null) || $edited['label'] === $current['label'] || ! $this->types->allowsLabel($edited['label'])) {
+            return $properties;
+        }
+
+        $old = $this->ontology->namingProperty($current['label']);
+        $new = $this->ontology->namingProperty($edited['label']);
+
+        if ($old === $new) {
+            return $properties;
+        }
+
+        $moved = $properties[$old] ?? null;
+        unset($properties[$old]);
+
+        if (is_string($moved) && trim($moved) !== '' && (! is_string($properties[$new] ?? null) || trim($properties[$new]) === '')) {
+            $properties[$new] = $moved;
+        }
+
+        return $properties;
+    }
+
+    /**
+     * Link a proposed node to its suggested existing node: the node counts as approved under the existing id, its edges point there and no node is created; the write is create-only (ADR-014), so a rebuild recreates the node from the match when no other source does.
+     *
+     * @throws AuthorizationException when the user may not decide on the extraction
+     * @throws ReviewDecisionRefused when the item is not a node with a suggested match or is no longer proposed
+     */
+    public function link(User $user, ExtractionItem $item): void
+    {
+        $this->authorize($user, $item->extraction);
+
+        $match = $item->suggested_match;
+
+        if ($item->kind !== 'node' || $match === null) {
+            throw new ReviewDecisionRefused("Item {$item->key} has no suggested existing node to link to.");
+        }
+
+        $node = [
+            'label' => $match['label'],
+            'id' => $match['id'],
+            'properties' => [$this->ontology->namingProperty($match['label']) => $match['name']],
+            'create_only' => true,
+        ];
+
+        $this->decide($user, $item, ExtractionItemStatus::Approved, ['linked_node_id' => $match['id']], ['nodes' => [$node], 'edges' => []]);
+    }
+
+    /**
+     * Reject a proposed item; nothing reaches the graph.
+     *
+     * @throws AuthorizationException when the user may not decide on the extraction
+     * @throws ReviewDecisionRefused when the item is no longer proposed
+     */
+    public function reject(User $user, ExtractionItem $item): void
+    {
+        $this->authorize($user, $item->extraction);
+
+        $this->decide($user, $item, ExtractionItemStatus::Rejected);
+    }
+
+    /**
+     * Approve every proposed item of the extraction, nodes before edges; items waiting for a new type stay as they are.
+     *
+     * @return int the number of approved items
+     *
+     * @throws AuthorizationException when the user may not decide on the extraction
+     * @throws ReviewDecisionRefused when another decision on an item came first
+     */
+    public function approveAll(User $user, Extraction $extraction): int
+    {
+        $this->authorize($user, $extraction);
+
+        $approved = 0;
+
+        foreach (['node', 'edge'] as $kind) {
+            $items = $extraction->items()->where('kind', $kind)->where('status', ExtractionItemStatus::Proposed->value)->orderBy('id')->get();
+
+            foreach ($items as $item) {
+                $this->approveAs($user, $item, $item->edited ?? $item->proposal);
+                $approved++;
+            }
+        }
+
+        return $approved;
+    }
+
+    /**
+     * Reject the still open edges that start or end at the rejected node.
+     */
+    private function rejectEdgesOf(User $user, ExtractionItem $node): void
+    {
+        $node->extraction->items()
+            ->where('kind', 'edge')
+            ->whereIn('status', [ExtractionItemStatus::Proposed->value, ExtractionItemStatus::WaitingType->value])
+            ->where(fn ($query) => $query->where('proposal->from', $node->key)->orWhere('proposal->to', $node->key))
+            ->update(['status' => ExtractionItemStatus::Rejected->value, 'decided_by' => $user->id, 'decided_at' => now()]);
+    }
+
+    /**
+     * Mark the extraction reviewed when none of its items is proposed or waiting for a type.
+     */
+    private function closeIfDone(Extraction $extraction): void
+    {
+        $open = $extraction->items()->whereIn('status', [ExtractionItemStatus::Proposed->value, ExtractionItemStatus::WaitingType->value])->exists();
+
+        if (! $open) {
+            Extraction::query()->whereKey($extraction->id)->where('status', ExtractionStatus::Proposed->value)->update(['status' => ExtractionStatus::Reviewed->value]);
+        }
+    }
+
+    /**
+     * Check the given version against the ontology as it stands now (a released node of a new label or an edge whose endpoint was edited may no longer fit), approve the item with it and write it.
+     *
+     * @param array<string, mixed> $proposal the version to write
+     * @param bool $keepEdit whether to keep the checked version as the item's edit
+     *
+     * @throws ReviewDecisionRefused when the version leaves the ontology
+     */
+    private function approveAs(User $user, ExtractionItem $item, array $proposal, bool $keepEdit = false): void
+    {
+        $attributes = [];
+
+        if ($item->kind === 'node') {
+            $proposal = $this->validNode($proposal);
+            $payload = $this->nodePayload($item, $proposal);
+            $attributes['duplicate_of_existing'] = $this->duplicatesExisting($item->realm_id, $proposal);
+        } else {
+            $proposal = $this->validEdge($item->extraction, $proposal);
+            $payload = $this->edgePayload($item, $proposal);
+        }
+
+        if ($keepEdit) {
+            $attributes['edited'] = json_encode($proposal, JSON_THROW_ON_ERROR);
+        }
+
+        $this->decide($user, $item, ExtractionItemStatus::Approved, $attributes, $payload);
+    }
+
+    /**
+     * Whether a node of the label with the same normalised name or alias is already in the realm's graph.
+     *
+     * @param array{label: string, properties: array<string, mixed>} $node
+     */
+    private function duplicatesExisting(int $realmId, array $node): bool
+    {
+        $name = $node['properties'][$this->ontology->namingProperty($node['label'])];
+        $this->matcher->forget();
+
+        return $this->matcher->match($realmId, $node['label'], $name, [])->status !== MatchStatus::New;
+    }
+
+    /**
+     * The edited node when its label may be proposed by extraction, its properties are allowed and it keeps a name.
+     *
+     * @param array<string, mixed> $node
+     * @return array{label: string, properties: array<string, mixed>}
+     *
+     * @throws ReviewDecisionRefused
+     */
+    private function validNode(array $node): array
+    {
+        $label = $node['label'] ?? null;
+
+        if (! is_string($label) || ! $this->types->allowsLabel($label)) {
+            throw new ReviewDecisionRefused('Unknown label '.json_encode($label, JSON_UNESCAPED_UNICODE).'.');
+        }
+
+        if (! is_array($node['properties'] ?? null)) {
+            throw new ReviewDecisionRefused('Properties must be a list of names and values.');
+        }
+
+        try {
+            $this->ontology->assertProperties($label, $node['properties']);
+        } catch (UnknownOntologyType $unknown) {
+            throw new ReviewDecisionRefused($unknown->getMessage(), previous: $unknown);
+        }
+
+        $naming = $this->ontology->namingProperty($label);
+        $name = $node['properties'][$naming] ?? null;
+
+        if (! is_string($name) || trim($name) === '') {
+            throw new ReviewDecisionRefused("A {$label} needs its naming property \"{$naming}\".");
+        }
+
+        return ['label' => $label, 'properties' => $node['properties']];
+    }
+
+    /**
+     * The edited edge with its canonical type, when extraction may propose the type, it fits the labels of its endpoints and its valid_from is a year, month or day.
+     *
+     * @param array<string, mixed> $edge
+     * @return array{from: string, type: string, to: string, valid_from: string|null}
+     *
+     * @throws ReviewDecisionRefused
+     */
+    private function validEdge(Extraction $extraction, array $edge): array
+    {
+        $validFrom = $edge['valid_from'] ?? null;
+
+        if (! ExtractionSchema::isValidFrom($validFrom)) {
+            throw new ReviewDecisionRefused('valid_from must be a year, month or day like 2019, 2019-06 or 2019-06-03.');
+        }
+
+        try {
+            $type = $this->ontology->canonicalRelationship((string) $edge['type']);
+
+            if (! $this->types->allowsRelationship($type)) {
+                throw new ReviewDecisionRefused("Relationship type {$type} cannot be proposed by extraction.");
+            }
+
+            $this->ontology->assertRelationship($type, $this->endpointLabel($extraction, $edge['from']), $this->endpointLabel($extraction, $edge['to']));
+        } catch (UnknownOntologyType $unknown) {
+            throw new ReviewDecisionRefused($unknown->getMessage(), previous: $unknown);
+        }
+
+        return ['from' => $edge['from'], 'type' => $type, 'to' => $edge['to'], 'valid_from' => $validFrom];
+    }
+
+    /**
+     * The label a node item of the extraction is written with: its edit, else its proposal.
+     */
+    private function endpointLabel(Extraction $extraction, string $key): string
+    {
+        $node = $this->nodeItem($extraction, $key);
+
+        return ($node->edited ?? $node->proposal)['label'];
+    }
+
+    /**
+     * The node item of the extraction with the key.
+     *
+     * @throws ReviewDecisionRefused when the extraction holds no such node
+     */
+    private function nodeItem(Extraction $extraction, string $key): ExtractionItem
+    {
+        return $extraction->items()->where('kind', 'node')->where('key', $key)->first()
+            ?? throw new ReviewDecisionRefused("The extraction proposes no node {$key}.");
+    }
+
+    /**
+     * The graph id a new node item is written under: stable per item, so a rebuild writes the same id.
+     */
+    public function nodeId(ExtractionItem $item): string
+    {
+        return $item->linked_node_id ?? Uuid::uuid5(self::NAMESPACE, 'extraction-item|'.$item->id)->toString();
+    }
+
+    /**
+     * Throw unless the user may decide on the extraction and it is still open for review.
+     *
+     * @throws AuthorizationException when the user may not decide on it
+     * @throws ReviewDecisionRefused when the extraction is no longer proposed
+     */
+    private function authorize(User $user, Extraction $extraction): void
+    {
+        if (Gate::forUser($user)->denies('decide', $extraction)) {
+            throw new AuthorizationException('You may not review the proposals of this note.');
+        }
+
+        if ($extraction->status !== ExtractionStatus::Proposed) {
+            throw new ReviewDecisionRefused(self::CLOSED);
+        }
+    }
+
+    /**
+     * Claim the still proposed item for the decision and, for an approval, keep the fact and write it in the same database transaction, so a refused graph write leaves the item proposed; a rejected node takes its open edges along, and the extraction is reviewed once nothing is open.
+     *
+     * @param array<string, mixed> $attributes further columns to set with the decision
+     * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>}|null $payload the fact to write, null for none
+     *
+     * @throws ReviewDecisionRefused when another decision came first
+     */
+    private function decide(User $user, ExtractionItem $item, ExtractionItemStatus $status, array $attributes = [], ?array $payload = null): void
+    {
+        DB::transaction(function () use ($user, $item, $status, $attributes, $payload): void {
+            $open = Extraction::query()->whereKey($item->extraction_id)->where('status', ExtractionStatus::Proposed->value)->lockForUpdate()->exists();
+
+            if (! $open) {
+                throw new ReviewDecisionRefused(self::CLOSED);
+            }
+
+            $claimed = ExtractionItem::query()
+                ->whereKey($item->id)
+                ->where('status', ExtractionItemStatus::Proposed->value)
+                ->update([...$attributes, 'status' => $status->value, 'decided_by' => $user->id, 'decided_at' => now()]);
+
+            if ($claimed !== 1) {
+                throw new ReviewDecisionRefused("Item {$item->key} was already decided.");
+            }
+
+            if ($payload !== null) {
+                $this->writeFact($item->extraction, $payload);
+            }
+
+            if ($status === ExtractionItemStatus::Rejected && $item->kind === 'node') {
+                $this->rejectEdgesOf($user, $item);
+            }
+
+            $this->closeIfDone($item->extraction);
+        });
+
+        $item->refresh();
+    }
+
+    /**
+     * Keep the fact for rebuilds and write it with the note's author, visibility and time as provenance; an edge carries its own confidence and start of validity.
+     *
+     * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>} $payload
+     */
+    private function writeFact(Extraction $extraction, array $payload): void
+    {
+        $note = $extraction->note;
+        NoteFact::create(['note_id' => $note->id, 'realm_id' => $extraction->realm_id, 'payload' => $payload]);
+
+        $edge = $payload['edges'][0] ?? null;
+
+        $this->writer->write(new GraphWrite(
+            realmId: $extraction->realm_id,
+            provenance: new Provenance(
+                authorId: $note->author_id,
+                visibility: $note->visibility,
+                sourceNoteId: $note->id,
+                confidence: $edge['confidence'] ?? 1.0,
+                validFrom: $edge === null ? $note->created_at : CarbonImmutable::parse($edge['valid_from']),
+            ),
+            nodes: array_map(fn (array $node) => new NodeWrite($node['label'], $node['id'], $node['properties'], $node['create_only'] ?? false), $payload['nodes']),
+            edges: array_map(fn (array $edge) => new EdgeWrite($edge['type'], $edge['from'], $edge['to']), $payload['edges']),
+        ));
+    }
+
+    /**
+     * The fact of a node item: the node under its graph id.
+     *
+     * @param array{label: string, properties: array<string, mixed>} $proposal
+     * @return array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>}
+     */
+    private function nodePayload(ExtractionItem $item, array $proposal): array
+    {
+        return ['nodes' => [['label' => $proposal['label'], 'id' => $this->nodeId($item), 'properties' => $proposal['properties']]], 'edges' => []];
+    }
+
+    /**
+     * The fact of an edge item between the graph ids of its approved endpoints, with its confidence and start of validity (else the note's time).
+     *
+     * @param array{from: string, type: string, to: string, valid_from: string|null} $proposal
+     * @return array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>}
+     *
+     * @throws ReviewDecisionRefused when an endpoint is not approved
+     */
+    private function edgePayload(ExtractionItem $item, array $proposal): array
+    {
+        $extraction = $item->extraction;
+        $validFrom = $proposal['valid_from'] === null ? $extraction->note->created_at : $this->startOf($proposal['valid_from']);
+
+        return ['nodes' => [], 'edges' => [[
+            'type' => $proposal['type'],
+            'from' => $this->endpointId($extraction, $proposal['from']),
+            'to' => $this->endpointId($extraction, $proposal['to']),
+            'confidence' => $item->confidence ?? 1.0,
+            'valid_from' => CarbonImmutable::instance($validFrom)->format(DateTimeInterface::RFC3339_EXTENDED),
+        ]]];
+    }
+
+    /**
+     * The graph id of the approved node item with the key.
+     *
+     * @throws ReviewDecisionRefused when the node is not approved
+     */
+    private function endpointId(Extraction $extraction, string $key): string
+    {
+        $node = $this->nodeItem($extraction, $key);
+
+        if ($node->status !== ExtractionItemStatus::Approved) {
+            throw new ReviewDecisionRefused("Approve or link node {$key} before its edges.");
+        }
+
+        return $this->nodeId($node);
+    }
+
+    /**
+     * The first moment of a year, month or day written as YYYY, YYYY-MM or YYYY-MM-DD.
+     */
+    private function startOf(string $date): DateTimeInterface
+    {
+        return CarbonImmutable::parse(substr($date.'-01-01', 0, 10), 'UTC')->startOfDay();
+    }
+}

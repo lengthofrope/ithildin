@@ -2,6 +2,8 @@
 
 namespace App\Notes;
 
+use App\Extraction\Extractor;
+use App\Models\Extraction;
 use App\Models\Note;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -35,11 +37,17 @@ class EmbedNote implements ShouldQueue
     }
 
     /**
-     * Embed the note; a failing call throws so the queue retries.
+     * Embed the note, then queue its first extraction when it was captured or imported and is not withdrawn; a failing call throws so the queue retries.
      */
     public function handle(NoteEmbedder $embedder): void
     {
-        $embedder->embed(Note::query()->findOrFail($this->noteId));
+        $note = Note::query()->findOrFail($this->noteId);
+        $embedder->embed($note);
+        $note->refresh();
+
+        if ($note->withdrawn_at === null && in_array($note->origin, [NoteOrigin::Capture, NoteOrigin::Import], true)) {
+            $this->queueExtraction($note);
+        }
     }
 
     /**
@@ -51,6 +59,22 @@ class EmbedNote implements ShouldQueue
 
         if ($note !== null) {
             app(NoteEmbedder::class)->markFailed($note, $failure, $this->attempts());
+        }
+    }
+
+    /**
+     * Queue the note's first extraction; a failing dispatch is reported and never fails the embedding that already succeeded.
+     */
+    private function queueExtraction(Note $note): void
+    {
+        if (Extraction::query()->where('note_id', $note->id)->exists()) {
+            return;
+        }
+
+        try {
+            app(Extractor::class)->queue($note);
+        } catch (Throwable $failure) {
+            report($failure);
         }
     }
 }

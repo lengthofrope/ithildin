@@ -27,7 +27,7 @@ composer: ## Run a Composer command in the app container (make composer require 
 
 ifeq ($(filter $(firstword $(MAKECMDGOALS)),$(PASSTHROUGH)),)
 
-.PHONY: help assets init-env certs build up down restart rebuild ps logs shell migrate create-admin test test-js test-filter test-lane test-lane-dbs test-down gpu backup restore models eval rebuild-notes rebuild-graph reembed
+.PHONY: help assets init-env certs build up down restart rebuild ps logs shell migrate create-admin test test-js test-filter test-lane test-lane-dbs test-down gpu backup restore models eval rebuild-notes rebuild-graph reembed reextract
 
 help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -48,8 +48,8 @@ up: ## Start the stack in the background
 down: ## Stop the stack, test containers included
 	$(COMPOSE) --profile test down
 
-restart: ## Restart the app, queue and scheduler
-	$(COMPOSE) restart app queue scheduler
+restart: ## Restart the app, the queue workers and the scheduler
+	$(COMPOSE) restart app queue queue-extraction scheduler
 
 rebuild: ## Stop the stack if it runs, rebuild the image, start it healthy and run the migrations
 	@if [ -n "$$($(COMPOSE) ps -q)" ]; then $(MAKE) --no-print-directory down; fi
@@ -57,7 +57,7 @@ rebuild: ## Stop the stack if it runs, rebuild the image, start it healthy and r
 	$(COMPOSE) up -d --wait
 	$(MAKE) --no-print-directory migrate
 
-ps: ## Show service status and health
+ps: ## Show service status and health (app, queue, queue-extraction, scheduler, databases)
 	$(COMPOSE) ps
 
 logs: ## Follow the logs (S=<service> for one service)
@@ -118,6 +118,10 @@ rebuild-notes: ## Re-embed every note and rewrite the note graph (REALM=<id> for
 
 rebuild-graph: ## Rebuild the ontology graph from note facts and import rows (REALM=<id> for one realm)
 	$(APP) php artisan ithildin:rebuild-graph $(REALM)
+
+reextract: ## Queue a new extraction for every capture and import note of a realm (REALM=<id>)
+	@test -n "$(REALM)" || { echo "Usage: make reextract REALM=<realm id>"; exit 1; }
+	$(APP) php artisan ithildin:reextract $(REALM)
 
 reembed: ## Re-embed the notes of the realms on an embeddings model (MODEL=<name or id>)
 	@test -n "$(MODEL)" || { echo "Usage: make reembed MODEL=<provider model name or id>"; exit 1; }

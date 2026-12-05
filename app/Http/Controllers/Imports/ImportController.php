@@ -55,6 +55,7 @@ class ImportController extends Controller
             'pending' => $realm === null ? null : $this->pendingFor($request, $realm),
             'batches' => $realm === null ? collect() : ImportBatch::query()
                 ->where('realm_id', $realm->id)
+                ->where('kind', 'structured')
                 ->where(fn ($query) => $query->where('visibility', NoteVisibility::Shared->value)->orWhere('uploader_id', $user->id))
                 ->with('preset')
                 ->latest('id')

@@ -1,0 +1,65 @@
+.review {
+    &__list {
+        display: grid;
+        gap: var(--space-3);
+        max-width: 40rem;
+        padding: 0;
+        margin: 0 0 var(--space-4);
+        list-style: none;
+    }
+
+    &__entry,
+    &__item,
+    &__note-card {
+        padding: var(--space-4);
+        margin-block: var(--space-3);
+        border: 0.0625rem solid var(--border-default);
+        border-radius: var(--radius-2xl);
+        background: var(--surface-card);
+        max-width: 40rem;
+    }
+
+    &__entry--failed {
+        border-color: var(--status-danger-fg);
+    }
+
+    &__entry--dropped {
+        color: var(--text-secondary);
+    }
+
+    &__item--approved {
+        border-color: var(--status-success-fg);
+    }
+
+    &__item--rejected,
+    &__item--dropped {
+        opacity: 0.7;
+    }
+
+    &__note,
+    &__item-title {
+        margin: 0;
+        font-size: 1rem;
+    }
+
+    &__text {
+        margin: 0;
+        white-space: pre-wrap;
+    }
+
+    &__meta {
+        margin: var(--space-1) 0 0;
+        color: var(--text-secondary);
+    }
+
+    &__actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        margin-top: var(--space-3);
+    }
+
+    &__edit {
+        margin-top: var(--space-3);
+    }
+}

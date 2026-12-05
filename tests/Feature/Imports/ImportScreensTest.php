@@ -320,8 +320,8 @@ function reviewableBatch(User $user, string $csv = "Artist,Title,release_id\nNov
 {
     $batch = importBatchOf($user, $csv);
     test()->graph()->run(
-        "CREATE (:Artist {id: 'nova-1', realm_id: \$realmId, name: 'Nova'}), (:Artist {id: 'nova-2', realm_id: \$realmId, name: 'Nova', aliases: \$aliases})",
-        ['realmId' => $batch->realm_id, 'aliases' => $secondNovaAlias === null ? [] : [$secondNovaAlias]],
+        "CREATE (:Artist {id: \$firstId, realm_id: \$realmId, name: 'Nova'}), (:Artist {id: \$secondId, realm_id: \$realmId, name: 'Nova', aliases: \$aliases})",
+        ['realmId' => $batch->realm_id, 'firstId' => "nova-1-{$batch->id}", 'secondId' => "nova-2-{$batch->id}", 'aliases' => $secondNovaAlias === null ? [] : [$secondNovaAlias]],
     );
     app(ImportProposer::class)->propose($batch, ImportMapping::fromArray([
         'columns' => ['Artist' => 'Artist.name', 'Title' => 'Work.title', 'release_id' => 'Work.external_ids.discogs'],
@@ -341,8 +341,8 @@ it('shows the summary counts, the conflicts with their candidates and the new en
         ->assertOk()
         ->assertSeeText('Conflicts')
         ->assertSeeText('Nova')
-        ->assertSee('value="nova-1"', false)
-        ->assertSee('value="nova-2"', false)
+        ->assertSee('value="nova-1-'.$batch->id.'"', false)
+        ->assertSee('value="nova-2-'.$batch->id.'"', false)
         ->assertSeeText('Keep both')
         ->assertSeeText('Delta Moth')
         ->assertSeeText('Accept')
@@ -355,8 +355,8 @@ it('records the decisions through the review and enables approval once every con
     $batch = reviewableBatch($admin);
     $item = 'Artist|name:nova';
 
-    $this->actingAs($admin)->post("/imports/{$batch->id}/decisions", ['item' => $item, 'action' => 'pick', 'candidate' => 'nova-2'])->assertRedirect("/imports/{$batch->id}/review");
-    expect($batch->rows()->orderBy('row_number')->first()->decision)->toBe([$item => ['action' => 'pick', 'candidate' => 'nova-2']]);
+    $this->actingAs($admin)->post("/imports/{$batch->id}/decisions", ['item' => $item, 'action' => 'pick', 'candidate' => "nova-2-{$batch->id}"])->assertRedirect("/imports/{$batch->id}/review");
+    expect($batch->rows()->orderBy('row_number')->first()->decision)->toBe([$item => ['action' => 'pick', 'candidate' => "nova-2-{$batch->id}"]]);
 
     $page = $this->actingAs($admin)->get("/imports/{$batch->id}/review")->assertOk();
     expect($page->getContent())->not->toContain('<button class="button button--primary" type="submit" disabled');
@@ -451,6 +451,16 @@ it('keeps undo from contributors and from batches that are not done', function (
     $this->actingAs($admin)->from("/imports/{$review->id}")->delete("/imports/{$review->id}/undo")->assertSessionHasErrors('undo');
 });
 
+it('seeds the existing artists of two batches in one realm under different node ids', function () {
+    $admin = importMember(RealmRole::RealmAdmin);
+    $first = reviewableBatch($admin);
+    $second = reviewableBatch($admin);
+
+    $ids = collect(test()->graph()->run('MATCH (a:Artist {realm_id: $realmId, name: "Nova"}) RETURN a.id AS id', ['realmId' => $first->realm_id]))->map(fn ($row) => $row->get('id'));
+
+    expect($second->realm_id)->toBe($first->realm_id)->and($ids)->toHaveCount(4)->and($ids->unique())->toHaveCount(4);
+});
+
 it('shows Import in the navigation to contributors and up, not to readers', function () {
     $contributor = importMember();
     $reader = importMember(RealmRole::ReaderAll, Realm::find($contributor->active_realm_id));
@@ -509,7 +519,7 @@ it('names every pick, accept and reject button after its candidate or item and s
         ->assertSee('aria-label="Accept Delta Moth"', false)
         ->assertSee('aria-label="Reject Delta Moth"', false);
 
-    $this->actingAs($admin)->post("/imports/{$batch->id}/decisions", ['item' => 'Artist|name:nova', 'action' => 'pick', 'candidate' => 'nova-2']);
+    $this->actingAs($admin)->post("/imports/{$batch->id}/decisions", ['item' => 'Artist|name:nova', 'action' => 'pick', 'candidate' => "nova-2-{$batch->id}"]);
 
     $this->actingAs($admin)->get("/imports/{$batch->id}/review")->assertSeeText('Decided: pick, Nova (Nova Prime)');
 });
@@ -538,3 +548,39 @@ it('reports a missing file, not a missing sheet, when the upload form is posted 
 
     expect(Storage::disk('local')->files('imports/pending'))->toHaveCount(1);
 });
+
+it('lists only structured batches and links to the Word import pages', function () {
+    $user = importMember();
+    $realm = Realm::find($user->active_realm_id);
+    ImportBatch::factory()->create(['realm_id' => $realm->id, 'original_name' => 'collection.csv']);
+    ImportBatch::factory()->create(['realm_id' => $realm->id, 'original_name' => 'minutes.docx', 'kind' => 'word']);
+
+    $this->actingAs($user)->get('/imports')
+        ->assertOk()
+        ->assertSeeText('collection.csv')
+        ->assertDontSeeText('minutes.docx')
+        ->assertSee('href="'.route('imports.word.index').'"', false);
+});
+
+it('answers 404 when a Word batch is opened on the structured batch page', function () {
+    $user = importMember();
+    $batch = ImportBatch::factory()->create(['realm_id' => $user->active_realm_id, 'kind' => 'word']);
+
+    $this->actingAs($user)->get(route('imports.show', $batch))->assertNotFound();
+});
+
+it('answers 404 when a structured batch route is used on a Word batch, so a Word batch is never undone without withdrawing its notes', function (string $method, string $suffix) {
+    $admin = importMember(RealmRole::RealmAdmin);
+    $batch = ImportBatch::factory()->create(['realm_id' => $admin->active_realm_id, 'kind' => 'word', 'status' => ImportBatchStatus::Done]);
+
+    $this->actingAs($admin)->call($method, "/imports/{$batch->id}{$suffix}")->assertNotFound();
+
+    expect($batch->refresh()->status)->toBe(ImportBatchStatus::Done);
+})->with([
+    'undo confirmation' => ['GET', '/undo'],
+    'undo' => ['DELETE', '/undo'],
+    'progress' => ['GET', '/progress'],
+    'review' => ['GET', '/review'],
+    'approval' => ['POST', '/approval'],
+    'proposals' => ['POST', '/proposals'],
+]);

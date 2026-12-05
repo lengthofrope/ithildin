@@ -16,7 +16,8 @@ class NoteQueryAudit
      * `Retrieval/NoteSearch.php`, the one Cypher read that takes its condition from `PermissionFilter::cypher()`.
      * `Graph/GraphWriter.php` matches `Note` nodes only to write `MENTIONED_IN`, so it is a write path too.
      * `Graph/GraphRebuilder.php` reads note facts and their notes only to replay them through `GraphWriter`.
-     * The `Models/Note*.php` files only define relations to notes.
+     * `Imports/Word/WordImportUndo.php` withdraws the notes of an undone `word` batch: it is the only code that sets `withdrawn_at`.
+     * The `Models/Note*.php` files, `Models/Extraction.php` and `Models/Realm.php` only define relations to notes.
      */
     public const WRITE_PATHS = [
         'Notes/NoteCapture.php',
@@ -26,6 +27,7 @@ class NoteQueryAudit
         'Graph/NoteGraphWriter.php',
         'Graph/GraphWriter.php',
         'Graph/GraphRebuilder.php',
+        'Imports/Word/WordImportUndo.php',
         'Retrieval/NoteSearch.php',
         'Eval/EvalFixtureLoader.php',
         'Eval/EvalRunner.php',
@@ -33,6 +35,8 @@ class NoteQueryAudit
         'Models/Note.php',
         'Models/NoteEmbedding.php',
         'Models/NoteFact.php',
+        'Models/Extraction.php',
+        'Models/Realm.php',
     ];
 
     private const PATTERN = '/\bNote::|\bNoteEmbedding::|\bnew\s+(Note|NoteEmbedding)\b|NoteChunk|:Note\b|[\'"`]notes[\'"`](?!\s*=>)|note_embeddings|\bfrom\s+notes\b|\bjoin\s+notes\b/i';

@@ -1,8 +1,10 @@
 <?php
 
+use App\Graph\OntologyAdditions;
+
 $entities = ['Person', 'Work', 'Artist', 'Activity', 'Collection', 'Place', 'Event', 'Organization', 'Genre'];
 
-return [
+return OntologyAdditions::merge([
     'labels' => [
         'Person' => ['naming_property' => 'name', 'properties' => ['name', 'aliases', 'birth_year']],
         'Work' => ['naming_property' => 'title', 'properties' => ['title', 'aliases', 'kind', 'year', 'external_ids']],
@@ -47,4 +49,4 @@ return [
         'SAW' => 'WATCHED',
         'MARRIED_TO' => 'PARTNER_OF',
     ],
-];
+], __DIR__.'/ontology-additions.json');

@@ -9,6 +9,7 @@ use App\Http\Controllers\Account\WebAuthnCredentialController;
 use App\Http\Controllers\Admin\GraphConsoleController;
 use App\Http\Controllers\Admin\InvitationController as AdminInvitationController;
 use App\Http\Controllers\Admin\MemberController;
+use App\Http\Controllers\Admin\OntologyController;
 use App\Http\Controllers\Admin\RealmController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AskController;
@@ -34,6 +35,7 @@ use App\Http\Controllers\Imports\ImportProgressController;
 use App\Http\Controllers\Imports\ImportProposalController;
 use App\Http\Controllers\Imports\ImportReviewController;
 use App\Http\Controllers\Imports\ImportUndoController;
+use App\Http\Controllers\Imports\WordImportController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\Notes\NoteController;
 use App\Http\Controllers\Notes\NoteListController;
@@ -41,6 +43,9 @@ use App\Http\Controllers\Notes\NoteShowController;
 use App\Http\Controllers\Pwa\ManifestController;
 use App\Http\Controllers\Pwa\ServiceWorkerController;
 use App\Http\Controllers\RealmSwitchController;
+use App\Http\Controllers\Review\ExtractionController;
+use App\Http\Controllers\Review\ItemDecisionController;
+use App\Http\Controllers\Review\ReviewController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'show'])->name('home');
@@ -80,6 +85,11 @@ Route::middleware('auth')->prefix('graph')->name('graph.')->group(function () {
 Route::middleware('auth')->prefix('imports')->name('imports.')->group(function () {
     Route::get('/', [ImportController::class, 'index'])->name('index');
     Route::post('/', [ImportController::class, 'store'])->name('store');
+    Route::get('/word', [WordImportController::class, 'index'])->name('word.index');
+    Route::post('/word', [WordImportController::class, 'store'])->name('word.store');
+    Route::get('/word/{batch}', [WordImportController::class, 'show'])->whereNumber('batch')->name('word.show');
+    Route::get('/word/{batch}/undo', [WordImportController::class, 'confirmUndo'])->whereNumber('batch')->name('word.undo.confirm');
+    Route::delete('/word/{batch}/undo', [WordImportController::class, 'destroy'])->whereNumber('batch')->name('word.undo.destroy');
     Route::get('/{batch}', [ImportBatchController::class, 'show'])->whereNumber('batch')->name('show');
     Route::post('/{batch}/proposals', [ImportProposalController::class, 'store'])->whereNumber('batch')->name('proposals.store');
     Route::get('/{batch}/progress', [ImportProgressController::class, 'show'])->whereNumber('batch')->name('progress');
@@ -90,6 +100,17 @@ Route::middleware('auth')->prefix('imports')->name('imports.')->group(function (
     Route::delete('/{batch}/undo', [ImportUndoController::class, 'destroy'])->whereNumber('batch')->name('undo.destroy');
     Route::post('/{batch}/presets', [ImportPresetController::class, 'store'])->whereNumber('batch')->name('presets.store');
     Route::post('/{batch}/preset', [ImportPresetController::class, 'apply'])->whereNumber('batch')->name('presets.apply');
+});
+
+Route::middleware('auth')->prefix('review')->name('review.')->group(function () {
+    Route::get('/', [ReviewController::class, 'index'])->name('index');
+    Route::get('/{extraction}', [ExtractionController::class, 'show'])->whereNumber('extraction')->name('show');
+    Route::post('/{extraction}/approve-all', [ExtractionController::class, 'approveAll'])->whereNumber('extraction')->name('approve-all');
+    Route::post('/{extraction}/items/{item}/approve', [ItemDecisionController::class, 'approve'])->whereNumber(['extraction', 'item'])->scopeBindings()->name('items.approve');
+    Route::post('/{extraction}/items/{item}/edit', [ItemDecisionController::class, 'edit'])->whereNumber(['extraction', 'item'])->scopeBindings()->name('items.edit');
+    Route::post('/{extraction}/items/{item}/link', [ItemDecisionController::class, 'link'])->whereNumber(['extraction', 'item'])->scopeBindings()->name('items.link');
+    Route::post('/{extraction}/items/{item}/reject', [ItemDecisionController::class, 'reject'])->whereNumber(['extraction', 'item'])->scopeBindings()->name('items.reject');
+    Route::post('/{extraction}/requeue', [ReviewController::class, 'requeue'])->whereNumber('extraction')->name('requeue');
 });
 
 Route::post('/realm', [RealmSwitchController::class, 'store'])->middleware('auth')->name('realm.switch');
@@ -104,6 +125,12 @@ Route::middleware('auth')->prefix('admin/realms')->name('admin.realms.')->group(
 Route::middleware('auth')->prefix('admin/graph')->name('admin.graph.')->group(function () {
     Route::get('/', [GraphConsoleController::class, 'show'])->name('show');
     Route::post('/', [GraphConsoleController::class, 'run'])->name('run');
+});
+
+Route::middleware('auth')->prefix('admin/ontology')->name('admin.ontology.')->group(function () {
+    Route::get('/', [OntologyController::class, 'index'])->name('index');
+    Route::post('/{proposal}/approve', [OntologyController::class, 'approve'])->whereNumber('proposal')->name('approve');
+    Route::post('/{proposal}/reject', [OntologyController::class, 'reject'])->whereNumber('proposal')->name('reject');
 });
 
 Route::middleware('auth')->prefix('admin/users')->name('admin.users.')->group(function () {

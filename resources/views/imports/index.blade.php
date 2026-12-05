@@ -14,6 +14,8 @@
             <p class="capture__notice" role="status">{{ session('status') }}</p>
         @endif
 
+        <p class="shell__lede"><a href="{{ route('imports.word.index') }}">{{ __('Word imports') }}</a></p>
+
         @if ($mayWrite)
             @if ($pending)
                 @include('imports._sheet')

@@ -51,6 +51,26 @@ return [
         'chat_context_size' => (int) env('OLLAMA_CHAT_CONTEXT_SIZE', 8192),
     ],
 
+    'extraction' => [
+        'timeout' => 2 * (int) env('OLLAMA_TIMEOUT', 120) + 30,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Word import
+    |--------------------------------------------------------------------------
+    |
+    | Chunks longer than max_chars are split on paragraph, then sentence
+    | boundaries. Changing max_chars re-chunks documents, so the row hashes of
+    | an already imported document no longer match: importing it again adds
+    | new notes. Undo the old batch first.
+    |
+    */
+
+    'word_import' => [
+        'max_chars' => (int) env('WORD_IMPORT_MAX_CHARS', 2000),
+    ],
+
     'retrieval' => [
         'top_k' => 5,
         'min_similarity' => 0.5,

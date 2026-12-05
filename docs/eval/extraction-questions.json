@@ -1,0 +1,42 @@
+[
+    {
+        "id": "x1",
+        "type": "fuzzy_recall",
+        "question": "Where was that Thai place with the eggplant curry?",
+        "expected_answer": "The Thai place near the station, where I had the green curry with tiny eggplants in March 2024.",
+        "expected_note_ids": ["0e7a1000-0000-4000-8000-000000000101"],
+        "expected_facts": [
+            {"subject": {"label": "Person", "name": "Me"}, "type": "LIKES", "object": {"label": "Place", "name": "Thai place near the station"}, "valid_from": "2024-03"}
+        ]
+    },
+    {
+        "id": "x2",
+        "type": "fuzzy_recall",
+        "question": "Who wrote that strange book about the house with the statues?",
+        "expected_answer": "Susanna Clarke wrote Piranesi.",
+        "expected_note_ids": ["0e7a1000-0000-4000-8000-000000000102"],
+        "expected_facts": [
+            {"subject": {"label": "Person", "name": "Susanna Clarke"}, "type": "MADE", "object": {"label": "Work", "name": "Piranesi"}, "valid_from": null}
+        ]
+    },
+    {
+        "id": "x3",
+        "type": "temporal",
+        "question": "When did I start working at Lantern Labs?",
+        "expected_answer": "In September 2021.",
+        "expected_note_ids": ["0e7a1000-0000-4000-8000-000000000103"],
+        "expected_facts": [
+            {"subject": {"label": "Person", "name": "Me"}, "type": "WORKS_AT", "object": {"label": "Organization", "name": "Lantern Labs"}, "valid_from": "2021-09"}
+        ]
+    },
+    {
+        "id": "x4",
+        "type": "temporal",
+        "question": "Since when do I live in Ghent?",
+        "expected_answer": "Since June 2023.",
+        "expected_note_ids": ["0e7a1000-0000-4000-8000-000000000104"],
+        "expected_facts": [
+            {"subject": {"label": "Person", "name": "Me"}, "type": "LIVES_IN", "object": {"label": "Place", "name": "Ghent"}, "valid_from": "2023-06"}
+        ]
+    }
+]

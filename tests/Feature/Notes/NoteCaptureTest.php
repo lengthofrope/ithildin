@@ -163,3 +163,63 @@ it('stores the given origin and defaults to capture', function () {
 
     expect($manual->origin)->toBe(NoteOrigin::Manual)->and($plain->origin)->toBe(NoteOrigin::Capture);
 });
+
+it('stores the import origin, batch id and metadata of an imported note', function () {
+    [$user, $realm] = memberWithRealm();
+    $batch = App\Models\ImportBatch::factory()->create(['realm_id' => $realm->id]);
+
+    $note = app(NoteCapture::class)->capture(
+        $user,
+        $realm,
+        'A paragraph from the Word file.',
+        origin: NoteOrigin::Import,
+        importBatchId: $batch->id,
+        metadata: ['section' => 'Intro', 'page' => 2],
+    )->note->fresh();
+
+    expect($note->origin)->toBe(NoteOrigin::Import)
+        ->and($note->import_batch_id)->toBe($batch->id)
+        ->and($note->metadata)->toBe(['section' => 'Intro', 'page' => 2]);
+});
+
+it('leaves the import batch id and metadata empty for a plain capture', function () {
+    [$user, $realm] = memberWithRealm();
+
+    $note = app(NoteCapture::class)->capture($user, $realm, 'Plain note.')->note->fresh();
+
+    expect($note->import_batch_id)->toBeNull()->and($note->metadata)->toBeNull();
+});
+
+it('refuses an import batch of another realm and stores no note', function () {
+    [$user, $realm] = memberWithRealm();
+    $foreign = App\Models\ImportBatch::factory()->create();
+
+    expect(fn () => app(NoteCapture::class)->capture(
+        $user,
+        $realm,
+        'A paragraph from the Word file.',
+        origin: NoteOrigin::Import,
+        importBatchId: $foreign->id,
+    ))->toThrow(InvalidArgumentException::class);
+
+    expect(Note::query()->count())->toBe(0);
+});
+
+it('refuses an import note without a batch id', function () {
+    [$user, $realm] = memberWithRealm();
+
+    app(NoteCapture::class)->capture($user, $realm, 'Imported text.', origin: NoteOrigin::Import);
+})->throws(InvalidArgumentException::class);
+
+it('refuses a batch id on a note that is not an import note', function (NoteOrigin $origin) {
+    [$user, $realm] = memberWithRealm();
+    $batch = App\Models\ImportBatch::factory()->create(['realm_id' => $realm->id]);
+
+    app(NoteCapture::class)->capture($user, $realm, 'Plain text.', origin: $origin, importBatchId: $batch->id);
+})->with([NoteOrigin::Capture, NoteOrigin::Manual])->throws(InvalidArgumentException::class);
+
+it('checks the origin and batch pair before the write right', function () {
+    [$user] = memberWithRealm();
+
+    app(NoteCapture::class)->capture($user, Realm::factory()->create(), 'Imported text.', origin: NoteOrigin::Import);
+})->throws(InvalidArgumentException::class);

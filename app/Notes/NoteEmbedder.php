@@ -6,6 +6,7 @@ use App\Graph\NoteGraphWriter;
 use App\ModelProviders\ModelClientFactory;
 use App\Models\Note;
 use App\Models\NoteEmbedding;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -22,10 +23,16 @@ class NoteEmbedder
     }
 
     /**
-     * Embed the note and mark it embedded; a failing model call propagates and changes nothing.
+     * Embed the note and mark it embedded; a failing model call propagates and changes nothing, and a withdrawn note is left alone.
+     *
+     * The model call runs outside any lock. The graph write and the status record then run in one transaction that first re-reads the note with a share lock and only a note that is not withdrawn; `WordImportUndo::undo()` withdraws in its own transaction before it deletes the graph nodes, so an embed that commits first is cleaned up by the undo and an embed that comes after finds the note withdrawn and writes nothing.
      */
     public function embed(Note $note): void
     {
+        if ($note->withdrawn_at !== null) {
+            return;
+        }
+
         $client = $this->models->embeddings($note->realm);
         $chunks = (new Chunker((int) config('ithildin.chunking.size'), (int) config('ithildin.chunking.overlap')))->chunk($note->text);
 
@@ -34,19 +41,25 @@ class NoteEmbedder
             $chunks,
         ));
 
-        $this->graph->write($note, array_map(
-            fn (array $chunk, array $vector): array => [...$chunk, 'embedding' => $vector],
-            $chunks,
-            $vectors,
-        ), $client->model()->id);
+        DB::transaction(function () use ($note, $chunks, $vectors, $client): void {
+            if (Note::query()->whereKey($note->id)->whereNull('withdrawn_at')->sharedLock()->value('id') === null) {
+                return;
+            }
 
-        $this->record($note, [
-            'status' => EmbeddingStatus::Embedded,
-            'provider_model_id' => $client->model()->id,
-            'error' => null,
-            'attempts' => 0,
-            'embedded_at' => now(),
-        ]);
+            $this->graph->write($note, array_map(
+                fn (array $chunk, array $vector): array => [...$chunk, 'embedding' => $vector],
+                $chunks,
+                $vectors,
+            ), $client->model()->id);
+
+            $this->record($note, [
+                'status' => EmbeddingStatus::Embedded,
+                'provider_model_id' => $client->model()->id,
+                'error' => null,
+                'attempts' => 0,
+                'embedded_at' => now(),
+            ]);
+        });
     }
 
     /**
