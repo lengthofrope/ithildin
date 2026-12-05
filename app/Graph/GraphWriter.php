@@ -5,6 +5,7 @@ namespace App\Graph;
 use App\Imports\NameNormaliser;
 use DateTimeInterface;
 use Laudis\Neo4j\Contracts\TransactionInterface;
+use Laudis\Neo4j\Types\CypherList;
 use Throwable;
 
 /**
@@ -242,7 +243,10 @@ class GraphWriter
 
         $parameters = ['survivor' => $merge->survivorId, 'removed' => $merge->removedId, 'realmId' => $merge->realmId];
         $fill = array_diff_key($nodes[$merge->removedId]['properties'], $nodes[$merge->survivorId]['properties'], array_flip(['id', 'realm_id', 'created_by_batch']));
-        $tx->run('MATCH (a {id: $survivor, realm_id: $realmId}) SET a += $fill', [...$parameters, 'fill' => array_map(fn (mixed $value) => is_object($value) && method_exists($value, 'toArray') ? $value->toArray() : $value, $fill)]);
+
+        if ($fill !== []) {
+            $tx->run('MATCH (a {id: $survivor, realm_id: $realmId}) SET a += $fill', [...$parameters, 'fill' => array_map(fn (mixed $value) => $value instanceof CypherList ? $value->toArray() : $value, $fill)]);
+        }
 
         $tx->run(
             <<<'CYPHER'

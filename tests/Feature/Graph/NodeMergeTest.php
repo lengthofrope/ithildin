@@ -210,3 +210,11 @@ it('gives the same graph after a rebuild, also for a fact written after the merg
         ->and(implode("\n", $before['edges']))->toContain("LISTENS_TO|{$this->jan}|{$genre}|")->not->toContain($this->jantje.'|')
         ->and(implode("\n", $before['nodes']))->toContain("Person|{$this->jan}|Jan|dad,Jantje,Jan de Vries|1950")->not->toContain("|{$this->jantje}|");
 });
+
+it('merges a node that has no property the survivor lacks', function () {
+    $jansen = app(ManualEntry::class)->addPerson($this->admin, $this->realm, 'Jan Jansen')->payload['nodes'][0]['id'];
+
+    app(NodeMerge::class)->merge($this->admin, $this->realm, $this->jantje, $jansen);
+
+    expect($this->graph()->run('MATCH (n {id: $id}) RETURN count(n) AS c', ['id' => $jansen])->first()->get('c'))->toBe(0);
+});
