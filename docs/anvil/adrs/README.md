@@ -33,6 +33,7 @@ This directory contains ADRs for the project. Each ADR captures a significant ar
 | [ADR-025](ADR-025-record-labels-as-organizations-with-released.md) | data | Record labels as Organization with external ids and RELEASED | PLAN-009 Phase 1 | Accepted | 2026-12-05 |
 | [ADR-026](ADR-026-enrichment-edges-visible-through-the-enriched-entity.md) | security | Enrichment edges visible through the enriched entity | PLAN-009 Phase 3 | Accepted | 2026-12-05 |
 | [ADR-027](ADR-027-interest-clusters-in-plain-cypher-without-gds.md) | data | Interest clusters in plain Cypher without GDS | PLAN-009 Phase 14 | Accepted | 2026-12-05 |
+| [ADR-028](ADR-028-id-only-gateway-and-stored-enrichment-results.md) | data | Id-only gateway per source and stored enrichment results replayed by the rebuild | PLAN-009 Phase 9 | Accepted | 2026-12-05 |
 
 ## Tags
 
