@@ -90,8 +90,13 @@ class AnthropicDriver implements ChatDriver, ToolChatDriver
             ...$this->conversation($model, $messages),
             ...($tools === [] ? [] : ['tools' => array_map($this->tool(...), $tools)]),
         ]);
+        $calls = $this->toolCalls($body);
 
-        return new ToolChatReply($this->text($body), $this->toolCalls($body));
+        if ($calls !== [] && ($body['stop_reason'] ?? null) === 'max_tokens') {
+            throw new ModelResponseInvalid(sprintf('Anthropic cut a tool call off at the token limit of %d.', self::MAX_TOKENS));
+        }
+
+        return new ToolChatReply($this->text($body), $calls);
     }
 
     /**

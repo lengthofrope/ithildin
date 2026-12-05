@@ -149,6 +149,18 @@ it('refuses a structured reply cut off at the token limit', function () {
     $this->driver->chat($this->model, [['role' => 'user', 'content' => 'Hi']], ['type' => 'object']);
 })->throws(ModelResponseInvalid::class, 'token limit');
 
+it('refuses a tool chat reply whose tool call was cut off at the token limit', function () {
+    Http::fake(['*' => Http::response([
+        'id' => 'msg_1',
+        'type' => 'message',
+        'role' => 'assistant',
+        'content' => [['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'find_entity', 'input' => []]],
+        'stop_reason' => 'max_tokens',
+    ])]);
+
+    $this->driver->chatWithTools($this->model, [ChatMessage::user('Anna?')], [anthropicFindEntityTool()]);
+})->throws(ModelResponseInvalid::class, 'token limit');
+
 it('sends the tools as name, description and input schema and parses tool_use blocks', function () {
     Http::fake(['*' => messagesReply([
         ['type' => 'text', 'text' => 'Let me look.'],
