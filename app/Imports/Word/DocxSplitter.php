@@ -2,6 +2,7 @@
 
 namespace App\Imports\Word;
 
+use Illuminate\Container\Attributes\Config;
 use PhpOffice\PhpWord\Element\AbstractElement;
 use PhpOffice\PhpWord\Element\Title;
 use PhpOffice\PhpWord\IOFactory;
@@ -15,7 +16,7 @@ class DocxSplitter
     /**
      * @param int $maxChars the longest chunk that may be returned, in characters
      */
-    public function __construct(private readonly int $maxChars)
+    public function __construct(#[Config('ithildin.word_import.max_chars')] private readonly int $maxChars)
     {
     }
 
