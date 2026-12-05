@@ -57,6 +57,23 @@ class RealmLinker
     }
 
     /**
+     * Queue the SAME_AS proposals of an active link again, so nodes created after linking get proposed; decided pairs stay skipped.
+     *
+     * @throws AuthorizationException when the actor is not a global admin
+     * @throws RealmLinkRefused when the link is no longer active
+     */
+    public function propose(User $actor, RealmLink $link): void
+    {
+        $this->authorize($actor);
+
+        if (! $link->refresh()->isActive()) {
+            throw new RealmLinkRefused("Realm link {$link->id} is no longer active.");
+        }
+
+        ProposeSameAs::dispatch($link->id);
+    }
+
+    /**
      * Unlink the realms: mark the link unlinked and record the unlink amendment that closes every SAME_AS of the link, all or nothing; its open proposals can no longer be decided.
      *
      * @throws AuthorizationException when the actor is not a global admin
