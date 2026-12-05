@@ -363,6 +363,7 @@ The write path, the permission filter and the amendments are data-integrity and 
 | 29 | 3 | Test infra | neo4j-test is shared between lanes; Neo4j-backed tests fail intermittently while other lanes run, passing on rerun | note for the orchestrator; `make test-js` recreates shared containers, vitest was run with `docker compose --profile test run --rm --no-deps test npx vitest run` | detail | Builder | |
 | 30 | 2 | Phase check of Phase 2 | Two fix specs: member name on People and facts, createAndLinkPerson docblock and relink test | Spec 6 asks for the member name; the docblock contradicted the behaviour; rejected: leave as is | detail | Oracle | |
 | 31 | 3 | Phase check of Phase 3 | Three fix specs: pickers on added rows, half-filled rows survive the redirect with their errors, clear the pick on a kind change | PRD-006 #19-#21 are not met on added rows and on error redirects; rejected: leave for a later plan | detail | Oracle | |
+| 32 | 4 | EntityMatcher needs a user for the filter; may the lane edit its callers in ImportProposer and ExtractionReview (outside Phase 4) | `match(User, Realm, label, name, externalIds)` through PermissionFilter with validity now, cache key user, realm, label; the lane edits both callers (uploader, reviewer) and EntityMatcherTest, with cases for an invisible and a closed node | Every read goes through the one filter; rejected: optional user with an unfiltered fallback (permission leak window), signature only (lane cannot run) | scope | Oracle | |
 
 ## Amendment Log
 
