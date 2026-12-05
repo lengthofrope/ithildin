@@ -349,6 +349,7 @@ The write path, the permission filter and the amendments are data-integrity and 
 | 20 | 1 | Edge lookup for a closure | `MATCH ()-[r]->() WHERE r.id = $id`, untyped | the amendment knows only the edge id; the typed range indexes do not serve an untyped match, which is fine at personal-graph size. A later phase could store the type in the amendment payload if that becomes slow | detail | Builder | |
 | 21 | 1 | Actor authorisation in `close` | not checked; `close` records the actor | callers (review, merge, corrections in later phases) authorise; Phase 1 has no caller with a user-facing route | detail | Builder | |
 | 22 | 1 | NoteQueryAudit flags the new amendment files after the Phase 1 merge | Fix spec at the end of Phase 1 | The full suite must be green before the next merge; rejected: skip the audit test | detail | Oracle | |
+| 23 | 3 | May the builder make ImportRowWrites::forRow() honour the proposal's create_only flag (file outside Phase 3) | Yes: one line on the default NodeWrite (`createOnly: $node['create_only'] ?? false`) plus FixedNodeByIdTest cases for a renamed node and a rebuild after the creating batch is undone | Without it the flag is dead and a rebuild overwrites a renamed node with the stale snapshot (ADR-014); rejected: accept the overwrite | scope | Oracle | |
 
 ## Amendment Log
 
