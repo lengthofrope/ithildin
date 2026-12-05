@@ -1,4 +1,4 @@
-type Progress = { status: string; processed_rows: number; total_rows: number };
+type Progress = { status: string; processed_rows: number; total_rows: number; proposal_run?: number };
 
 /**
  * Polls the progress URL of an import batch and shows its processed and total rows until the batch leaves proposing and writing, then reloads the page.
@@ -8,10 +8,11 @@ export class ImportProgress {
     private static readonly MESSAGE = ':processed of :total rows';
 
     private readonly initialStatus: string;
+    private readonly initialRun: string;
     private readonly awaitingStart: boolean;
 
     /**
-     * @param root The element carrying `data-url`, `data-status`, an optional `data-queued` and an optional translated `data-message-progress` with `:processed` and `:total`; it holds a `[data-import-progress-text]` element.
+     * @param root The element carrying `data-url`, `data-status`, `data-run`, an optional `data-queued` and an optional translated `data-message-progress` with `:processed` and `:total`; it holds a `[data-import-progress-text]` element.
      * @param fetcher The fetch function.
      * @param win The window, for timers and the reload.
      * @param intervalMs The time between two polls.
@@ -23,6 +24,7 @@ export class ImportProgress {
         private readonly intervalMs = 2000,
     ) {
         this.initialStatus = root.dataset.status ?? '';
+        this.initialRun = root.dataset.run ?? '';
         this.awaitingStart = root.dataset.queued !== undefined;
     }
 
@@ -64,7 +66,7 @@ export class ImportProgress {
 
         this.show(progress);
 
-        if (this.isRunning(progress.status)) {
+        if (this.isRunning(progress)) {
             this.schedule();
         } else {
             this.win.location.reload();
@@ -72,10 +74,12 @@ export class ImportProgress {
     }
 
     /**
-     * Whether the page should keep polling: the batch runs, or its queued job has not started yet.
+     * Whether the page should keep polling: the batch runs, or its queued job has not started yet, which is when the status and the proposal run are still those of the page.
      */
-    private isRunning(status: string): boolean {
-        return ImportProgress.RUNNING.includes(status) || (this.awaitingStart && status === this.initialStatus);
+    private isRunning(progress: Progress): boolean {
+        const unchanged = progress.status === this.initialStatus && String(progress.proposal_run ?? this.initialRun) === this.initialRun;
+
+        return ImportProgress.RUNNING.includes(progress.status) || (this.awaitingStart && unchanged);
     }
 
     /**

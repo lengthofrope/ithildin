@@ -4,7 +4,7 @@ import { ImportProgress } from '../../../resources/ts/imports/ImportProgress';
 describe('ImportProgress', () => {
     let root: HTMLElement;
     let reload: ReturnType<typeof vi.fn>;
-    let responses: Array<{ status: string; processed_rows: number; total_rows: number } | Error>;
+    let responses: Array<{ status: string; processed_rows: number; total_rows: number; proposal_run?: number } | Error>;
     let fetcher: ReturnType<typeof vi.fn>;
 
     const bind = (): void => {
@@ -98,6 +98,31 @@ describe('ImportProgress', () => {
 
         await vi.advanceTimersByTimeAsync(2000);
         expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('reloads when a queued job already finished a new run with the same status', async () => {
+        root.dataset.status = 'review';
+        root.dataset.run = '1';
+        root.dataset.queued = '';
+        responses.push({ status: 'review', processed_rows: 4, total_rows: 4, proposal_run: 2 });
+        bind();
+
+        await vi.advanceTimersByTimeAsync(1000);
+
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps polling while the status and the run are those of the page', async () => {
+        root.dataset.status = 'review';
+        root.dataset.run = '1';
+        root.dataset.queued = '';
+        responses.push({ status: 'review', processed_rows: 0, total_rows: 4, proposal_run: 1 }, { status: 'review', processed_rows: 0, total_rows: 4, proposal_run: 1 });
+        bind();
+
+        await vi.advanceTimersByTimeAsync(2000);
+
+        expect(fetcher).toHaveBeenCalledTimes(2);
+        expect(reload).not.toHaveBeenCalled();
     });
 
     it('uses the translated progress message from the root when present', async () => {
