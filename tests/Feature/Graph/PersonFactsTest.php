@@ -121,3 +121,13 @@ it('leaves out a self-loop left by merging two people who shared a closed edge',
     expect($this->graph()->run('MATCH (n {id: $id})-[r:PARENT_OF]->(n) RETURN count(r) AS c', ['id' => $eva])->first()->get('c'))->toBe(1)
         ->and($page['facts'])->toBe([]);
 });
+
+it('shows the title of a Work at the other end of a fact', function () {
+    $this->entry->addFact($this->author, $this->realm, $this->bas, 'OWNS', ['label' => 'Work', 'name' => 'Kind of Blue']);
+
+    $facts = app(PersonFacts::class)->for($this->author, $this->realm, $this->bas, Validity::now())['facts'];
+    $owned = collect($facts)->firstWhere('type', 'OWNS');
+
+    expect($owned['other_name'])->toBe('Kind of Blue')
+        ->and($owned['other_label'])->toBe('Work');
+});
