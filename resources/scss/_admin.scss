@@ -235,3 +235,99 @@
         gap: var(--space-2);
     }
 }
+
+.admin-models {
+    &__tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+    }
+
+    &__tab {
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-lg);
+        background: var(--surface-card);
+        color: var(--text-secondary);
+        text-decoration: none;
+
+        &[aria-current='page'] {
+            color: var(--text-strong);
+            font-weight: 600;
+        }
+    }
+
+    &__card {
+        display: grid;
+        gap: var(--space-2);
+        padding: var(--space-4);
+        border: 0.0625rem solid var(--border-default);
+        border-radius: var(--radius-2xl);
+        background: var(--surface-card);
+    }
+
+    &__form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+    }
+
+    &__leaves {
+        overflow-wrap: anywhere;
+    }
+
+    &__switch progress {
+        width: 100%;
+    }
+
+    &__table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.9375rem;
+
+        th,
+        td {
+            padding: var(--space-2) var(--space-3);
+            border-bottom: 0.0625rem solid var(--border-default);
+            text-align: left;
+            vertical-align: top;
+            overflow-wrap: anywhere;
+        }
+
+        th {
+            font-size: 0.75rem;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+        }
+    }
+
+    &__failed td {
+        color: var(--text-strong);
+        font-weight: 600;
+    }
+
+    @media (max-width: 47.9375rem) {
+        &__table,
+        &__table tbody {
+            display: block;
+        }
+
+        &__table thead {
+            display: none;
+        }
+
+        &__table tr {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: var(--space-1) var(--space-3);
+            padding: var(--space-3) 0;
+            border-bottom: 0.0625rem solid var(--border-default);
+        }
+
+        &__table td {
+            padding: 0;
+            border: 0;
+        }
+    }
+}
