@@ -69,7 +69,7 @@ class AgentLoop
             $messages[] = ChatMessage::assistant($reply->content, $reply->toolCalls);
             $usable = false;
 
-            foreach ($reply->toolCalls as $call) {
+            foreach ($this->answerLast($reply->toolCalls) as $call) {
                 if ($call->name === AgentPrompt::ANSWER_TOOL) {
                     $invalid = $this->invalidAnswer($call);
 
@@ -133,6 +133,22 @@ class AgentLoop
         } catch (ModelCallFailed $failure) {
             throw new AgentStopped(FallbackReason::ModelFailed, $log->entries(), $failure);
         }
+    }
+
+    /**
+     * The tool calls of a reply with the answer calls moved behind the data calls, so the answer can cite what those data calls return.
+     *
+     * @param list<ToolCall> $calls
+     * @return list<ToolCall>
+     */
+    private function answerLast(array $calls): array
+    {
+        $isAnswer = fn (ToolCall $call): bool => $call->name === AgentPrompt::ANSWER_TOOL;
+
+        return [
+            ...array_values(array_filter($calls, fn (ToolCall $call): bool => ! $isAnswer($call))),
+            ...array_values(array_filter($calls, $isAnswer)),
+        ];
     }
 
     /**

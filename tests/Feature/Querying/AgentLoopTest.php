@@ -240,6 +240,20 @@ it('sends no empty assistant message after an empty reply without tool calls', f
         ->and([$last[1]->role, $last[1]->content])->toBe([ChatMessage::USER, AgentPrompt::CORRECTION]);
 });
 
+it('runs the data tools of a reply before its answer call so their items can be cited', function () {
+    agentScene();
+    $this->fakeModels()->replyWithToolCalls(
+        agentCall('answer', ['answer' => 'Portishead.', 'cited_node_ids' => ['a-ph']]),
+        agentCall('find_entity', ['name' => 'Portishead']),
+    );
+
+    $answer = agentAsk('Who is Portishead?');
+
+    expect($answer->mode)->toBe(QueryAnswer::MODE_AGENT)
+        ->and(array_map(fn (Citation $citation): string => $citation->id, $answer->citations))->toBe(['a-ph'])
+        ->and(array_column($answer->toolLog, 'name'))->toBe(['find_entity']);
+});
+
 it('ends in the fallback with reason malformed after two malformed steps in a row', function (array $replies) {
     foreach ($replies as $reply) {
         $reply instanceof ToolCall ? $this->fakeModels()->replyWithToolCalls($reply) : $this->fakeModels()->replyWith($reply);
