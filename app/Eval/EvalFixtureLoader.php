@@ -13,6 +13,7 @@ use App\Models\Realm;
 use App\Models\RealmMembership;
 use App\Models\User;
 use App\Notes\NoteOrigin;
+use App\Realms\MemberAdministration;
 use App\Realms\MembershipManager;
 use App\Realms\RealmManager;
 use App\Realms\RealmRole;
@@ -44,6 +45,7 @@ class EvalFixtureLoader
      * @param  ModelClientFactory  $models  checks that an extraction model is available
      * @param  Extractor  $extractor  proposes the facts of a fixture note
      * @param  ExtractionReview  $review  approves the proposals
+     * @param  MemberAdministration  $administration  links the owner to their person node
      */
     public function __construct(
         private readonly RealmManager $realms,
@@ -52,6 +54,7 @@ class EvalFixtureLoader
         private readonly ModelClientFactory $models,
         private readonly Extractor $extractor,
         private readonly ExtractionReview $review,
+        private readonly MemberAdministration $administration,
     ) {}
 
     /**
@@ -142,6 +145,8 @@ class EvalFixtureLoader
         $fixtures = $this->fixtures($path);
         $this->models->chat(ModelRole::Extraction, $realm);
 
+        $this->linkOwner($owner, $realm);
+
         $notes = DB::transaction(fn (): array => $this->insertNotes($owner, $realm, $fixtures));
         $approved = 0;
 
@@ -163,6 +168,26 @@ class EvalFixtureLoader
         }
 
         return $approved;
+    }
+
+    /**
+     * Link the owner's membership to the person "Me" so that "I", "dad" and "my sister" resolve during extraction; a membership that is already linked keeps its link, and the person is entered by hand when the realm has none.
+     *
+     * @throws AuthorizationException when the owner is not a global admin
+     */
+    public function linkOwner(User $owner, Realm $realm): void
+    {
+        if (! $owner->is_global_admin) {
+            throw new AuthorizationException('Only a global admin can load the eval fixture.');
+        }
+
+        $membership = RealmMembership::where('realm_id', $realm->id)->where('user_id', $owner->id)->firstOrFail();
+
+        if ($membership->person_node_id !== null) {
+            return;
+        }
+
+        $this->administration->linkPerson($owner, $membership, $this->graph->ownerPersonId($owner, $realm));
     }
 
     /**

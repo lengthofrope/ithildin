@@ -3,7 +3,7 @@
         "nodes": [
             {
                 "key": "me",
-                "id": null,
+                "id": "@Me",
                 "label": "Person",
                 "properties": {
                     "name": "Me"
@@ -63,7 +63,7 @@
         "nodes": [
             {
                 "key": "me",
-                "id": null,
+                "id": "@Me",
                 "label": "Person",
                 "properties": {
                     "name": "Me"
@@ -93,7 +93,7 @@
         "nodes": [
             {
                 "key": "me",
-                "id": null,
+                "id": "@Me",
                 "label": "Person",
                 "properties": {
                     "name": "Me"
@@ -114,6 +114,126 @@
                 "type": "LIVES_IN",
                 "to": "ghent",
                 "valid_from": "2023-06",
+                "confidence": 0.9
+            }
+        ],
+        "new_types": []
+    },
+    "0e7a1000-0000-4000-8000-000000000105": {
+        "nodes": [
+            {
+                "key": "jan",
+                "id": "@Jan",
+                "label": "Person",
+                "properties": {
+                    "name": "Jan"
+                }
+            },
+            {
+                "key": "jazz",
+                "id": "@Jazz",
+                "label": "Genre",
+                "properties": {
+                    "name": "Jazz"
+                }
+            }
+        ],
+        "edges": [
+            {
+                "from": "jan",
+                "type": "LIKES",
+                "to": "jazz",
+                "valid_from": null,
+                "confidence": 0.9
+            }
+        ],
+        "new_types": []
+    },
+    "0e7a1000-0000-4000-8000-000000000106": {
+        "nodes": [
+            {
+                "key": "me",
+                "id": "@Me",
+                "label": "Person",
+                "properties": {
+                    "name": "Me"
+                }
+            },
+            {
+                "key": "utrecht",
+                "id": null,
+                "label": "Place",
+                "properties": {
+                    "name": "Utrecht"
+                }
+            }
+        ],
+        "edges": [
+            {
+                "from": "me",
+                "type": "LIVES_IN",
+                "to": "utrecht",
+                "valid_from": "2019-08",
+                "confidence": 0.9
+            }
+        ],
+        "new_types": []
+    },
+    "0e7a1000-0000-4000-8000-000000000107": {
+        "nodes": [
+            {
+                "key": "me",
+                "id": "@Me",
+                "label": "Person",
+                "properties": {
+                    "name": "Me"
+                }
+            },
+            {
+                "key": "antwerp",
+                "id": null,
+                "label": "Place",
+                "properties": {
+                    "name": "Antwerp"
+                }
+            }
+        ],
+        "edges": [
+            {
+                "from": "me",
+                "type": "LIVES_IN",
+                "to": "antwerp",
+                "valid_from": "2021-01",
+                "confidence": 0.9
+            }
+        ],
+        "new_types": []
+    },
+    "0e7a1000-0000-4000-8000-000000000108": {
+        "nodes": [
+            {
+                "key": "ilse",
+                "id": "@Ilse",
+                "label": "Person",
+                "properties": {
+                    "name": "Ilse"
+                }
+            },
+            {
+                "key": "bonobo",
+                "id": "@Bonobo",
+                "label": "Artist",
+                "properties": {
+                    "name": "Bonobo"
+                }
+            }
+        ],
+        "edges": [
+            {
+                "from": "ilse",
+                "type": "LIKES",
+                "to": "bonobo",
+                "valid_from": null,
                 "confidence": 0.9
             }
         ],
