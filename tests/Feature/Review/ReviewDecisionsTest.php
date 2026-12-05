@@ -150,3 +150,25 @@ it('refuses a property the new label still disallows next to the item', function
 
     expect($item->refresh()->status)->toBe(ExtractionItemStatus::Proposed);
 });
+
+it('keeps the reviewer input in the refused item, open, and leaves the other items alone', function () {
+    $this->actingAs($this->author)->post(route('review.items.approve', [$this->extraction, ($this->item)('me')]));
+    $this->actingAs($this->author)->post(route('review.items.approve', [$this->extraction, ($this->item)('bjork')]));
+    $edge = ($this->item)('me-LIKES->bjork');
+
+    $html = $this->actingAs($this->author)->followingRedirects()->post(route('review.items.edit', [$this->extraction, $edge]), ['type' => 'LISTENS_TO', 'valid_from' => '2019-13'])
+        ->assertOk()->getContent();
+
+    $item = substr($html, strpos($html, 'id="item-'.$edge->id.'"'));
+    $item = substr($item, 0, strpos($item, '</article>'));
+
+    expect($item)->toContain('role="alert"')
+        ->and($item)->toContain('<details class="review__edit" open>')
+        ->and($item)->toContain('value="2019-13"')
+        ->and($item)->toMatch('/<option value="LISTENS_TO"\s+selected/');
+});
+
+it('does not fill other items with the input of a refused edit', function () {
+    $this->actingAs($this->author)->followingRedirects()->post(route('review.items.edit', [$this->extraction, ($this->item)('bjork')]), ['label' => 'Spaceship', 'properties' => ['name' => 'Zed']])
+        ->assertOk()->assertDontSee('value="Zed"', false);
+});

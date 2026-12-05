@@ -1,6 +1,8 @@
 @php
     $version = $item->edited ?? $item->proposal;
     $errorKey = 'item_'.$item->id;
+    $refused = $errors->has($errorKey);
+    $input = fn (string $key, mixed $current) => $refused ? old($key, $current) : $current;
     $decide = $open && $item->status === \App\Extraction\ExtractionItemStatus::Proposed;
 @endphp
 <article class="review__item review__item--{{ $item->status->value }}" id="item-{{ $item->id }}">
@@ -43,30 +45,31 @@
                 <button class="button" type="submit">{{ __('Reject') }}</button>
             </form>
         </div>
-        <details class="review__edit">
+        <details class="review__edit"{{ $refused ? ' open' : '' }}>
             <summary>{{ __('Edit') }}</summary>
             <form class="graph__form" method="POST" action="{{ route('review.items.edit', [$extraction, $item]) }}">
                 @csrf
+                @php($chosenLabel = $input('label', $version['label'] ?? null))
                 @if ($item->kind === 'node')
                     <label class="capture__label" for="label-{{ $item->id }}">{{ __('Label') }}</label>
                     <select class="capture__text" id="label-{{ $item->id }}" name="label">
                         @foreach ($labels as $label)
-                            <option value="{{ $label }}" @selected($label === $version['label'])>{{ $label }}</option>
+                            <option value="{{ $label }}" @selected($label === $chosenLabel)>{{ $label }}</option>
                         @endforeach
                     </select>
-                    @foreach ($properties[$version['label']] ?? [] as $property)
+                    @foreach ($properties[$chosenLabel] ?? [] as $property)
                         <label class="capture__label" for="prop-{{ $item->id }}-{{ $property }}">{{ $property }}</label>
-                        <input class="capture__text" id="prop-{{ $item->id }}-{{ $property }}" name="properties[{{ $property }}]" type="text" value="{{ is_array($version['properties'][$property] ?? null) ? implode(', ', $version['properties'][$property]) : ($version['properties'][$property] ?? '') }}">
+                        <input class="capture__text" id="prop-{{ $item->id }}-{{ $property }}" name="properties[{{ $property }}]" type="text" value="{{ $input('properties.'.$property, is_array($version['properties'][$property] ?? null) ? implode(', ', $version['properties'][$property]) : ($version['properties'][$property] ?? '')) }}">
                     @endforeach
                 @else
                     <label class="capture__label" for="type-{{ $item->id }}">{{ __('Relation type') }}</label>
                     <select class="capture__text" id="type-{{ $item->id }}" name="type">
                         @foreach ($relationshipTypes as $type)
-                            <option value="{{ $type }}" @selected($type === $version['type'])>{{ $type }}</option>
+                            <option value="{{ $type }}" @selected($type === $input('type', $version['type']))>{{ $type }}</option>
                         @endforeach
                     </select>
                     <label class="capture__label" for="from-{{ $item->id }}">{{ __('Valid from (2019, 2019-06 or 2019-06-03)') }}</label>
-                    <input class="capture__text" id="from-{{ $item->id }}" name="valid_from" type="text" value="{{ $version['valid_from'] ?? '' }}">
+                    <input class="capture__text" id="from-{{ $item->id }}" name="valid_from" type="text" value="{{ $input('valid_from', $version['valid_from'] ?? '') }}">
                 @endif
                 <button class="button" type="submit">{{ __('Save and approve') }}</button>
             </form>
