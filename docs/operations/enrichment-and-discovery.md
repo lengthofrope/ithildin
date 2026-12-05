@@ -39,3 +39,12 @@ make enrich REALM=3 RETRY=1
 ```
 
 `ithildin:enrich {realm}` (`make enrich`) queues every eligible entity of the realm that has no enrichment for that source and id yet, for example after switching enrichment on for an existing install or after adding a key. With `--retry` (`RETRY=1`) it also queues the realm's `failed` and `skipped` enrichments again with their attempts reset. It prints how many were queued and re-queued, and fails for an unknown realm or while enrichment is switched off globally.
+
+## Discovery
+
+```sh
+make discover
+make discover REALM=3
+```
+
+`ithildin:discover {--realm=}` (`make discover`) recomputes, per realm, the "you might both like" suggestions and the interest clusters from open, non-withdrawn user edges; enrichment edges never feed them. A realm's suggestions and clusters are replaced in one transaction, so a failure in a realm leaves its old rows untouched, is printed, makes the command exit with a failure and does not stop the other realms. The scheduler runs it for every realm daily at 04:00 (after the backup at 03:00 and the duplicate check at 03:30). Viewers only see suggestions and clusters whose basis edges they may see.
