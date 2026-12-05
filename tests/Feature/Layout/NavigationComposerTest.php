@@ -62,7 +62,7 @@ test('a global admin gets every admin item', function () {
     app(ActiveRealmSwitcher::class)->switch($admin, $this->realm);
 
     expect(labels(navigationFor($admin->refresh())['admin']))
-        ->toBe(['Users and roles', 'Merge candidates', 'Realms', 'Realm links', 'Ontology', 'Graph console']);
+        ->toBe(['Users and roles', 'Merge candidates', 'Realms', 'Realm links', 'Ontology', 'Model providers', 'Graph console']);
 });
 
 test('only Home, Review, Ask and Import are phone tabs, Home labelled Capture', function () {

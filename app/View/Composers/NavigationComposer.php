@@ -88,6 +88,7 @@ class NavigationComposer
             $items[] = $this->item('Realms', 'admin.realms.index', self::ICON_DATABASE, 'admin.realms.*');
             $items[] = $this->item('Realm links', 'admin.realm-links.index', '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>', 'admin.realm-links.*');
             $items[] = $this->item('Ontology', 'admin.ontology.index', '<path d="M12 3 2 8l10 5 10-5Z"/><path d="m2 13 10 5 10-5"/>', 'admin.ontology.*');
+            $items[] = $this->item('Model providers', 'admin.providers.index', '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/>', 'admin.providers.*');
             $items[] = $this->item('Graph console', 'admin.graph.show', '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>', 'admin.graph.*');
         }
 

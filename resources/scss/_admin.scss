@@ -209,3 +209,29 @@
         font-size: 0.8125rem;
     }
 }
+
+.admin-providers {
+    &__badge {
+        display: inline-block;
+        margin-inline-start: var(--space-1);
+        padding: var(--space-1) var(--space-2);
+        border-radius: var(--radius-lg);
+        background: var(--surface-card);
+        color: var(--text-secondary);
+        font-size: 0.8125rem;
+        font-weight: normal;
+    }
+
+    &__models {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    &__actions,
+    &__capabilities {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+    }
+}
