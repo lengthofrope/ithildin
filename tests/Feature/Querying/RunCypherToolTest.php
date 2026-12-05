@@ -4,6 +4,8 @@ use App\Models\Realm;
 use App\Models\User;
 use App\Querying\ToolContext;
 use App\Querying\Tools\RunCypher;
+use App\Realms\MembershipManager;
+use App\Realms\RealmRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\RefreshesGraph;
 
@@ -62,3 +64,23 @@ it('refuses a missing query with an error naming the field', function () {
 
     expect($result->error)->toBeTrue()->and($result->payload)->toContain('query');
 });
+
+it('refuses a caller who is not a global admin and runs no query', function (?RealmRole $role) {
+    $realm = Realm::factory()->create();
+    $user = User::factory()->create(['is_global_admin' => false]);
+    if ($role !== null) {
+        app(MembershipManager::class)->add($user, $realm, $role);
+    }
+
+    $result = app(RunCypher::class)->run(new ToolContext($user, $realm), ['query' => 'MATCH (n RETURN n']);
+
+    expect($result->error)->toBeTrue()
+        ->and($result->payload)->toContain('global admins')
+        ->and($result->payload)->not->toContain('refused:');
+})->with([
+    'realm admin' => [RealmRole::RealmAdmin],
+    'contributor' => [RealmRole::Contributor],
+    'reader_all' => [RealmRole::ReaderAll],
+    'reader_own' => [RealmRole::ReaderOwn],
+    'non-member' => [null],
+]);

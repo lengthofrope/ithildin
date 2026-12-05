@@ -59,6 +59,10 @@ final class RunCypher implements AgentTool
      */
     public function run(ToolContext $context, array $arguments): ToolResult
     {
+        if (! $context->user->is_global_admin) {
+            return ToolResult::error('run_cypher is only available to global admins.');
+        }
+
         $invalid = ToolArguments::validate($this->parameters(), $arguments);
 
         if ($invalid !== null) {
