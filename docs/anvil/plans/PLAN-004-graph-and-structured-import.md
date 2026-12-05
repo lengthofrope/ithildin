@@ -192,10 +192,11 @@ flowchart LR
 - **Depends on:** Phase 4
 - **PRD criteria:** #5 (entry part), #3
 - **Specs:**
-  - [ ] `NoteOrigin` gains `Manual`; `NoteCapture::capture()` takes an optional origin (default `Capture`) and stores it; existing capture behaviour is unchanged
-  - [ ] A migration creates `note_facts` (note, realm, payload JSON, `created_at`) with a `NoteFact` model
-  - [ ] `ManualEntry::addPerson(User, Realm, name, aliases, ?birthYear, visibility)` refuses readers, captures a manual note "{name} is a person.", stores the fact and writes a `Person` node with `MENTIONED_IN` to the note through `GraphWriter`
-  - [ ] `ManualEntry::addFact(User, Realm, subject, relationship type, object, visibility)` (subject and object are existing node ids or a new label and name) captures a readable manual note ("Bas is the parent of Anna."), stores the fact and writes the edge with `source_note_id`; synonyms are canonicalised and an unknown type or a pair the ontology does not allow is refused before any note is stored
+  - [x] `NoteOrigin` gains `Manual`; `NoteCapture::capture()` takes an optional origin (default `Capture`) and stores it; existing capture behaviour is unchanged
+  - [x] A migration creates `note_facts` (note, realm, payload JSON, `created_at`) with a `NoteFact` model
+  - [x] `ManualEntry::addPerson(User, Realm, name, aliases, ?birthYear, visibility)` refuses readers, captures a manual note "{name} is a person.", stores the fact and writes a `Person` node with `MENTIONED_IN` to the note through `GraphWriter`
+  - [x] `ManualEntry::addFact(User, Realm, subject, relationship type, object, visibility)` (subject and object are existing node ids or a new label and name) captures a readable manual note ("Bas is the parent of Anna."), stores the fact and writes the edge with `source_note_id`; synonyms are canonicalised and an unknown type or a pair the ontology does not allow is refused before any note is stored
+  - [ ] Make the full suite green after merging Phase 7: `NoteQueryAudit` lists `app/Models/NoteFact.php` with the other model files that define note relations, so `NoteQueryAuditTest` passes; the audit still flags a note query in any other new file
 - **Files:** `app/Notes/NoteOrigin.php`, `app/Notes/NoteCapture.php`, `database/migrations/2026_12_05_700001_create_note_facts_table.php`, `app/Models/NoteFact.php`, `app/Graph/ManualEntry.php`, `tests/Feature/Graph/ManualEntryTest.php`, `tests/Feature/Notes/NoteCaptureTest.php`, `app/Graph/GraphWriter.php`, `tests/Feature/Graph/GraphWriterTest.php`
 
 ### Phase 8: Proposals and entity matching
@@ -363,6 +364,14 @@ The write path and the permission filter are data-integrity and security boundar
 | 48 | 6 | tests/Datasets/RoleMatrix.php | left unchanged; the existing roleMatrixScene()/roleMatrixKinds() were enough, with graph-writing helpers in the test file | no new dataset needed | detail | Builder | |
 | 49 | 6 | Spec 3 red step | passed on first run because it only composes specs 1 and 2; without the conditions it would return the private and other-realm paths | a composition test, not new behaviour | detail | Builder | |
 | 50 | 7 | `GraphWriter` refuses a lone new node in a note-sourced write, so `addPerson` cannot write a Person | A note-sourced write counts as connecting every node (MENTIONED_IN follows, Note node MERGEd); only import-sourced writes need an edge per new node; `GraphWriter.php` and its test join Phase 7's Files | The no-orphan invariant still holds; rejected: an explicit MENTIONED_IN EdgeWrite from ManualEntry (fails without the Note node, duplicates writer logic) | scope | Oracle | |
+| 51 | 7 | Return type | addPerson and addFact return the NoteFact (payload holds node ids, edges, note id) | one consistent result that rebuild can replay | detail | Builder | |
+| 52 | 7 | Fact payload | {nodes: [{label,id,properties}] new nodes only, edges: [{type canonical, from, to}]} | Phase 11 replays it through GraphWriter with the note's provenance | detail | Builder | |
+| 53 | 7 | Fact ends | string = existing node id in the realm (looked up in Neo4j), array {label,name} = new node | plan silent | detail | Builder | |
+| 54 | 7 | Sentence | PARENT_OF -> "is the parent of", PART_OF -> "is part of", others lowercased words ("likes") | readable text for search | detail | Builder | |
+| 55 | 7 | Readers | RealmAccess::mayWrite checked first in ManualEntry, before any lookup |  | detail | Builder | |
+| 56 | 7 | Not done on purpose | existing node ids are not checked against PermissionFilter visibility (Phase 6 runs in parallel); a writer may link to any node id of the realm, incl. a private one | flag for review once Phase 6 merges | detail | Builder | |
+| 57 | 7 | Oracle scope change (live decision 3): GraphWriter::assertNewNodesConnected returns early for note-sourced writes, with a test; own commit |  |  | detail | Builder | |
+| 58 | 7 | Full suite red after merging Phase 7: the audit flags the `NoteFact` model | Allowlist `Models/NoteFact.php` like `Models/Note.php` | Models define relations, they do not read notes for a screen or a model; rejected: dropping the relation | detail | Oracle | |
 
 ## Amendment Log
 
