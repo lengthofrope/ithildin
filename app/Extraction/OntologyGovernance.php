@@ -7,10 +7,12 @@ use App\Graph\Ontology;
 use App\Graph\OntologyAdditionRefused;
 use App\Graph\OntologyAdditions;
 use App\Graph\UnknownOntologyType;
+use App\Models\Extraction;
 use App\Models\ExtractionItem;
 use App\Models\OntologyTypeProposal;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -29,7 +31,7 @@ class OntologyGovernance
     }
 
     /**
-     * Add the type to the ontology and make the items that waited for it reviewable again.
+     * Add the type to the ontology and make the items that waited for it reviewable again; the file is written inside the database transaction so a refused addition leaves the proposal open, and the queue workers restart so extraction jobs see the new type.
      *
      * @param list<string> $from Start labels of a relationship type.
      * @param list<string> $to End labels of a relationship type.
@@ -41,12 +43,13 @@ class OntologyGovernance
     {
         $this->assertMayDecide($proposal, $decider);
 
-        $this->additions->add($proposal->kind, $proposal->name, $description, $from, $to);
-
-        DB::transaction(function () use ($proposal, $decider, $description): void {
+        DB::transaction(function () use ($proposal, $decider, $description, $from, $to): void {
             $proposal->update(['status' => OntologyTypeProposalStatus::Approved, 'description' => trim($description), 'decided_by' => $decider->id, 'decided_at' => now()]);
+            $this->additions->add($proposal->kind, $proposal->name, $description, $from, $to);
             $this->releaseWaitingItems();
         });
+
+        Artisan::call('queue:restart');
 
         if ($proposal->kind === 'label') {
             $this->schema->apply();
@@ -182,7 +185,7 @@ class OntologyGovernance
     }
 
     /**
-     * The label of every node item by extraction and key.
+     * The label every node item is written with (its edit, else its proposal) by extraction and key.
      *
      * @param \Illuminate\Support\Collection<int, ExtractionItem> $waiting
      *
@@ -194,7 +197,7 @@ class OntologyGovernance
         $extractionIds = $waiting->where('kind', 'edge')->pluck('extraction_id')->unique()->all();
 
         foreach (ExtractionItem::query()->where('kind', 'node')->whereIn('extraction_id', $extractionIds)->get() as $node) {
-            $labels[$node->extraction_id][$node->key] = $node->proposal['label'] ?? '';
+            $labels[$node->extraction_id][$node->key] = ($node->edited ?? $node->proposal)['label'] ?? '';
         }
 
         return $labels;
@@ -215,12 +218,23 @@ class OntologyGovernance
     }
 
     /**
-     * Mark the items dropped, as a reviewer's rejection would not.
+     * Mark the items dropped, as a reviewer's rejection would not, and mark their extractions reviewed once nothing in them is open any more.
      *
      * @param list<int> $ids
      */
     private function markDropped(array $ids): void
     {
+        if ($ids === []) {
+            return;
+        }
+
+        $extractionIds = ExtractionItem::query()->whereIn('id', $ids)->distinct()->pluck('extraction_id')->all();
         ExtractionItem::query()->whereIn('id', $ids)->update(['status' => ExtractionItemStatus::Dropped]);
+
+        Extraction::query()
+            ->whereIn('id', $extractionIds)
+            ->where('status', ExtractionStatus::Proposed->value)
+            ->whereDoesntHave('items', fn ($query) => $query->whereIn('status', [ExtractionItemStatus::Proposed->value, ExtractionItemStatus::WaitingType->value]))
+            ->update(['status' => ExtractionStatus::Reviewed->value]);
     }
 }
