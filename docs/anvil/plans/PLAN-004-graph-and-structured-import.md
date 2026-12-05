@@ -147,13 +147,14 @@ flowchart LR
 - **Depends on:** Phase 1
 - **PRD criteria:** #1, #2, #3, #4
 - **Specs:**
-  - [ ] `GraphWriter::write()` MERGEs nodes on `id` with `realm_id` and their ontology properties, and CREATEs edges carrying `realm_id`, the source reference, `import_batch_id` (imports), `author_id`, `visibility`, `origin`, `status`, `confidence` and `valid_from`, in one transaction
-  - [ ] An unknown label, property or relationship type (from the fixture ontology too) is refused with `UnknownOntologyType` naming it, and nothing of the write is stored
-  - [ ] A synonym relationship type is stored as its canonical type
-  - [ ] A `Provenance` without a source reference, or with both `source_note_id` and `import_row_id`, cannot be built; a write whose edge has an endpoint in another realm (an existing node) is refused with `GraphWriteRefused`, and nothing is stored
-  - [ ] A new node that no edge of the same write connects is refused with `GraphWriteRefused`
-  - [ ] A note-sourced write adds `MENTIONED_IN` from every node it touches to the `Note` node, with the same provenance; an import write sets `created_by_batch` on the nodes it creates and leaves existing nodes' `created_by_batch` alone
-  - [ ] Writing the same node id again updates its properties without duplicating it
+  - [x] `GraphWriter::write()` MERGEs nodes on `id` with `realm_id` and their ontology properties, and CREATEs edges carrying `realm_id`, the source reference, `import_batch_id` (imports), `author_id`, `visibility`, `origin`, `status`, `confidence` and `valid_from`, in one transaction
+  - [x] An unknown label, property or relationship type (from the fixture ontology too) is refused with `UnknownOntologyType` naming it, and nothing of the write is stored
+  - [x] A synonym relationship type is stored as its canonical type
+  - [x] A `Provenance` without a source reference, or with both `source_note_id` and `import_row_id`, cannot be built; a write whose edge has an endpoint in another realm (an existing node) is refused with `GraphWriteRefused`, and nothing is stored
+  - [x] A new node that no edge of the same write connects is refused with `GraphWriteRefused`
+  - [x] A note-sourced write adds `MENTIONED_IN` from every node it touches to the `Note` node, with the same provenance; an import write sets `created_by_batch` on the nodes it creates and leaves existing nodes' `created_by_batch` alone
+  - [x] Writing the same node id again updates its properties without duplicating it
+  - [ ] Make the full suite green after merging Phase 4: `NoteQueryAudit` lists `app/Graph/GraphWriter.php` as a known write path (it matches `Note` nodes only to write `MENTIONED_IN`), so `NoteQueryAuditTest` passes; the audit still flags a read of `Note` nodes in any other new file
 - **Files:** `app/Graph/GraphWriter.php`, `app/Graph/GraphWrite.php`, `app/Graph/NodeWrite.php`, `app/Graph/EdgeWrite.php`, `app/Graph/Provenance.php`, `app/Graph/GraphWriteRefused.php`, `tests/Feature/Graph/GraphWriterTest.php`
 
 ### Phase 5: Import files, mapping and presets
@@ -339,6 +340,20 @@ The write path and the permission filter are data-integrity and security boundar
 | 25 | 5 | Statuses: batch uploaded/proposing/review/writing/done/failed/undone; row pending/proposed/duplicate/skipped/written/undone |  |  | detail | Builder | |
 | 26 | 5 | Extra files: ImportFileReader tests use temp files for BOM/semicolon cases; InvalidImportMapping exception class added |  |  | detail | Builder | |
 | 27 | 5 | Full suite red after merging Phase 5: the realm-column audit flags `import_rows` without `realm_id` | Add a non-null `realm_id` FK to `import_rows` | Every realm-scoped table carries realm_id (architecture invariant); rejected: putting import_rows on the global tables list | detail | Oracle | |
+| 28 | 4 | EdgeWrite properties | EdgeWrite holds only type, from id and to id; no free edge properties | the ontology defines no edge properties, so free ones could not be validated; provenance is the only edge payload | detail | Builder | |
+| 29 | 4 | Provenance shape | public constructor (authorId, NoteVisibility visibility, sourceNoteId, importRowId, importBatchId, origin = user, status = approved, confidence = 1.0, validFrom = now) that throws GraphWriteRefused | "cannot be built" enforced at construction; also refuses a row without batch, a batch on a note write, an origin other than user/enrichment, confidence outside 0..1 | detail | Builder | |
+| 30 | 4 | GraphWrite realm | `realmId` int, not a Realm model | the writer only needs the id; callers already hold it | detail | Builder | |
+| 31 | 4 | valid_from storage | native Neo4j `datetime` on edges | comparable and typed for PRD-006 temporal closing; ReadOnlyCypher already prints it | detail | Builder | |
+| 32 | 4 | Map property values | refused with GraphWriteRefused naming the property (only scalars, null or lists of scalars) | Neo4j cannot store maps; the encoding of `external_ids` (a map in the mapping) is left to Phase 5/8, e.g. a list like `discogs:23755` or flattened keys. Flag for Phase 8's EntityMatcher | detail | Builder | |
+| 33 | 4 | Existing node id with another label or realm | refused with GraphWriteRefused | a MERGE on label would otherwise create a second node with the same id | detail | Builder | |
+| 34 | 4 | Note node for MENTIONED_IN | MERGEd on id, ON CREATE gets realm_id, author_id, visibility from the provenance; an existing Note node in another realm refuses the write | the embedding job may not have written the note yet; NoteGraphWriter MERGEs the same node later. The note's existence in PostgreSQL is not checked (same for import rows, whose table is Phase 5) | detail | Builder | |
+| 35 | 4 | MENTIONED_IN uniqueness | MERGE per (node, note) on source_note_id, ON CREATE sets the provenance | a second write from the same note does not duplicate mentions; fact edges are always CREATEd | detail | Builder | |
+| 36 | 4 | MENTIONED_IN validation | checked against the ontology (entity label to Note) before any statement runs | the ontology stays the only definition | detail | Builder | |
+| 37 | 4 | Existing node updated without edge | allowed (only new nodes must be connected) | needed for "writing the same node id again updates its properties" | detail | Builder | |
+| 38 | 4 | Edge endpoint MATCH | label-less `MATCH (a {id, realm_id})` and a label-less existing-node lookup | simple; once Phase 3's per-label constraints exist a per-label lookup could be faster if needed | detail | Builder | |
+| 39 | 4 | Pint | not run as a gate | existing app/Graph files fail `pint --test` too; matched the project's current style | detail | Builder | |
+| 40 | 4 | Shared neo4j-test | lanes share the neo4j-test container; RefreshesGraph wipes it per test | no flake seen in this lane, but parallel lanes can interfere | detail | Builder | |
+| 41 | 4 | Full suite red after merging Phase 4: the note query audit flags `GraphWriter` | Add `GraphWriter` to the audit's write-path allowlist | It is the single graph write path, not a read; rejected: moving the MENTIONED_IN match elsewhere | detail | Oracle | |
 
 ## Amendment Log
 
