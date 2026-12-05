@@ -193,3 +193,15 @@ it('keeps a label that a release lists with several catalog numbers once', funct
 
     expect(collect($result->related)->pluck('name')->all())->toBe(['Virgin', 'trip hop']);
 });
+
+it('keeps the artists and genres of a recording when its release is unknown', function () {
+    Http::fake([
+        'musicbrainz.org/ws/2/recording/*' => Http::response(musicBrainzFixture('recording')),
+        'musicbrainz.org/ws/2/release/*' => Http::response(['error' => 'Not Found'], 404),
+    ]);
+
+    $result = app(MusicBrainzClient::class)->lookup(Realm::factory()->create(), 'Work', MB_RECORDING, 'song');
+
+    expect(collect($result->related)->pluck('name')->all())->toBe(['Massive Attack', 'trip hop', 'electronic'])
+        ->and($result->dropped)->toBe(['label of an unknown release']);
+});

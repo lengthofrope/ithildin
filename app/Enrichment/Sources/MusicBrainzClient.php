@@ -72,7 +72,7 @@ class MusicBrainzClient implements EnrichmentSourceClient
     }
 
     /**
-     * A recording: its credited artists and genres, plus the labels of its first release when it has one.
+     * A recording: its credited artists and genres, plus the labels of its first release when it has one and MusicBrainz still knows it.
      */
     private function recording(Realm $realm, string $mbid): SourceResult
     {
@@ -84,7 +84,11 @@ class MusicBrainzClient implements EnrichmentSourceClient
         $this->artists($related, $dropped, $recording);
 
         if ($this->isMbid($releaseId)) {
-            $this->labels($related, $dropped, $this->fetch($realm, 'release', 'release', $releaseId, 'labels'));
+            try {
+                $this->labels($related, $dropped, $this->fetch($realm, 'release', 'release', $releaseId, 'labels'));
+            } catch (ExternalIdUnknown) {
+                $dropped[] = 'label of an unknown release';
+            }
         }
 
         $this->genres($related, $recording);
