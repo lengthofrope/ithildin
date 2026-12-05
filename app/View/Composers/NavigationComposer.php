@@ -34,7 +34,7 @@ class NavigationComposer
     }
 
     /**
-     * Bind the `navigation` groups: `realm` (empty without a realm), `admin` (empty without admin rights) and `account`.
+     * Bind the `navigation` groups: `realm` (empty without a realm), `admin` (empty without admin rights) and `account` (empty for guests).
      */
     public function compose(View $view): void
     {
@@ -44,7 +44,7 @@ class NavigationComposer
         $view->with('navigation', [
             'realm' => $realm === null ? [] : $this->realmItems($user, $realm),
             'admin' => $user === null ? [] : $this->adminItems($user, $realm),
-            'account' => $this->accountItems(),
+            'account' => $user === null ? [] : $this->accountItems(),
         ]);
     }
 

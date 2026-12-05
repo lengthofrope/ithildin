@@ -89,3 +89,10 @@ test('the Review item carries the number of open extractions as its badge', func
 
     expect($review['badge'])->toBe(1);
 });
+
+test('a guest gets no navigation items at all', function () {
+    $view = view('layouts.partials.navigation');
+    $view->render();
+
+    expect($view->getData()['navigation'])->toBe(['realm' => [], 'admin' => [], 'account' => []]);
+});
