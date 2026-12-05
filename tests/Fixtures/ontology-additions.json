@@ -1,0 +1,18 @@
+{
+    "labels": {
+        "Vehicle": {
+            "description": "A thing that moves people",
+            "naming_property": "name",
+            "properties": ["name", "aliases"],
+            "approved_at": "2026-12-05T10:00:00+00:00"
+        }
+    },
+    "relationships": {
+        "DRIVES": {
+            "description": "A person drives a vehicle",
+            "from": ["Person"],
+            "to": ["Vehicle"],
+            "approved_at": "2026-12-05T10:00:00+00:00"
+        }
+    }
+}
