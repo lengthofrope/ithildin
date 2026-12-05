@@ -307,10 +307,10 @@ flowchart LR
 - **Depends on:** Phase 5, 11
 - **PRD criteria:** #15
 - **Specs:**
-  - [ ] Migration `merge_candidates` with model; `DuplicateCheck::run(realm)` stores pairs of one label with equal normalised names or overlapping aliases once (unique pair), skipping dismissed and merged pairs; "Jan" and "jan " become a pair.
-  - [ ] Rare types: relationship types with fewer than `ithildin.duplicates.rare_type_threshold` valid edges in a realm.
-  - [ ] `ithildin:duplicate-check {realm?}` scheduled daily at 03:30; `make duplicate-check`; documented.
-  - [ ] Admin › Merge candidates: realm admins see their realm's pairs, global admins all and the rare types; merge (through `NodeMerge`) and dismiss; others get 403.
+  - [x] Migration `merge_candidates` with model; `DuplicateCheck::run(realm)` stores pairs of one label with equal normalised names or overlapping aliases once (unique pair), skipping dismissed and merged pairs; "Jan" and "jan " become a pair.
+  - [x] Rare types: relationship types with fewer than `ithildin.duplicates.rare_type_threshold` valid edges in a realm.
+  - [x] `ithildin:duplicate-check {realm?}` scheduled daily at 03:30; `make duplicate-check`; documented.
+  - [x] Admin › Merge candidates: realm admins see their realm's pairs, global admins all and the rare types; merge (through `NodeMerge`) and dismiss; others get 403.
 - **Files:** `database/migrations/2026_12_05_900600_create_merge_candidates_table.php`, `app/Models/MergeCandidate.php`, `app/Graph/DuplicateCheck.php`, `app/Console/Commands/DuplicateCheckCommand.php`, `routes/console.php`, `config/ithildin.php`, `app/Http/Controllers/Admin/MergeCandidateController.php`, `resources/views/admin/merge-candidates/`, `resources/views/layouts/partials/navigation.blade.php`, `routes/web.php`, `Makefile`, `CLAUDE.md`, `docs/operations/`, `tests/Feature/Graph/DuplicateCheckTest.php`, `tests/Feature/Admin/MergeCandidateScreenTest.php`
 
 ## Parallelization
@@ -558,6 +558,16 @@ The write path, the permission filter and the amendments are data-integrity and 
 | 201 | 12 | Duplicate figure per run | no new column: ExtractionMetrics::forRealm gets an optional asOf (extractions created up to the run's finished_at), EvalReport (first global admin) prints it and the delta vs the other or baseline run | avoids a migration outside the phase Files; extract() is not part of make eval yet, so a stored figure would be empty | detail | Builder | |
 | 202 | 12 | Replies fixture | node ids written as "@Name" are resolved against the graph in the test helper | candidate ids are random uuids | detail | Builder | |
 | 203 | 12 | Test infra | shared neo4j-test was wiped by another lane (no such fulltext index); I ran on a private container ithildin-neo4j-lane-p12 (removed) |  | detail | Builder | |
+| 204 | 13 | Extra columns | name_a and name_b (snapshot of names) next to the planned columns, plus decided_by/decided_at | the screen needs names without a graph read per row, as same_as_proposals does | detail | Builder | |
+| 205 | 13 | Pair order | node ids stored in sorted order; the first node survives a merge | unique pair needs a stable order; the plan names no survivor | detail | Builder | |
+| 206 | 13 | Reason | text "Equal names" or "Shared alias" | plan has a reason column but no values | detail | Builder | |
+| 207 | 13 | Stale open pairs | run() deletes open pairs that no longer match (e.g. merged elsewhere) | otherwise a merge from the screen would fail on a gone node | detail | Builder | |
+| 208 | 13 | Rare types | only types with at least one valid edge, MENTIONED_IN excluded, computed at view time, not stored | zero-edge ontology types would flood the list; plan stores only merge_candidates | detail | Builder | |
+| 209 | 13 | Realm admin scope | the active realm only (global admins: all realms) | "their realm's pairs" | detail | Builder | |
+| 210 | 13 | Navigation | item shown when mayManageMembers (realm admin of active realm or global admin) | same rule as Users and roles | detail | Builder | |
+| 211 | 13 | Config | duplicates.rare_type_threshold reads env DUPLICATES_RARE_TYPE_THRESHOLD, default 3 | consistent with other config | detail | Builder | |
+| 212 | 13 | Commit trailer | omitted the Co-Authored-By/Claude-Session trailers injected by the harness | the user's global CLAUDE.md forbids AI attribution | detail | Builder | |
+| 213 | 13 | Extra files | docs/operations/duplicates.md, tests/Feature/Graph/DuplicateCheckCommandTest.php | docs and command test, inside planned directories | detail | Builder | |
 
 ## Amendment Log
 
