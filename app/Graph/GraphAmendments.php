@@ -24,7 +24,8 @@ class GraphAmendments
     }
 
     /**
-     * Close an open edge of the realm at the moment: record the amendment and set `valid_to` and `closed_by_amendment` on the edge, all or nothing.
+     * Close an open edge of the realm at the moment: record the amendment and set `valid_to` and `closed_by_amendment` on the edge, all or nothing;
+     * amendments of one edge wait for each other, so two concurrent closes cannot both pass the open check and record two closes a rebuild would refuse.
      *
      * @param User $actor who closes the edge
      * @param string $edgeId the id of the edge to close
@@ -40,6 +41,8 @@ class GraphAmendments
         }
 
         return DB::transaction(function () use ($actor, $realm, $edgeId, $validTo, $sourceNoteId): GraphAmendment {
+            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ["graph-amendment:{$edgeId}"]);
+
             $amendment = GraphAmendment::create([
                 'realm_id' => $realm->id,
                 'kind' => GraphAmendmentKind::Close,
