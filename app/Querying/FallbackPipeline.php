@@ -68,7 +68,7 @@ class FallbackPipeline
         $log = new ToolCallLog($toolLog);
         $found = $this->gather($context, $question, $log);
 
-        if ($found['nodes'] === [] && $found['edges'] === [] && $found['notes'] === []) {
+        if ($found['node'] === [] && $found['edge'] === [] && $found['note'] === []) {
             return new QueryAnswer(self::NOTHING_FOUND, [], QueryAnswer::MODE_FALLBACK, $reason, $log->entries());
         }
 
@@ -89,16 +89,16 @@ class FallbackPipeline
     /**
      * Run the fixed tool calls and collect their citable items by id, in the order they were found.
      *
-     * @return array{nodes: array<string, array<string, mixed>>, edges: array<string, array<string, mixed>>, notes: array<string, array<string, mixed>>}
+     * @return array{node: array<string, array<string, mixed>>, edge: array<string, array<string, mixed>>, note: array<string, array<string, mixed>>}
      */
     private function gather(ToolContext $context, string $question, ToolCallLog $log): array
     {
-        $found = ['nodes' => [], 'edges' => [], 'notes' => []];
+        $found = ['node' => [], 'edge' => [], 'note' => []];
         $collect = function (AgentTool $tool, array $arguments) use ($context, $log, &$found): ToolResult {
             $result = $tool->run($context, $arguments);
             $log->add($tool->name(), $arguments, $result);
 
-            foreach (['nodes' => $result->nodes, 'edges' => $result->edges, 'notes' => $result->notes] as $kind => $items) {
+            foreach (['node' => $result->nodes, 'edge' => $result->edges, 'note' => $result->notes] as $kind => $items) {
                 foreach ($items as $item) {
                     $found[$kind][$item['id']] ??= $item;
                 }
@@ -165,22 +165,22 @@ class FallbackPipeline
     /**
      * The context lines that fit the budget, notes first, then facts, then entities no fact names, stopping at the first line that does not fit; the items on those lines are the only ones that can be cited.
      *
-     * @param array{nodes: array<string, array<string, mixed>>, edges: array<string, array<string, mixed>>, notes: array<string, array<string, mixed>>} $found
+     * @param array{node: array<string, array<string, mixed>>, edge: array<string, array<string, mixed>>, note: array<string, array<string, mixed>>} $found
      * @return array{context: string, sent: ToolResult}
      */
     private function fit(array $found, int $budget): array
     {
         $candidates = [];
 
-        foreach ($found['notes'] as $note) {
+        foreach ($found['note'] as $note) {
             $candidates[] = [sprintf('[note %s] %s: %s', $note['id'], mb_substr($note['created_at'], 0, 10), $note['excerpt']), [], [], [$note]];
         }
 
         $named = [];
 
-        foreach ($found['edges'] as $edge) {
-            $from = $found['nodes'][$edge['from'] ?? ''] ?? null;
-            $to = $found['nodes'][$edge['to'] ?? ''] ?? null;
+        foreach ($found['edge'] as $edge) {
+            $from = $found['node'][$edge['from'] ?? ''] ?? null;
+            $to = $found['node'][$edge['to'] ?? ''] ?? null;
             $ends = array_values(array_filter([$from, $to]));
             $line = $from !== null && $to !== null
                 ? sprintf('[edge %s] %s (%s) %s %s (%s)', $edge['id'], $from['name'] ?? $from['label'], $from['id'], $edge['type'], $to['name'] ?? $to['label'], $to['id'])
@@ -189,14 +189,14 @@ class FallbackPipeline
             $named += array_flip(array_column($ends, 'id'));
         }
 
-        foreach ($found['nodes'] as $id => $node) {
+        foreach ($found['node'] as $id => $node) {
             if (! isset($named[$id])) {
                 $candidates[] = [sprintf('[node %s] %s: %s', $node['id'], $node['label'], $node['name'] ?? ''), [$node], [], []];
             }
         }
 
         $lines = [];
-        $sent = ['nodes' => [], 'edges' => [], 'notes' => []];
+        $sent = ['node' => [], 'edge' => [], 'note' => []];
         $remaining = $budget;
 
         foreach ($candidates as [$line, $nodes, $edges, $notes]) {
@@ -208,12 +208,12 @@ class FallbackPipeline
 
             $lines[] = $line;
             $remaining -= $length;
-            array_push($sent['nodes'], ...$nodes);
-            array_push($sent['edges'], ...$edges);
-            array_push($sent['notes'], ...$notes);
+            array_push($sent['node'], ...$nodes);
+            array_push($sent['edge'], ...$edges);
+            array_push($sent['note'], ...$notes);
         }
 
-        return ['context' => implode("\n", $lines), 'sent' => new ToolResult('', $sent['nodes'], $sent['edges'], $sent['notes'])];
+        return ['context' => implode("\n", $lines), 'sent' => new ToolResult('', $sent['node'], $sent['edge'], $sent['note'])];
     }
 
     /**

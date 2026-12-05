@@ -57,15 +57,15 @@ final class CitationLedger
         $citations = [];
 
         foreach ($this->known($nodeIds, $this->nodes) as $node) {
-            $citations[] = new Citation(Citation::NODE, $node['id'], $this->nodeLabel($node), $node['origin'] ?: self::DEFAULT_ORIGIN);
+            $citations[] = new Citation(Citation::KIND_NODE, $node['id'], $this->nodeLabel($node), $node['origin'] ?: self::DEFAULT_ORIGIN);
         }
 
         foreach ($this->known($edgeIds, $this->edges) as $edge) {
-            $citations[] = new Citation(Citation::EDGE, $edge['id'], $this->edgeLabel($edge), $edge['origin'] ?: self::DEFAULT_ORIGIN);
+            $citations[] = new Citation(Citation::KIND_EDGE, $edge['id'], $this->edgeLabel($edge), $edge['origin'] ?: self::DEFAULT_ORIGIN);
         }
 
         foreach ($this->known($noteIds, $this->notes) as $note) {
-            $citations[] = new Citation(Citation::NOTE, $note['id'], $note['excerpt'], self::DEFAULT_ORIGIN);
+            $citations[] = new Citation(Citation::KIND_NOTE, $note['id'], $note['excerpt'], self::DEFAULT_ORIGIN);
         }
 
         return $citations;

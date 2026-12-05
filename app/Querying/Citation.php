@@ -7,11 +7,11 @@ namespace App\Querying;
  */
 final readonly class Citation
 {
-    public const string NODE = 'node';
+    public const string KIND_NODE = 'node';
 
-    public const string EDGE = 'edge';
+    public const string KIND_EDGE = 'edge';
 
-    public const string NOTE = 'note';
+    public const string KIND_NOTE = 'note';
 
     public const string ENRICHMENT = 'enrichment';
 

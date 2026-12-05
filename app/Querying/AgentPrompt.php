@@ -61,7 +61,7 @@ class AgentPrompt
                 'answer' => ['type' => 'string', 'description' => 'The answer in plain words.'],
                 'cited_node_ids' => $ids('entities (nodes)'),
                 'cited_edge_ids' => $ids('facts (edges)'),
-                'cited_note_ids' => $ids('notes'),
+                'cited_note_ids' => $ids('written notes'),
             ],
             'required' => ['answer'],
             'additionalProperties' => false,
