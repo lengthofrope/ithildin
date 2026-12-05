@@ -67,6 +67,8 @@
             <button class="button" type="button" data-add-row="constants">{{ __('Add a fixed node') }}</button>
         </fieldset>
 
+        @include('imports._owner')
+
         <fieldset class="imports__fieldset">
             <legend class="capture__label">{{ __('Check new entities by hand') }}</legend>
             @foreach ($labels as $label)

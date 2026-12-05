@@ -3,6 +3,10 @@
 namespace App\Http\Controllers\Imports;
 
 use App\Graph\Ontology;
+use App\Imports\FixedNodes;
+use App\Imports\ImportBatchOwner;
+use App\Imports\InvalidImportMapping;
+use App\Realms\PersonLinks;
 use App\Http\Controllers\Controller;
 use App\Imports\ImportBatchStatus;
 use App\Imports\ImportFileReader;
@@ -28,6 +32,8 @@ class ImportBatchController extends Controller
      * @param ImportFileReader $reader reads the headers and first rows of the file
      * @param ImportMappingForm $form converts between form fields and mapping arrays
      * @param Ontology $ontology the only reader of the ontology config
+     * @param PersonLinks $personLinks finds the person the uploader is linked to
+     * @param FixedNodes $fixedNodes reads the name of the owner person
      */
     public function __construct(
         private readonly ActiveRealmResolver $resolver,
@@ -35,6 +41,8 @@ class ImportBatchController extends Controller
         private readonly ImportFileReader $reader,
         private readonly ImportMappingForm $form,
         private readonly Ontology $ontology,
+        private readonly PersonLinks $personLinks,
+        private readonly FixedNodes $fixedNodes,
     ) {
     }
 
@@ -62,7 +70,53 @@ class ImportBatchController extends Controller
             'relationshipTypes' => $relationshipTypes,
             'endpoints' => $this->endpoints($relationshipTypes),
             'values' => $this->formValues($request, $batch),
+            'owner' => $this->ownerValues($request, $batch),
         ]);
+    }
+
+    /**
+     * The values of "Whose data is this?": what was submitted when the form comes back with errors, else the owner saved on the batch, else the uploader's linked person without a relation.
+     *
+     * @return array{node_id: string, name: string, relation: string, label: string}
+     */
+    private function ownerValues(Request $request, ImportBatch $batch): array
+    {
+        $old = $request->session()->getOldInput();
+
+        if ($old !== [] && isset($old['columns'])) {
+            return [
+                'node_id' => (string) ($old['owner_node_id'] ?? ''),
+                'name' => (string) ($old['owner_name'] ?? ''),
+                'relation' => (string) ($old['owner_relation'] ?? ''),
+                'label' => (string) ($old['owner_label'] ?? ''),
+            ];
+        }
+
+        $owner = ImportBatchOwner::fromBatch($batch);
+        $nodeId = $owner?->nodeId ?? $this->personLinks->personOf($request->user(), $batch->realm) ?? '';
+
+        return [
+            'node_id' => $nodeId,
+            'name' => $this->personName($batch, $nodeId),
+            'relation' => $owner->relation ?? '',
+            'label' => $owner->label ?? '',
+        ];
+    }
+
+    /**
+     * The name of the person node, or an empty string when it is gone or not visible to the uploader.
+     */
+    private function personName(ImportBatch $batch, string $nodeId): string
+    {
+        if ($nodeId === '') {
+            return '';
+        }
+
+        try {
+            return $this->fixedNodes->name($batch, ImportBatchOwner::PERSON, $nodeId);
+        } catch (InvalidImportMapping) {
+            return '';
+        }
     }
 
     /**

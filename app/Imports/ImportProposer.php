@@ -195,6 +195,18 @@ class ImportProposer
             $edges[] = ['type' => $constant['type'], 'from' => $ends['from']['id'], 'to' => $ends['to']['id']];
         }
 
+        $owner = ImportBatchOwner::fromBatch($batch);
+
+        if ($owner !== null) {
+            if (! isset($nodes[$owner->label])) {
+                throw new InvalidImportMapping("Whose data is this? points to {$owner->label}, which the mapping does not read.");
+            }
+
+            $person = $this->pickedEntity($batch, ImportBatchOwner::PERSON, $owner->nodeId);
+            $proposed[] = $person;
+            $edges[] = ['type' => $owner->relation, 'from' => $person['id'], 'to' => $nodes[$owner->label]['id']];
+        }
+
         $this->store($row, ImportRowStatus::Proposed, ['nodes' => $this->uniqueNodes($proposed), 'edges' => $edges], $externalId);
     }
 
