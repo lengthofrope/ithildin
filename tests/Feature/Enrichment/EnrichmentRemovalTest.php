@@ -23,6 +23,7 @@ use App\Realms\RealmRole;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\RefreshesGraph;
@@ -237,4 +238,20 @@ it('refuses a contributor who asks to enrich again', function () {
         expect($enrichment->fresh()->status)->toBe(EnrichmentStatus::Failed);
         Queue::assertNothingPushed();
     }
+});
+
+it('asks the source again for a removed enrichment that is enriched again instead of replaying its old result', function () {
+    Queue::fake();
+    removalWork($this->realm, 'rw-1', 'Mezzanine', '1234');
+    $enrichment = removalEnrich($this->realm, 'rw-1', '1234');
+    app(EnrichmentRemoval::class)->remove($this->realmAdmin, $enrichment);
+    Cache::flush();
+
+    app(EnrichmentRemoval::class)->reenrich($this->realmAdmin, $enrichment);
+    (new EnrichEntity($enrichment->id))->handle(app(Enricher::class));
+
+    expect($enrichment->fresh()->status)->toBe(EnrichmentStatus::Done)
+        ->and(removalEdgeCount($enrichment))->toBe(4);
+
+    Http::assertSentCount(2);
 });
