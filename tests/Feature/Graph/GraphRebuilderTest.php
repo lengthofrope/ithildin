@@ -124,3 +124,21 @@ it('keeps Note and NoteChunk nodes and leaves other realms alone', function () {
     expect($kept)->toContain('c1')->and($kept->count())->toBe($noteNodesBefore);
     expect(test()->graph()->run('MATCH (n:Person {realm_id: $r}) RETURN count(n) AS c', ['r' => $this->realm->id])->first()->get('c'))->toBe(1);
 });
+
+it('rebuilds one realm or all realms through the command and prints the counts', function () {
+    $other = Realm::factory()->create();
+    app(MembershipManager::class)->add($this->admin, $other, RealmRole::RealmAdmin);
+    app(ManualEntry::class)->addPerson($this->admin, $this->realm, 'Anna');
+    app(ManualEntry::class)->addPerson($this->admin, $other, 'Zed');
+    test()->graph()->run('MATCH (n:Person) DETACH DELETE n');
+
+    $this->artisan('ithildin:rebuild-graph', ['realm' => $this->realm->id])->expectsOutputToContain("{$this->realm->name}: 1 facts, 0 import rows")->assertSuccessful();
+    expect(test()->graph()->run('MATCH (n:Person) RETURN n.name AS name')->first()->get('name'))->toBe('Anna');
+
+    $this->artisan('ithildin:rebuild-graph')->assertSuccessful();
+    expect(test()->graph()->run('MATCH (n:Person) RETURN count(n) AS c')->first()->get('c'))->toBe(2);
+});
+
+it('fails the command for an unknown realm', function () {
+    $this->artisan('ithildin:rebuild-graph', ['realm' => 999999])->assertFailed();
+});
