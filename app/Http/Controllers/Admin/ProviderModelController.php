@@ -32,7 +32,7 @@ class ProviderModelController extends Controller
      */
     public function store(Request $request, ModelProvider $provider): RedirectResponse
     {
-        $this->administration->addModel($request->user(), $provider, $request->all());
+        $this->inBag('model-new', fn () => $this->administration->addModel($request->user(), $provider, $request->all()));
 
         return $this->back($provider);
     }
@@ -45,7 +45,7 @@ class ProviderModelController extends Controller
      */
     public function update(Request $request, ModelProvider $provider, ProviderModel $model): RedirectResponse
     {
-        $this->administration->updateModel($request->user(), $model, $request->all());
+        $this->inBag("model-{$model->id}", fn () => $this->administration->updateModel($request->user(), $model, $request->all()));
 
         return $this->back($provider);
     }
@@ -64,6 +64,22 @@ class ProviderModelController extends Controller
         }
 
         return $this->back($provider);
+    }
+
+    /**
+     * Run the change and put its validation errors in the bag of the model form that sent it, so they show with that form and not with the provider fields.
+     *
+     * @param  callable(): mixed  $change
+     *
+     * @throws ValidationException
+     */
+    private function inBag(string $bag, callable $change): void
+    {
+        try {
+            $change();
+        } catch (ValidationException $invalid) {
+            throw $invalid->errorBag($bag);
+        }
     }
 
     /**

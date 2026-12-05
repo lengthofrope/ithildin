@@ -164,3 +164,11 @@ it('never flashes the api key into the old input when validation fails', functio
     expect(session()->getOldInput())->not->toHaveKey('api_key')
         ->and(session()->getOldInput('driver'))->toBe('nope');
 });
+
+it('shows a model validation error with the model form, not under the provider name', function () {
+    $response = $this->actingAs($this->admin)->from("/admin/providers/{$this->provider->id}/edit")->followingRedirects()
+        ->post("/admin/providers/{$this->provider->id}/models", ['name' => 'mistral-small']);
+
+    $response->assertSee('model-name-new-error', false)
+        ->assertDontSee('provider-name-error', false);
+});
