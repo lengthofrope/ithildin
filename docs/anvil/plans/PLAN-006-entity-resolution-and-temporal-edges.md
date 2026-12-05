@@ -128,12 +128,12 @@ flowchart LR
 - **Depends on:** none
 - **PRD criteria:** #17 (except the merge part, Phase 5)
 - **Specs:**
-  - [ ] Migration: `realm_memberships.person_node_id` nullable with a unique index on (realm_id, person_node_id); `membership_events` gains `old_person_node_id` and `new_person_node_id`; `MembershipAction` gains `person_linked` and `person_unlinked`.
-  - [ ] `MemberAdministration::linkPerson(actor, membership, ?nodeId)`: realm admin or global admin only, never on the actor's own membership (403); the node must be a visible `Person` of the realm; a node linked to another member is a validation error; each change (link, relink, unlink) writes one event with old and new node.
-  - [ ] `MemberAdministration::createAndLinkPerson(actor, membership)` creates a person named after the member through `ManualEntry::addPerson` and links it.
-  - [ ] `PersonLinks::personOf(user, realm)` and `memberOf(realm, nodeId)` return the link or null; removing a membership keeps the node and its facts.
-  - [ ] Users and roles: each member row shows the linked person and a picker (realm people, "new person with this name", "none") submitted through the existing member update route; errors show on that row.
-  - [ ] People and facts marks people who are members (and the member's name).
+  - [x] Migration: `realm_memberships.person_node_id` nullable with a unique index on (realm_id, person_node_id); `membership_events` gains `old_person_node_id` and `new_person_node_id`; `MembershipAction` gains `person_linked` and `person_unlinked`.
+  - [x] `MemberAdministration::linkPerson(actor, membership, ?nodeId)`: realm admin or global admin only, never on the actor's own membership (403); the node must be a visible `Person` of the realm; a node linked to another member is a validation error; each change (link, relink, unlink) writes one event with old and new node.
+  - [x] `MemberAdministration::createAndLinkPerson(actor, membership)` creates a person named after the member through `ManualEntry::addPerson` and links it.
+  - [x] `PersonLinks::personOf(user, realm)` and `memberOf(realm, nodeId)` return the link or null; removing a membership keeps the node and its facts.
+  - [x] Users and roles: each member row shows the linked person and a picker (realm people, "new person with this name", "none") submitted through the existing member update route; errors show on that row.
+  - [x] People and facts marks people who are members (and the member's name).
 - **Files:** `database/migrations/2026_12_05_900100_add_person_links_to_memberships.php`, `app/Realms/MemberAdministration.php`, `app/Realms/MembershipAction.php`, `app/Realms/MembershipLog.php`, `app/Realms/PersonLinks.php`, `app/Realms/MemberDirectory.php`, `app/Realms/MemberRow.php`, `app/Models/RealmMembership.php`, `app/Models/MembershipEvent.php`, `app/Http/Controllers/Admin/MemberController.php`, `app/Http/Controllers/Admin/UserController.php`, `resources/views/admin/users/`, `app/Http/Controllers/Graph/PeopleController.php`, `resources/views/graph/people.blade.php`, `tests/Feature/Realms/PersonLinkTest.php`, `tests/Feature/Admin/MemberPersonScreenTest.php`
 
 ### Phase 3: Import mapping screen
@@ -326,6 +326,13 @@ The write path, the permission filter and the amendments are data-integrity and 
 
 | # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
 |---|-------|----------|----------|---------------------------|-------|----|-----|
+| 1 | 2 | Signature order | linkPerson/createAndLinkPerson take (actor, RealmMembership, ?nodeId) as in the plan; realm comes from the membership | matches plan | detail | Builder | |
+| 2 | 2 | Own link | refused via the existing authorise() (403 for own membership, also for realm admins; global admins may edit their own, as for roles) | consistent with role changes | detail | Builder | |
+| 3 | 2 | Unchanged link | not logged | same as changeRole | detail | Builder | |
+| 4 | 2 | Update route | role is now optional and a separate optional person field was added; picker values: node id, "new", empty = unlink | reuses existing route per plan | detail | Builder | |
+| 5 | 2 | Member row for non-changeable viewers shows the linked person name read-only |  |  | detail | Builder | |
+| 6 | 2 | MemberRow/MemberDirectory now depend on PeopleDirectory (visible people names) |  |  | detail | Builder | |
+| 7 | 2 | Test flakiness | lanes share the neo4j-test container, so graph tests run in parallel with other lanes can fail spuriously (graph wiped by another lane); my runs passed when rerun alone |  | detail | Builder | |
 
 ## Amendment Log
 
