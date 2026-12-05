@@ -127,7 +127,7 @@ No data changes. The Home counters reuse existing queries:
   - [x] Home uses `<x-page>` with a greeting ("Good evening, {name}" by time of day in the app timezone) and a lede with the realm name, note count and member count. The note form and recent notes sit in the main column; the counters and the Ask form sit in the aside. Test: the rendered page has the greeting, and the counts match the fixture.
   - [x] Counters: notes to review (extractions the user may review, linking to Review), extracting (the user's notes whose extraction is queued or running), and merge candidates (open pairs, admins only, linking to Merge candidates). Test: a contributor sees no merge candidate counter; the counts match the fixture.
   - [x] Recent notes render as a table on desktop and as cards on a phone, with the status as a badge (searchable, extracting, needs review, in graph) from existing note fields.
-  - [ ] Home counters in the aside sit in one row of three equal tiles when the aside is beside the main column, and the tiles use the design's large number and small label; when there are only two counters (non-admin) they share the row. Pure CSS in `_capture.scss`; verified in the phase check.
+  - [x] Home counters in the aside sit in one row of three equal tiles when the aside is beside the main column, and the tiles use the design's large number and small label; when there are only two counters (non-admin) they share the row. Pure CSS in `_capture.scss`; verified in the phase check.
 - **Files:** `resources/views/home.blade.php`, `resources/scss/_capture.scss`, `app/Http/Controllers/HomeController.php`, `tests/Feature/Home/`
 
 ### Phase 4: Import screens
