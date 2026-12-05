@@ -227,6 +227,19 @@ it('sends one corrective message after a reply without tool calls', function () 
         ->and([$last[1]->role, $last[1]->content])->toBe([ChatMessage::USER, AgentPrompt::CORRECTION]);
 });
 
+it('sends no empty assistant message after an empty reply without tool calls', function () {
+    $this->fakeModels()
+        ->replyWith('')
+        ->replyWithToolCalls(agentCall('answer', ['answer' => 'Bas likes Portishead.']));
+
+    $answer = agentAsk('What does Bas like?');
+
+    $last = array_slice($this->fakeModels()->toolChatRequests()[1]['messages'], -2);
+    expect($answer->mode)->toBe(QueryAnswer::MODE_AGENT)
+        ->and([$last[0]->role, $last[0]->content])->toBe([ChatMessage::USER, 'What does Bas like?'])
+        ->and([$last[1]->role, $last[1]->content])->toBe([ChatMessage::USER, AgentPrompt::CORRECTION]);
+});
+
 it('ends in the fallback with reason malformed after two malformed steps in a row', function (array $replies) {
     foreach ($replies as $reply) {
         $reply instanceof ToolCall ? $this->fakeModels()->replyWithToolCalls($reply) : $this->fakeModels()->replyWith($reply);

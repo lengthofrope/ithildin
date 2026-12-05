@@ -54,7 +54,10 @@ class AgentLoop
 
             if ($reply === null || ! $reply->hasToolCalls()) {
                 if ($reply !== null) {
-                    $messages[] = ChatMessage::assistant($reply->content);
+                    if ($reply->content !== '') {
+                        $messages[] = ChatMessage::assistant($reply->content);
+                    }
+
                     $messages[] = ChatMessage::user(AgentPrompt::CORRECTION);
                 }
 
