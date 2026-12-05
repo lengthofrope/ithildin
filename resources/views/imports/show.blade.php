@@ -15,6 +15,10 @@
         @include('imports._progress')
     @endif
 
+    @if ($batch->counts !== null && in_array($batch->status->value, ['review', 'failed', 'done'], true))
+        <p><a class="button" href="{{ route('imports.review', $batch) }}">{{ __('Review') }}</a></p>
+    @endif
+
     @include('imports._preview')
 
     @if ($mayWrite && ! $running && in_array($batch->status->value, ['uploaded', 'review', 'failed'], true))

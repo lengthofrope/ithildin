@@ -1,6 +1,10 @@
 <?php
 
+use App\Imports\ImportBatchStatus;
+use App\Imports\ImportMapping;
+use App\Imports\ImportProposer;
 use App\Imports\ProposeImportBatch;
+use App\Imports\WriteImportBatch;
 use App\Models\ImportBatch;
 use App\Models\ImportPreset;
 use App\Models\Realm;
@@ -304,4 +308,102 @@ it('does not offer the mapping form while the batch is proposing', function () {
     $batch->update(['status' => 'proposing']);
 
     $this->actingAs($user)->get("/imports/{$batch->id}")->assertDontSee('name="columns[0]"', false);
+});
+
+/**
+ * Propose the batch with the record mapping (artists checked by hand) and leave it in review; the realm already holds two artists named Nova.
+ */
+function reviewableBatch(User $user, string $csv = "Artist,Title,release_id\nNova,Night Signals,100007\nDelta Moth,Album 4,100004\n"): ImportBatch
+{
+    $batch = importBatchOf($user, $csv);
+    test()->graph()->run(
+        "CREATE (:Artist {id: 'nova-1', realm_id: \$realmId, name: 'Nova'}), (:Artist {id: 'nova-2', realm_id: \$realmId, name: 'Nova'})",
+        ['realmId' => $batch->realm_id],
+    );
+    app(ImportProposer::class)->propose($batch, ImportMapping::fromArray([
+        'columns' => ['Artist' => 'Artist.name', 'Title' => 'Work.title', 'release_id' => 'Work.external_ids.discogs'],
+        'edges' => [['type' => 'MADE', 'from' => 'Artist', 'to' => 'Work']],
+        'check_labels' => ['Artist'],
+    ]));
+    $batch->update(['status' => ImportBatchStatus::Review]);
+
+    return $batch->fresh();
+}
+
+it('shows the summary counts, the conflicts with their candidates and the new entities to check', function () {
+    $admin = importMember(RealmRole::RealmAdmin);
+    $batch = reviewableBatch($admin);
+
+    $this->actingAs($admin)->get("/imports/{$batch->id}/review")
+        ->assertOk()
+        ->assertSeeText('Conflicts')
+        ->assertSeeText('Nova')
+        ->assertSee('value="nova-1"', false)
+        ->assertSee('value="nova-2"', false)
+        ->assertSeeText('Keep both')
+        ->assertSeeText('Delta Moth')
+        ->assertSeeText('Accept')
+        ->assertSeeText('Reject')
+        ->assertSee('disabled', false);
+});
+
+it('records the decisions through the review and enables approval once every conflict is decided', function () {
+    $admin = importMember(RealmRole::RealmAdmin);
+    $batch = reviewableBatch($admin);
+    $item = 'Artist|name:nova';
+
+    $this->actingAs($admin)->post("/imports/{$batch->id}/decisions", ['item' => $item, 'action' => 'pick', 'candidate' => 'nova-2'])->assertRedirect("/imports/{$batch->id}/review");
+    expect($batch->rows()->orderBy('row_number')->first()->decision)->toBe([$item => ['action' => 'pick', 'candidate' => 'nova-2']]);
+
+    $page = $this->actingAs($admin)->get("/imports/{$batch->id}/review")->assertOk();
+    expect($page->getContent())->not->toContain('<button class="button button--primary" type="submit" disabled');
+
+    $this->actingAs($admin)->post("/imports/{$batch->id}/decisions", ['item' => 'Artist|name:delta moth', 'action' => 'reject'])->assertRedirect();
+    expect($batch->rows()->orderBy('row_number')->get()->last()->decision)->toBe(['Artist|name:delta moth' => ['action' => 'reject']]);
+});
+
+it('refuses a decision that does not fit and says why', function () {
+    $admin = importMember(RealmRole::RealmAdmin);
+    $batch = reviewableBatch($admin);
+
+    $this->actingAs($admin)->from("/imports/{$batch->id}/review")->post("/imports/{$batch->id}/decisions", ['item' => 'Artist|name:nova', 'action' => 'accept'])
+        ->assertRedirect("/imports/{$batch->id}/review")->assertSessionHasErrors('review');
+});
+
+it('approves the batch and queues the write once every conflict is decided', function () {
+    Queue::fake();
+    $admin = importMember(RealmRole::RealmAdmin);
+    $batch = reviewableBatch($admin);
+
+    $this->actingAs($admin)->from("/imports/{$batch->id}/review")->post("/imports/{$batch->id}/approval")->assertSessionHasErrors('review');
+    Queue::assertNothingPushed();
+
+    $this->actingAs($admin)->post("/imports/{$batch->id}/decisions", ['item' => 'Artist|name:nova', 'action' => 'keep_both']);
+    $this->actingAs($admin)->post("/imports/{$batch->id}/approval")->assertRedirect("/imports/{$batch->id}");
+
+    Queue::assertPushed(WriteImportBatch::class, fn (WriteImportBatch $job) => $job->batchId === $batch->id);
+    expect($batch->fresh()->status)->toBe(ImportBatchStatus::Writing);
+});
+
+it('lets contributors see only the summary and refuses their decisions and approval', function () {
+    Queue::fake();
+    $admin = importMember(RealmRole::RealmAdmin);
+    $batch = reviewableBatch($admin);
+    $contributor = importMember(RealmRole::Contributor, Realm::find($admin->active_realm_id));
+
+    $this->actingAs($contributor)->get("/imports/{$batch->id}/review")
+        ->assertOk()
+        ->assertSeeText('3 new, 0 matched, 1 in conflict')
+        ->assertDontSee('name="action"', false)
+        ->assertDontSeeText('Approve');
+    $this->actingAs($contributor)->post("/imports/{$batch->id}/decisions", ['item' => 'Artist|name:nova', 'action' => 'keep_both'])->assertForbidden();
+    $this->actingAs($contributor)->post("/imports/{$batch->id}/approval")->assertForbidden();
+    Queue::assertNothingPushed();
+});
+
+it('links the batch page to the review once there is something to review', function () {
+    $admin = importMember(RealmRole::RealmAdmin);
+    $batch = reviewableBatch($admin);
+
+    $this->actingAs($admin)->get("/imports/{$batch->id}")->assertSee("/imports/{$batch->id}/review", false);
 });
