@@ -36,7 +36,7 @@ class ImportBatches
     }
 
     /**
-     * Store the file and create the batch in status uploaded with its rows.
+     * Store the file and create the batch in status uploaded with its rows; the file is removed again when the batch cannot be saved.
      *
      * @throws AuthorizationException when the user may not write in the realm
      * @throws ValidationException when the file is unsupported, too big, unreadable, empty or lacks the sheet
@@ -50,24 +50,32 @@ class ImportBatches
         $this->assertAcceptable($file);
         $rows = $this->readRows($file, $sheet);
 
-        return DB::transaction(function () use ($user, $realm, $file, $visibility, $sheet, $rows): ImportBatch {
-            $batch = ImportBatch::create([
-                'realm_id' => $realm->id,
-                'uploader_id' => $user->id,
-                'original_name' => $file->getClientOriginalName(),
-                'stored_path' => $file->store('imports', 'local'),
-                'sheet' => $sheet,
-                'visibility' => $visibility,
-                'status' => ImportBatchStatus::Uploaded,
-                'total_rows' => count($rows),
-            ]);
+        $storedPath = $file->store('imports', 'local');
 
-            foreach (array_chunk($rows, self::CHUNK, true) as $chunk) {
-                $batch->rows()->insert($this->rowRecords($batch, $chunk));
-            }
+        try {
+            return DB::transaction(function () use ($user, $realm, $file, $visibility, $sheet, $rows, $storedPath): ImportBatch {
+                $batch = ImportBatch::create([
+                    'realm_id' => $realm->id,
+                    'uploader_id' => $user->id,
+                    'original_name' => $file->getClientOriginalName(),
+                    'stored_path' => $storedPath,
+                    'sheet' => $sheet,
+                    'visibility' => $visibility,
+                    'status' => ImportBatchStatus::Uploaded,
+                    'total_rows' => count($rows),
+                ]);
 
-            return $batch;
-        });
+                foreach (array_chunk($rows, self::CHUNK, true) as $chunk) {
+                    $batch->rows()->insert($this->rowRecords($batch, $chunk));
+                }
+
+                return $batch;
+            });
+        } catch (Throwable $exception) {
+            Storage::disk('local')->delete($storedPath);
+
+            throw $exception;
+        }
     }
 
     /**

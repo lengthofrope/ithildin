@@ -110,3 +110,16 @@ it('refuses files over 20 MB', function () {
         ->toThrow(ValidationException::class)
         ->and(ImportBatch::count())->toBe(0);
 });
+
+it('removes the stored file when the batch cannot be saved', function () {
+    ImportBatch::created(fn () => throw new RuntimeException('Database gone'));
+
+    try {
+        expect(fn () => app(ImportBatches::class)->upload($this->user, $this->realm, fixtureUpload('discogs-collection.csv'), NoteVisibility::Shared))
+            ->toThrow(RuntimeException::class, 'Database gone');
+    } finally {
+        ImportBatch::flushEventListeners();
+    }
+
+    expect(Storage::disk('local')->allFiles('imports'))->toBe([]);
+});
