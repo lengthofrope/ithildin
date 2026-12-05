@@ -104,7 +104,7 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
 - **Depends on:** none
 - **PRD criteria:** #13 (filter part), constraints
 - **Specs:**
-  - [ ] Migrations create `extractions`, `extraction_items` and `ontology_type_proposals` with `realm_id` foreign keys, and add `notes.import_batch_id`, `notes.metadata`, `notes.withdrawn_at`, `import_batches.kind` (default `structured`) and `import_rows.note_id`; existing rows keep working (SchemaRealmColumnTest passes)
+  - [x] Migrations create `extractions`, `extraction_items` and `ontology_type_proposals` with `realm_id` foreign keys, and add `notes.import_batch_id`, `notes.metadata`, `notes.withdrawn_at`, `import_batches.kind` (default `structured`) and `import_rows.note_id`; existing rows keep working (SchemaRealmColumnTest passes)
   - [ ] Models `Extraction`, `ExtractionItem` and `OntologyTypeProposal` with status enums (`ExtractionStatus`, `ExtractionItemStatus`, `OntologyTypeProposalStatus`) and relations to note, realm and items
   - [ ] `PermissionFilter` excludes notes with `withdrawn_at` in both the Eloquent filter and the Cypher condition; table-driven tests show a withdrawn note is invisible to every role in lists, search and graph reads
   - [ ] `NoteOrigin::Import` exists and `NoteCapture` accepts an import batch id and metadata
@@ -241,6 +241,7 @@ The review path is the gate that keeps LLM output out of the graph, and the poli
 
 | # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
 |---|-------|----------|----------|---------------------------|-------|----|-----|
+| 1 | 1 | Exact columns beyond the plan's list | `extractions.model` holds the provider model id, `ontology_type_proposals.extraction_id` is the nullable first extraction (null on delete), `extraction_items.linked_node_id` is a string node id, `confidence` is decimal(4,3), item `key` is unique per extraction; `import_batches.kind` and `notes.import_batch_id` are plain additive columns | Plan is silent; additive and unchanged in behaviour | detail | Builder | |
 
 ## Amendment Log
 
