@@ -28,7 +28,7 @@
     @else
         <ul class="graph__facts">
             @foreach ($facts as $fact)
-                @include('graph._fact', ['fact' => $fact])
+                @include('graph._fact', ['fact' => $fact, 'personName' => $person['name']])
             @endforeach
         </ul>
     @endif

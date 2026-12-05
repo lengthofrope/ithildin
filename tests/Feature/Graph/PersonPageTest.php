@@ -80,3 +80,16 @@ it('links only person ends and shows other ends as plain text with their label',
         $this->actingAs($this->user)->get("/graph/people/{$id}")->assertOk();
     }
 });
+
+it('reads an incoming fact from the other end to the person and an outgoing fact as relation then other end', function () {
+    app(ManualEntry::class)->addFact($this->user, $this->realm, ['label' => 'Person', 'name' => 'Jan'], 'PARENT_OF', $this->bas);
+    $jan = $this->graph()->run("MATCH (n {name: 'Jan'}) RETURN n.id AS id")->first()->get('id');
+
+    $this->actingAs($this->user)->get("/graph/people/{$this->bas}")->assertOk()
+        ->assertSeeInOrder(['Jan', 'Parent of', 'Bas'])
+        ->assertDontSeeText('incoming')
+        ->assertDontSeeText('Parent of Jan');
+    $this->actingAs($this->user)->get("/graph/people/{$jan}")->assertOk()
+        ->assertSeeText('Parent of Bas')
+        ->assertDontSeeText('incoming');
+});
