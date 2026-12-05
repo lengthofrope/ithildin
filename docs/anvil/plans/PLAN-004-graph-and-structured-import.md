@@ -249,6 +249,10 @@ flowchart LR
   - [x] A generic add-fact form offers the ontology's labels and relationship types (allowed pairs only) for other core facts
   - [x] The navigation shows "People and facts" to every member
   - [x] Make the full suite green after merging Phase 10: `PeopleDirectory` no longer trips `NoteQueryAudit`: either its Cypher stops naming `Note` nodes (people and relations are read through ontology labels and `visibleNode()` only), or, if it must match `Note`, it is allowlisted with `NoteSearch.php` as a read that applies `PermissionFilter`; the audit still flags other new files
+  - [ ] The three forms on `/graph/people` validate into their own error bags (`addPerson`, `addRelation`, `addFact`) and read only their own bag for errors and old values; a failing fact post with an invalid `type` shows its error under the fact form only and leaves the relation form's selects untouched
+  - [ ] Every field with an error gets `aria-invalid="true"` and `aria-describedby` naming its error paragraph's id, as on the Users screen; after a failed person post without a name, `#person-name` carries both
+  - [ ] The add-fact form offers for subject and object a select of the visible people ("A new one" first, default); a chosen person is passed by id to `ManualEntry::addFact` and kind and name are then optional; an id that is not a visible Person gives a form error; adding LIKES with an existing person creates no second Person node
+  - [ ] The add-relation form refuses a relation from a person to themselves (`different:person_id` on `other_person_id`) with a validation error and writes no note or edge
 - **Files:** `app/Http/Controllers/Graph/`, `app/Graph/PeopleDirectory.php`, `resources/views/graph/`, `resources/scss/_graph.scss`, `resources/scss/app.scss`, `routes/web.php`, `app/View/Composers/NavigationComposer.php`, `tests/Feature/Graph/PeopleScreenTest.php`
 
 ### Phase 11: Rebuild the graph
@@ -454,6 +458,7 @@ The write path and the permission filter are data-integrity and security boundar
 | 129 | 9 | How the spec 11 tests were checked red | each fix commit's app change (5102e50, f951faf, 0ee610b, a4a20fb) reverted with `git apply -R`; every new test failed for its own reason (decisions kept, ErrorException instead of the refusal, PhpSpreadsheet start-row exception, one tab-joined column, imported person missing, 500), then restored | the spec asks for tests that fail when the fix is stashed | detail | Builder | |
 | 130 | 9 | Stale pick and the empty XLSX chunk | the stale pick is put on the row directly and `ImportRowWrites::forRow` is called (a re-propose now clears it, so the real flow cannot produce one); the gap XLSX is generated in the test with PhpSpreadsheet (4 rows, chunk size 2) rather than a fixture | small file, the gap stays readable in the test; the large chunked fixture (decision for 803a389) was about write time | detail | Builder | |
 | 131 | 9 | People screen hidden cases | the private-note and other-realm people stay hidden through both `visibleNode` and the edge filter; mutating either alone stays green, mutating both turns the test red | defence in depth; the imported-person assertion is the one that pins the 0ee610b fix | detail | Builder | |
+| 132 | 10 | Phase check: shared error bags, missing aria attributes, facts always create new subject/object nodes, self-relations allowed | Four fix specs: own error bags, aria-invalid/describedby, pick existing people in the fact form, refuse self-relations | Matches the Users screen; prevents duplicate people; rejected: leaving it | detail | Oracle | |
 
 ## Amendment Log
 
