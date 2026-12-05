@@ -48,3 +48,9 @@ test('the header carries no Sign out form, which lives in the sidebar account ar
     expect($header)->not->toContain('Sign out')
         ->and($html)->not->toContain('shell__signout');
 });
+
+test('the header and the navigation share one sidebar container so they scroll together on desktop', function () {
+    $html = $this->actingAs(ReviewScreens::member($this->realm))->get('/')->getContent();
+
+    expect($html)->toMatch('#<div class="shell__sidebar">\s*<header class="shell__header">.*</header>\s*<nav class="shell__nav".*</nav>\s*</div>\s*<nav class="shell__tabbar"#s');
+});

@@ -12,17 +12,19 @@
         @vite(['resources/scss/app.scss', 'resources/ts/app.ts'])
     </head>
     <body class="shell">
-        <header class="shell__header">
-            <a class="shell__brand" href="{{ route('home') }}">
-                <svg class="shell__moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>
-                <span>{{ config('app.name') }}</span>
-            </a>
-            <div class="shell__realm" data-realm-switcher>
-                @include('layouts.partials.realm-switcher')
-            </div>
-        </header>
+        <div class="shell__sidebar">
+            <header class="shell__header">
+                <a class="shell__brand" href="{{ route('home') }}">
+                    <svg class="shell__moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>
+                    <span>{{ config('app.name') }}</span>
+                </a>
+                <div class="shell__realm" data-realm-switcher>
+                    @include('layouts.partials.realm-switcher')
+                </div>
+            </header>
 
-        @include('layouts.partials.navigation')
+            @include('layouts.partials.navigation')
+        </div>
         @include('layouts.partials.tabbar')
 
         <main class="shell__content">
