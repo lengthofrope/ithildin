@@ -37,6 +37,8 @@ class SourceGateway
      */
     public function __construct(
         private readonly EnrichmentSettings $settings,
+        private readonly EnrichmentCache $cache,
+        private readonly EnrichmentCallLog $log,
     ) {
     }
 
@@ -51,6 +53,26 @@ class SourceGateway
     public function get(Realm $realm, EnrichmentSource $source, string $operation, string $pathTemplate, string $externalId, array $query = []): array
     {
         $url = $this->url($source, $pathTemplate, $externalId, $query);
+        $cached = $this->cache->get($source, $url);
+
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        $answer = $this->send($realm, $source, $operation, $externalId, $url);
+        $this->cache->put($source, $url, $answer);
+
+        return $answer;
+    }
+
+    /**
+     * Send the request and log it, returning the decoded answer.
+     *
+     * @return array<mixed>
+     */
+    private function send(Realm $realm, EnrichmentSource $source, string $operation, string $externalId, string $url): array
+    {
+        $started = hrtime(true);
 
         $response = Http::withUserAgent($this->settings->userAgent())
             ->withHeaders($this->authorization($source))
@@ -58,7 +80,17 @@ class SourceGateway
             ->timeout((int) config('ithildin.enrichment.timeout'))
             ->get($url);
 
+        $this->log->write($realm, $source, $operation, $externalId, $response->status(), $this->elapsedMs($started));
+
         return $response->json();
+    }
+
+    /**
+     * Milliseconds since the given hrtime.
+     */
+    private function elapsedMs(int|float $started): int
+    {
+        return (int) round((hrtime(true) - $started) / 1_000_000);
     }
 
     /**

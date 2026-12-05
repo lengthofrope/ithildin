@@ -3,6 +3,7 @@
 use App\Enrichment\EnrichmentSettings;
 use App\Enrichment\EnrichmentSource;
 use App\Enrichment\SourceGateway;
+use App\Models\EnrichmentCall;
 use App\Models\Realm;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -136,3 +137,61 @@ it('refuses a path template with anything but the id placeholder before sending'
     'no leading slash' => ['releases/{id}'],
     'traversal' => ['/releases/../{id}'],
 ]);
+
+it('serves a second identical call from the cache, also for another realm, without sending or logging', function () {
+    activateSource(EnrichmentSource::Discogs);
+    fakeSources();
+    $gateway = app(SourceGateway::class);
+
+    $first = $gateway->get(Realm::factory()->create(), EnrichmentSource::Discogs, 'release', '/releases/{id}', '249504');
+    $second = $gateway->get(Realm::factory()->create(), EnrichmentSource::Discogs, 'release', '/releases/{id}', '249504');
+
+    expect($second)->toBe($first);
+    Http::assertSentCount(1);
+    expect(EnrichmentCall::query()->count())->toBe(1);
+});
+
+it('sends again once the cached answer is older than cache_days', function () {
+    activateSource(EnrichmentSource::Discogs);
+    fakeSources();
+    $gateway = app(SourceGateway::class);
+    $realm = Realm::factory()->create();
+
+    $gateway->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '249504');
+    $this->travel(29)->days();
+    $gateway->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '249504');
+    Http::assertSentCount(1);
+
+    $this->travel(2)->days();
+    $gateway->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '249504');
+    Http::assertSentCount(2);
+});
+
+it('caches per url, so another id or query is a new request', function () {
+    activateSource(EnrichmentSource::Tmdb);
+    fakeSources();
+    $gateway = app(SourceGateway::class);
+    $realm = Realm::factory()->create();
+
+    $gateway->get($realm, EnrichmentSource::Tmdb, 'movie', '/3/movie/{id}', '550');
+    $gateway->get($realm, EnrichmentSource::Tmdb, 'movie', '/3/movie/{id}', '551');
+    $gateway->get($realm, EnrichmentSource::Tmdb, 'movie', '/3/movie/{id}', '550', ['append_to_response' => 'credits']);
+
+    Http::assertSentCount(3);
+});
+
+it('logs every sent request with its realm, lookup and status', function () {
+    activateSource(EnrichmentSource::Discogs);
+    fakeSources();
+    $realm = Realm::factory()->create();
+
+    app(SourceGateway::class)->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '249504');
+
+    $call = EnrichmentCall::query()->sole();
+    expect($call->realm_id)->toBe($realm->id)
+        ->and($call->source)->toBe(EnrichmentSource::Discogs)
+        ->and($call->operation)->toBe('release')
+        ->and($call->external_id)->toBe('249504')
+        ->and($call->status_code)->toBe(200)
+        ->and($call->succeeded)->toBeTrue();
+});
