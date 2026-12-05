@@ -172,3 +172,20 @@ it('refuses an existing Note node as an end of a fact', function () {
 
     expect(Note::count())->toBe(1)->and(NoteFact::count())->toBe(1);
 });
+
+it('stores the external ids of a new fact end on its node', function () {
+    [$user, $realm] = manualEntryMember();
+
+    app(ManualEntry::class)->addFact(
+        $user,
+        $realm,
+        ['label' => 'Person', 'name' => 'Bas'],
+        'LIKES',
+        ['label' => 'Work', 'name' => 'Arrival', 'external_ids' => ['tmdb:movie/329865']],
+    );
+
+    $rows = manualEntryRows('MATCH (w:Work {realm_id: $realm}) RETURN w.external_ids AS ids', ['realm' => $realm->id]);
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0]['ids']->toArray())->toBe(['tmdb:movie/329865']);
+});
