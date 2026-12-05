@@ -68,6 +68,20 @@ class Ontology
     }
 
     /**
+     * Return the labels a relationship type, or the canonical type of a synonym, may start and end at.
+     *
+     * @return array{from: list<string>, to: list<string>}
+     *
+     * @throws UnknownOntologyType
+     */
+    public function endpoints(string $type): array
+    {
+        $rule = $this->config('relationships')[$this->canonicalRelationship($type)];
+
+        return ['from' => $rule['from'], 'to' => $rule['to']];
+    }
+
+    /**
      * Throw when the label is not part of the ontology.
      *
      * @throws UnknownOntologyType
