@@ -6,6 +6,7 @@ use App\Http\Controllers\Account\SecurityController;
 use App\Http\Controllers\Account\TotpController;
 use App\Http\Controllers\Account\TrustedDeviceController;
 use App\Http\Controllers\Account\WebAuthnCredentialController;
+use App\Http\Controllers\Admin\GraphConsoleController;
 use App\Http\Controllers\Admin\InvitationController as AdminInvitationController;
 use App\Http\Controllers\Admin\MemberController;
 use App\Http\Controllers\Admin\RealmController;
@@ -65,6 +66,11 @@ Route::middleware('auth')->prefix('admin/realms')->name('admin.realms.')->group(
     Route::get('/', [RealmController::class, 'index'])->name('index');
     Route::post('/', [RealmController::class, 'store'])->name('store');
     Route::patch('/{realm}', [RealmController::class, 'update'])->whereNumber('realm')->name('update');
+});
+
+Route::middleware('auth')->prefix('admin/graph')->name('admin.graph.')->group(function () {
+    Route::get('/', [GraphConsoleController::class, 'show'])->name('show');
+    Route::post('/', [GraphConsoleController::class, 'run'])->name('run');
 });
 
 Route::middleware('auth')->prefix('admin/users')->name('admin.users.')->group(function () {
