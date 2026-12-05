@@ -1,7 +1,7 @@
 # PLAN-005: LLM extraction, review and Word import
 
 **Created:** 2026-12-05
-**Status:** Approved
+**Status:** In Progress
 **Author:** Bas de Kort
 **PRDs:** PRD-005
 
