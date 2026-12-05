@@ -6,7 +6,9 @@ use App\Extraction\ExtractionPolicy;
 use App\Graph\Neo4jConnection;
 use App\Health\ServiceHealthCheck;
 use App\ModelProviders\DriverRegistry;
+use App\ModelProviders\Drivers\AnthropicDriver;
 use App\ModelProviders\Drivers\OllamaDriver;
+use App\ModelProviders\Drivers\OpenAiCompatibleDriver;
 use App\Models\Extraction;
 use App\View\Composers\NavigationComposer;
 use App\View\Composers\RealmSwitcherComposer;
@@ -35,9 +37,12 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->singleton(DriverRegistry::class, fn ($app) => new DriverRegistry($app, [
             'ollama' => OllamaDriver::class,
+            'openai_compatible' => OpenAiCompatibleDriver::class,
+            'anthropic' => AnthropicDriver::class,
         ]));
 
         $this->app->when(OllamaDriver::class)->needs('$timeoutSeconds')->giveConfig('ithildin.ollama.timeout');
+        $this->app->when([OpenAiCompatibleDriver::class, AnthropicDriver::class])->needs('$timeoutSeconds')->giveConfig('ithildin.providers.timeout');
     }
 
     /**

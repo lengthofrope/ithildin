@@ -26,7 +26,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->provider = ModelProvider::query()->create([
-        'name' => 'OpenRouter EU',
+        'name' => 'OpenRouter EU test',
         'driver' => 'openai_compatible',
         'base_url' => 'https://eu.openrouter.ai/api/v1/',
         'api_key' => 'sk-secret-key',
