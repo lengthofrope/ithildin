@@ -79,4 +79,15 @@ describe('MoreSheet', () => {
         expect(backward.defaultPrevented).toBe(true);
         expect(document.activeElement).toBe(last);
     });
+
+    it('pulls focus back into the dialog when Tab is pressed while focus sits outside it', () => {
+        trigger.click();
+        (document.activeElement as HTMLElement).blur();
+
+        const forward = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+        document.dispatchEvent(forward);
+
+        expect(forward.defaultPrevented).toBe(true);
+        expect(sheet()?.contains(document.activeElement)).toBe(true);
+    });
 });

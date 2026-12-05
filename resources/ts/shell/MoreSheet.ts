@@ -80,7 +80,7 @@ export class MoreSheet {
     }
 
     /**
-     * Close on Escape and wrap Tab and Shift+Tab at the ends of the dialog.
+     * Close on Escape, wrap Tab and Shift+Tab at the ends of the dialog and pull focus back in when it has left.
      */
     private readonly onKeydown = (event: KeyboardEvent): void => {
         if (event.key === 'Escape') {
@@ -97,10 +97,12 @@ export class MoreSheet {
         const first = items[0];
         const last = items[items.length - 1];
 
-        if (event.shiftKey && this.doc.activeElement === first) {
+        const outside = !this.dialog?.contains(this.doc.activeElement);
+
+        if (event.shiftKey && (outside || this.doc.activeElement === first)) {
             event.preventDefault();
             last.focus();
-        } else if (!event.shiftKey && this.doc.activeElement === last) {
+        } else if (!event.shiftKey && (outside || this.doc.activeElement === last)) {
             event.preventDefault();
             first.focus();
         }
