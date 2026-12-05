@@ -34,6 +34,8 @@ class WordImportUndo
     /**
      * Withdraw the batch's notes and supersede their open extractions in one transaction, delete their graph nodes and facts in one Neo4j transaction, then mark the rows and the batch undone; a failed graph step leaves the batch done so the undo can be repeated.
      *
+     * The ordering matters: the withdrawal commits before the graph delete starts, and `NoteEmbedder::embed()` re-reads each note under a share lock before it writes, so an embed racing this undo either commits before the delete and is removed by it, or sees the withdrawal and writes nothing.
+     *
      * @throws AuthorizationException when the user is neither a realm admin of the batch's realm nor a global admin
      * @throws ImportReviewRefused when the batch is not a done word batch
      */

@@ -59,3 +59,14 @@ it('prunes the nodes of withdrawn notes as unbacked', function () {
     expect(noteNodeIds())->toBe([$kept->id])
         ->and($this->graph()->run('MATCH (k:NoteChunk) RETURN count(k) AS c')->first()->get('c'))->toBe(1);
 });
+
+it('writes nothing for a stale note instance whose row was withdrawn after it was loaded', function () {
+    $note = Note::factory()->create();
+    Note::query()->whereKey($note->id)->update(['withdrawn_at' => now()]);
+
+    app(NoteEmbedder::class)->embed($note);
+
+    expect(noteNodeIds())->toBe([])
+        ->and($this->graph()->run('MATCH (k:NoteChunk) RETURN count(k) AS c')->first()->get('c'))->toBe(0)
+        ->and($note->fresh()->embedding)->toBeNull();
+});
