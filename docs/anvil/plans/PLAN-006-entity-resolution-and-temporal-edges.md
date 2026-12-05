@@ -454,6 +454,8 @@ The write path, the permission filter and the amendments are data-integrity and 
 | 111 | 8 | PeopleScreenTest regex | allows the new link around the name | markup change | detail | Builder | |
 | 112 | 8 | Commit trailer | none added | user's CLAUDE.md forbids AI attribution | detail | Builder | |
 | 113 | 8 | NoteQueryAudit fix | `PersonFacts` skips `Note` ends with `NOT 'Note' IN labels(o)` instead of `NOT o:Note`; same result, no `:Note` token for the audit, WRITE_PATHS unchanged | the audit stays strict; rejected: allowlist the path | detail | Builder | |
+| 114 | 10 | realm_links and same_as_proposals have no realm_id; may they go into ithildin.global_tables | Yes: both in global_tables, foreign keys to realms kept, migration docblock says they span two realms and are global-admin only | They describe a relation between two realms by design; rejected: a duplicated realm_id that can drift, audit changes for two tables | scope | Oracle | |
+| 115 | 10 | A SAME_AS edge carries side A's realm_id, so generic reads would leak B's node | PermissionFilter adds `linked_realm_id IS NULL` for every role, admins included; only code that crosses on purpose (PersonFacts) follows a cross-realm edge with its own checks | Permissions stay in the one filter and traversal never enters a realm the caller is not a member of; rejected: every reader checking o.realm_id (leaks in PeopleDirectory and visibleNode today) | scope | Oracle | |
 
 ## Amendment Log
 
