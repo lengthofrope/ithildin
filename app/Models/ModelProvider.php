@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * A model service the application can call, talked to through one of the drivers.
  */
-#[Fillable(['name', 'driver', 'base_url', 'api_key', 'enabled', 'data_location'])]
+#[Fillable(['name', 'driver', 'base_url', 'api_key', 'enabled', 'data_location', 'forwards_upstream'])]
 #[Hidden(['api_key'])]
 class ModelProvider extends Model
 {
@@ -35,6 +35,7 @@ class ModelProvider extends Model
         return [
             'api_key' => 'encrypted',
             'enabled' => 'boolean',
+            'forwards_upstream' => 'boolean',
             'data_location' => DataLocation::class,
         ];
     }
