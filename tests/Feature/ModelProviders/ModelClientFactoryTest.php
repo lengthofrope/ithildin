@@ -1,7 +1,10 @@
 <?php
 
+use App\ModelProviders\ChatDriver;
 use App\ModelProviders\ChatMessage;
+use App\ModelProviders\DriverRegistry;
 use App\ModelProviders\EmbeddingPurpose;
+use App\ModelProviders\EmbeddingsDriver;
 use App\ModelProviders\Exceptions\ModelCapabilityMissing;
 use App\ModelProviders\Exceptions\ModelNotConfigured;
 use App\ModelProviders\ModelClientFactory;
@@ -15,6 +18,7 @@ use App\Models\ProviderModel;
 use App\Models\Realm;
 use App\Models\RealmModelSetting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\FakeModelDriver;
 
 uses(RefreshDatabase::class);
 
@@ -93,12 +97,22 @@ it('throws ModelNotConfigured when the default provider is disabled', function (
 })->throws(ModelNotConfigured::class, 'embeddings');
 
 it('throws ModelCapabilityMissing naming role, model and capability', function () {
-    overrideRole($this->realm, ModelRole::Query, defaultModel(ModelRole::Embeddings));
+    overrideRole($this->realm, ModelRole::Extraction, defaultModel(ModelRole::Embeddings));
 
-    expect(fn () => $this->factory->chat(ModelRole::Query, $this->realm))->toThrow(
+    expect(fn () => $this->factory->chat(ModelRole::Extraction, $this->realm))->toThrow(
         ModelCapabilityMissing::class,
-        'Model "'.config('ithildin.ollama.embedding_model').'" is configured for the query role but lacks the tool_calling capability.',
+        'Model "'.config('ithildin.ollama.embedding_model').'" is configured for the extraction role but lacks the structured_output capability.',
     );
+});
+
+it('returns a query client without tool support for a query model without tool calling', function () {
+    $model = providerModel('chat-only', ['structured_output' => true]);
+    overrideRole($this->realm, ModelRole::Query, $model);
+
+    $client = $this->factory->chat(ModelRole::Query, $this->realm);
+
+    expect($client->model()->id)->toBe($model->id)
+        ->and($client->supportsTools())->toBeFalse();
 });
 
 it('checks the capability of the default too', function () {
@@ -168,4 +182,60 @@ it('refuses tool chat on a model without tool calling without sending a request 
         ->and(fn () => $client->chatWithTools([ChatMessage::user('Hi')], []))->toThrow(ModelCapabilityMissing::class, 'tool_calling')
         ->and($this->fakeModels()->toolChatRequests())->toBe([])
         ->and(ModelCall::query()->count())->toBe(0);
+});
+
+/**
+ * Register a driver named "partial" that only speaks the given role interface and point the realm's role at a model of a provider using it.
+ *
+ * @param  class-string  $interface
+ * @param  array<string, mixed>  $capabilities
+ */
+function partialDriverModel(string $interface, Realm $realm, ModelRole $role, array $capabilities): ModelClientFactory
+{
+    $driver = $interface === ChatDriver::class
+        ? new class implements ChatDriver
+        {
+            public function check(ModelProvider $provider): void {}
+
+            public function chat(ProviderModel $model, array $messages, ?array $format = null): string
+            {
+                return '';
+            }
+        }
+        : new class implements EmbeddingsDriver
+        {
+            public function check(ModelProvider $provider): void {}
+
+            public function embed(ProviderModel $model, array $inputs, EmbeddingPurpose $purpose): array
+            {
+                return [];
+            }
+        };
+
+    app()->instance($driver::class, $driver);
+    app()->instance(DriverRegistry::class, new DriverRegistry(app(), ['ollama' => FakeModelDriver::class, 'partial' => $driver::class]));
+
+    $model = providerModel("{$role->value}-on-partial", $capabilities);
+    $model->provider->update(['driver' => 'partial']);
+    overrideRole($realm, $role, $model);
+
+    return app(ModelClientFactory::class);
+}
+
+it('refuses an embeddings client when the provider driver cannot embed', function () {
+    $factory = partialDriverModel(ChatDriver::class, $this->realm, ModelRole::Embeddings, ['embeddings' => true, 'dimensions' => 768]);
+
+    $factory->embeddings($this->realm);
+})->throws(ModelCapabilityMissing::class, 'embeddings');
+
+it('refuses a chat client when the provider driver cannot chat', function () {
+    $factory = partialDriverModel(EmbeddingsDriver::class, $this->realm, ModelRole::Extraction, ['structured_output' => true]);
+
+    $factory->chat(ModelRole::Extraction, $this->realm);
+})->throws(ModelCapabilityMissing::class, 'chat');
+
+it('gives a client on a driver without tool calling no tool support even when the model is flagged for it', function () {
+    $factory = partialDriverModel(ChatDriver::class, $this->realm, ModelRole::Query, ['tool_calling' => true, 'structured_output' => true]);
+
+    expect($factory->chat(ModelRole::Query, $this->realm)->supportsTools())->toBeFalse();
 });
