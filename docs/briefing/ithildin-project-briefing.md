@@ -113,13 +113,13 @@ A small fixed core ontology keeps the graph queryable; new types are proposed by
 | Collection | My vinyl collection | name, owner |
 | Place | City, venue, holiday spot | name, country |
 | Event | Concert, holiday, birthday | name, date |
-| Organization | Employer, record label, club | name, kind |
+| Organization | Employer, record label, club | name, kind, external\_ids{} |
 | Genre | Trip-hop, sci-fi | name |
 | Note | Raw input | text, created\_at, embedding |
 
 **Relationship types**
 
-`LIKES`, `DISLIKES`, `OWNS`, `WATCHED`, `LISTENS_TO`, `PLAYS` (instrument or game), `DOES` (activity), `MADE` (artist to work), `APPEARS_IN`, `PART_OF` (work to collection), `HAS_GENRE`, `WORKS_AT`, `ATTENDED`, `LIVES_IN`, and relations between people `PARENT_OF`, `PARTNER_OF`, `SIBLING_OF`. Every non-Note node also has `MENTIONED_IN` to its source notes.
+`LIKES`, `DISLIKES`, `OWNS`, `WATCHED`, `LISTENS_TO`, `PLAYS` (instrument or game), `DOES` (activity), `MADE` (artist to work), `APPEARS_IN`, `PART_OF` (work to collection), `HAS_GENRE`, `RELEASED` (record label to work), `WORKS_AT`, `ATTENDED`, `LIVES_IN`, and relations between people `PARENT_OF`, `PARTNER_OF`, `SIBLING_OF`. Every non-Note node also has `MENTIONED_IN` to its source notes.
 
 **Metadata on every extracted edge**
 
