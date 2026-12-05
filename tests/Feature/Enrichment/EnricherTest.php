@@ -370,7 +370,7 @@ it('writes the artists, label and genres of a MusicBrainz recording and reuses w
         ->and(collect($enrichment->fresh()->result)->where('new', true)->pluck('name')->all())->toBe(['trip hop']);
 });
 
-it('leaves the row as it was when the graph write is refused', function () {
+it('discards unsaved changes and leaves the graph as it was when the graph write is refused', function () {
     enricherWork($this->realm->id, 'w-mezz', 'Mezzanine', ['discogs:1234']);
     $enrichment = enricherRow($this->realm, 'w-mezz', EnrichmentSource::Discogs, '1234');
     $enrichment->update(['status' => EnrichmentStatus::Running]);
@@ -382,4 +382,30 @@ it('leaves the row as it was when the graph write is refused', function () {
         ->and($enrichment->status)->toBe(EnrichmentStatus::Running)
         ->and($enrichment->fresh()->status)->toBe(EnrichmentStatus::Running)
         ->and(enricherSnapshot())->toBe($before);
+});
+
+it('stores the result, what was dropped and when it was first written before the graph write', function () {
+    enricherWork($this->realm->id, 'w-mezz', 'Mezzanine', ['discogs:1234']);
+    $enrichment = enricherRow($this->realm, 'w-mezz', EnrichmentSource::Discogs, '1234');
+    $enrichment->update(['status' => EnrichmentStatus::Running]);
+
+    expect(fn () => refusingEnricher()->enrich($enrichment))->toThrow(GraphWriteRefused::class);
+
+    $stored = $enrichment->fresh();
+
+    expect($stored->status)->toBe(EnrichmentStatus::Running)
+        ->and(collect($stored->result)->pluck('name')->all())->toEqualCanonicalizing(['Massive Attack', 'Virgin', 'Electronic', 'Trip-Hop'])
+        ->and($stored->dropped)->toHaveCount(1)
+        ->and($stored->written_at)->not->toBeNull();
+});
+
+it('keeps when an enrichment was first written on a retry', function () {
+    enricherWork($this->realm->id, 'w-mezz', 'Mezzanine', ['discogs:1234']);
+    $enrichment = enricherRow($this->realm, 'w-mezz', EnrichmentSource::Discogs, '1234');
+    $enrichment->update(['status' => EnrichmentStatus::Running, 'written_at' => '2026-11-01 10:00:00']);
+
+    app(Enricher::class)->enrich($enrichment);
+
+    expect($enrichment->fresh()->status)->toBe(EnrichmentStatus::Done)
+        ->and($enrichment->fresh()->written_at->format('Y-m-d H:i:s'))->toBe('2026-11-01 10:00:00');
 });

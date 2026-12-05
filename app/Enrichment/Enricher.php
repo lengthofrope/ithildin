@@ -11,7 +11,7 @@ use Carbon\CarbonImmutable;
 use Throwable;
 
 /**
- * Runs one enrichment: asks the source, keeps what the ontology allows, resolves it in the realm, stores the result and writes it through the single write path.
+ * Runs one enrichment: asks the source, keeps what the ontology allows, resolves it in the realm, stores the result first and then writes it through the single write path.
  */
 class Enricher
 {
@@ -71,8 +71,9 @@ class Enricher
         $enrichment->fill([
             'result' => $this->resolver->resolve($enrichment->realm, $enrichment->source, $filtered->related),
             'dropped' => $filtered->dropped,
-            'written_at' => CarbonImmutable::now(),
         ]);
+        $enrichment->written_at ??= CarbonImmutable::now();
+        $enrichment->save();
 
         try {
             $this->writer->write($this->writes->forEnrichment($enrichment));
