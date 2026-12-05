@@ -283,10 +283,10 @@ sequenceDiagram
 - **Depends on:** Phase 5
 - **PRD criteria:** #1, #2
 - **Specs:**
-  - [ ] `RelatedEntity`, `SourceResult` (related, dropped) and the `EnrichmentSourceClient` interface (`lookup(Realm, label, externalId, ?kind)`, `supports(label, ?kind)`).
-  - [ ] `DiscogsClient` asks `GET /releases/{id}` through the gateway with `Authorization: Discogs token=…`; against the fixture release it returns the artists (Discogs artist ids, names without ` (2)` through the new `DiscogsNames::stripNumber()`) as `MADE`, the labels (Organization kind `label`, Discogs label ids) as `RELEASED`, genres and styles as Genre `HAS_GENRE` (deduplicated), and extra artists with their role as type (for example `PRODUCED`).
-  - [ ] Privacy test: the only request is `GET https://api.discogs.com/releases/{id}` with no query and no body, and nothing else of the Work (title, aliases, kind) or the realm appears.
-  - [ ] `supports()` is true for Work only; a release without labels or genres returns what it has; a body without `id` throws `SourceResponseInvalid`.
+  - [x] `RelatedEntity`, `SourceResult` (related, dropped) and the `EnrichmentSourceClient` interface (`lookup(Realm, label, externalId, ?kind)`, `supports(label, ?kind)`).
+  - [x] `DiscogsClient` asks `GET /releases/{id}` through the gateway with `Authorization: Discogs token=…`; against the fixture release it returns the artists (Discogs artist ids, names without ` (2)` through the new `DiscogsNames::stripNumber()`) as `MADE`, the labels (Organization kind `label`, Discogs label ids) as `RELEASED`, genres and styles as Genre `HAS_GENRE` (deduplicated), and extra artists with their role as type (for example `PRODUCED`).
+  - [x] Privacy test: the only request is `GET https://api.discogs.com/releases/{id}` with no query and no body, and nothing else of the Work (title, aliases, kind) or the realm appears.
+  - [x] `supports()` is true for Work only; a release without labels or genres returns what it has; a body without `id` throws `SourceResponseInvalid`.
 - **Files:** `app/Enrichment/RelatedEntity.php`, `app/Enrichment/SourceResult.php`, `app/Enrichment/EnrichmentSourceClient.php`, `app/Enrichment/Sources/DiscogsClient.php`, `app/Imports/DiscogsNames.php`, `tests/Feature/Enrichment/DiscogsClientTest.php`, `tests/Fixtures/enrichment/discogs/`
 
 ### Phase 7: TMDB client
@@ -577,6 +577,13 @@ Still open:
 | 116 | 5 | Architecture test scope | a file under `app/` that uses Laravel's HTTP client, Guzzle, curl or file_get_contents on a URL and names a source host or `EnrichmentSource` must be `SourceGateway.php`; a second test asserts the detector matches the gateway itself | a check on host literals alone would be vacuous, since the gateway takes hosts from the enum. `WhatGoesOut.php` names the hosts in display text only and sends nothing, so it passes | detail | Builder | |
 | 117 | 5 | Code style | did not apply Pint's `) {}` empty-body rewrite | 129 files in `app/` use the multi-line empty constructor body; only 7 use `) {}` | detail | Builder | |
 | 118 | 5 | Follow-ups for later phases | `WhatGoesOut` (Phase 4) repeats the request shapes that the gateway whitelist allows; keep both in step when a client changes a shape / |  | detail | Builder | |
+| 119 | 6 | Direction encoding | RelatedEntity::direction is 'in' (edge from related entity to enriched node: MADE, RELEASED) or 'out' (HAS_GENRE), constants FROM_RELATED and TO_RELATED | the filter and writer in Phase 9 need to know which way the edge runs | detail | Builder | |
+| 120 | 6 | Dropped shape | SourceResult::dropped is list<string> of reasons; client drops items without id or name (and extra artists without a role); ontology drops are the filter's job | the plan leaves the shape open | detail | Builder | |
+| 121 | 6 | Role to type | "Produced By" becomes PRODUCED_BY (upper-case, non-alphanumerics to underscore) | the plan names PRODUCED as an example; the filter drops any such type anyway | detail | Builder | |
+| 122 | 6 | Genre dedup | genres and styles merged with array_unique, Genre has no external ids | matches the plan | detail | Builder | |
+| 123 | 6 | Extra and main artists share RelatedEntity label Artist with the Discogs id; Phase 9 resolves by that id |  |  | detail | Builder | |
+| 124 | 6 | DiscogsNames::clean now delegates to the new stripNumber(); behaviour unchanged |  |  | detail | Builder | |
+| 125 | 6 | Gateway cache and rate limit are used as is; no new query keys |  |  | detail | Builder | |
 
 ## Amendment Log
 
