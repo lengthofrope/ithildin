@@ -80,14 +80,14 @@
             @csrf
             <div class="form__field">
                 <label class="form__label" for="subject-name">{{ __('Name') }}</label>
-                <input class="form__input" id="subject-name" name="name" type="text" value="{{ old('name') }}" required @error('name', 'addPerson') aria-invalid="true" aria-describedby="subject-name-error" @enderror>
+                <input class="form__input" id="subject-name" name="name" type="text" value="{{ $errors->addPerson->any() ? old('name') : '' }}" required @error('name', 'addPerson') aria-invalid="true" aria-describedby="subject-name-error" @enderror>
                 @error('name', 'addPerson')
                     <p class="form__error" id="subject-name-error" role="alert">{{ $message }}</p>
                 @enderror
             </div>
             <div class="form__field">
                 <label class="form__label" for="subject-relation">{{ __('Relation') }}</label>
-                <input class="form__input" id="subject-relation" name="relation" type="text" value="{{ old('relation') }}" @error('relation', 'addPerson') aria-invalid="true" aria-describedby="subject-relation-error" @enderror>
+                <input class="form__input" id="subject-relation" name="relation" type="text" value="{{ $errors->addPerson->any() ? old('relation') : '' }}" @error('relation', 'addPerson') aria-invalid="true" aria-describedby="subject-relation-error" @enderror>
                 @error('relation', 'addPerson')
                     <p class="form__error" id="subject-relation-error" role="alert">{{ $message }}</p>
                 @enderror
@@ -106,14 +106,14 @@
             @csrf
             <div class="form__field">
                 <label class="form__label" for="invite-name">{{ __('Name') }}</label>
-                <input class="form__input" id="invite-name" name="name" type="text" value="{{ old('name') }}" required @error('name', 'invite') aria-invalid="true" aria-describedby="invite-name-error" @enderror>
+                <input class="form__input" id="invite-name" name="name" type="text" value="{{ $errors->invite->any() ? old('name') : '' }}" required @error('name', 'invite') aria-invalid="true" aria-describedby="invite-name-error" @enderror>
                 @error('name', 'invite')
                     <p class="form__error" id="invite-name-error" role="alert">{{ $message }}</p>
                 @enderror
             </div>
             <div class="form__field">
                 <label class="form__label" for="invite-relation">{{ __('Relation') }}</label>
-                <input class="form__input" id="invite-relation" name="relation" type="text" value="{{ old('relation') }}" @error('relation', 'invite') aria-invalid="true" aria-describedby="invite-relation-error" @enderror>
+                <input class="form__input" id="invite-relation" name="relation" type="text" value="{{ $errors->invite->any() ? old('relation') : '' }}" @error('relation', 'invite') aria-invalid="true" aria-describedby="invite-relation-error" @enderror>
                 @error('relation', 'invite')
                     <p class="form__error" id="invite-relation-error" role="alert">{{ $message }}</p>
                 @enderror
@@ -122,7 +122,7 @@
                 <label class="form__label" for="invite-role">{{ __('Role') }}</label>
                 <select class="form__input" id="invite-role" name="role" @error('role', 'invite') aria-invalid="true" aria-describedby="invite-role-error" @enderror>
                     @foreach ($roles as $role)
-                        <option value="{{ $role->value }}" @selected(old('role') === $role->value)>{{ $role->label() }}</option>
+                        <option value="{{ $role->value }}" @selected($errors->invite->any() && old('role') === $role->value)>{{ $role->label() }}</option>
                     @endforeach
                 </select>
                 @error('role', 'invite')

@@ -44,3 +44,12 @@ it('shows the invite error and kept values only on the invite form', function ()
         ->and($html)->not->toContain('subject-name-error')
         ->and(substr_count($html, 'class="form__error"'))->toBe(1);
 });
+
+it('keeps the posted values out of the form that was not submitted', function (string $url, array $extra, string $otherField) {
+    $html = postLongName($this, $url, $extra);
+
+    expect($html)->toMatch('/id="'.$otherField.'"[^>]*value=""/');
+})->with([
+    'add-person posted' => ['/admin/users/members', [], 'invite-name'],
+    'invite posted' => ['/admin/users/invitations', ['role' => RealmRole::ReaderAll->value], 'subject-name'],
+]);
