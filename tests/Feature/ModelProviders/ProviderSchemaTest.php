@@ -26,7 +26,7 @@ it('treats only the provider catalogue as global tables', function () {
 
 it('stores the provider api key encrypted', function () {
     $provider = ModelProvider::query()->create([
-        'name' => 'OpenRouter EU',
+        'name' => 'Encrypted router',
         'driver' => 'openai_compatible',
         'base_url' => 'https://eu.openrouter.ai/api/v1',
         'api_key' => 'sk-secret',

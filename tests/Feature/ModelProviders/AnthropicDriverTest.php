@@ -31,7 +31,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->provider = ModelProvider::query()->create([
-        'name' => 'Anthropic',
+        'name' => 'Anthropic test',
         'driver' => 'anthropic',
         'base_url' => 'https://api.anthropic.test',
         'api_key' => 'sk-ant-secret',
