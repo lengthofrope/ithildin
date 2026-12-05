@@ -54,7 +54,7 @@ class DiscogsClient implements EnrichmentSourceClient
         }
 
         foreach ((array) ($release['extraartists'] ?? []) as $extra) {
-            $role = $this->typeFromRole((string) ($extra['role'] ?? ''));
+            $role = $this->typeFromRole($this->text($extra, 'role'));
 
             if ($role === null) {
                 $dropped[] = 'extra artist without a role';
@@ -69,12 +69,8 @@ class DiscogsClient implements EnrichmentSourceClient
             $this->collect($related, $dropped, $this->recordLabel($labelItem), 'label');
         }
 
-        foreach (array_unique([...(array) ($release['genres'] ?? []), ...(array) ($release['styles'] ?? [])]) as $genre) {
-            $name = trim((string) $genre);
-
-            if ($name !== '') {
-                $related[] = new RelatedEntity('Genre', $name, null, [], 'HAS_GENRE', RelatedEntity::TO_RELATED);
-            }
+        foreach ($this->genres($release) as $name) {
+            $related[] = new RelatedEntity('Genre', $name, null, [], 'HAS_GENRE', RelatedEntity::TO_RELATED);
         }
 
         return new SourceResult($related, $dropped);
@@ -98,35 +94,57 @@ class DiscogsClient implements EnrichmentSourceClient
     }
 
     /**
-     * An artist or extra artist as an Artist with its Discogs id, or null without id or name.
+     * The trimmed genres and styles of the release that are text, without blanks and duplicates, in order.
      *
-     * @param  array<string, mixed>  $item
+     * @param  array<mixed>  $release
+     * @return list<string>
      */
-    private function person(array $item, string $type): ?RelatedEntity
+    private function genres(array $release): array
     {
-        $name = $this->names->stripNumber((string) ($item['name'] ?? ''));
+        $names = array_map(
+            fn (mixed $genre): string => is_string($genre) ? trim($genre) : '',
+            [...(array) ($release['genres'] ?? []), ...(array) ($release['styles'] ?? [])],
+        );
 
-        if (! isset($item['id']) || $name === '') {
-            return null;
-        }
-
-        return new RelatedEntity('Artist', $name, null, [self::SOURCE => (string) $item['id']], $type, RelatedEntity::FROM_RELATED);
+        return array_values(array_unique(array_filter($names, fn (string $name): bool => $name !== '')));
     }
 
     /**
-     * A record label as an Organization of kind label with its Discogs id, or null without id or name.
-     *
-     * @param  array<string, mixed>  $item
+     * The scalar value of the key in the item as text, or an empty string when the item is no object or the value is no scalar.
      */
-    private function recordLabel(array $item): ?RelatedEntity
+    private function text(mixed $item, string $key): string
     {
-        $name = $this->names->stripNumber((string) ($item['name'] ?? ''));
+        return is_array($item) && is_scalar($item[$key] ?? null) ? (string) $item[$key] : '';
+    }
 
-        if (! isset($item['id']) || $name === '') {
+    /**
+     * An artist or extra artist as an Artist with its Discogs id, or null when it is no object or lacks an id or name.
+     */
+    private function person(mixed $item, string $type): ?RelatedEntity
+    {
+        $name = $this->names->stripNumber($this->text($item, 'name'));
+        $id = $this->text($item, 'id');
+
+        if ($id === '' || $name === '') {
             return null;
         }
 
-        return new RelatedEntity('Organization', $name, 'label', [self::SOURCE => (string) $item['id']], 'RELEASED', RelatedEntity::FROM_RELATED);
+        return new RelatedEntity('Artist', $name, null, [self::SOURCE => $id], $type, RelatedEntity::FROM_RELATED);
+    }
+
+    /**
+     * A record label as an Organization of kind label with its Discogs id, or null when it is no object or lacks an id or name.
+     */
+    private function recordLabel(mixed $item): ?RelatedEntity
+    {
+        $name = $this->names->stripNumber($this->text($item, 'name'));
+        $id = $this->text($item, 'id');
+
+        if ($id === '' || $name === '') {
+            return null;
+        }
+
+        return new RelatedEntity('Organization', $name, 'label', [self::SOURCE => $id], 'RELEASED', RelatedEntity::FROM_RELATED);
     }
 
     /**

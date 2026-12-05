@@ -122,3 +122,27 @@ it('records an item without an id as dropped instead of failing', function () {
     expect($result->related)->toBe([])
         ->and($result->dropped)->toHaveCount(1);
 });
+
+it('records artists, extra artists and labels that are not objects as dropped instead of failing', function () {
+    $release = discogsFixture('release-bare');
+    $release['artists'] = ['Oasis'];
+    $release['extraartists'] = [42];
+    $release['labels'] = [null];
+    Http::fake(['api.discogs.com/*' => Http::response($release)]);
+
+    $result = app(DiscogsClient::class)->lookup(Realm::factory()->create(), 'Work', '777');
+
+    expect($result->related)->toBe([])
+        ->and($result->dropped)->toHaveCount(3);
+});
+
+it('skips genres and styles that are not text and deduplicates them after trimming', function () {
+    $release = discogsFixture('release-bare');
+    $release['genres'] = ['Rock', ['nested']];
+    $release['styles'] = [' Rock ', 'Britpop'];
+    Http::fake(['api.discogs.com/*' => Http::response($release)]);
+
+    $result = app(DiscogsClient::class)->lookup(Realm::factory()->create(), 'Work', '777');
+
+    expect(collect($result->related)->pluck('name')->all())->toBe(['Rock', 'Britpop']);
+});
