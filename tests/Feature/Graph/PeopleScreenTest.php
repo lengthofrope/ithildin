@@ -1,6 +1,9 @@
 <?php
 
 use App\Graph\ManualEntry;
+use App\Imports\ImportBatches;
+use App\Imports\ImportReview;
+use App\Imports\ProposeImportBatch;
 use App\Models\Note;
 use App\Models\Realm;
 use App\Models\User;
@@ -9,6 +12,8 @@ use App\Realms\ActiveRealmSwitcher;
 use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\RefreshesGraph;
 
 uses(RefreshDatabase::class, RefreshesGraph::class);
@@ -161,3 +166,39 @@ it('answers 403 when readers post and stores nothing', function (string $uri, ar
     'relation' => ['/graph/relations', ['person_id' => 'x', 'type' => 'PARENT_OF', 'other_name' => 'Y']],
     'fact' => ['/graph/facts', ['subject_label' => 'Person', 'subject_name' => 'A', 'type' => 'LIKES', 'object_label' => 'Artist', 'object_name' => 'B']],
 ]);
+
+/**
+ * Import a CSV of people and the artists they like into the realm as a realm admin, through upload, the propose job and approval.
+ */
+function peopleImport(string $csv, Realm $realm): void
+{
+    $admin = User::factory()->create();
+    app(MembershipManager::class)->add($admin, $realm, RealmRole::RealmAdmin);
+    $path = tempnam(sys_get_temp_dir(), 'people');
+    file_put_contents($path, $csv);
+    $batch = app(ImportBatches::class)->upload($admin, $realm, new UploadedFile($path, 'people.csv', null, null, true), NoteVisibility::Shared);
+
+    ProposeImportBatch::dispatch($batch->id, [
+        'columns' => ['Person' => 'Person.name', 'Artist' => 'Artist.name'],
+        'edges' => [['type' => 'LIKES', 'from' => 'Person', 'to' => 'Artist']],
+    ]);
+    app(ImportReview::class)->approve($admin, $batch->fresh());
+}
+
+it('lists an imported person, but not one visible only through another member\'s private note or one of another realm', function () {
+    Storage::fake('local');
+    $viewer = peopleMember(RealmRole::ReaderAll);
+    $realm = Realm::find($viewer->active_realm_id);
+    $author = peopleMember(RealmRole::Contributor, $realm);
+    $otherRealm = Realm::factory()->create();
+    app(MembershipManager::class)->add($viewer, $otherRealm, RealmRole::ReaderAll);
+
+    peopleImport("Person,Artist\nImported Iris,Nova\n", $realm);
+    peopleImport("Person,Artist\nForeign Fiona,Nova\n", $otherRealm);
+    app(ManualEntry::class)->addFact($author, $realm, ['label' => 'Person', 'name' => 'Hidden Hank'], 'LIKES', ['label' => 'Artist', 'name' => 'Delta Moth'], NoteVisibility::Private);
+
+    $this->actingAs($viewer)->get('/graph/people')->assertOk()
+        ->assertSeeText('Imported Iris')
+        ->assertDontSeeText('Hidden Hank')
+        ->assertDontSeeText('Foreign Fiona');
+});
