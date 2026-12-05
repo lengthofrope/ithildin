@@ -34,6 +34,7 @@ class ImportMapping
     public static function fromArray(array $data, ?Ontology $ontology = null): self
     {
         $ontology ??= new Ontology();
+        self::assertShape($data);
         $targets = self::parseTargets($data['columns'] ?? [], $ontology);
         $labels = array_values(array_unique(array_column($targets, 'label')));
         self::assertNamingColumns($targets, $labels, $ontology);
@@ -132,6 +133,46 @@ class ImportMapping
     public function checkLabels(): array
     {
         return $this->checkLabels;
+    }
+
+    /**
+     * Refuse a mapping array whose parts do not have the documented shape, before any part is read.
+     *
+     * @param array<string, mixed> $data
+     *
+     * @throws InvalidImportMapping
+     */
+    private static function assertShape(array $data): void
+    {
+        $columns = $data['columns'] ?? [];
+
+        if (! is_array($columns) || array_filter($columns, fn (mixed $target) => ! is_string($target)) !== []) {
+            throw new InvalidImportMapping('Columns must map each column name to a label.property target.');
+        }
+
+        foreach (['edges', 'constants'] as $part) {
+            $list = $data[$part] ?? [];
+
+            if (! is_array($list) || ! array_is_list($list)) {
+                throw new InvalidImportMapping("The {$part} must be a list.");
+            }
+
+            foreach ($list as $edge) {
+                $valid = is_array($edge) && is_string($edge['type'] ?? null)
+                    && (is_string($edge['from'] ?? null) || ($part === 'constants' && is_array($edge['from'] ?? null)))
+                    && (is_string($edge['to'] ?? null) || ($part === 'constants' && is_array($edge['to'] ?? null)));
+
+                if (! $valid) {
+                    throw new InvalidImportMapping("Every entry of the {$part} needs a type, a from and a to.");
+                }
+            }
+        }
+
+        $checkLabels = $data['check_labels'] ?? [];
+
+        if (! is_array($checkLabels) || ! array_is_list($checkLabels) || array_filter($checkLabels, fn (mixed $label) => ! is_string($label)) !== []) {
+            throw new InvalidImportMapping('The check-by-hand labels must be a list of labels.');
+        }
     }
 
     /**

@@ -116,3 +116,13 @@ it('follows a swapped ontology', function () {
 
     expect(fn () => ImportMapping::fromArray(discogsMapping()))->toThrow(UnknownOntologyType::class);
 });
+
+it('refuses a malformed mapping with InvalidImportMapping', function (array $data) {
+    expect(fn () => ImportMapping::fromArray($data))->toThrow(InvalidImportMapping::class);
+})->with([
+    'columns not a map' => [['columns' => 'Artist.name']],
+    'edge without type' => [[...discogsMapping(), 'edges' => [['from' => 'Artist', 'to' => 'Work']]]],
+    'edge not an array' => [[...discogsMapping(), 'edges' => ['MADE']]],
+    'constant without to' => [[...discogsMapping(), 'constants' => [['type' => 'PART_OF', 'from' => 'Work']]]],
+    'check labels not a list' => [[...discogsMapping(), 'check_labels' => 'Artist']],
+]);
