@@ -45,6 +45,21 @@
                 <button class="button" type="submit">{{ __('Reject') }}</button>
             </form>
         </div>
+        @if ($item->kind === 'node')
+            <details class="review__edit">
+                <summary>{{ __('Link to another node') }}</summary>
+                <form class="graph__form" method="POST" action="{{ route('review.items.link', [$extraction, $item]) }}">
+                    @csrf
+                    <div data-node-picker data-url="{{ route('graph.nodes') }}" data-label="{{ $version['label'] }}">
+                        <label class="capture__label" for="link-{{ $item->id }}">{{ __('Search a :label', ['label' => $version['label']]) }}</label>
+                        <input class="capture__text" id="link-{{ $item->id }}" type="text" autocomplete="off" data-picker-name>
+                        <input name="node_id" type="hidden" value="" data-picker-id>
+                        <ul class="imports__picker" data-picker-results></ul>
+                    </div>
+                    <button class="button" type="submit">{{ __('Link') }}</button>
+                </form>
+            </details>
+        @endif
         <details class="review__edit"{{ $refused ? ' open' : '' }}>
             <summary>{{ __('Edit') }}</summary>
             <form class="graph__form" method="POST" action="{{ route('review.items.edit', [$extraction, $item]) }}">

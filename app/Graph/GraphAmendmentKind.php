@@ -8,4 +8,6 @@ namespace App\Graph;
 enum GraphAmendmentKind: string
 {
     case Close = 'close';
+
+    case Alias = 'alias';
 }

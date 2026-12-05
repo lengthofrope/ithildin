@@ -2,7 +2,13 @@
 
 use App\Extraction\ExtractionItemStatus;
 use App\Extraction\ExtractionStatus;
+use App\Graph\GraphWrite;
+use App\Graph\GraphWriter;
+use App\Graph\NodeWrite;
+use App\Graph\Provenance;
+use App\Models\Note;
 use App\Models\Realm;
+use App\Notes\NoteVisibility;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\RefreshesGraph;
 use Tests\Support\ReviewScreens;
@@ -54,6 +60,13 @@ it('edits a node label and properties', function () {
 });
 
 it('links a node to its suggested match', function () {
+    $earlier = Note::factory()->create(['realm_id' => $this->realm->id, 'author_id' => $this->author->id]);
+    app(GraphWriter::class)->write(new GraphWrite(
+        realmId: $this->realm->id,
+        provenance: new Provenance(authorId: $this->author->id, visibility: NoteVisibility::Shared, sourceNoteId: $earlier->id),
+        nodes: [new NodeWrite('Artist', 'artist-1', ['name' => 'Björk'])],
+    ));
+
     $this->actingAs($this->author)->post(route('review.items.link', [$this->extraction, ($this->item)('bjork')]));
 
     expect(($this->item)('bjork')->linked_node_id)->toBe('artist-1');

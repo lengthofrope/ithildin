@@ -3,18 +3,22 @@
 namespace App\Extraction;
 
 use App\Graph\EdgeWrite;
+use App\Graph\GraphAmendments;
 use App\Graph\GraphWrite;
 use App\Graph\GraphWriter;
+use App\Graph\Neo4jConnection;
 use App\Graph\NodeWrite;
 use App\Graph\Ontology;
 use App\Graph\Provenance;
 use App\Graph\UnknownOntologyType;
 use App\Imports\EntityMatcher;
 use App\Imports\MatchStatus;
+use App\Imports\NameNormaliser;
 use App\Models\Extraction;
 use App\Models\ExtractionItem;
 use App\Models\NoteFact;
 use App\Models\User;
+use App\Permissions\PermissionFilter;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -40,12 +44,20 @@ class ExtractionReview
      * @param Ontology $ontology the only reader of the ontology config
      * @param ExtractableTypes $types the labels and relationship types an extraction may propose
      * @param EntityMatcher $matcher finds existing nodes of a label by normalised name
+     * @param GraphAmendments $amendments the only recorder of graph amendments
+     * @param PermissionFilter $permissions the single rule for what a user may see
+     * @param Neo4jConnection $connection the app's Neo4j client binding
+     * @param NameNormaliser $normaliser the form names are compared in
      */
     public function __construct(
         private readonly GraphWriter $writer,
         private readonly Ontology $ontology,
         private readonly ExtractableTypes $types,
         private readonly EntityMatcher $matcher,
+        private readonly GraphAmendments $amendments,
+        private readonly PermissionFilter $permissions,
+        private readonly Neo4jConnection $connection,
+        private readonly NameNormaliser $normaliser,
     ) {
     }
 
@@ -124,29 +136,64 @@ class ExtractionReview
     }
 
     /**
-     * Link a proposed node to its suggested existing node: the node counts as approved under the existing id, its edges point there and no node is created; the write is create-only (ADR-014), so a rebuild recreates the node from the match when no other source does.
+     * Link a proposed node to an existing node of its label that the reviewer sees in the realm, by default its suggested match: the node counts as approved under the existing id, its edges point there and no node is created;
+     * the write is create-only (ADR-014), so a rebuild recreates the node from the link when no other source does, and a proposed name the node does not carry yet becomes its alias through an amendment.
+     *
+     * @param string|null $nodeId the node to link to; null takes the suggested match
      *
      * @throws AuthorizationException when the user may not decide on the extraction
-     * @throws ReviewDecisionRefused when the item is not a node with a suggested match or is no longer proposed
+     * @throws ReviewDecisionRefused when the item is not a node, has no node to link to, the node is not a visible node of the item's label in the realm or the item is no longer proposed
      */
-    public function link(User $user, ExtractionItem $item): void
+    public function link(User $user, ExtractionItem $item, ?string $nodeId = null): void
     {
         $this->authorize($user, $item->extraction);
 
-        $match = $item->suggested_match;
+        $nodeId ??= $item->suggested_match['id'] ?? null;
 
-        if ($item->kind !== 'node' || $match === null) {
-            throw new ReviewDecisionRefused("Item {$item->key} has no suggested existing node to link to.");
+        if ($item->kind !== 'node' || $nodeId === null) {
+            throw new ReviewDecisionRefused("Item {$item->key} has no existing node to link to.");
         }
 
-        $node = [
-            'label' => $match['label'],
-            'id' => $match['id'],
-            'properties' => [$this->ontology->namingProperty($match['label']) => $match['name']],
-            'create_only' => true,
-        ];
+        $proposal = $item->edited ?? $item->proposal;
+        $existing = $this->linkableNode($user, $item, $nodeId);
 
-        $this->decide($user, $item, ExtractionItemStatus::Approved, ['linked_node_id' => $match['id']], ['nodes' => [$node], 'edges' => []]);
+        if ($existing['label'] !== $proposal['label']) {
+            throw new ReviewDecisionRefused("Item {$item->key} is a {$proposal['label']} and cannot be linked to a {$existing['label']}.");
+        }
+
+        $naming = $this->ontology->namingProperty($existing['label']);
+        $node = ['label' => $existing['label'], 'id' => $nodeId, 'properties' => [$naming => $existing['name']], 'create_only' => true];
+        $proposed = $proposal['properties'][$naming] ?? null;
+        $known = array_map($this->normaliser->normalise(...), [$existing['name'], ...$existing['aliases']]);
+        $alias = is_string($proposed) && trim($proposed) !== '' && ! in_array($this->normaliser->normalise($proposed), $known, true)
+            ? fn () => $this->amendments->alias($user, $item->extraction->realm, $nodeId, [$proposed])
+            : null;
+
+        $this->decide($user, $item, ExtractionItemStatus::Approved, ['linked_node_id' => $nodeId], ['nodes' => [$node], 'edges' => []], $alias);
+    }
+
+    /**
+     * The label, name and aliases of a node of the item's realm that the user sees.
+     *
+     * @return array{label: string, name: string, aliases: list<string>}
+     *
+     * @throws ReviewDecisionRefused when the realm holds no such node visible to the user
+     */
+    private function linkableNode(User $user, ExtractionItem $item, string $nodeId): array
+    {
+        $visible = $this->permissions->visibleNode($user, $item->extraction->realm, 'n');
+        $rows = $this->connection->client()->run(
+            "MATCH (n {id: \$id}) WHERE {$visible->where} RETURN labels(n)[0] AS label, coalesce(n.name, n.title) AS name, coalesce(n.aliases, []) AS aliases LIMIT 1",
+            [...$visible->parameters, 'id' => $nodeId],
+        );
+
+        if ($rows->isEmpty()) {
+            throw new ReviewDecisionRefused("Node {$nodeId} is not a node you can see in this realm.");
+        }
+
+        $row = $rows->first();
+
+        return ['label' => $row->get('label'), 'name' => (string) $row->get('name'), 'aliases' => $row->get('aliases')->toArray()];
     }
 
     /**
@@ -371,12 +418,13 @@ class ExtractionReview
      *
      * @param array<string, mixed> $attributes further columns to set with the decision
      * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>}|null $payload the fact to write, null for none
+     * @param (callable(): mixed)|null $after runs after the fact is written, in the same database transaction
      *
      * @throws ReviewDecisionRefused when another decision came first
      */
-    private function decide(User $user, ExtractionItem $item, ExtractionItemStatus $status, array $attributes = [], ?array $payload = null): void
+    private function decide(User $user, ExtractionItem $item, ExtractionItemStatus $status, array $attributes = [], ?array $payload = null, ?callable $after = null): void
     {
-        DB::transaction(function () use ($user, $item, $status, $attributes, $payload): void {
+        DB::transaction(function () use ($user, $item, $status, $attributes, $payload, $after): void {
             $open = Extraction::query()->whereKey($item->extraction_id)->where('status', ExtractionStatus::Proposed->value)->lockForUpdate()->exists();
 
             if (! $open) {
@@ -394,6 +442,10 @@ class ExtractionReview
 
             if ($payload !== null) {
                 $this->writeFact($item->extraction, $payload);
+            }
+
+            if ($after !== null) {
+                $after();
             }
 
             if ($status === ExtractionItemStatus::Rejected && $item->kind === 'node') {

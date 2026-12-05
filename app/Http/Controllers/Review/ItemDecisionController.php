@@ -11,7 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
- * The decisions on one proposed item: approve, edit, link to the suggested match and reject; a refusal is shown next to the item.
+ * The decisions on one proposed item: approve, edit, link to the suggested match or a picked node and reject; a refusal is shown next to the item.
  */
 class ItemDecisionController extends Controller
 {
@@ -87,11 +87,14 @@ class ItemDecisionController extends Controller
     }
 
     /**
-     * Link the node to its suggested existing node.
+     * Link the node to the picked existing node, else to its suggested match.
      */
     public function link(Request $request, Extraction $extraction, ExtractionItem $item): RedirectResponse
     {
-        return $this->decide($extraction, $item, fn () => $this->review->link($request->user(), $item));
+        $data = $request->validate(['node_id' => ['nullable', 'string', 'max:200']]);
+        $nodeId = trim((string) ($data['node_id'] ?? ''));
+
+        return $this->decide($extraction, $item, fn () => $this->review->link($request->user(), $item, $nodeId === '' ? null : $nodeId));
     }
 
     /**
