@@ -20,6 +20,8 @@
     if (auth()->user()?->is_global_admin) {
         $items[] = ['label' => __('Realms'), 'route' => 'admin.realms.index', 'match' => 'admin.realms.*', 'icon' => '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>'];
 
+        $items[] = ['label' => __('Realm links'), 'route' => 'admin.realm-links.index', 'match' => 'admin.realm-links.*', 'icon' => '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'];
+
         $items[] = ['label' => __('Graph console'), 'route' => 'admin.graph.show', 'match' => 'admin.graph.*', 'icon' => '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>'];
     }
 @endphp
