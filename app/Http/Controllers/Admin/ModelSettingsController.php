@@ -14,6 +14,7 @@ use App\ModelProviders\TokensPerSecondRefused;
 use App\Models\EmbeddingSwitch;
 use App\Models\ModelCall;
 use App\Models\ModelProvider;
+use App\Models\ModelRoleDefault;
 use App\Models\ProviderCheck;
 use App\Models\ProviderModel;
 use App\Models\Realm;
@@ -57,7 +58,7 @@ class ModelSettingsController extends Controller
 
         $overview = $this->settings->overview();
         $scope = $this->scopeRealm($request->query('scope'));
-        $ollama = ModelProvider::query()->where('driver', 'ollama')->orderBy('id')->first();
+        $ollama = $this->ollamaProvider();
 
         return view('admin.models.show', [
             'overview' => $overview,
@@ -179,6 +180,18 @@ class ModelSettingsController extends Controller
         }
 
         $this->settings->setDefault($request->user(), $role, $model);
+    }
+
+    /**
+     * The Ollama provider the speed measurement times: the default query model's provider when it runs on Ollama, else the first Ollama provider.
+     */
+    private function ollamaProvider(): ?ModelProvider
+    {
+        $provider = ModelRoleDefault::query()->where('role', ModelRole::Query)->first()?->providerModel?->provider;
+
+        return $provider?->driver === 'ollama'
+            ? $provider
+            : ModelProvider::query()->where('driver', 'ollama')->orderBy('id')->first();
     }
 
     /**

@@ -288,3 +288,20 @@ it('never shows the provider response body of a failed call, which can echo note
         ->assertDontSee('Secret diary entry')
         ->assertDontSee('sk-or-v1-abcd');
 });
+
+it('shows the Ollama provider of the default query model, which the measurement times', function () {
+    $second = screenModel('gpu-box-query');
+    ModelRoleDefault::query()->where('role', ModelRole::Query)->update(['provider_model_id' => $second->id]);
+    ProviderCheck::query()->create([
+        'model_provider_id' => $second->model_provider_id,
+        'kind' => ProviderCheck::KIND_TOKENS_PER_SECOND,
+        'succeeded' => true,
+        'message' => '77.0 tokens per second on "gpu-box-query".',
+        'duration_ms' => 100,
+        'tokens_per_second' => 77.0,
+    ]);
+
+    $this->actingAs($this->admin)->get('/admin/models')
+        ->assertSee($second->provider->base_url)
+        ->assertSee('77.0 tokens per second on "gpu-box-query".');
+});
