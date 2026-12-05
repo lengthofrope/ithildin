@@ -7,7 +7,7 @@ use App\Models\User;
 use App\Permissions\PermissionFilter;
 
 /**
- * Finds the nodes of one label in a realm by what a user types, through the fulltext index on names and aliases, limited to what the user may see.
+ * Finds the nodes of one label, or of any entity label, in a realm by what a user types, through the fulltext index on names and aliases, limited to what the user may see.
  */
 class NodeSearch
 {
@@ -16,6 +16,8 @@ class NodeSearch
     private const INDEX = 'entity_names';
 
     private const MAX_TERMS = 8;
+
+    private const NOTE_LABEL = 'Note';
 
     /**
      * @param Neo4jConnection $connection the app's Neo4j client binding
@@ -58,6 +60,45 @@ class NodeSearch
 
         foreach ($rows as $row) {
             $nodes[] = ['id' => $row->get('id'), 'label' => $label, 'name' => (string) $row->get('name')];
+        }
+
+        return $nodes;
+    }
+
+    /**
+     * The best scoring visible nodes of any entity label whose name or alias starts with every typed word, at most twenty, with their aliases and origin (default `user`).
+     *
+     * @return list<array{id: string, label: string, name: string, aliases: list<string>, origin: string}>
+     */
+    public function anyLabel(User $user, Realm $realm, string $typed): array
+    {
+        $query = $this->query($typed);
+
+        if ($query === null) {
+            return [];
+        }
+
+        $labels = array_values(array_diff($this->ontology->labels(), [self::NOTE_LABEL]));
+        $visible = $this->permissions->visibleNode($user, $realm, 'n');
+        $rows = $this->connection->client()->run(
+            'CALL db.index.fulltext.queryNodes($index, $query) YIELD node, score '
+            .sprintf('WITH node AS n, score WHERE ANY(label IN labels(n) WHERE label IN $labels) AND %s ', $visible->where)
+            .'RETURN n.id AS id, [label IN labels(n) WHERE label IN $labels][0] AS label, coalesce(n.name, n.title) AS name, '
+            ."coalesce(n.aliases, []) AS aliases, coalesce(n.origin, 'user') AS origin "
+            .'ORDER BY score DESC, n.id LIMIT $limit',
+            [...$visible->parameters, 'index' => self::INDEX, 'query' => $query, 'labels' => $labels, 'limit' => self::LIMIT],
+        );
+
+        $nodes = [];
+
+        foreach ($rows as $row) {
+            $nodes[] = [
+                'id' => $row->get('id'),
+                'label' => $row->get('label'),
+                'name' => (string) $row->get('name'),
+                'aliases' => array_values(array_map('strval', $row->get('aliases')->toArray())),
+                'origin' => (string) $row->get('origin'),
+            ];
         }
 
         return $nodes;
