@@ -18,10 +18,12 @@ class GraphWriter
     /**
      * @param Neo4jConnection $connection the app's Neo4j client binding
      * @param Ontology $ontology the only reader of the ontology config
+     * @param NodeRedirects $redirects where merged nodes of a realm live on
      */
     public function __construct(
         private readonly Neo4jConnection $connection,
         private readonly Ontology $ontology,
+        private readonly NodeRedirects $redirects,
     ) {
     }
 
@@ -69,23 +71,53 @@ class GraphWriter
     }
 
     /**
-     * Validate one write and run its statements in the open transaction.
+     * Resolve the ids of merged nodes to their survivors, validate the write and run its statements in the open transaction; edge and mention ids keep following from the ids the source named.
      */
     private function writeIn(TransactionInterface $tx, GraphWrite $write): void
     {
-        $existing = $this->existingNodes($tx, $write);
-        $labels = $this->labelsById($write, $existing);
-        $edges = $this->validatedEdges($write, $labels);
-        $this->assertNewNodesConnected($write, $existing);
-        $this->assertMentionsAllowed($write, $labels);
-        $this->assertNoteVisibility($write, $existing);
+        $redirects = $this->redirects->resolve($write->realmId, $write->touchedIds());
+        $resolved = $this->redirected($write, $redirects);
 
-        $this->mergeNodes($tx, $write);
-        $this->createEdges($tx, $write, $edges);
+        $existing = $this->existingNodes($tx, $resolved);
+        $labels = $this->labelsById($resolved, $existing);
+        $edges = $this->validatedEdges($write, $resolved, $labels);
+        $this->assertNewNodesConnected($resolved, $existing);
+        $this->assertMentionsAllowed($resolved, $labels);
+        $this->assertNoteVisibility($resolved, $existing);
+
+        $this->mergeNodes($tx, $resolved);
+        $this->createEdges($tx, $resolved, $edges);
 
         if ($write->provenance->isNoteSourced()) {
-            $this->mentionInNote($tx, $write);
+            $this->mentionInNote($tx, $write, $redirects);
         }
+    }
+
+    /**
+     * The write with every merged node id replaced by its survivor; a node written under a merged id only fills the properties its survivor lacks.
+     *
+     * @param array<string, string> $redirects survivors keyed by merged id
+     */
+    private function redirected(GraphWrite $write, array $redirects): GraphWrite
+    {
+        if ($redirects === []) {
+            return $write;
+        }
+
+        return new GraphWrite(
+            realmId: $write->realmId,
+            provenance: $write->provenance,
+            nodes: array_map(
+                fn (NodeWrite $node) => isset($redirects[$node->id])
+                    ? new NodeWrite($node->label, $redirects[$node->id], $node->properties, $node->createOnly, fillMissing: true)
+                    : $node,
+                $write->nodes,
+            ),
+            edges: array_map(
+                fn (EdgeWrite $edge) => new EdgeWrite($edge->type, $redirects[$edge->fromId] ?? $edge->fromId, $redirects[$edge->toId] ?? $edge->toId),
+                $write->edges,
+            ),
+        );
     }
 
     /**
@@ -206,14 +238,16 @@ class GraphWriter
     }
 
     /**
-     * Validate every edge and return it with its canonical type.
+     * Validate every edge between its resolved endpoints and return it with its canonical type and the id that follows from the endpoints its source named.
      *
+     * @param GraphWrite $write the write as its source made it
+     * @param GraphWrite $resolved the same write with merged node ids replaced by their survivors
      * @param array<string, string> $labels
      * @return list<array{id: string, type: string, from: string, to: string}>
      */
-    private function validatedEdges(GraphWrite $write, array $labels): array
+    private function validatedEdges(GraphWrite $write, GraphWrite $resolved, array $labels): array
     {
-        return array_map(function (EdgeWrite $edge) use ($write, $labels): array {
+        return array_map(function (EdgeWrite $named, EdgeWrite $edge) use ($write, $labels): array {
             foreach ([$edge->fromId, $edge->toId] as $id) {
                 if (! isset($labels[$id])) {
                     throw new GraphWriteRefused("Edge {$edge->type} refers to node {$id}, which is neither in the write nor in the graph.");
@@ -223,12 +257,12 @@ class GraphWriter
             $type = $this->ontology->assertRelationship($edge->type, $labels[$edge->fromId], $labels[$edge->toId]);
 
             return [
-                'id' => $edge->id($write->realmId, $write->provenance, $type),
+                'id' => $named->id($write->realmId, $write->provenance, $type),
                 'type' => $type,
                 'from' => $edge->fromId,
                 'to' => $edge->toId,
             ];
-        }, $write->edges);
+        }, $write->edges, $resolved->edges);
     }
 
     /**
@@ -284,23 +318,30 @@ class GraphWriter
     }
 
     /**
-     * Merge the write's nodes on id, one statement per label and mode; nodes an import creates remember its batch for undo, and create-only nodes never change an existing node.
+     * Merge the write's nodes on id, one statement per label and mode, filling nodes last; nodes an import creates remember its batch for undo,
+     * create-only nodes never change an existing node and filling nodes only add the properties an existing node lacks.
      */
     private function mergeNodes(TransactionInterface $tx, GraphWrite $write): void
     {
+        $modes = [
+            'set' => ' SET n += node.properties',
+            'create' => ', n += node.properties',
+            'fill' => ' WITH n, node, properties(n) AS kept SET n += node.properties SET n += kept',
+        ];
         $groups = [];
 
         foreach ($write->nodes as $node) {
-            $groups[$node->label][(int) $node->createOnly][] = ['id' => $node->id, 'properties' => $node->properties];
+            $mode = $node->createOnly ? 'create' : ($node->fillMissing ? 'fill' : 'set');
+            $groups[$mode][$node->label][] = ['id' => $node->id, 'properties' => $node->properties];
         }
 
-        foreach ($groups as $label => $modes) {
-            foreach ($modes as $createOnly => $nodes) {
+        foreach ($modes as $mode => $set) {
+            foreach ($groups[$mode] ?? [] as $label => $nodes) {
                 $tx->run(
                     sprintf(
                         'UNWIND $nodes AS node MERGE (n:%s {id: node.id}) ON CREATE SET n.realm_id = $realmId, n.created_by_batch = $batchId%s',
                         $this->identifier($label),
-                        $createOnly ? ', n += node.properties' : ' SET n += node.properties',
+                        $set,
                     ),
                     ['nodes' => $nodes, 'realmId' => $write->realmId, 'batchId' => $write->provenance->importBatchId],
                 );
@@ -333,15 +374,22 @@ class GraphWriter
     }
 
     /**
-     * Link every touched node to the source note with MENTIONED_IN, once per node and note, creating the note node in the realm when the graph does not hold it yet; each mention gets its deterministic id, also one written before edges had ids.
+     * Link every touched node (its survivor, once) to the source note with MENTIONED_IN, once per node and note, creating the note node in the realm when the graph does not hold it yet;
+     * each mention gets the deterministic id of the node id the source named first, also one written before edges had ids.
+     *
+     * @param array<string, string> $redirects survivors keyed by merged id
      */
-    private function mentionInNote(TransactionInterface $tx, GraphWrite $write): void
+    private function mentionInNote(TransactionInterface $tx, GraphWrite $write, array $redirects): void
     {
         $provenance = $write->provenance;
-        $mentions = array_map(
-            fn (string $id) => ['node' => $id, 'id' => EdgeWrite::idOf($write->realmId, 'note', $provenance->sourceNoteId, self::MENTIONED_IN, $id, $provenance->sourceNoteId)],
-            $write->touchedIds(),
-        );
+        $mentions = [];
+
+        foreach ($write->touchedIds() as $named) {
+            $node = $redirects[$named] ?? $named;
+            $mentions[$node] ??= ['node' => $node, 'id' => EdgeWrite::idOf($write->realmId, 'note', $provenance->sourceNoteId, self::MENTIONED_IN, $named, $provenance->sourceNoteId)];
+        }
+
+        $mentions = array_values($mentions);
 
         $tx->run(
             <<<'CYPHER'
