@@ -113,4 +113,18 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Duplicate check
+    |--------------------------------------------------------------------------
+    |
+    | The daily duplicate check lists relationship types with fewer valid
+    | edges than the threshold in a realm, as hints at typos or near synonyms.
+    |
+    */
+
+    'duplicates' => [
+        'rare_type_threshold' => (int) env('DUPLICATES_RARE_TYPE_THRESHOLD', 3),
+    ],
+
 ];

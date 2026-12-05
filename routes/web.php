@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\GraphConsoleController;
 use App\Http\Controllers\Admin\InvitationController as AdminInvitationController;
 use App\Http\Controllers\Admin\MemberController;
 use App\Http\Controllers\Admin\OntologyController;
+use App\Http\Controllers\Admin\MergeCandidateController;
 use App\Http\Controllers\Admin\RealmController;
 use App\Http\Controllers\Admin\RealmLinkController;
 use App\Http\Controllers\Admin\UserController;
@@ -133,6 +134,12 @@ Route::middleware('auth')->prefix('admin/realms')->name('admin.realms.')->group(
     Route::get('/', [RealmController::class, 'index'])->name('index');
     Route::post('/', [RealmController::class, 'store'])->name('store');
     Route::patch('/{realm}', [RealmController::class, 'update'])->whereNumber('realm')->name('update');
+});
+
+Route::middleware('auth')->prefix('admin/merge-candidates')->name('admin.merge-candidates.')->group(function () {
+    Route::get('/', [MergeCandidateController::class, 'index'])->name('index');
+    Route::post('/{candidate}/merge', [MergeCandidateController::class, 'merge'])->whereNumber('candidate')->name('merge');
+    Route::post('/{candidate}/dismiss', [MergeCandidateController::class, 'dismiss'])->whereNumber('candidate')->name('dismiss');
 });
 
 Route::middleware('auth')->prefix('admin/realm-links')->name('admin.realm-links.')->group(function () {
