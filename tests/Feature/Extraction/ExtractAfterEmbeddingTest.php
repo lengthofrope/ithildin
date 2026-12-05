@@ -112,3 +112,14 @@ it('proposes facts for a captured note without writing them to the graph', funct
         ->and($extraction->items()->count())->toBe(3)
         ->and($entities)->toBe(0);
 });
+
+it('does not queue an extraction for a withdrawn note', function () {
+    Queue::fake();
+    $note = noteWithOrigin(NoteOrigin::Capture);
+    Note::query()->whereKey($note->id)->update(['withdrawn_at' => now()]);
+
+    (new EmbedNote($note->id))->handle(app(NoteEmbedder::class));
+
+    expect(Extraction::count())->toBe(0);
+    Queue::assertNotPushed(ExtractNote::class);
+});

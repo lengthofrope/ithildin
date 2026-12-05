@@ -37,14 +37,14 @@ class EmbedNote implements ShouldQueue
     }
 
     /**
-     * Embed the note, then queue its first extraction when it was captured or imported; a failing call throws so the queue retries.
+     * Embed the note, then queue its first extraction when it was captured or imported and is not withdrawn; a failing call throws so the queue retries.
      */
     public function handle(NoteEmbedder $embedder): void
     {
         $note = Note::query()->findOrFail($this->noteId);
         $embedder->embed($note);
 
-        if (in_array($note->origin, [NoteOrigin::Capture, NoteOrigin::Import], true)) {
+        if ($note->withdrawn_at === null && in_array($note->origin, [NoteOrigin::Capture, NoteOrigin::Import], true)) {
             $this->queueExtraction($note);
         }
     }
