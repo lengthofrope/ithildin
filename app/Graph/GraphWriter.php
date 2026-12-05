@@ -233,24 +233,27 @@ class GraphWriter
     }
 
     /**
-     * Merge the write's nodes on id, one statement per label; nodes an import creates remember its batch for undo.
+     * Merge the write's nodes on id, one statement per label and mode; nodes an import creates remember its batch for undo, and create-only nodes never change an existing node.
      */
     private function mergeNodes(TransactionInterface $tx, GraphWrite $write): void
     {
-        $byLabel = [];
+        $groups = [];
 
         foreach ($write->nodes as $node) {
-            $byLabel[$node->label][] = ['id' => $node->id, 'properties' => $node->properties];
+            $groups[$node->label][(int) $node->createOnly][] = ['id' => $node->id, 'properties' => $node->properties];
         }
 
-        foreach ($byLabel as $label => $nodes) {
-            $tx->run(
-                sprintf(
-                    'UNWIND $nodes AS node MERGE (n:%s {id: node.id}) ON CREATE SET n.realm_id = $realmId, n.created_by_batch = $batchId SET n += node.properties',
-                    $this->identifier($label),
-                ),
-                ['nodes' => $nodes, 'realmId' => $write->realmId, 'batchId' => $write->provenance->importBatchId],
-            );
+        foreach ($groups as $label => $modes) {
+            foreach ($modes as $createOnly => $nodes) {
+                $tx->run(
+                    sprintf(
+                        'UNWIND $nodes AS node MERGE (n:%s {id: node.id}) ON CREATE SET n.realm_id = $realmId, n.created_by_batch = $batchId%s',
+                        $this->identifier($label),
+                        $createOnly ? ', n += node.properties' : ' SET n += node.properties',
+                    ),
+                    ['nodes' => $nodes, 'realmId' => $write->realmId, 'batchId' => $write->provenance->importBatchId],
+                );
+            }
         }
     }
 

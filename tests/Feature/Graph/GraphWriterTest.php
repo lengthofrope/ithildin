@@ -326,6 +326,28 @@ it('updates the properties of a node written again without duplicating it', func
         ->and($artist->getProperty('realm_id'))->toBe(7);
 });
 
+it('writes a create-only node only when it is missing and never overwrites an existing node', function () {
+    $writer = app(GraphWriter::class);
+    $writer->write(new GraphWrite(7, importProvenance(11, 3), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Artist', 'a-1', ['name' => 'Edited by hand', 'kind' => 'person']),
+    ], [new EdgeWrite('LIKES', 'p-1', 'a-1')]));
+
+    $writer->write(new GraphWrite(7, importProvenance(21, 4), [
+        new NodeWrite('Artist', 'a-1', ['name' => 'Snapshot'], createOnly: true),
+        new NodeWrite('Artist', 'a-2', ['name' => 'Recreated'], createOnly: true),
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+    ], [new EdgeWrite('LIKES', 'p-1', 'a-2'), new EdgeWrite('LIKES', 'p-1', 'a-1')]));
+
+    $rows = $this->graph()->run('MATCH (a:Artist) RETURN a.id AS id, a.name AS name, a.realm_id AS realm, a.created_by_batch AS batch ORDER BY id')
+        ->map(fn ($row) => $row->toArray())->toArray();
+
+    expect($rows)->toBe([
+        ['id' => 'a-1', 'name' => 'Edited by hand', 'realm' => 7, 'batch' => 3],
+        ['id' => 'a-2', 'name' => 'Recreated', 'realm' => 7, 'batch' => 4],
+    ]);
+});
+
 it('refuses a note-sourced write whose visibility differs from the note node', function () {
     $this->graph()->run('CREATE (:Note {id: $id, realm_id: 7, author_id: 5, visibility: "private"})', ['id' => WRITER_NOTE_ID]);
 
