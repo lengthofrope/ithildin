@@ -1,9 +1,15 @@
 <?php
 
+use App\Graph\EdgeWrite;
 use App\Graph\GraphSchema;
+use App\Graph\GraphWrite;
+use App\Graph\GraphWriter;
+use App\Graph\NodeWrite;
+use App\Graph\Provenance;
 use App\Models\Note;
 use App\Models\Realm;
 use App\Models\User;
+use App\Notes\NoteVisibility;
 use App\Querying\ToolContext;
 use App\Querying\ToolResult;
 use App\Querying\Tools\CommonNeighbors;
@@ -125,6 +131,42 @@ it('lets get_neighbors return only the edges and nodes the role may see', functi
     if ($expected === []) {
         expect($result->payload)->toContain('not found');
     }
+})->with('role matrix');
+
+it('lets get_neighbors show the enrichment edges of a film only to members who see a user edge of that film', function (?RealmRole $role, bool $globalAdmin, array $expected) {
+    $scene = roleMatrixScene($role, $globalAdmin);
+    $stranger = User::factory()->create();
+    $context = new ToolContext($scene['user'], $scene['realm']);
+    $seen = [];
+
+    foreach ($scene['notes'] as $kind => $note) {
+        $film = 'f-'.str_replace(' ', '-', $kind);
+        $fan = "p-fan-{$note->realm_id}";
+        queryingWrite($note, [$fan => ['Person', 'Fan'], $film => ['Work', "Film {$kind}"]], [['LIKES', $fan, $film]]);
+        app(GraphWriter::class)->write(new GraphWrite(
+            realmId: $note->realm_id,
+            provenance: new Provenance(
+                authorId: $stranger->id,
+                visibility: NoteVisibility::Shared,
+                origin: 'enrichment',
+                enrichmentId: crc32($film) % 100000,
+                enrichmentSource: 'tmdb',
+                externalId: '603',
+                enrichedNodeId: $film,
+            ),
+            nodes: [new NodeWrite('Genre', "g-{$film}", ['name' => "Genre {$kind}"], createOnly: true)],
+            edges: [new EdgeWrite('HAS_GENRE', $film, "g-{$film}")],
+        ));
+
+        $result = app(GetNeighbors::class)->run($context, ['id' => $film, 'depth' => 1]);
+        if (collect($result->edges)->contains(fn (array $edge) => $edge['origin'] === 'enrichment' && $edge['to'] === "g-{$film}")) {
+            $seen[] = $kind;
+        }
+    }
+
+    sort($seen);
+
+    expect($seen)->toBe(collect($expected)->sort()->values()->all());
 })->with('role matrix');
 
 it('lets shortest_path reach only the artists the role may see', function (?RealmRole $role, bool $globalAdmin, array $expected) {
