@@ -63,3 +63,31 @@ it('refuses a link that is already unlinked', function () {
 
     app(RealmLinker::class)->propose($this->admin, $this->link);
 })->throws(RealmLinkRefused::class);
+
+it('proposes again from the screen and names both realms in the button', function () {
+    app(ManualEntry::class)->addFact($this->admin, $this->a, ['label' => 'Person', 'name' => 'Eva'], 'LIVES_IN', ['label' => 'Place', 'name' => 'Utrecht']);
+    app(ManualEntry::class)->addFact($this->admin, $this->b, ['label' => 'Person', 'name' => 'Eva'], 'LIKES', ['label' => 'Genre', 'name' => 'Trip-hop']);
+
+    $this->actingAs($this->admin)->get('/admin/realm-links')
+        ->assertOk()
+        ->assertSee('action="'.route('admin.realm-links.propose', $this->link).'"', false)
+        ->assertSee('Propose again<span class="admin-users__sr"> Family and Music</span>', false);
+
+    $this->actingAs($this->admin)->post("/admin/realm-links/{$this->link->id}/propose")
+        ->assertRedirect('/admin/realm-links')
+        ->assertSessionHas('status', 'same-as-proposing');
+
+    expect(proposedNames($this->link))->toBe(['Bas=Bas', 'Eva=Eva']);
+});
+
+it('refuses proposing again from the screen to anyone but a global admin', function () {
+    $this->actingAs($this->realmAdmin)->post("/admin/realm-links/{$this->link->id}/propose")->assertForbidden();
+});
+
+it('sends proposing again for an unlinked link back with a validation error', function () {
+    app(RealmLinker::class)->unlink($this->admin, $this->link);
+
+    $this->actingAs($this->admin)->from('/admin/realm-links')->post("/admin/realm-links/{$this->link->id}/propose")
+        ->assertRedirect('/admin/realm-links')
+        ->assertSessionHasErrors('link');
+});

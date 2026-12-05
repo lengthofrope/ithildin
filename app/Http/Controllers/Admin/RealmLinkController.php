@@ -95,6 +95,23 @@ class RealmLinkController extends Controller
     }
 
     /**
+     * Queue the SAME_AS proposals of an active link again, so nodes created after linking get proposed.
+     *
+     * @throws AuthorizationException when the user is not a global admin
+     * @throws ValidationException when the link is already unlinked
+     */
+    public function propose(Request $request, RealmLink $link): RedirectResponse
+    {
+        try {
+            $this->linker->propose($request->user(), $link);
+        } catch (RealmLinkRefused $refused) {
+            throw ValidationException::withMessages(['link' => $refused->getMessage()]);
+        }
+
+        return redirect()->route('admin.realm-links.index')->with('status', 'same-as-proposing');
+    }
+
+    /**
      * Ask before unlinking: name both realms and say how many approved SAME_AS edges the unlink closes.
      *
      * @throws AuthorizationException when the user is not a global admin

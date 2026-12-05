@@ -11,6 +11,8 @@
             <p class="account__notice" role="status">{{ __('Realms linked. Proposals appear below once they are found.') }}</p>
         @elseif (session('status') === 'realms-unlinked')
             <p class="account__notice" role="status">{{ __('Realms unlinked. Their SAME_AS links are closed.') }}</p>
+        @elseif (session('status') === 'same-as-proposing')
+            <p class="account__notice" role="status">{{ __('Looking for new proposals. They appear below once they are found.') }}</p>
         @elseif (session('status') === 'same-as-approved')
             <p class="account__notice" role="status">{{ __('SAME_AS link approved.') }}</p>
         @elseif (session('status') === 'same-as-rejected')
@@ -54,6 +56,10 @@
                             </ul>
                         @endif
 
+                        <form method="POST" action="{{ route('admin.realm-links.propose', $link) }}">
+                            @csrf
+                            <button class="button" type="submit">{{ __('Propose again') }}<span class="admin-users__sr"> {{ __(':a and :b', ['a' => $link->realmA->name, 'b' => $link->realmB->name]) }}</span></button>
+                        </form>
                         <a class="button" href="{{ route('admin.realm-links.confirm-unlink', $link) }}">{{ __('Unlink') }}<span class="admin-users__sr"> {{ __(':a and :b', ['a' => $link->realmA->name, 'b' => $link->realmB->name]) }}</span></a>
                     </li>
                 @endforeach
