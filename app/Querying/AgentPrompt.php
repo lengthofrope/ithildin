@@ -24,6 +24,7 @@ class AgentPrompt
         Entities have one of these labels: %s.
         Facts are edges between entities with one of these relationship types: %s.
         Use find_entity to get the ids of people, works, artists and other entities, then get_neighbors, shortest_path or common_neighbors to see how they relate. Use search_notes for fuzzy recall of what was written.
+        Edges with origin enrichment come from an external database (the edge's enrichment_source, such as Discogs, TMDB or MusicBrainz); when an answer rests on one, name that database as its source.
         Base the answer only on what the tools returned. When you know the answer, call the answer tool with the answer and the ids of the nodes, edges and notes it is based on. If the tools found nothing useful, say so in the answer.
         PROMPT;
 
