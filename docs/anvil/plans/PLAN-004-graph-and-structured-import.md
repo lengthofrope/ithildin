@@ -196,7 +196,7 @@ flowchart LR
   - [x] A migration creates `note_facts` (note, realm, payload JSON, `created_at`) with a `NoteFact` model
   - [x] `ManualEntry::addPerson(User, Realm, name, aliases, ?birthYear, visibility)` refuses readers, captures a manual note "{name} is a person.", stores the fact and writes a `Person` node with `MENTIONED_IN` to the note through `GraphWriter`
   - [x] `ManualEntry::addFact(User, Realm, subject, relationship type, object, visibility)` (subject and object are existing node ids or a new label and name) captures a readable manual note ("Bas is the parent of Anna."), stores the fact and writes the edge with `source_note_id`; synonyms are canonicalised and an unknown type or a pair the ontology does not allow is refused before any note is stored
-  - [ ] Make the full suite green after merging Phase 7: `NoteQueryAudit` lists `app/Models/NoteFact.php` with the other model files that define note relations, so `NoteQueryAuditTest` passes; the audit still flags a note query in any other new file
+  - [x] Make the full suite green after merging Phase 7: `NoteQueryAudit` lists `app/Models/NoteFact.php` with the other model files that define note relations, so `NoteQueryAuditTest` passes; the audit still flags a note query in any other new file
 - **Files:** `app/Notes/NoteOrigin.php`, `app/Notes/NoteCapture.php`, `database/migrations/2026_12_05_700001_create_note_facts_table.php`, `app/Models/NoteFact.php`, `app/Graph/ManualEntry.php`, `tests/Feature/Graph/ManualEntryTest.php`, `tests/Feature/Notes/NoteCaptureTest.php`, `app/Graph/GraphWriter.php`, `tests/Feature/Graph/GraphWriterTest.php`
 
 ### Phase 8: Proposals and entity matching
