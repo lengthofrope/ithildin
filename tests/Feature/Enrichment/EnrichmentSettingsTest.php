@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Realms\RealmColumnAudit;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
@@ -105,4 +106,58 @@ it('is active only when enrichment and the source are on and the source is usabl
     config(['ithildin.enrichment.contact' => null]);
 
     expect($settings->isActive(EnrichmentSource::MusicBrainz))->toBeFalse();
+});
+
+it('stores the key encrypted and decrypts the raw column to it', function () {
+    app(EnrichmentSettings::class)->setKey(enrichmentAdmin(), EnrichmentSource::Tmdb, 'tmdb-read-token-abcd9876');
+
+    $raw = DB::table('enrichment_sources')->where('source', 'tmdb')->value('api_key');
+
+    expect($raw)->not->toBe('tmdb-read-token-abcd9876')
+        ->and($raw)->not->toContain('abcd9876')
+        ->and(Crypt::decryptString($raw))->toBe('tmdb-read-token-abcd9876');
+});
+
+it('keeps the stored key when a blank key is set', function (?string $blank) {
+    $settings = app(EnrichmentSettings::class);
+    $settings->setKey(enrichmentAdmin(), EnrichmentSource::Discogs, 'discogs-token-1234');
+
+    $settings->setKey(enrichmentAdmin(), EnrichmentSource::Discogs, $blank);
+
+    expect($settings->record(EnrichmentSource::Discogs)->api_key)->toBe('discogs-token-1234');
+})->with([null, '', '   ']);
+
+it('clears the key and disables the source on remove', function () {
+    $settings = app(EnrichmentSettings::class);
+    $settings->setKey(enrichmentAdmin(), EnrichmentSource::Discogs, 'discogs-token-1234');
+    $settings->enableSource(enrichmentAdmin(), EnrichmentSource::Discogs);
+
+    $settings->removeKey(enrichmentAdmin(), EnrichmentSource::Discogs);
+
+    $record = $settings->record(EnrichmentSource::Discogs);
+
+    expect($record->api_key)->toBeNull()
+        ->and($record->enabled)->toBeFalse()
+        ->and(DB::table('enrichment_sources')->where('source', 'discogs')->value('api_key'))->toBeNull();
+});
+
+it('masks the key down to at most its last four characters', function (?string $key, ?string $masked) {
+    $settings = app(EnrichmentSettings::class);
+    $settings->setKey(enrichmentAdmin(), EnrichmentSource::Discogs, $key);
+
+    expect($settings->record(EnrichmentSource::Discogs)->maskedKey())->toBe($masked);
+})->with([
+    'long key' => ['discogs-token-1234', '••••1234'],
+    'short key' => ['abcd1234', '••••'],
+    'no key' => [null, null],
+]);
+
+it('never puts the key in the array or JSON form of a source', function () {
+    $settings = app(EnrichmentSettings::class);
+    $settings->setKey(enrichmentAdmin(), EnrichmentSource::Discogs, 'discogs-token-1234');
+
+    $record = $settings->record(EnrichmentSource::Discogs);
+
+    expect($record->toArray())->not->toHaveKey('api_key')
+        ->and($record->toJson())->not->toContain('1234');
 });
