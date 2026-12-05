@@ -96,3 +96,16 @@ it('releases a timed-out note for a later retry and goes on with the next note i
         ->and(DB::table('jobs')->where('queue', 'extraction')->count())->toBe(1)
         ->and(DB::table('jobs')->where('queue', 'extraction')->value('available_at'))->toBeGreaterThanOrEqual($before + 30);
 });
+
+it('leaves an extraction that already finished alone when its job runs again or gives up late', function (ExtractionStatus $status) {
+    $extraction = queuedExtraction();
+    $extraction->update(['status' => $status]);
+
+    (new ExtractNote($extraction->id))->handle(app(App\Extraction\Extractor::class));
+    (new ExtractNote($extraction->id))->failed(new ModelTimeout('slow'));
+
+    expect($this->fakeModels()->chatRequests())->toBe([])
+        ->and($extraction->fresh()->status)->toBe($status)
+        ->and($extraction->fresh()->error)->toBeNull()
+        ->and($extraction->items()->count())->toBe(0);
+})->with([ExtractionStatus::Proposed, ExtractionStatus::Reviewed, ExtractionStatus::Failed, ExtractionStatus::Superseded]);

@@ -50,7 +50,7 @@ class ExtractNote implements ShouldQueue
      */
     public function handle(Extractor $extractor): void
     {
-        $extraction = Extraction::query()->with('note')->find($this->extractionId);
+        $extraction = $this->openExtraction();
 
         if ($extraction !== null) {
             $extractor->extract($extraction->note, $extraction);
@@ -62,10 +62,20 @@ class ExtractNote implements ShouldQueue
      */
     public function failed(Throwable $failure): void
     {
-        $extraction = Extraction::query()->find($this->extractionId);
+        $extraction = $this->openExtraction();
 
         if ($extraction !== null) {
             app(Extractor::class)->fail($extraction, $failure->getMessage());
         }
+    }
+
+    /**
+     * The extraction while it is still queued or running, or null when it is gone or already finished, so a redelivered job never runs or fails it twice.
+     */
+    private function openExtraction(): ?Extraction
+    {
+        $extraction = Extraction::query()->with('note')->find($this->extractionId);
+
+        return $extraction !== null && in_array($extraction->status, [ExtractionStatus::Queued, ExtractionStatus::Running], true) ? $extraction : null;
     }
 }
