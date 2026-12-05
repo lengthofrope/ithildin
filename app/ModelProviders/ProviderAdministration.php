@@ -3,6 +3,7 @@
 namespace App\ModelProviders;
 
 use App\Models\ModelProvider;
+use App\Models\ProviderModel;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Validator;
@@ -86,6 +87,55 @@ class ProviderAdministration
     }
 
     /**
+     * Add a model with its capabilities to the provider.
+     *
+     * @param  array<string, mixed>  $attributes
+     *
+     * @throws AuthorizationException
+     * @throws ValidationException
+     */
+    public function addModel(User $actor, ModelProvider $provider, array $attributes): ProviderModel
+    {
+        $this->authorize($actor);
+
+        return $provider->models()->create($this->validateModel($provider, $attributes));
+    }
+
+    /**
+     * Update the model's name, capabilities and prefixes.
+     *
+     * @param  array<string, mixed>  $attributes
+     *
+     * @throws AuthorizationException
+     * @throws ValidationException
+     */
+    public function updateModel(User $actor, ProviderModel $model, array $attributes): ProviderModel
+    {
+        $this->authorize($actor);
+        $model->update($this->validateModel($model->provider, $attributes, $model));
+
+        return $model;
+    }
+
+    /**
+     * Delete a model that was never used.
+     *
+     * @throws AuthorizationException
+     * @throws ProviderChangeRefused when the model is in use
+     */
+    public function deleteModel(User $actor, ProviderModel $model): void
+    {
+        $this->authorize($actor);
+        $reasons = $this->usage->modelReasons($model);
+
+        if ($reasons !== []) {
+            throw ProviderChangeRefused::because("Model \"{$model->name}\" is in use:", $reasons);
+        }
+
+        $model->delete();
+    }
+
+    /**
      * Refuse anyone but a global admin.
      *
      * @throws AuthorizationException
@@ -116,6 +166,50 @@ class ProviderAdministration
             'api_key' => ['nullable', 'string', 'max:2000'],
             'remove_key' => ['sometimes', 'boolean'],
         ])->validate();
+    }
+
+    /**
+     * Validate the model attributes: a name unique within the provider, and dimensions plus an embedding driver for an embeddings model.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @return array<string, mixed>
+     *
+     * @throws ValidationException
+     */
+    private function validateModel(ModelProvider $provider, array $attributes, ?ProviderModel $model = null): array
+    {
+        $validator = Validator::make($attributes, [
+            'name' => [
+                'required', 'string', 'max:255',
+                Rule::unique('provider_models', 'name')->where('model_provider_id', $provider->id)->ignore($model?->id),
+            ],
+            'embeddings' => ['sometimes', 'boolean'],
+            'dimensions' => ['nullable', 'required_if_accepted:embeddings', 'integer', 'min:1', 'max:65535'],
+            'structured_output' => ['sometimes', 'boolean'],
+            'tool_calling' => ['sometimes', 'boolean'],
+            'context_size' => ['nullable', 'integer', 'min:1'],
+            'document_prefix' => ['nullable', 'string', 'max:255'],
+            'query_prefix' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $validator->after(function ($validator) use ($provider, $attributes): void {
+            if ((bool) ($attributes['embeddings'] ?? false) && ! $this->drivers->driver($provider->driver) instanceof EmbeddingsDriver) {
+                $validator->errors()->add('embeddings', "The \"{$provider->driver}\" driver cannot embed text.");
+            }
+        });
+
+        $valid = $validator->validate();
+
+        return [
+            'name' => $valid['name'],
+            'embeddings' => (bool) ($valid['embeddings'] ?? false),
+            'dimensions' => $valid['dimensions'] ?? null,
+            'structured_output' => (bool) ($valid['structured_output'] ?? false),
+            'tool_calling' => (bool) ($valid['tool_calling'] ?? false),
+            'context_size' => $valid['context_size'] ?? null,
+            'document_prefix' => $valid['document_prefix'] ?? null,
+            'query_prefix' => $valid['query_prefix'] ?? null,
+        ];
     }
 
     /**

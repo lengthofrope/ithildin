@@ -1,8 +1,13 @@
 <?php
 
 use App\ModelProviders\DataLocation;
+use App\ModelProviders\DriverRegistry;
+use App\ModelProviders\Drivers\AnthropicDriver;
+use App\ModelProviders\Drivers\OpenAiCompatibleDriver;
 use App\ModelProviders\ProviderAdministration;
+use App\ModelProviders\ProviderChangeRefused;
 use App\Models\ModelProvider;
+use App\Models\ProviderModel;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -108,4 +113,100 @@ it('refuses update for a user who is not a global admin', function () {
     $provider = ModelProvider::query()->where('name', 'Anthropic')->sole();
 
     $this->administration->update(User::factory()->create(), $provider, providerAttributes(['name' => 'Anthropic']));
+})->throws(AuthorizationException::class);
+
+it('adds a model with its capabilities', function () {
+    $provider = $this->administration->create($this->admin, providerAttributes());
+
+    $model = $this->administration->addModel($this->admin, $provider, [
+        'name' => 'mistral-small',
+        'structured_output' => true,
+        'tool_calling' => true,
+        'context_size' => 32000,
+    ]);
+
+    expect($model->model_provider_id)->toBe($provider->id)
+        ->and($model->name)->toBe('mistral-small')
+        ->and($model->structured_output)->toBeTrue()
+        ->and($model->tool_calling)->toBeTrue()
+        ->and($model->embeddings)->toBeFalse()
+        ->and($model->context_size)->toBe(32000);
+});
+
+it('adds an embeddings model with dimensions and prefixes', function () {
+    $provider = $this->administration->create($this->admin, providerAttributes());
+
+    $model = $this->administration->addModel($this->admin, $provider, [
+        'name' => 'mistral-embed',
+        'embeddings' => true,
+        'dimensions' => 1024,
+        'document_prefix' => 'passage: ',
+        'query_prefix' => 'query: ',
+    ]);
+
+    expect($model->embeddings)->toBeTrue()
+        ->and($model->dimensions)->toBe(1024)
+        ->and($model->document_prefix)->toBe('passage: ')
+        ->and($model->query_prefix)->toBe('query: ');
+});
+
+it('refuses an embeddings model without dimensions', function () {
+    $provider = $this->administration->create($this->admin, providerAttributes());
+
+    $this->administration->addModel($this->admin, $provider, ['name' => 'mistral-embed', 'embeddings' => true]);
+})->throws(ValidationException::class);
+
+it('refuses an embeddings model on a driver that cannot embed', function () {
+    app()->instance(DriverRegistry::class, new DriverRegistry(app(), [
+        'openai_compatible' => OpenAiCompatibleDriver::class,
+        'anthropic' => AnthropicDriver::class,
+    ]));
+    $provider = ModelProvider::query()->where('name', 'Anthropic')->sole();
+
+    expect(fn () => app(ProviderAdministration::class)->addModel($this->admin, $provider, [
+        'name' => 'claude-embed',
+        'embeddings' => true,
+        'dimensions' => 1024,
+    ]))->toThrow(ValidationException::class, 'cannot embed');
+});
+
+it('refuses a model name the provider already has', function () {
+    $provider = $this->administration->create($this->admin, providerAttributes());
+    $this->administration->addModel($this->admin, $provider, ['name' => 'mistral-small']);
+
+    $this->administration->addModel($this->admin, $provider, ['name' => 'mistral-small']);
+})->throws(ValidationException::class);
+
+it('updates a model and its capability flags', function () {
+    $provider = $this->administration->create($this->admin, providerAttributes());
+    $model = $this->administration->addModel($this->admin, $provider, ['name' => 'mistral-small', 'tool_calling' => true]);
+
+    $this->administration->updateModel($this->admin, $model, ['name' => 'mistral-small', 'tool_calling' => false, 'structured_output' => true]);
+
+    expect($model->fresh()->tool_calling)->toBeFalse()
+        ->and($model->fresh()->structured_output)->toBeTrue();
+});
+
+it('deletes a model that was never used', function () {
+    $provider = $this->administration->create($this->admin, providerAttributes());
+    $model = $this->administration->addModel($this->admin, $provider, ['name' => 'mistral-small']);
+
+    $this->administration->deleteModel($this->admin, $model);
+
+    expect(ProviderModel::query()->whereKey($model->id)->exists())->toBeFalse();
+});
+
+it('refuses to delete a model in use and names why', function () {
+    $model = ProviderModel::query()->where('embeddings', true)->sole();
+
+    expect(fn () => $this->administration->deleteModel($this->admin, $model))
+        ->toThrow(ProviderChangeRefused::class, 'Default model for the embeddings role.');
+
+    expect(ProviderModel::query()->whereKey($model->id)->exists())->toBeTrue();
+});
+
+it('refuses model changes for a user who is not a global admin', function () {
+    $model = ProviderModel::query()->where('embeddings', true)->sole();
+
+    $this->administration->updateModel(User::factory()->create(), $model, ['name' => 'other']);
 })->throws(AuthorizationException::class);
