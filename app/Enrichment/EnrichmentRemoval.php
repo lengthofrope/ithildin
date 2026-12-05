@@ -32,7 +32,7 @@ class EnrichmentRemoval
     }
 
     /**
-     * Mark the enrichment removed, so no job or rebuild writes it again and no new write of its entity queues it, then delete its edges and sweep the realm's edgeless nodes created by removed enrichments in one Neo4j transaction; a node another enrichment, a note or an import still holds keeps its edges and stays. Removing a removed enrichment again repeats the sweep.
+     * Mark the enrichment removed, so no job or rebuild writes it again and no new write of its entity queues it, then delete its edges and sweep the realm's edgeless nodes created by removed enrichments in one Neo4j transaction; a node another enrichment, a note or an import still holds keeps its edges and stays. Removing a removed enrichment again repeats the sweep and keeps who removed it first and when.
      *
      * @throws AuthorizationException when the user is neither a realm admin of the enrichment's realm nor a global admin
      * @throws EnrichmentChangeRefused when the enrichment's job is running
@@ -43,10 +43,10 @@ class EnrichmentRemoval
 
         $marked = Enrichment::query()
             ->whereKey($enrichment->id)
-            ->where('status', '!=', EnrichmentStatus::Running->value)
+            ->whereNotIn('status', [EnrichmentStatus::Running->value, EnrichmentStatus::Removed->value])
             ->update(['status' => EnrichmentStatus::Removed->value, 'removed_at' => now(), 'removed_by' => $user->id]);
 
-        if ($marked === 0) {
+        if ($marked === 0 && $enrichment->fresh()?->status !== EnrichmentStatus::Removed) {
             throw new EnrichmentChangeRefused("Enrichment {$enrichment->id} is running; remove it once its job has finished.");
         }
 

@@ -157,6 +157,20 @@ it('marks the enrichment removed, by whom and when', function () {
         ->and(removalEdgeCount($enrichment))->toBe(0);
 });
 
+it('keeps who removed the enrichment first and when when it is removed again', function () {
+    $this->travelTo('2026-12-01 10:00:00');
+    removalWork($this->realm, 'rw-1', 'Mezzanine', '1234');
+    $enrichment = removalEnrich($this->realm, 'rw-1', '1234');
+    app(EnrichmentRemoval::class)->remove($this->realmAdmin, $enrichment);
+    $this->travelTo('2026-12-02 10:00:00');
+
+    app(EnrichmentRemoval::class)->remove($this->globalAdmin, $enrichment);
+
+    expect($enrichment->fresh()->status)->toBe(EnrichmentStatus::Removed)
+        ->and($enrichment->fresh()->removed_by)->toBe($this->realmAdmin->id)
+        ->and($enrichment->fresh()->removed_at->format('Y-m-d H:i:s'))->toBe('2026-12-01 10:00:00');
+});
+
 it('leaves the enrichment nodes of another realm alone', function () {
     $other = Realm::factory()->create();
     removalWork($this->realm, 'rw-1', 'Mezzanine', '1234');
