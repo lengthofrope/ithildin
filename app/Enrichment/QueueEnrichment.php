@@ -31,10 +31,6 @@ class QueueEnrichment
      */
     public function handle(EntitiesWritten $event): void
     {
-        if (! $this->settings->isEnabled()) {
-            return;
-        }
-
         $redirects = $this->redirects->resolve($event->realmId, $event->nodeIds);
         $nodeIds = array_values(array_unique(array_map(fn (string $id) => $redirects[$id] ?? $id, $event->nodeIds)));
 
@@ -42,13 +38,17 @@ class QueueEnrichment
     }
 
     /**
-     * Queue every eligible entity among the nodes of the realm as a system step, without a requesting user; returns the rows that are new.
+     * Queue every eligible entity among the nodes of the realm as a system step, without a requesting user; returns the rows that are new, none while enrichment is switched off.
      *
      * @param list<string>|null $nodeIds the nodes to look at, or null for every node of the realm
      * @return list<Enrichment>
      */
     public function queueAll(int $realmId, ?array $nodeIds): array
     {
+        if (! $this->settings->isEnabled()) {
+            return [];
+        }
+
         $queued = [];
 
         foreach ($this->eligible($realmId, $nodeIds) as $node) {
@@ -62,6 +62,27 @@ class QueueEnrichment
         }
 
         return $queued;
+    }
+
+    /**
+     * Queue the failed and skipped rows of the realm again with their attempts reset, and dispatch a job for each; returns those rows.
+     *
+     * @return list<Enrichment>
+     */
+    public function retry(int $realmId): array
+    {
+        $rows = Enrichment::query()
+            ->where('realm_id', $realmId)
+            ->whereIn('status', [EnrichmentStatus::Failed, EnrichmentStatus::Skipped])
+            ->orderBy('id')
+            ->get();
+
+        foreach ($rows as $row) {
+            $row->update(['status' => EnrichmentStatus::Queued, 'reason' => null, 'attempts' => 0]);
+            EnrichEntity::dispatch($row->id);
+        }
+
+        return $rows->all();
     }
 
     /**
