@@ -266,7 +266,8 @@ flowchart LR
   - [x] After manual entries and an approved import, a rebuild leaves the same nodes (ids, labels, properties) and edges (type, endpoints, provenance) as before
   - [x] `ithildin:rebuild-graph {realm}` runs it (all realms without an argument) and prints the counts; `make rebuild-graph` (`REALM=` optional) exists and is documented in `CLAUDE.md` and `docs/operations/`
   - [x] Make the full suite green after merging Phase 11: `NoteQueryAudit` lists `app/Graph/GraphRebuilder.php` as a known write path (it reads note facts and their notes only to replay them through `GraphWriter`), so `NoteQueryAuditTest` passes; other new files are still flagged
-- **Files:** `app/Graph/GraphRebuilder.php`, `app/Console/Commands/RebuildGraphCommand.php`, `Makefile`, `CLAUDE.md`, `docs/operations/models-and-eval.md`, `tests/Feature/Graph/GraphRebuilderTest.php`
+  - [ ] A picked graph candidate becomes a create-only node write: `NodeWrite` gains `createOnly` (default false); `GraphWriter` writes it with MERGE ON CREATE SET only (realm, `created_by_batch`, properties) and never overwrites an existing node; `ImportRowWrites::forRow()` adds it for picks on non-in-batch candidates; batch A creates X, batch B picks X, A is undone, a rebuild succeeds with X recreated from the candidate data and B's edge; a live pick of an edited existing node leaves its properties unchanged; undo of B after the rebuild removes the recreated X (ADR-014)
+- **Files:** `app/Graph/GraphRebuilder.php`, `app/Console/Commands/RebuildGraphCommand.php`, `Makefile`, `CLAUDE.md`, `docs/operations/models-and-eval.md`, `tests/Feature/Graph/GraphRebuilderTest.php`, `app/Graph/NodeWrite.php`, `app/Graph/GraphWriter.php`, `app/Imports/ImportRowWrites.php`, `tests/Feature/Graph/GraphWriterTest.php`, `tests/Feature/Imports/WriteImportBatchTest.php`
 
 ### Phase 12: Import screens
 - **Goal:** The Import screen as designed: upload, sheet, mapping, presets, progress, review, approve, undo.
@@ -281,7 +282,8 @@ flowchart LR
   - [x] The review page shows the summary counts, the conflicts with their candidates ("pick one" / "keep both") and the new entities of check-by-hand labels ("accept" / "reject"), and an Approve button that is disabled until every conflict is decided; realm admins and global admins approve and undo, others see the summary only
   - [x] A done batch offers Undo through a confirmation page; status flashes after every action
   - [x] The navigation shows "Import" to contributors and up
-- **Files:** `app/Http/Controllers/Imports/`, `resources/views/imports/`, `resources/ts/imports/`, `resources/ts/app.ts`, `resources/scss/_imports.scss`, `resources/scss/app.scss`, `routes/web.php`, `app/View/Composers/NavigationComposer.php`, `tests/Feature/Imports/ImportScreensTest.php`, `tests/js/imports/`
+  - [ ] A new forward migration adds `proposal_run` (unsigned integer, default 0) to `import_batches`; `ProposeImportBatch`'s claim increments it in the same conditional update; the progress JSON returns it and the page renders it as `data-run`; `ImportProgress` leaves its awaiting-start state when a poll returns a different `proposal_run` or status, then reloads once the status is not running; Vitest: same status with a higher run reloads, same status and run keeps polling; Pest: a claim increments the run, a refused claim does not
+- **Files:** `app/Http/Controllers/Imports/`, `resources/views/imports/`, `resources/ts/imports/`, `resources/ts/app.ts`, `resources/scss/_imports.scss`, `resources/scss/app.scss`, `routes/web.php`, `app/View/Composers/NavigationComposer.php`, `tests/Feature/Imports/ImportScreensTest.php`, `tests/js/imports/`, `database/migrations/2026_12_05_700002_add_proposal_run_to_import_batches.php`, `app/Imports/ProposeImportBatch.php`, `app/Models/ImportBatch.php`
 
 ### Phase 13: Eval fixtures for the graph
 - **Goal:** Collection, Path and Shared taste questions have graph fixtures in the Eval realm.
@@ -293,7 +295,8 @@ flowchart LR
   - [x] `evals/fixtures/graph/` holds a Discogs-style CSV with a preset mapping and a manual facts JSON (people, relations, likes) that support the existing collection, path and shared taste questions
   - [x] `EvalFixtureLoader` loads the graph fixtures into the Eval realm through `ManualEntry` and the import pipeline (auto-approved, no conflicts), idempotently on a second run
   - [x] Questions of those three types gain `expected_nodes` (label and name); `ithildin:eval-report` shows the per-type results next to the baseline run as before
-- **Files:** `evals/`, `app/Eval/`, `tests/Feature/Eval/EvalGraphFixtureTest.php`
+  - [ ] `EvalRunner::run()` loads the note fixtures, runs both model checks, then loads the graph fixtures (`loadGraph`) and embeds missing notes (including the manual notes) before the questions; an eval run leaves the expected nodes in the Eval realm, a second run adds no duplicates, and a misconfigured run still makes no embedding call and no graph write
+- **Files:** `evals/`, `app/Eval/`, `tests/Feature/Eval/EvalGraphFixtureTest.php`, `app/Eval/EvalRunner.php`, `tests/Feature/Eval/EvalCommandTest.php`
 
 ## Parallelization
 
@@ -483,6 +486,9 @@ The write path and the permission filter are data-integrity and security boundar
 | 153 | 13 | "On the same label" is not expressible in the fixed ontology (no Work to Organization relation), so q15 expects the six Work nodes |  |  | detail | Builder | |
 | 154 | 13 | `expected_nodes` added to q01-q06 and q15-q18 as {label, name} |  |  | detail | Builder | |
 | 155 | 13 | Test caveat: lanes share one `neo4j-test` and `RefreshesGraph` wipes it, so Neo4j tests fail at random while another lane runs; EvalGraphFixtureTest and the neighbouring Eval tests passed repeatedly when not interleaved. |  |  | detail | Builder | |
+| 156 | 11 | Review: rebuild fails when a picked node's creating batch was undone | Create-only node write for picked graph candidates | Keeps the graph rebuildable; rejected: refusing undo (changes the contract), leaving it | deviation | Oracle | [ADR-014](../adrs/ADR-014-create-only-node-writes-for-picked-candidates.md) |
+| 157 | 12 | Review: the progress page can poll forever when a re-proposed batch finishes before the first poll | A proposal_run counter incremented by the atomic claim | Reliable regardless of timing; rejected: comparing updated_at (second precision), claiming in the controller (conflicts with decision 83) | detail | Oracle | |
+| 158 | 13 | Review: the graph fixtures never reach a real eval run (PRD-004 #15) | EvalRunner loads the graph fixtures after the model checks | Meets #15 through the documented command; rejected: a separate fixtures command | detail | Oracle | |
 
 ## Amendment Log
 
