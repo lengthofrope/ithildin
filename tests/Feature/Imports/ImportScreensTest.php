@@ -449,3 +449,12 @@ it('keeps undo from contributors and from batches that are not done', function (
 
     $this->actingAs($admin)->from("/imports/{$review->id}")->delete("/imports/{$review->id}/undo")->assertSessionHasErrors('undo');
 });
+
+it('shows Import in the navigation to contributors and up, not to readers', function () {
+    $contributor = importMember();
+    $reader = importMember(RealmRole::ReaderAll, Realm::find($contributor->active_realm_id));
+
+    $this->actingAs($contributor)->get('/imports')->assertSee('href="'.url('/imports').'"', false);
+    $this->actingAs($reader)->get('/')->assertDontSee('href="'.url('/imports').'"', false);
+    $this->actingAs($contributor)->get('/')->assertSee('href="'.url('/imports').'"', false);
+});
