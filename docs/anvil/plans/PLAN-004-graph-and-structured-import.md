@@ -212,6 +212,7 @@ flowchart LR
   - [x] A row whose external ID, or else row hash, belongs to an approved, not undone row of the same realm is `duplicate`; a row missing a mapped identifying value is `skipped` with a reason
   - [x] `ProposeImportBatch` (queued) processes the rows, updates processed rows as it goes, stores counts of new, matched, conflicting, duplicate and skipped items, and leaves the batch in `review`; a failure marks it `failed` with the error
   - [x] The Discogs fixture gives the expected summary, with the two "Nova" artists as a conflict when both exist in the realm
+  - [ ] Make the full suite green after merging Phase 8: `make test` no longer dies with "Allowed memory size of 134217728 bytes exhausted" (last seen in `ProposeImportBatchTest`, via `FileinfoMimeTypeGuesser` on a fixture); find what accumulates across tests (for example PhpSpreadsheet spreadsheets not released with `disconnectWorksheets()`, large generated fixtures kept in memory, or fixture files read whole) and fix that at the source; raise the test memory limit only if a measured per-test need remains, and record why
 - **Files:** `app/Imports/ImportProposer.php`, `app/Imports/EntityMatcher.php`, `app/Imports/NameNormaliser.php`, `app/Imports/ProposeImportBatch.php`, `app/Imports/ImportSummary.php`, `tests/Feature/Imports/ImportProposerTest.php`, `tests/Feature/Imports/EntityMatcherTest.php`, `tests/Feature/Imports/ProposeImportBatchTest.php`
 
 ### Phase 9: Batch decisions, write and undo
@@ -393,6 +394,7 @@ The write path and the permission filter are data-integrity and security boundar
 | 77 | 8 | New files in app/Imports beyond the Files list | EntityMatch (value object), MatchStatus (enum) | the matcher's result type | detail | Builder | |
 | 78 | 8 | Pint | not run as a gate | same as plan decision 39; new files follow the existing style | detail | Builder | |
 | 79 | 8 | Follow-up for Phase 9 | a matched node's properties come from the row and overwrite the node's on write (e.g. name casing) | decide in WriteImportBatch whether matched nodes are only linked | detail | Builder | |
+| 80 | 8 | Full suite dies with PHP memory exhaustion (128 MB) after merging Phase 8 | Find and fix the accumulation at the source; a higher test memory limit only with a measured reason | A leak would hit queued imports in production too; rejected: raising the limit blindly | detail | Oracle | |
 
 ## Amendment Log
 
