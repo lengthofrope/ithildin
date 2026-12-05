@@ -45,6 +45,20 @@ it('shows a visible suggestion on Home and on the Discovery page with people lin
         ->assertSee(route('graph.people.show', 'sam'), false);
 });
 
+it('shows the highest-scoring suggestions on Home, not the first people alphabetically', function () {
+    $scene = discoveryRealm();
+    discoveryTaste($scene['note'], [
+        ...discoveryLikes('abe', ['series-1', 'series-2', 'series-3']),
+        ...discoveryLikes('bo', ['series-1', 'series-2', 'series-3', 'series-4', 'series-5', 'series-6']),
+        ...discoveryLikes('zed', ['series-11', 'series-12', 'series-13', 'series-14']),
+        ...discoveryLikes('yan', ['series-11', 'series-12', 'series-13', 'series-14', 'series-15']),
+    ]);
+    app(CommonNeighbourSuggestions::class)->compute($scene['realm']);
+    $reader = screenMember($scene['realm'], RealmRole::ReaderAll);
+
+    $this->actingAs($reader)->get(route('home'))->assertOk()->assertSee('Zed might like Series 15');
+});
+
 it('hides a suggestion from a reader who may not see one basis edge, on Home and the page', function () {
     $scene = discoveryRealm();
     discoveryTaste($scene['note'], [

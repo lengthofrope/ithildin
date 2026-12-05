@@ -27,7 +27,7 @@ class DiscoveryOverview
     }
 
     /**
-     * The viewer's visible suggestions and clusters, each limited to `$limit` when given, with the newest computation time.
+     * The viewer's visible suggestions and clusters, each limited to `$limit` when given (the highest-scoring suggestions first), with the newest computation time.
      *
      * @return array{
      *     suggestions: list<array{forId: string, forName: string, viaId: string, viaName: string, itemName: string, score: int}>,
@@ -41,7 +41,7 @@ class DiscoveryOverview
         $clusters = $this->clusters->clusters($user, $realm);
 
         if ($limit !== null) {
-            $suggestions = $suggestions->take($limit)->values();
+            $suggestions = $suggestions->sortByDesc('score')->take($limit)->values();
             $clusters = array_slice($clusters, 0, $limit);
         }
 
