@@ -11,7 +11,7 @@
     background: var(--surface-page);
     color: var(--text-body);
     font-family: var(--font-sans);
-    padding-bottom: env(safe-area-inset-bottom);
+    overflow-x: clip;
 
     &__header {
         grid-area: header;
@@ -63,6 +63,7 @@
         grid-area: content;
         min-width: 0;
         padding: var(--space-4);
+        padding-bottom: calc(var(--space-4) + var(--nav-height) + env(safe-area-inset-bottom));
     }
 
     &__title {
@@ -87,14 +88,19 @@
 
     &__tabbar {
         grid-area: nav;
-        position: sticky;
+        position: fixed;
+        right: 0;
         bottom: 0;
+        left: 0;
+        z-index: 10;
+        box-sizing: border-box;
+        height: calc(var(--nav-height) + env(safe-area-inset-bottom));
         display: grid;
         grid-template-columns: repeat(5, minmax(0, 1fr));
         min-width: 0;
         border-top: 0.0625rem solid var(--border-default);
         background: var(--surface-card);
-        padding: var(--space-1) var(--space-2) var(--space-3);
+        padding: var(--space-1) var(--space-2) calc(var(--space-3) + env(safe-area-inset-bottom));
     }
 
     &__nav-group {
@@ -192,7 +198,6 @@
         grid-template-rows: auto minmax(0, 1fr);
         grid-template-areas: 'header content' 'nav content';
         align-content: start;
-        padding-bottom: 0;
 
         &__header {
             flex-direction: column;
