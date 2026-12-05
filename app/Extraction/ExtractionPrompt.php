@@ -25,7 +25,7 @@ class ExtractionPrompt
         %s
         PROMPT;
 
-    private const NOTE = <<<'PROMPT'
+    private const USER_MESSAGE = <<<'PROMPT'
         Author: %s
         Written on: %s
 
@@ -54,7 +54,7 @@ class ExtractionPrompt
         return [
             ['role' => 'system', 'content' => sprintf(self::INSTRUCTIONS, $this->labels(), $this->relationships())],
             ['role' => 'user', 'content' => sprintf(
-                self::NOTE,
+                self::USER_MESSAGE,
                 $note->author->name,
                 $note->created_at->toDateString(),
                 $this->candidates($candidates),
