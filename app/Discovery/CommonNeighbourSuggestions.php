@@ -23,7 +23,7 @@ class CommonNeighbourSuggestions
 
     public const MAX_PER_PERSON = 5;
 
-    private const TASTE_TYPES = 'LIKES|WATCHED|LISTENS_TO|OWNS';
+    public const TASTE_TYPES = 'LIKES|WATCHED|LISTENS_TO|OWNS';
 
     private const ITEM_LABELS = ['Work', 'Artist', 'Genre'];
 
