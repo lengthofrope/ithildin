@@ -107,7 +107,7 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
   - [x] Migrations create `extractions`, `extraction_items` and `ontology_type_proposals` with `realm_id` foreign keys, and add `notes.import_batch_id`, `notes.metadata`, `notes.withdrawn_at`, `import_batches.kind` (default `structured`) and `import_rows.note_id`; existing rows keep working (SchemaRealmColumnTest passes)
   - [x] Models `Extraction`, `ExtractionItem` and `OntologyTypeProposal` with status enums (`ExtractionStatus`, `ExtractionItemStatus`, `OntologyTypeProposalStatus`) and relations to note, realm and items
   - [x] `PermissionFilter` excludes notes with `withdrawn_at` in both the Eloquent filter and the Cypher condition; table-driven tests show a withdrawn note is invisible to every role in lists, search and graph reads (search covered in Phase 6, decision 3)
-  - [ ] `NoteOrigin::Import` exists and `NoteCapture` accepts an import batch id and metadata
+  - [x] `NoteOrigin::Import` exists and `NoteCapture` accepts an import batch id and metadata
 - **Files:** `database/migrations/`, `app/Models/Extraction.php`, `app/Models/ExtractionItem.php`, `app/Models/OntologyTypeProposal.php`, `app/Extraction/ExtractionStatus.php`, `app/Extraction/ExtractionItemStatus.php`, `app/Extraction/OntologyTypeProposalStatus.php`, `app/Permissions/PermissionFilter.php`, `app/Notes/NoteOrigin.php`, `app/Notes/NoteCapture.php`, `tests/Feature/Extraction/ExtractionModelsTest.php`, `tests/Feature/Permissions/WithdrawnNotesTest.php`
 
 ### Phase 2: Extraction pipeline
