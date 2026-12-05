@@ -206,7 +206,7 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
 - **PRD criteria:** #15, scope (rebuild with extraction)
 - **Specs:**
   - [x] `ithildin:reextract {realm}` (and `make reextract REALM=`) queues a new extraction for every not withdrawn capture and import note
-  - [ ] When the new output hash equals the last reviewed extraction's, decisions are copied and the extraction is `reviewed` without a graph write; otherwise it waits in review and the old facts stay
+  - [x] When the new output hash equals the last reviewed extraction's, decisions are copied and the extraction is `reviewed` without a graph write; otherwise it waits in review and the old facts stay
   - [ ] `ExtractionMetrics` gives the share approved without edits and the duplicate count for a Word batch and for the last 50 reviewed notes of the realm; shown on the review list and the Word batch page
   - [ ] `CLAUDE.md` and `docs/operations/` document `make reextract` and the extraction queue worker
 - **Files:** `app/Console/Commands/ReextractCommand.php`, `app/Extraction/Reextraction.php`, `app/Extraction/ExtractionMetrics.php`, `resources/views/review/_metrics.blade.php`, `resources/views/review/index.blade.php`, `resources/views/imports/word/show.blade.php`, `Makefile`, `CLAUDE.md`, `docs/operations/`, `tests/Feature/Extraction/ReextractionTest.php`, `tests/Feature/Extraction/ExtractionMetricsTest.php`
@@ -353,6 +353,7 @@ The review path is the gate that keeps LLM output out of the graph, and the poli
 | 94 | 5 | Proving the governance tests red | each test was run once with its fix undone by hand in the working tree (not committed): the unvalidated approve, the missing reviewed update in `markDropped`, the removed `queue:restart` and the removed lock all failed it | the spec asks for tests that fail before their fix | detail | Builder | |
 | 95 | 7 | Reextraction API | `Reextraction::queue(Realm): array{queued, failed}` queues through `Extractor::queue()` for notes with origin capture or import and `withdrawn_at` null; a failing dispatch is reported, counted and does not stop the rest; the command takes a required realm id, fails on an unknown realm or any failed dispatch; earlier extractions are left untouched (superseding belongs to spec 2) | one realm per run as the spec says; manual notes never had extraction | detail | Builder | |
 | 96 | 7 | Realm notes relation | `Realm::notes()` and `Models/Realm.php` in `NoteQueryAudit::WRITE_PATHS` (relation-only, standing rule of decision 4) so `Reextraction` does not query `Note::` outside the filter | additive, no allowlisting of a querying file | scope | Builder | |
+| 97 | 7 | Decision copy | `Extractor::store()` compares the new `output_hash` with the newest earlier `reviewed` extraction of the note (not older matches); when equal, items copy status, edit, linked node, duplicate flag and decider by kind and key and the extraction is `reviewed`, with no graph or `note_facts` write; otherwise `proposed`, old extraction untouched; tests live in `ExtractorTest` (it has the graph and model fakes) | the hash is computed where the items are stored, so first extractions and re-extractions share one path | detail | Builder | |
 
 ## Amendment Log
 
