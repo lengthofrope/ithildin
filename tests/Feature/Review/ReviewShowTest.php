@@ -91,3 +91,12 @@ it('tells the reviewer when the extraction is no longer open', function () {
 
     $this->actingAs($this->author)->get(route('review.show', $extraction))->assertOk()->assertSee('no longer open');
 });
+
+it('renders an array property such as aliases joined in the edit input', function () {
+    $extraction = ReviewScreens::extraction($this->author, $this->realm);
+    $extraction->items()->create(['realm_id' => $this->realm->id, 'status' => ExtractionItemStatus::Proposed, 'kind' => 'node', 'key' => 'bjork', 'proposal' => ['label' => 'Artist', 'properties' => ['name' => 'Björk', 'aliases' => ['Bjork', 'Björk G.']]]]);
+
+    $this->actingAs($this->author)->get(route('review.show', $extraction))
+        ->assertOk()
+        ->assertSee('name="properties[aliases]" type="text" value="Bjork, Björk G."', false);
+});

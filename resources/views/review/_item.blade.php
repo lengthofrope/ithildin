@@ -56,7 +56,7 @@
                     </select>
                     @foreach ($properties[$version['label']] ?? [] as $property)
                         <label class="capture__label" for="prop-{{ $item->id }}-{{ $property }}">{{ $property }}</label>
-                        <input class="capture__text" id="prop-{{ $item->id }}-{{ $property }}" name="properties[{{ $property }}]" type="text" value="{{ $version['properties'][$property] ?? '' }}">
+                        <input class="capture__text" id="prop-{{ $item->id }}-{{ $property }}" name="properties[{{ $property }}]" type="text" value="{{ is_array($version['properties'][$property] ?? null) ? implode(', ', $version['properties'][$property]) : ($version['properties'][$property] ?? '') }}">
                     @endforeach
                 @else
                     <label class="capture__label" for="type-{{ $item->id }}">{{ __('Relation type') }}</label>
