@@ -47,7 +47,7 @@ class PersonFacts
 
         $rows = $this->connection->client()->run(
             "MATCH (p:Person {id: \$nodeId})-[r]-(o) WHERE NOT 'Note' IN labels(o) AND NOT type(r) IN \$skip AND {$edge->where}
-            RETURN r.id AS id, type(r) AS type, startNode(r) = p AS outgoing, o.id AS other_id, o.name AS other_name, labels(o)[0] AS other_label,
+            RETURN r.id AS id, type(r) AS type, startNode(r) = p AS outgoing, o.id AS other_id, coalesce(o.name, o.title) AS other_name, labels(o)[0] AS other_label,
                 toString(r.valid_from) AS valid_from, toString(r.valid_to) AS valid_to, r.source_note_id AS source_note_id,
                 r.import_batch_id AS import_batch_id, r.confidence AS confidence
             ORDER BY r.valid_from DESC, type, other_name",
@@ -88,7 +88,7 @@ class PersonFacts
      */
     private function person(User $user, Realm $realm, string $nodeId): ?array
     {
-        $ever = Validity::between(CarbonImmutable::parse('1900-01-01'), CarbonImmutable::parse('2200-01-01'));
+        $ever = Validity::between(CarbonImmutable::parse('0001-01-01'), CarbonImmutable::parse('9999-12-31'));
         $visible = $this->permissions->visibleNode($user, $realm, 'p', $ever);
 
         $rows = $this->connection->client()->run(
