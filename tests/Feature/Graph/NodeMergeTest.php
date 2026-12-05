@@ -269,6 +269,23 @@ it('gives the same graph after a rebuild, also for a fact written after the merg
         ->and(implode("\n", $before['nodes']))->toContain("Person|{$this->jan}|Jan|dad,Jantje,Jan de Vries|1950")->not->toContain("|{$this->jantje}|");
 });
 
+it('reads the redirects of the realm once in a rebuild instead of once per write', function () {
+    app(NodeMerge::class)->merge($this->admin, $this->realm, $this->jan, $this->jantje);
+    app(ManualEntry::class)->addFact($this->admin, $this->realm, $this->jan, 'LISTENS_TO', ['label' => 'Genre', 'name' => 'Dub']);
+    $queries = 0;
+    DB::listen(function ($query) use (&$queries) {
+        if (str_contains($query->sql, 'node_redirects')) {
+            $queries++;
+        }
+    });
+
+    $before = mergedGraph($this->realm->id);
+    app(GraphRebuilder::class)->rebuild($this->realm);
+
+    expect($queries)->toBe(1)
+        ->and(mergedGraph($this->realm->id))->toBe($before);
+});
+
 it('merges a node that has no property the survivor lacks', function () {
     $jansen = app(ManualEntry::class)->addPerson($this->admin, $this->realm, 'Jan Jansen')->payload['nodes'][0]['id'];
 

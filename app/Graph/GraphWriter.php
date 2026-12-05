@@ -18,6 +18,11 @@ class GraphWriter
     private const MENTIONED_IN = 'MENTIONED_IN';
 
     /**
+     * @var array<int, RealmRedirects> the redirects of every realm the running writeAll() call touched, keyed by realm id
+     */
+    private array $redirectsByRealm = [];
+
+    /**
      * @param Neo4jConnection $connection the app's Neo4j client binding
      * @param Ontology $ontology the only reader of the ontology config
      * @param NodeRedirects $redirects where merged nodes of a realm live on
@@ -54,6 +59,7 @@ class GraphWriter
     public function writeAll(iterable $writes, ?callable $prepare = null): void
     {
         $tx = $this->connection->client()->beginTransaction();
+        $this->redirectsByRealm = [];
 
         try {
             if ($prepare !== null) {
@@ -76,7 +82,17 @@ class GraphWriter
             }
 
             throw $e;
+        } finally {
+            $this->redirectsByRealm = [];
         }
+    }
+
+    /**
+     * The redirects of the realm, read once per writeAll() call; a redirect recorded during the call is not seen, since merges record theirs before they write.
+     */
+    private function redirectsOf(int $realmId): RealmRedirects
+    {
+        return $this->redirectsByRealm[$realmId] ??= $this->redirects->of($realmId);
     }
 
     /**
@@ -84,7 +100,7 @@ class GraphWriter
      */
     private function writeIn(TransactionInterface $tx, GraphWrite $write): void
     {
-        $redirects = $this->redirects->resolve($write->realmId, $write->touchedIds());
+        $redirects = $this->redirectsOf($write->realmId)->resolve($write->touchedIds());
         $resolved = $this->redirected($write, $redirects);
 
         $existing = $this->existingNodes($tx, $resolved);
@@ -181,7 +197,7 @@ class GraphWriter
      */
     private function aliasIn(TransactionInterface $tx, AliasAddition $addition): void
     {
-        $nodeId = $this->redirects->resolve($addition->realmId, [$addition->nodeId])[$addition->nodeId] ?? $addition->nodeId;
+        $nodeId = $this->redirectsOf($addition->realmId)->resolve([$addition->nodeId])[$addition->nodeId] ?? $addition->nodeId;
         $rows = $tx->run(
             'MATCH (n {id: $id}) RETURN n.realm_id AS realm_id, labels(n)[0] AS label, coalesce(n.name, n.title) AS name, coalesce(n.aliases, []) AS aliases LIMIT 1',
             ['id' => $nodeId],

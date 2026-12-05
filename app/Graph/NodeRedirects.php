@@ -9,7 +9,13 @@ use App\Models\NodeRedirect;
  */
 class NodeRedirects
 {
-    private const MAX_HOPS = 50;
+    /**
+     * Every redirect of the realm, read in one query.
+     */
+    public function of(int $realmId): RealmRedirects
+    {
+        return new RealmRedirects($realmId, NodeRedirect::query()->where('realm_id', $realmId)->pluck('to_id', 'from_id')->all());
+    }
 
     /**
      * The survivor of every given id that was merged away, keyed by the given id; ids that were never merged are left out.
@@ -21,27 +27,6 @@ class NodeRedirects
      */
     public function resolve(int $realmId, array $ids): array
     {
-        $resolved = [];
-        $current = array_combine($ids, $ids);
-
-        for ($hop = 0; $current !== []; $hop++) {
-            if ($hop === self::MAX_HOPS) {
-                throw new GraphWriteRefused('The node redirects of realm '.$realmId.' form a loop.');
-            }
-
-            $next = NodeRedirect::query()->where('realm_id', $realmId)->whereIn('from_id', array_values(array_unique($current)))->pluck('to_id', 'from_id')->all();
-            $moved = [];
-
-            foreach ($current as $original => $id) {
-                if (isset($next[$id])) {
-                    $resolved[$original] = $next[$id];
-                    $moved[$original] = $next[$id];
-                }
-            }
-
-            $current = $moved;
-        }
-
-        return $resolved;
+        return $this->of($realmId)->resolve($ids);
     }
 }
