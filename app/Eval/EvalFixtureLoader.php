@@ -29,10 +29,12 @@ class EvalFixtureLoader
     /**
      * @param  RealmManager  $realms  creates the realm with the owner as realm admin
      * @param  MembershipManager  $memberships  adds the owner to a realm that already exists
+     * @param  EvalGraphFixtures  $graph  loads the graph fixtures
      */
     public function __construct(
         private readonly RealmManager $realms,
         private readonly MembershipManager $memberships,
+        private readonly EvalGraphFixtures $graph,
     ) {}
 
     /**
@@ -84,6 +86,21 @@ class EvalFixtureLoader
 
             return $realm;
         });
+    }
+
+    /**
+     * Load the graph fixtures (collection import, people, relations and likes) into the realm, adding only what is not there yet.
+     *
+     * @throws AuthorizationException when the owner is not a global admin
+     * @throws \JsonException when a graph fixture file is not valid JSON
+     */
+    public function loadGraph(User $owner, Realm $realm): void
+    {
+        if (! $owner->is_global_admin) {
+            throw new AuthorizationException('Only a global admin can load the eval fixture.');
+        }
+
+        $this->graph->load($owner, $realm);
     }
 
     /**
