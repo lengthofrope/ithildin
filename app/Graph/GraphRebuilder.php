@@ -15,7 +15,7 @@ use DateTimeInterface;
 use Laudis\Neo4j\Contracts\TransactionInterface;
 
 /**
- * Rebuilds the ontology part of a realm's graph from its sources: stored facts of notes that were not withdrawn and approved, not undone structured import rows and the recorded graph amendments (also the SAME_AS and unlink amendments of links whose second realm it is, since deleting its nodes drops those edges), replayed by time through the single graph write path.
+ * Rebuilds the ontology part of a realm's graph from its sources: stored facts of notes that were not withdrawn and approved, not undone structured import rows and the recorded graph amendments (also the SAME_AS and unlink amendments of links whose second realm it is, since deleting its nodes drops those edges), replayed by time through the single graph write path, which announces nothing for a replay.
  */
 class GraphRebuilder
 {
@@ -80,7 +80,7 @@ class GraphRebuilder
 
         usort($timed, fn (array $a, array $b) => [$a[0], $a[1], $a[2]] <=> [$b[0], $b[1], $b[2]]);
 
-        $this->writer->writeAll(array_map(fn (array $item) => $item[3], $timed), fn (TransactionInterface $tx) => $this->deleteOntologyGraph($tx, $realm));
+        $this->writer->writeAll(array_map(fn (array $item) => $item[3], $timed), fn (TransactionInterface $tx) => $this->deleteOntologyGraph($tx, $realm), replay: true);
 
         return ['facts' => $facts, 'rows' => $rows, 'amendments' => $amendments->count()];
     }

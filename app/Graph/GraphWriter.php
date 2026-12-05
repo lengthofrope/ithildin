@@ -57,19 +57,21 @@ class GraphWriter
 
     /**
      * Write every write and apply every amendment change in order in one transaction, all or nothing; a later write sees the nodes an earlier one created.
-     * After the commit the name embedding of every realm whose names the writes may have changed is queued.
+     * After the commit the name embedding of every realm whose names the writes may have changed is queued, and outside a replay EntitiesWritten is raised per realm and author for the nodes its written origin-user writes touched.
      *
      * @param iterable<GraphWrite|EdgeClosure|AliasAddition|NodeMergeChange|SameAsLink|SameAsClosure|EdgeHiding> $writes
      * @param (callable(TransactionInterface): void)|null $prepare runs first in the same transaction, so what it changes is rolled back with a failed write
+     * @param bool $replay the writes rebuild the graph from its stored sources, so nothing is announced
      *
      * @throws UnknownOntologyType when a label, property or relationship type is not in the ontology
      * @throws GraphWriteRefused when a write breaks a rule of the write path, an edge cannot be closed or a SAME_AS has no active link between its realms
      */
-    public function writeAll(iterable $writes, ?callable $prepare = null): void
+    public function writeAll(iterable $writes, ?callable $prepare = null, bool $replay = false): void
     {
         $tx = $this->connection->client()->beginTransaction();
         $this->redirectsByRealm = [];
         $renamedRealms = [];
+        $userNodes = [];
 
         try {
             if ($prepare !== null) {
@@ -88,7 +90,7 @@ class GraphWriter
                     $write instanceof SameAsClosure => $this->closeSameAsIn($tx, $write),
                     $write instanceof AliasAddition => $this->aliasIn($tx, $write),
                     $write instanceof NodeMergeChange => $this->foldIn($tx, $write),
-                    default => $this->writeIn($tx, $write),
+                    default => $this->writeIn($tx, $write, $userNodes),
                 };
             }
 
@@ -105,6 +107,24 @@ class GraphWriter
 
         foreach (array_keys($renamedRealms) as $realmId) {
             EmbedEntityNames::dispatch($realmId);
+        }
+
+        if (! $replay) {
+            $this->announce($userNodes);
+        }
+    }
+
+    /**
+     * Raise EntitiesWritten once per realm and author for the nodes their written origin-user writes touched.
+     *
+     * @param array<int, array<int, array<string, true>>> $userNodes touched node ids keyed by realm and author
+     */
+    private function announce(array $userNodes): void
+    {
+        foreach ($userNodes as $realmId => $byAuthor) {
+            foreach ($byAuthor as $authorId => $nodeIds) {
+                EntitiesWritten::dispatch($realmId, $authorId, array_keys($nodeIds));
+            }
         }
     }
 
@@ -136,11 +156,12 @@ class GraphWriter
 
     /**
      * Resolve the ids of merged nodes to their survivors, validate the write and run its statements in the open transaction; edge and mention ids keep following from the ids the source named.
-     * A write whose skip-when-missing nodes are not all in its realm's graph is skipped.
+     * A write whose skip-when-missing nodes are not all in its realm's graph is skipped; a written origin-user write adds the nodes it touched (survivors) to the announced nodes.
      *
+     * @param array<int, array<int, array<string, true>>> $userNodes touched node ids keyed by realm and author, to announce after the commit
      * @return bool whether the write was written rather than skipped
      */
-    private function writeIn(TransactionInterface $tx, GraphWrite $write): bool
+    private function writeIn(TransactionInterface $tx, GraphWrite $write, array &$userNodes): bool
     {
         if ($this->missesRequiredNode($tx, $write)) {
             return false;
@@ -162,6 +183,12 @@ class GraphWriter
 
         if ($write->provenance->isNoteSourced()) {
             $this->mentionInNote($tx, $write, $redirects);
+        }
+
+        if ($write->provenance->origin === 'user') {
+            foreach ($resolved->touchedIds() as $id) {
+                $userNodes[$write->realmId][$write->provenance->authorId][$id] = true;
+            }
         }
 
         return true;
