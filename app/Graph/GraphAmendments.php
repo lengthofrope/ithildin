@@ -201,6 +201,33 @@ class GraphAmendments
     }
 
     /**
+     * Hide an edge of the realm for everyone but the user and admins: record the amendment and set `hidden_for`, all or nothing; amendments of one edge wait for each other.
+     *
+     * @param User $actor who hides the edge
+     * @param string $edgeId the id of the edge to hide
+     * @param User $hiddenFor the only user besides admins who still sees the edge
+     *
+     * @throws GraphWriteRefused when the edge is unknown, of another realm or a SAME_AS
+     */
+    public function hide(User $actor, Realm $realm, string $edgeId, User $hiddenFor): GraphAmendment
+    {
+        return $this->record($realm, $actor, GraphAmendmentKind::Hide, ['edge_id' => $edgeId, 'payload' => ['hidden_for' => $hiddenFor->id]], ["graph-amendment:{$edgeId}"]);
+    }
+
+    /**
+     * Show a hidden edge of the realm to everyone who may see it again: record the amendment and remove `hidden_for`, all or nothing.
+     *
+     * @param User $actor who shows the edge again
+     * @param string $edgeId the id of the edge to show
+     *
+     * @throws GraphWriteRefused when the edge is unknown, of another realm or a SAME_AS
+     */
+    public function unhide(User $actor, Realm $realm, string $edgeId): GraphAmendment
+    {
+        return $this->record($realm, $actor, GraphAmendmentKind::Unhide, ['edge_id' => $edgeId, 'payload' => []], ["graph-amendment:{$edgeId}"]);
+    }
+
+    /**
      * The name of the advisory lock that every amendment of the realm link takes.
      */
     public static function linkLock(int $realmLinkId): string
@@ -280,7 +307,7 @@ class GraphAmendments
     /**
      * The graph change a recorded amendment makes, for applying it live or replaying it in a rebuild.
      */
-    public function change(GraphAmendment $amendment, bool $replay = false): EdgeClosure|AliasAddition|SameAsLink|SameAsClosure
+    public function change(GraphAmendment $amendment, bool $replay = false): EdgeClosure|AliasAddition|SameAsLink|SameAsClosure|EdgeHiding
     {
         return match ($amendment->kind) {
             GraphAmendmentKind::Close => new EdgeClosure(
@@ -305,6 +332,13 @@ class GraphAmendments
                 toId: $amendment->node_ids[1],
                 authorId: $amendment->payload['author_id'],
                 validFrom: CarbonImmutable::parse($amendment->payload['valid_from']),
+                amendmentId: $amendment->id,
+                replay: $replay,
+            ),
+            GraphAmendmentKind::Hide, GraphAmendmentKind::Unhide => new EdgeHiding(
+                realmId: $amendment->realm_id,
+                edgeId: $amendment->edge_id,
+                hiddenFor: $amendment->kind === GraphAmendmentKind::Hide ? $amendment->payload['hidden_for'] : null,
                 amendmentId: $amendment->id,
                 replay: $replay,
             ),

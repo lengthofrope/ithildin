@@ -5,10 +5,16 @@
     $input = fn (string $key, mixed $current) => $refused ? old($key, $current) : $current;
     $decide = $open && $item->status === \App\Extraction\ExtractionItemStatus::Proposed;
     $ambiguous = $item->kind === 'node' && ! empty($item->options);
+    $closure = $item->kind === 'closure';
+    $fixed = $closure || isset($version['ends']);
 @endphp
 <article class="review__item review__item--{{ $item->status->value }}" id="item-{{ $item->id }}">
     <h3 class="review__item-title">
-        @if ($item->kind === 'node')
+        @if ($closure)
+            {{ __('Close :fact', ['fact' => $version['description']]) }}
+        @elseif (isset($version['ends']))
+            {{ $version['ends']['from']['name'] }} {{ $version['type'] }} {{ $version['ends']['to']['name'] }}
+        @elseif ($item->kind === 'node')
             {{ $names[$item->key] ?? $item->key }}
         @else
             {{ $names[$version['from']] ?? $version['from'] }} {{ $version['type'] }} {{ $names[$version['to']] ?? $version['to'] }}
@@ -17,7 +23,12 @@
     <p class="review__meta">
         <span class="review__status">{{ $item->status->value }}</span>
         @if ($item->confidence !== null) · {{ __('confidence :value', ['value' => number_format($item->confidence, 2)]) }} @endif
-        @if ($item->kind === 'edge' && ($version['valid_from'] ?? null)) · {{ __('from :date', ['date' => $version['valid_from']]) }} @endif
+        @if ($closure) · {{ __('ends :date', ['date' => \Carbon\CarbonImmutable::parse($version['valid_to'])->toDateString()]) }} @endif
+        @if ($item->kind === 'edge' && isset($version['ends'])) · {{ __('from :date', ['date' => \Carbon\CarbonImmutable::parse($version['valid_from'])->toDateString()]) }}
+            @foreach ($version['ends'] as $end)
+                @if ($end['new']) · {{ __('new :label :name', ['label' => $end['label'], 'name' => $end['name']]) }} @endif
+            @endforeach
+        @elseif ($item->kind === 'edge' && ($version['valid_from'] ?? null)) · {{ __('from :date', ['date' => $version['valid_from']]) }} @endif
         @if ($item->kind === 'edge' && ($version['valid_to'] ?? null)) · {{ __('until :date', ['date' => $version['valid_to']]) }} @endif
         @if ($item->kind === 'edge' && ($version['ended'] ?? false)) · {{ __('ends this fact') }} @endif
         @if ($item->edited !== null) · {{ __('edited') }} @endif
@@ -81,7 +92,7 @@
                 </form>
             </details>
         @endif
-        @unless ($ambiguous)
+        @unless ($ambiguous || $fixed)
         <details class="review__edit"{{ $refused ? ' open' : '' }}>
             <summary>{{ __('Edit') }}</summary>
             <form class="graph__form" method="POST" action="{{ route('review.items.edit', [$extraction, $item]) }}">

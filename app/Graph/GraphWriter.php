@@ -57,7 +57,7 @@ class GraphWriter
      * Write every write and apply every amendment change in order in one transaction, all or nothing; a later write sees the nodes an earlier one created.
      * After the commit the name embedding of every realm whose names the writes may have changed is queued.
      *
-     * @param iterable<GraphWrite|EdgeClosure|AliasAddition|NodeMergeChange|SameAsLink|SameAsClosure> $writes
+     * @param iterable<GraphWrite|EdgeClosure|AliasAddition|NodeMergeChange|SameAsLink|SameAsClosure|EdgeHiding> $writes
      * @param (callable(TransactionInterface): void)|null $prepare runs first in the same transaction, so what it changes is rolled back with a failed write
      *
      * @throws UnknownOntologyType when a label, property or relationship type is not in the ontology
@@ -81,6 +81,7 @@ class GraphWriter
 
                 match (true) {
                     $write instanceof EdgeClosure => $this->closeIn($tx, $write),
+                    $write instanceof EdgeHiding => $this->hideIn($tx, $write),
                     $write instanceof SameAsLink => $this->sameAsIn($tx, $write),
                     $write instanceof SameAsClosure => $this->closeSameAsIn($tx, $write),
                     $write instanceof AliasAddition => $this->aliasIn($tx, $write),
@@ -223,6 +224,43 @@ class GraphWriter
                 'validTo' => $closure->validTo->format(DateTimeInterface::RFC3339_EXTENDED),
                 'amendmentId' => $closure->amendmentId,
             ],
+        );
+    }
+
+    /**
+     * Hide one edge of the realm for everyone but the given user and admins in the open transaction, or show it again: set or remove `hidden_for` and `hidden_by_amendment` and nothing else.
+     *
+     * @throws GraphWriteRefused when the edge is unknown (outside a replay), of another realm or a SAME_AS
+     */
+    private function hideIn(TransactionInterface $tx, EdgeHiding $hiding): void
+    {
+        $rows = $tx->run('MATCH ()-[r]->() WHERE r.id = $id RETURN r.realm_id AS realm_id, type(r) AS type LIMIT 1', ['id' => $hiding->edgeId]);
+
+        if ($rows->isEmpty()) {
+            if ($hiding->replay) {
+                return;
+            }
+
+            throw new GraphWriteRefused("Edge {$hiding->edgeId} is not in the graph.");
+        }
+
+        $edge = $rows->first();
+
+        if ($edge->get('realm_id') !== $hiding->realmId) {
+            throw new GraphWriteRefused("Edge {$hiding->edgeId} belongs to another realm than realm {$hiding->realmId}.");
+        }
+
+        if ($edge->get('type') === 'SAME_AS') {
+            throw new GraphWriteRefused('A SAME_AS edge cannot be hidden.');
+        }
+
+        $set = $hiding->hiddenFor === null
+            ? 'REMOVE r.hidden_for, r.hidden_by_amendment'
+            : 'SET r.hidden_for = $hiddenFor, r.hidden_by_amendment = $amendmentId';
+
+        $tx->run(
+            "MATCH ()-[r]->() WHERE r.id = \$id AND r.realm_id = \$realmId {$set}",
+            ['id' => $hiding->edgeId, 'realmId' => $hiding->realmId, 'hiddenFor' => $hiding->hiddenFor, 'amendmentId' => $hiding->amendmentId],
         );
     }
 

@@ -18,6 +18,9 @@
         @if ($linked)
             <span class="graph__meta">{{ __('in :realm', ['realm' => $fact['realm_name']]) }}</span>
         @endif
+        @if ($fact['hidden'])
+            <span class="graph__meta">{{ __('Hidden') }}</span>
+        @endif
     </span>
     <span class="graph__meta">
         {{ __('From :date', ['date' => \Carbon\CarbonImmutable::parse($fact['valid_from'])->toDateString()]) }}
@@ -28,4 +31,23 @@
             @if ($fact['source_note_id'])· <a class="graph__link" href="{{ route('notes.show', $fact['source_note_id']) }}">{{ __('Source note') }}</a>@elseif ($fact['import_batch_id'])· <a class="graph__link" href="{{ route('imports.show', $fact['import_batch_id']) }}">{{ __('Import batch') }}</a>@endif
         @endif
     </span>
+    @if (! $linked && ! $fact['closed'] && ($fact['may_correct'] || $fact['may_hide']))
+        @php($factName = $fact['outgoing'] ? $personName.' '.$fact['type'].' '.$fact['other_name'] : $fact['other_name'].' '.$fact['type'].' '.$personName)
+        <div class="review__actions">
+            @if ($fact['may_correct'])
+                <a class="button" href="{{ route('graph.facts.correct', $fact['id']) }}">{{ __('Correct') }}<span class="admin-users__sr"> {{ $factName }}</span></a>
+            @endif
+            @if ($fact['may_hide'])
+                <form method="POST" action="{{ route('graph.facts.hide', $fact['id']) }}">
+                    @csrf
+                    @if ($fact['hidden'])
+                        @method('DELETE')
+                        <button class="button" type="submit">{{ __('Show') }}<span class="admin-users__sr"> {{ $factName }}</span></button>
+                    @else
+                        <button class="button" type="submit">{{ __('Hide') }}<span class="admin-users__sr"> {{ $factName }}</span></button>
+                    @endif
+                </form>
+            @endif
+        </div>
+    @endif
 </li>

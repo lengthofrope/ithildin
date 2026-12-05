@@ -28,6 +28,15 @@
         </form>
     @endif
 
+    @if ($closures->isNotEmpty())
+        <section aria-labelledby="review-closures-title">
+            <h2 class="capture__title" id="review-closures-title">{{ __('Facts to close') }}</h2>
+            @foreach ($closures as $item)
+                @include('review._item', ['item' => $item])
+            @endforeach
+        </section>
+    @endif
+
     <section aria-labelledby="review-nodes-title">
         <h2 class="capture__title" id="review-nodes-title">{{ __('Proposed nodes') }}</h2>
         @forelse ($nodes as $item)

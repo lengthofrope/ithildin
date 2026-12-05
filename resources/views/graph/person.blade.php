@@ -9,6 +9,11 @@
         <p class="graph__meta">{{ __('Also known as :aliases', ['aliases' => implode(', ', $person['aliases'])]) }}</p>
     @endif
 
+    @if (session('status'))
+        <p class="capture__notice" role="status">{{ session('status') }}</p>
+    @endif
+    @error('fact')<p class="capture__error" role="alert">{{ $message }}</p>@enderror
+
     <form class="graph__filter" method="GET" action="{{ route('graph.people.show', $person['id']) }}">
         <label class="capture__label" for="fact-on">{{ __('Valid on') }}</label>
         <input class="capture__text" id="fact-on" name="on" type="date" value="{{ $on }}" @error('on') aria-invalid="true" @enderror>
