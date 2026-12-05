@@ -78,7 +78,7 @@ class ImportController extends Controller
 
         $pending = $this->pendingFor($request, $realm);
 
-        if (! $request->hasFile('file') && $pending !== null) {
+        if ($request->has('sheet') && $pending !== null) {
             return $this->finishPending($request, $realm, $pending);
         }
 

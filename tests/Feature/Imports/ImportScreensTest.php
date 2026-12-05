@@ -529,3 +529,12 @@ it('shows the mapping a batch was proposed with and lets a preset applied afterw
 
     $this->actingAs($user)->get("/imports/{$batch->id}")->assertDontSee('<option value="Work.external_ids" selected', false);
 });
+
+it('reports a missing file, not a missing sheet, when the upload form is posted without a file while a workbook waits', function () {
+    $user = importMember();
+    $this->actingAs($user)->post('/imports', ['file' => importWorkbook(['Records', 'Books']), 'visibility' => 'shared']);
+
+    $this->actingAs($user)->post('/imports', ['visibility' => 'shared'])->assertSessionHasErrors('file')->assertSessionDoesntHaveErrors('sheet');
+
+    expect(Storage::disk('local')->files('imports/pending'))->toHaveCount(1);
+});
