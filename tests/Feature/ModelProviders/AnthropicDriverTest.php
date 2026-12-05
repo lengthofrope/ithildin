@@ -137,6 +137,18 @@ it('refuses a structured reply without the forced tool call', function () {
     $this->driver->chat($this->model, [['role' => 'user', 'content' => 'Hi']], ['type' => 'object']);
 })->throws(ModelResponseInvalid::class);
 
+it('refuses a structured reply cut off at the token limit', function () {
+    Http::fake(['*' => Http::response([
+        'id' => 'msg_1',
+        'type' => 'message',
+        'role' => 'assistant',
+        'content' => [['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'respond', 'input' => ['answer' => 'Ja']]],
+        'stop_reason' => 'max_tokens',
+    ])]);
+
+    $this->driver->chat($this->model, [['role' => 'user', 'content' => 'Hi']], ['type' => 'object']);
+})->throws(ModelResponseInvalid::class, 'token limit');
+
 it('sends the tools as name, description and input schema and parses tool_use blocks', function () {
     Http::fake(['*' => messagesReply([
         ['type' => 'text', 'text' => 'Let me look.'],

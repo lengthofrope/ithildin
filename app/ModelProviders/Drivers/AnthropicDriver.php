@@ -68,6 +68,10 @@ class AnthropicDriver implements ChatDriver, ToolChatDriver
             'tool_choice' => ['type' => 'tool', 'name' => self::STRUCTURED_TOOL],
         ]);
 
+        if (($body['stop_reason'] ?? null) === 'max_tokens') {
+            throw new ModelResponseInvalid(sprintf('Anthropic cut the structured reply off at the token limit of %d.', self::MAX_TOKENS));
+        }
+
         foreach ($this->toolCalls($body) as $call) {
             if ($call->name === self::STRUCTURED_TOOL) {
                 return json_encode($call->arguments === [] ? new stdClass() : $call->arguments, JSON_THROW_ON_ERROR);
