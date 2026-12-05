@@ -1,12 +1,19 @@
 <?php
 
+use App\Graph\EdgeWrite;
 use App\Graph\GraphAmendmentKind;
+use App\Graph\GraphRebuilder;
+use App\Graph\GraphWrite;
+use App\Graph\GraphWriter;
+use App\Graph\Provenance;
 use App\Graph\GraphWriteRefused;
 use App\Graph\ManualEntry;
 use App\Graph\NodeMerge;
 use App\Models\GraphAmendment;
 use App\Models\MembershipEvent;
 use App\Models\NodeRedirect;
+use App\Models\Note;
+use App\Models\NoteFact;
 use App\Models\Realm;
 use App\Models\RealmMembership;
 use App\Models\User;
@@ -160,4 +167,46 @@ it('refuses to merge two persons that are both linked to a member', function () 
 
     expect(NodeRedirect::query()->count())->toBe(0)
         ->and($this->graph()->run('MATCH ()-[r:PARENT_OF]->(b) RETURN b.id AS id')->first()->get('id'))->toBe($this->jantje);
+});
+
+/**
+ * Every node of the realm but notes as "label|id|name|aliases|birth_year" and every edge with mentions as "type|from|to|id|source_note_id|valid_to", sorted.
+ *
+ * @return array{nodes: list<string>, edges: list<string>}
+ */
+function mergedGraph(int $realmId): array
+{
+    $nodes = collect(test()->graph()->run(
+        'MATCH (n {realm_id: $r}) WHERE NOT n:Note RETURN labels(n)[0] AS l, n.id AS id, coalesce(n.name, n.title) AS name, coalesce(n.aliases, []) AS aliases, n.birth_year AS year',
+        ['r' => $realmId],
+    ))->map(fn ($row) => implode('|', [$row->get('l'), $row->get('id'), $row->get('name'), implode(',', $row->get('aliases')->toArray()), $row->get('year') ?? '']))->sort()->values()->all();
+
+    $edges = collect(test()->graph()->run(
+        'MATCH (a)-[r {realm_id: $r}]->(b) RETURN type(r) AS t, a.id AS a, b.id AS b, r.id AS id, r.source_note_id AS n, toString(r.valid_to) AS vt',
+        ['r' => $realmId],
+    ))->map(fn ($row) => implode('|', [$row->get('t'), $row->get('a'), $row->get('b'), $row->get('id'), $row->get('n'), $row->get('vt') ?? '']))->sort()->values()->all();
+
+    return ['nodes' => $nodes, 'edges' => $edges];
+}
+
+it('gives the same graph after a rebuild, also for a fact written after the merge that names the removed node', function () {
+    app(NodeMerge::class)->merge($this->admin, $this->realm, $this->jan, $this->jantje);
+
+    $note = Note::factory()->create(['realm_id' => $this->realm->id, 'author_id' => $this->admin->id]);
+    $genre = $this->graph()->run('MATCH (g:Genre) RETURN g.id AS id')->first()->get('id');
+    $payload = ['nodes' => [], 'edges' => [['type' => 'LISTENS_TO', 'from' => $this->jantje, 'to' => $genre]]];
+    NoteFact::create(['note_id' => $note->id, 'realm_id' => $this->realm->id, 'payload' => $payload]);
+    app(GraphWriter::class)->write(new GraphWrite(
+        realmId: $this->realm->id,
+        provenance: new Provenance(authorId: $note->author_id, visibility: $note->visibility, sourceNoteId: $note->id, confidence: 1.0, validFrom: $note->created_at),
+        edges: [new EdgeWrite('LISTENS_TO', $this->jantje, $genre)],
+    ));
+
+    $before = mergedGraph($this->realm->id);
+
+    app(GraphRebuilder::class)->rebuild($this->realm);
+
+    expect(mergedGraph($this->realm->id))->toBe($before)
+        ->and(implode("\n", $before['edges']))->toContain("LISTENS_TO|{$this->jan}|{$genre}|")->not->toContain($this->jantje.'|')
+        ->and(implode("\n", $before['nodes']))->toContain("Person|{$this->jan}|Jan|dad,Jantje,Jan de Vries|1950")->not->toContain("|{$this->jantje}|");
 });
