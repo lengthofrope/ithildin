@@ -21,6 +21,7 @@ use App\Models\ExtractionItem;
 use App\Models\NoteFact;
 use App\Models\Realm;
 use App\Models\User;
+use App\Notes\NoteOrigin;
 use App\Permissions\PermissionFilter;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -32,6 +33,7 @@ use Ramsey\Uuid\Uuid;
 /**
  * The human review of an extraction's proposals: every approval goes through the single graph write path with the note as source and is kept as a note fact for rebuilds; a rejection writes nothing.
  * An edge that ends a fact or replaces the open fact of a single type closes the open facts it contradicts through graph amendments, in the same graph transaction as its own fact.
+ * A member's correction holds the closure of the corrected fact and, for a replace, the fact that replaces it between fixed graph nodes; both are approved or rejected as they stand, the closure first.
  */
 class ExtractionReview
 {
@@ -87,12 +89,16 @@ class ExtractionReview
      * @param array<string, mixed> $changes the fields to change
      *
      * @throws AuthorizationException when the user may not decide on the extraction
-     * @throws ReviewDecisionRefused when the edit leaves the ontology, the item is no longer proposed, is a node with options or an edge endpoint is not approved yet
+     * @throws ReviewDecisionRefused when the edit leaves the ontology, the item is no longer proposed, is a node with options, an edge endpoint is not approved yet or the item belongs to a correction
      */
     public function edit(User $user, ExtractionItem $item, array $changes): void
     {
         $this->authorize($user, $item->extraction);
         $this->assertNotAmbiguous($item);
+
+        if ($this->isCorrection($item->extraction)) {
+            throw new ReviewDecisionRefused('A correction cannot be edited; approve or reject it.');
+        }
 
         $fields = $item->kind === 'node' ? self::NODE_FIELDS : self::EDGE_FIELDS;
         $unknown = array_diff(array_keys($changes), $fields);
@@ -218,7 +224,7 @@ class ExtractionReview
     }
 
     /**
-     * Approve every proposed item of the extraction, nodes before edges; items waiting for a new type, nodes with options and the edges of those nodes stay as they are.
+     * Approve every proposed item of the extraction, closures before nodes before edges; items waiting for a new type, nodes with options and the edges of those nodes stay as they are.
      *
      * @return int the number of approved items
      *
@@ -232,7 +238,7 @@ class ExtractionReview
         $approved = 0;
         $skipped = [];
 
-        foreach (['node', 'edge'] as $kind) {
+        foreach ([ExtractionItemKind::Closure->value, ExtractionItemKind::Node->value, ExtractionItemKind::Edge->value] as $kind) {
             $items = $extraction->items()->where('kind', $kind)->where('status', ExtractionItemStatus::Proposed->value)->orderBy('id')->get();
 
             foreach ($items as $item) {
@@ -277,6 +283,17 @@ class ExtractionReview
     }
 
     /**
+     * Reject every still open edge of the extraction, such as the fact that would replace a corrected fact whose closure was rejected.
+     */
+    private function rejectOpenEdges(User $user, Extraction $extraction): void
+    {
+        $extraction->items()
+            ->where('kind', ExtractionItemKind::Edge->value)
+            ->whereIn('status', [ExtractionItemStatus::Proposed->value, ExtractionItemStatus::WaitingType->value])
+            ->update(['status' => ExtractionItemStatus::Rejected->value, 'decided_by' => $user->id, 'decided_at' => now()]);
+    }
+
+    /**
      * Mark the extraction reviewed when none of its items is proposed or waiting for a type.
      */
     private function closeIfDone(Extraction $extraction): void
@@ -298,6 +315,18 @@ class ExtractionReview
      */
     private function approveAs(User $user, ExtractionItem $item, array $proposal, bool $keepEdit = false): void
     {
+        if ($item->kind === ExtractionItemKind::Closure->value) {
+            $this->approveClosure($user, $item);
+
+            return;
+        }
+
+        if ($this->isCorrection($item->extraction)) {
+            $this->approveCorrectionEdge($user, $item, $proposal);
+
+            return;
+        }
+
         $attributes = [];
         $write = null;
 
@@ -319,6 +348,63 @@ class ExtractionReview
         }
 
         $this->decide($user, $item, ExtractionItemStatus::Approved, $attributes, $payload, $write);
+    }
+
+    /**
+     * Whether the extraction holds a member's correction of a fact about themselves rather than proposals from the extractor.
+     */
+    private function isCorrection(Extraction $extraction): bool
+    {
+        return $extraction->note->origin === NoteOrigin::Correction;
+    }
+
+    /**
+     * Approve the closure of a corrected fact: close the edge at the asked moment with the correction note as source, without a note fact.
+     *
+     * @throws ReviewDecisionRefused when the fact was closed or changed meanwhile
+     */
+    private function approveClosure(User $user, ExtractionItem $item): void
+    {
+        $extraction = $item->extraction;
+        $edgeId = $item->proposal['edge_id'];
+        $validTo = CarbonImmutable::parse($item->proposal['valid_to']);
+
+        $this->decide($user, $item, ExtractionItemStatus::Approved, write: fn () => $this->closeAll($user, $extraction->realm, [$edgeId], $validTo, $extraction->note_id, []));
+    }
+
+    /**
+     * Approve the fact that replaces a corrected one, once its closure is approved: keep it as a note fact with its existing ends create-only (ADR-014) and a new end under the item's graph id, and write it.
+     *
+     * @param array{type: string, valid_from: string, ends: array{from: array{label: string, id: string|null, name: string, new: bool}, to: array{label: string, id: string|null, name: string, new: bool}}} $proposal
+     *
+     * @throws ReviewDecisionRefused when the closure of the corrected fact is not approved
+     */
+    private function approveCorrectionEdge(User $user, ExtractionItem $item, array $proposal): void
+    {
+        $closure = $item->extraction->items()->where('kind', ExtractionItemKind::Closure->value)->first();
+
+        if ($closure?->status !== ExtractionItemStatus::Approved) {
+            throw new ReviewDecisionRefused('Approve the closure of the corrected fact before the fact that replaces it.');
+        }
+
+        $nodes = [];
+        $ids = [];
+
+        foreach (['from', 'to'] as $side) {
+            $end = $proposal['ends'][$side];
+            $ids[$side] = $end['new'] ? $this->nodeId($item) : $end['id'];
+            $nodes[] = ['label' => $end['label'], 'id' => $ids[$side], 'properties' => [$this->ontology->namingProperty($end['label']) => $end['name']], 'create_only' => ! $end['new']];
+        }
+
+        $payload = ['nodes' => $nodes, 'edges' => [[
+            'type' => $proposal['type'],
+            'from' => $ids['from'],
+            'to' => $ids['to'],
+            'confidence' => $item->confidence ?? 1.0,
+            'valid_from' => $proposal['valid_from'],
+        ]]];
+
+        $this->decide($user, $item, ExtractionItemStatus::Approved, payload: $payload);
     }
 
     /**
@@ -574,7 +660,7 @@ class ExtractionReview
     }
 
     /**
-     * Claim the still proposed item for the decision and, for an approval, keep the fact and write it in the same database transaction, so a refused graph write leaves the item proposed; a rejected node takes its open edges along, an approved node refreshes what the open edges close, and the extraction is reviewed once nothing is open.
+     * Claim the still proposed item for the decision and, for an approval, keep the fact and write it in the same database transaction, so a refused graph write leaves the item proposed; a rejected node takes its open edges along, a rejected closure every open edge of the correction, an approved node refreshes what the open edges close, and the extraction is reviewed once nothing is open.
      *
      * @param array<string, mixed> $attributes further columns to set with the decision
      * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>}|null $payload the fact to keep and write, null for none
@@ -610,6 +696,10 @@ class ExtractionReview
 
             if ($status === ExtractionItemStatus::Rejected && $item->kind === 'node') {
                 $this->rejectEdgesOf($user, $item);
+            }
+
+            if ($status === ExtractionItemStatus::Rejected && $item->kind === ExtractionItemKind::Closure->value) {
+                $this->rejectOpenEdges($user, $item->extraction);
             }
 
             if ($status === ExtractionItemStatus::Approved && $item->kind === 'node') {

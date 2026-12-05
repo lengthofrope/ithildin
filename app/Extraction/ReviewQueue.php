@@ -5,11 +5,12 @@ namespace App\Extraction;
 use App\Models\Extraction;
 use App\Models\Realm;
 use App\Models\User;
+use App\Notes\NoteOrigin;
 use App\Permissions\PermissionFilter;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * The open extractions a user may review in a realm: proposed extractions of notes the permission filter shows them, all of them for realm admins and global admins, their own for authors who may write.
+ * The open extractions a user may review in a realm: proposed extractions of notes the permission filter shows them, all of them for realm admins and global admins, their own except corrections for authors who may write.
  */
 class ReviewQueue
 {
@@ -65,7 +66,7 @@ class ReviewQueue
         }
 
         if ($this->policy->reviewsOwnNotes($user, $realm)) {
-            return $query->whereHas('note', fn (Builder $notes) => $this->permissions->apply($notes, $user, $realm)->where('author_id', $user->id));
+            return $query->whereHas('note', fn (Builder $notes) => $this->permissions->apply($notes, $user, $realm)->where('author_id', $user->id)->where('origin', '!=', NoteOrigin::Correction->value));
         }
 
         return $query->whereRaw('1 = 0');
