@@ -53,7 +53,8 @@ class PermissionFilter
     /**
      * The same rule as a Cypher condition on a node or relationship alias that carries `realm_id`, `visibility` and `author_id`,
      * such as a note chunk or a graph edge, which inherits them from its source note or import batch; an alias with a
-     * `withdrawn_at` is hidden, and so is one not valid at the asked moment or period (default now).
+     * `withdrawn_at` is hidden, and so is one not valid at the asked moment or period (default now). An alias with a
+     * `hidden_for` is visible only to that user and to realm and global admins.
      *
      * @param Validity|null $validity the moment or period the read asks about; now when null
      *
@@ -99,18 +100,20 @@ class PermissionFilter
     }
 
     /**
-     * The realm and role part of {@see cypher()} for a user with access to the realm.
+     * The realm, role and hidden-edge part of {@see cypher()} for a user with access to the realm.
      */
     private function roleCondition(User $user, Realm $realm, string $alias): CypherCondition
     {
-        $realmOnly = "{$alias}.realm_id = \$permission_realm_id AND {$alias}.withdrawn_at IS NULL";
         $role = $this->access->role($user, $realm);
 
         if ($user->is_global_admin || $role === RealmRole::RealmAdmin) {
-            return new CypherCondition("({$realmOnly})", [
+            return new CypherCondition("({$alias}.realm_id = \$permission_realm_id AND {$alias}.withdrawn_at IS NULL)", [
                 'permission_realm_id' => $realm->id,
             ]);
         }
+
+        $realmOnly = "{$alias}.realm_id = \$permission_realm_id AND {$alias}.withdrawn_at IS NULL"
+            ." AND coalesce({$alias}.hidden_for, \$permission_user_id) = \$permission_user_id";
 
         if ($role === RealmRole::ReaderOwn) {
             return new CypherCondition("({$realmOnly} AND {$alias}.author_id = \$permission_user_id)", [
