@@ -1,0 +1,318 @@
+# PLAN-004: Hand-built graph and structured import
+
+**Created:** 2026-12-05
+**Status:** Approved
+**Author:** Bas de Kort
+**PRDs:** PRD-004
+
+## PRD References
+
+| PRD | Title | Status |
+|-----|-------|--------|
+| [PRD-004](../prds/PRD-004-graph-and-structured-import.md) | Hand-built graph and structured import | Approved |
+
+## Problem Statement
+
+Plain RAG cannot answer relational questions. The graph has to exist with a fixed ontology, one write path and full provenance before an LLM may write to it (PRD-004). Today Neo4j holds only `Note` and `NoteChunk` nodes; there is no ontology, no constraints, no way to enter facts by hand and no structured import.
+
+## Acceptance Criteria
+
+1. PRD-004 #1: a test swaps the ontology config for a fixture and the write path, import mapping and validation follow it; an unknown label or relationship type is rejected with an error naming it.
+2. PRD-004 #2: a configured synonym (`ENJOYS`) is written as its canonical type (`LIKES`).
+3. PRD-004 #3: every edge from every route carries `realm_id`, `source_note_id` or `import_row_id`, `valid_from`, `confidence`, `status`, `origin`, `visibility` (plus `author_id`, and `import_batch_id` for imports); a write without a source reference is refused.
+4. PRD-004 #4: an edge whose endpoints are in different realms is refused.
+5. PRD-004 #5: a person and relation entered by hand create a `manual` note; after `ithildin:rebuild-graph {realm}` the same nodes and edges exist.
+6. PRD-004 #6: table-driven tests per role: edges from a private note are invisible except to its author and the admins, a node reached only through invisible edges is not returned, nothing from another realm is returned.
+7. PRD-004 #7: uploading the Discogs fixture CSV shows its headers and first rows; a mapping saved as a preset is reapplied to a second upload without remapping.
+8. PRD-004 #8: of a two-sheet Excel file only the picked sheet is imported.
+9. PRD-004 #9: the same file imported into two empty realms gives identical proposals.
+10. PRD-004 #10: the Discogs fixture gives counts of new, matched and conflicting items; two artists with the same name are a conflict resolved by "pick one" or "keep both".
+11. PRD-004 #11: re-importing the same export adds nothing; an export with 3 extra rows adds exactly those rows' items.
+12. PRD-004 #12: undoing a batch removes its edges and the nodes it created that nothing else supports, and leaves everything else.
+13. PRD-004 #13: a 5,000-row fixture imports as a queued job with progress shown until done; a failed write marks the batch failed and leaves nothing partial.
+14. PRD-004 #14, reinterpreted by [ADR-012](../adrs/ADR-012-read-only-cypher-console-instead-of-a-read-only-browser-user.md): Neo4j Community has no read-only users, so global admins explore the graph in a read-only Cypher console in the app; any write query there is refused and the Neo4j Browser stays bound to localhost.
+15. PRD-004 #15: Collection, Path and Shared taste questions have graph fixtures loaded into the Eval realm; an eval run reports them per type next to the PRD-002 baseline.
+16. Constraints: one write path, one ontology file, one permission filter; imports never use an LLM; every batch is reviewed before it reaches the graph; existing data survives the new migrations.
+
+## Technical Design
+
+### Approach
+
+- **Ontology** (`config/ontology.php`, read only through `App\Graph\Ontology`): labels with allowed properties and the property that names them (`name` or `title`), relationship types with allowed start and end labels, and a synonym map (`ENJOYS` → `LIKES`). `Ontology::canonicalRelationship()` resolves synonyms; `assertLabel()`, `assertRelationship()` and `assertProperties()` throw `UnknownOntologyType` naming the offending type. Tests replace `config('ontology')` with a fixture; nothing else defines types.
+- **Graph schema** (`App\Graph\GraphSchema::apply()`, idempotent, run by `ithildin:graph-schema` and by `make migrate`): a uniqueness constraint on `id` per ontology label, an index on `realm_id` per label, and one fulltext index `entity_names` over `name`, `title` and `aliases` of every non-Note label.
+- **One write path** (`App\Graph\GraphWriter::write(GraphWrite $write)`): a `GraphWrite` holds the realm, a `Provenance` and lists of `NodeWrite` (label, `id` uuid, properties) and `EdgeWrite` (type, from id, to id, properties). `Provenance` carries exactly one of `source_note_id` / `import_row_id`, plus `import_batch_id` (imports), `author_id`, `visibility`, `origin` (`user` / `enrichment`), `status` (`approved` for everything this plan writes), `confidence` (1.0 for manual and imports) and `valid_from`. The writer validates every label, property and type against the ontology (synonyms canonicalised), refuses a missing source reference, refuses endpoints in another realm (checked in Neo4j for existing nodes), refuses a new node that no edge in the same write connects, MERGEs nodes on `id` with `realm_id` (setting `created_by_batch` for import-created nodes), CREATEs edges with the full provenance, and for note-sourced writes adds `MENTIONED_IN` from every touched node to the `Note` node, carrying the same provenance. Everything runs in one Neo4j write transaction.
+- **Visibility on the graph**: edges carry `realm_id`, `visibility` and `author_id`, so the existing `PermissionFilter::cypher(User, Realm, alias)` applies to a relationship alias unchanged. A new `PermissionFilter::visibleNode(User, Realm, nodeAlias)` returns a `CypherCondition` "node in realm and at least one edge the caller may see" (an `EXISTS { MATCH (n)-[r]-() WHERE <edge condition> }`). Every graph read in this plan composes these two conditions; nothing filters in PHP after the query.
+- **Manual entry** (`App\Graph\ManualEntry`): `addPerson()` and `addFact()` check `RealmAccess::mayWrite`, capture a note with `NoteOrigin::Manual` through `NoteCapture` (gains an `origin` argument), store the approved write in `note_facts` (note id, payload JSON) and pass it to `GraphWriter` with `source_note_id`. The note text is a readable sentence ("Bas is the parent of Anna.") so search finds it.
+- **Imports**: `ImportFileReader` (PhpSpreadsheet; CSV and XLSX, sheet names, headers, first 10 rows, row iteration) → an `ImportBatch` (realm, uploader, preset, file, sheet, visibility, status, counts, progress) with its `ImportRow`s (row number, `row_hash`, `external_id`, data, proposal, decision) → an `ImportMapping` (column → label.property or `external_ids.<source>`, row edges between mapped labels, constant edges to fixed nodes, labels to "check by hand"), validated against the ontology and saveable as an `ImportPreset` per realm → `ImportProposer` (queued `ProposeImportBatch`) turns rows into proposals deterministically; `EntityMatcher` matches mapped entities to existing nodes in the realm by external ID, then by normalised name or alias (lowercase, trimmed, collapsed whitespace, diacritics stripped), and marks two or more candidates, or a same-name candidate with a different external ID, as a conflict → batch review (summary counts; decisions only for conflicts and new entities of check-by-hand labels) → approval queues `WriteImportBatch`, which writes all rows in one transaction through `GraphWriter` (`import_row_id`, `import_batch_id`) → undo deletes the batch's edges and then the nodes with `created_by_batch` = batch that have no edges left.
+- **Idempotency**: a row whose external ID, or else row hash, already belongs to an approved, not undone row in the same realm is marked `duplicate` and proposes nothing.
+- **Rebuild** (`ithildin:rebuild-graph {realm}`): deletes the realm's ontology nodes (not `Note`/`NoteChunk`), then replays `note_facts` and approved import rows (with their decisions) through `GraphWriter` in creation order.
+- **Read-only console** ([ADR-012](../adrs/ADR-012-read-only-cypher-console-instead-of-a-read-only-browser-user.md)): `App\Graph\ReadOnlyCypher::run(string $cypher, int $limit = 200)` runs in a READ access-mode transaction, so Neo4j refuses writes; rows beyond the limit are cut off. Exposed at `/admin/graph` to global admins only. PRD-007's `run_cypher` will reuse it.
+
+### Affected Components
+
+| Component | Action | Description |
+|-----------|--------|-------------|
+| `config/ontology.php` | Create | Labels, properties, relationship types with endpoints, synonyms |
+| `app/Graph/Ontology.php`, `app/Graph/UnknownOntologyType.php` | Create | The only reader of the ontology |
+| `app/Graph/GraphSchema.php`, `app/Console/Commands/GraphSchemaCommand.php` | Create | Constraints and indexes |
+| `app/Graph/GraphWriter.php`, `app/Graph/GraphWrite.php`, `app/Graph/NodeWrite.php`, `app/Graph/EdgeWrite.php`, `app/Graph/Provenance.php`, `app/Graph/GraphWriteRefused.php` | Create | The single write path |
+| `app/Permissions/PermissionFilter.php` | Modify | `visibleNode()` |
+| `app/Notes/NoteOrigin.php`, `app/Notes/NoteCapture.php` | Modify | `Manual` origin |
+| `app/Graph/ManualEntry.php`, `app/Models/NoteFact.php` | Create | Manual facts |
+| `app/Imports/` | Create | Reader, mapping, proposer, matcher, jobs, undo |
+| `app/Models/ImportBatch.php`, `app/Models/ImportRow.php`, `app/Models/ImportPreset.php` | Create | Import records |
+| `app/Graph/GraphRebuilder.php`, `app/Console/Commands/RebuildGraphCommand.php` | Create | Rebuild |
+| `app/Graph/ReadOnlyCypher.php`, `app/Http/Controllers/Admin/GraphConsoleController.php` | Create | Console |
+| `app/Http/Controllers/Graph/`, `app/Http/Controllers/Imports/` | Create | Screens |
+| `resources/views/graph/`, `resources/views/imports/`, `resources/views/admin/graph/` | Create | Views |
+| `resources/ts/imports/` | Create | Progress polling |
+| `evals/` , `app/Eval/` | Modify | Graph fixtures |
+| `Makefile`, `CLAUDE.md`, `docs/operations/` | Modify | `graph-schema` in migrate, `rebuild-graph` target |
+
+### Data Flow
+
+```mermaid
+flowchart LR
+  M[Manual form] --> ME[ManualEntry] --> N[Note origin manual] --> F[note_facts]
+  ME --> W[GraphWriter]
+  U[Upload] --> B[ImportBatch + rows] --> P[ProposeImportBatch] --> R[Batch review] --> J[WriteImportBatch] --> W
+  W --> G[(Neo4j)]
+  F --> RB[rebuild-graph] --> W
+  B --> RB
+```
+
+### Edge Cases & Error Handling
+
+- Unknown label, property or type, in a write or a mapping: refused, error names it.
+- Synonym in a mapping or a write: stored as the canonical type.
+- Edge without source reference, with both references, or across realms: refused, nothing written.
+- New node without any edge in the write: refused.
+- Reader roles: manual entry and upload answer 403 (`mayWrite`); approving and undoing need `mayManageMembers`-level rights (realm admin, global admin).
+- Private manual note or private batch: its edges, and nodes reachable only through them, are invisible to other members except admins.
+- Empty file, file with only headers, unsupported extension, file over 20 MB: validation error, no batch.
+- CSV with a BOM, semicolon delimiter or quoted newlines: read correctly.
+- A row missing the value for a mapped identifying column: the row is `skipped` with a reason, the rest continues.
+- Two artists with the same name in the realm: conflict; "pick one" links to the chosen node, "keep both" creates a new node.
+- Same name within one file: one proposed node, not two.
+- Re-import of an approved file: every row `duplicate`, nothing written; after undo the rows count as new again.
+- Undo of a batch whose node later gained an edge from another batch or a note: the node stays.
+- Write job failure halfway: transaction rolled back, batch `failed`, nothing written; the batch can be approved again.
+- Approving a batch that is not in `review`, or undoing one that is not `done`: refused.
+- Write query in the console (`CREATE`, `MERGE`, `SET`, `DELETE`, `CALL` with writes): Neo4j refuses it; the error is shown, nothing changes.
+
+## Implementation Phases
+
+### Phase 1: Ontology config
+- **Goal:** One file defines every label, property, relationship type and synonym.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** none
+- **PRD criteria:** #1, #2
+- **Specs:**
+  - [ ] `config/ontology.php` holds the briefing's ten labels with their properties and naming property, the 18 relationship types plus `MENTIONED_IN` with allowed start and end labels, and the synonym map (at least `ENJOYS`→`LIKES`, `LOVES`→`LIKES`, `HATES`→`DISLIKES`, `LISTENED_TO`→`LISTENS_TO`, `SAW`→`WATCHED`, `MARRIED_TO`→`PARTNER_OF`)
+  - [ ] `Ontology` exposes labels, relationship types, the naming property of a label and `canonicalRelationship()` (synonyms resolved, case-insensitive, unknown types throw `UnknownOntologyType` naming the type)
+  - [ ] `Ontology::assertLabel()`, `assertProperties()` and `assertRelationship(type, startLabel, endLabel)` throw `UnknownOntologyType` naming the label, property or type, including a relationship between labels it does not allow
+  - [ ] A test replaces `config('ontology')` with a fixture containing an extra label and relationship type, and `Ontology` accepts them and rejects a briefing type left out of the fixture
+- **Files:** `config/ontology.php`, `app/Graph/Ontology.php`, `app/Graph/UnknownOntologyType.php`, `tests/Feature/Graph/OntologyTest.php`, `tests/Fixtures/ontology.php`
+
+### Phase 2: Read-only Cypher console
+- **Goal:** Global admins explore the graph without any way to change it (ADR-012).
+- **Model:** sonnet
+- **Ralph:** no
+- **Depends on:** none
+- **PRD criteria:** #14
+- **Specs:**
+  - [ ] `ReadOnlyCypher::run()` returns the rows of a read query against the test Neo4j, cut off at the row limit (default 200) with a flag that rows were cut
+  - [ ] `ReadOnlyCypher::run()` refuses `CREATE`, `MERGE`, `SET`, `DELETE` and a write procedure through Neo4j's read access mode with a `CypherRefused` error, and the graph is unchanged afterwards
+  - [ ] `/admin/graph` shows a query form and the result table to global admins; every other role, realm admins included, gets 403; a refused or invalid query shows the error message
+  - [ ] The navigation shows "Graph console" to global admins only
+- **Files:** `app/Graph/ReadOnlyCypher.php`, `app/Graph/CypherRefused.php`, `app/Http/Controllers/Admin/GraphConsoleController.php`, `resources/views/admin/graph/`, `app/View/Composers/NavigationComposer.php`, `routes/web.php`, `resources/scss/_admin.scss`, `tests/Feature/Graph/ReadOnlyCypherTest.php`, `tests/Feature/Admin/GraphConsoleTest.php`
+
+### Phase 3: Graph schema
+- **Goal:** Constraints and indexes follow the ontology and are applied by `make migrate`.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 1
+- **Specs:**
+  - [ ] `GraphSchema::apply()` creates a uniqueness constraint on `id` and an index on `realm_id` for every ontology label, and the fulltext index `entity_names` over `name`, `title` and `aliases` of the non-Note labels; running it twice changes nothing and raises no error
+  - [ ] A label added to the ontology fixture gets its constraint and index on the next `apply()`
+  - [ ] `ithildin:graph-schema` runs `apply()` and prints what it created; `make migrate` runs it after the migrations, and `CLAUDE.md` and `docs/operations/` mention it
+- **Files:** `app/Graph/GraphSchema.php`, `app/Console/Commands/GraphSchemaCommand.php`, `Makefile`, `CLAUDE.md`, `docs/operations/setup.md`, `tests/Feature/Graph/GraphSchemaTest.php`
+
+### Phase 4: The single graph write path
+- **Goal:** One service writes every node and edge, with provenance, inside one realm.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 1
+- **PRD criteria:** #1, #2, #3, #4
+- **Specs:**
+  - [ ] `GraphWriter::write()` MERGEs nodes on `id` with `realm_id` and their ontology properties, and CREATEs edges carrying `realm_id`, the source reference, `import_batch_id` (imports), `author_id`, `visibility`, `origin`, `status`, `confidence` and `valid_from`, in one transaction
+  - [ ] An unknown label, property or relationship type (from the fixture ontology too) is refused with `UnknownOntologyType` naming it, and nothing of the write is stored
+  - [ ] A synonym relationship type is stored as its canonical type
+  - [ ] A `Provenance` without a source reference, or with both `source_note_id` and `import_row_id`, cannot be built; a write whose edge has an endpoint in another realm (an existing node) is refused with `GraphWriteRefused`, and nothing is stored
+  - [ ] A new node that no edge of the same write connects is refused with `GraphWriteRefused`
+  - [ ] A note-sourced write adds `MENTIONED_IN` from every node it touches to the `Note` node, with the same provenance; an import write sets `created_by_batch` on the nodes it creates and leaves existing nodes' `created_by_batch` alone
+  - [ ] Writing the same node id again updates its properties without duplicating it
+- **Files:** `app/Graph/GraphWriter.php`, `app/Graph/GraphWrite.php`, `app/Graph/NodeWrite.php`, `app/Graph/EdgeWrite.php`, `app/Graph/Provenance.php`, `app/Graph/GraphWriteRefused.php`, `tests/Feature/Graph/GraphWriterTest.php`
+
+### Phase 5: Import files, mapping and presets
+- **Goal:** An upload becomes a batch with rows, a validated mapping and reusable presets.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 1
+- **PRD criteria:** #7, #8, constraint on existing data
+- **Specs:**
+  - [ ] `phpoffice/phpspreadsheet` is required; `ImportFileReader` returns the sheet names, headers and the first 10 rows of a CSV (BOM, comma or semicolon delimiter, quoted newlines) and of an XLSX sheet, and iterates all rows of one sheet
+  - [ ] Migrations create `import_presets` (realm, name unique per realm, mapping JSON, creator), `import_batches` (realm, uploader, preset, original file name, stored path, sheet, visibility, status, counts JSON, processed and total rows, error) and `import_rows` (batch, row number, `row_hash`, nullable `external_id`, data JSON, nullable proposal and decision JSON, status) with models; existing tables are unchanged
+  - [ ] `ImportBatches::upload(User, Realm, UploadedFile, visibility, ?sheet)` checks `RealmAccess::mayWrite`, refuses empty, header-only, unsupported or over-20 MB files, stores the file on the `local` disk and creates the batch in status `uploaded` with its rows and their hashes; only the picked sheet's rows are stored
+  - [ ] `ImportMapping` maps columns to `label.property` or `label.external_ids.<source>`, row edges between mapped labels, constant edges to fixed named nodes, and check-by-hand labels; it validates against `Ontology` (synonyms canonicalised, unknown types rejected naming them, every mapped label connected by an edge)
+  - [ ] `ImportPresets::save(User, Realm, name, ImportMapping)` stores a preset; applying it to a second upload of the same columns gives the same mapping; a preset whose columns are missing from the file is refused naming the columns
+  - [ ] The Discogs fixture `tests/Fixtures/imports/discogs-collection.csv` (Discogs export columns, 40 rows, two different artists named "Nova", one row without a title) and a two-sheet XLSX fixture exist
+- **Files:** `composer.json`, `composer.lock`, `database/migrations/2026_12_05_700000_create_import_tables.php`, `database/factories/`, `app/Models/ImportBatch.php`, `app/Models/ImportRow.php`, `app/Models/ImportPreset.php`, `app/Imports/ImportFileReader.php`, `app/Imports/ImportBatches.php`, `app/Imports/ImportMapping.php`, `app/Imports/ImportPresets.php`, `app/Imports/ImportBatchStatus.php`, `app/Imports/ImportRowStatus.php`, `tests/Feature/Imports/ImportFileReaderTest.php`, `tests/Feature/Imports/ImportUploadTest.php`, `tests/Feature/Imports/ImportMappingTest.php`, `tests/Feature/Imports/ImportPresetTest.php`, `tests/Fixtures/imports/`
+
+### Phase 6: Graph permission filter
+- **Goal:** Graph reads apply realm, role and edge visibility in Cypher.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 4
+- **PRD criteria:** #6
+- **Specs:**
+  - [ ] `PermissionFilter::cypher()` applied to a relationship alias returns exactly the allowed edges in a table-driven test reusing the role matrix dataset: every role against edges of own shared, own private, others' shared, others' private and other-realm sources
+  - [ ] `PermissionFilter::visibleNode()` returns a node only when it is in the realm and at least one of its edges passes the edge condition; a node reached only through a private note's edges is invisible to other non-admin members and visible to its author and the admins
+  - [ ] A two-hop path query composed with both conditions returns no path through an invisible edge and nothing from another realm
+- **Files:** `app/Permissions/PermissionFilter.php`, `tests/Feature/Permissions/GraphPermissionFilterTest.php`, `tests/Datasets/RoleMatrix.php`
+
+### Phase 7: Manual entry
+- **Goal:** People and facts are entered by hand as rebuildable manual notes.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 4
+- **PRD criteria:** #5 (entry part), #3
+- **Specs:**
+  - [ ] `NoteOrigin` gains `Manual`; `NoteCapture::capture()` takes an optional origin (default `Capture`) and stores it; existing capture behaviour is unchanged
+  - [ ] A migration creates `note_facts` (note, realm, payload JSON, `created_at`) with a `NoteFact` model
+  - [ ] `ManualEntry::addPerson(User, Realm, name, aliases, ?birthYear, visibility)` refuses readers, captures a manual note "{name} is a person.", stores the fact and writes a `Person` node with `MENTIONED_IN` to the note through `GraphWriter`
+  - [ ] `ManualEntry::addFact(User, Realm, subject, relationship type, object, visibility)` (subject and object are existing node ids or a new label and name) captures a readable manual note ("Bas is the parent of Anna."), stores the fact and writes the edge with `source_note_id`; synonyms are canonicalised and an unknown type or a pair the ontology does not allow is refused before any note is stored
+- **Files:** `app/Notes/NoteOrigin.php`, `app/Notes/NoteCapture.php`, `database/migrations/2026_12_05_700001_create_note_facts_table.php`, `app/Models/NoteFact.php`, `app/Graph/ManualEntry.php`, `tests/Feature/Graph/ManualEntryTest.php`, `tests/Feature/Notes/NoteCaptureTest.php`
+
+### Phase 8: Proposals and entity matching
+- **Goal:** Rows become deterministic proposals matched to existing nodes, as a queued job with progress.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 3, 4, 5
+- **PRD criteria:** #9, #10, #11, #13 (proposal part)
+- **Specs:**
+  - [ ] `ImportProposer` turns each row into a proposal of nodes and edges from the mapping; node ids are derived deterministically (uuid v5 from realm, label and normalised identity), so the same file in two empty realms gives identical proposals apart from the realm
+  - [ ] `EntityMatcher` matches a mapped entity to an existing node of the realm by external ID first, then by normalised name or alias; one candidate is `matched`, none is `new`, two or more, or a same-name node with a different external ID, is a `conflict` listing the candidates
+  - [ ] The same entity in several rows of one file becomes one proposed node
+  - [ ] A row whose external ID, or else row hash, belongs to an approved, not undone row of the same realm is `duplicate`; a row missing a mapped identifying value is `skipped` with a reason
+  - [ ] `ProposeImportBatch` (queued) processes the rows, updates processed rows as it goes, stores counts of new, matched, conflicting, duplicate and skipped items, and leaves the batch in `review`; a failure marks it `failed` with the error
+  - [ ] The Discogs fixture gives the expected summary, with the two "Nova" artists as a conflict when both exist in the realm
+- **Files:** `app/Imports/ImportProposer.php`, `app/Imports/EntityMatcher.php`, `app/Imports/NameNormaliser.php`, `app/Imports/ProposeImportBatch.php`, `app/Imports/ImportSummary.php`, `tests/Feature/Imports/ImportProposerTest.php`, `tests/Feature/Imports/EntityMatcherTest.php`, `tests/Feature/Imports/ProposeImportBatchTest.php`
+
+### Phase 9: Batch decisions, write and undo
+- **Goal:** A reviewed batch is written through the write path in one go, and can be undone.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 8
+- **PRD criteria:** #10, #11, #12, #13
+- **Specs:**
+  - [ ] `ImportReview::decide(User, ImportBatch, item, decision)` records "pick one" (a candidate id) or "keep both" for a conflict and "accept" or "reject" for a new entity of a check-by-hand label; only realm admins and global admins may decide, approve and undo
+  - [ ] `ImportReview::approve()` refuses while conflicts are undecided or the batch is not in `review`, then queues `WriteImportBatch`
+  - [ ] `WriteImportBatch` writes every row's proposal (with decisions applied) through `GraphWriter` with `import_row_id` and `import_batch_id` in one transaction, marks the batch `done` and its rows `approved`; when the write fails nothing is in the graph and the batch is `failed` and can be approved again
+  - [ ] Re-importing the Discogs fixture after approval adds nothing; the fixture plus 3 new rows adds exactly those rows' nodes and edges
+  - [ ] `ImportUndo::undo(User, ImportBatch)` deletes the batch's edges and then the nodes with `created_by_batch` = this batch that have no edges left, marks the batch `undone` (refused unless the batch is `done`); a node the batch created that later gained an edge from another batch or a manual note stays, and nothing of other batches changes
+  - [ ] A 5,000-row generated fixture is proposed and written through the queued jobs with processed rows reaching the total
+- **Files:** `app/Imports/ImportReview.php`, `app/Imports/WriteImportBatch.php`, `app/Imports/ImportUndo.php`, `tests/Feature/Imports/ImportReviewTest.php`, `tests/Feature/Imports/WriteImportBatchTest.php`, `tests/Feature/Imports/ImportUndoTest.php`, `tests/Feature/Imports/ImportIdempotencyTest.php`, `tests/Feature/Imports/LargeImportTest.php`
+
+### Phase 10: People and facts screen
+- **Goal:** Contributors add people and facts by hand in the active realm.
+- **Model:** sonnet
+- **Ralph:** no
+- **Depends on:** Phase 6, 7
+- **PRD criteria:** #5 (entry part), #6
+- **Specs:**
+  - [ ] `/graph/people` lists the people of the active realm the user may see (through `visibleNode()`), with their visible relations, newest first
+  - [ ] The add-person form (name, aliases, birth year, visibility) and the add-relation form (person, `PARENT_OF` / `PARTNER_OF` / `SIBLING_OF`, person or new name, visibility) post through `ManualEntry`, flash a status and show validation errors with kept values; readers see no forms and get 403 on posting
+  - [ ] A generic add-fact form offers the ontology's labels and relationship types (allowed pairs only) for other core facts
+  - [ ] The navigation shows "People and facts" to every member
+- **Files:** `app/Http/Controllers/Graph/`, `app/Graph/PeopleDirectory.php`, `resources/views/graph/`, `resources/scss/_graph.scss`, `resources/scss/app.scss`, `routes/web.php`, `app/View/Composers/NavigationComposer.php`, `tests/Feature/Graph/PeopleScreenTest.php`
+
+### Phase 11: Rebuild the graph
+- **Goal:** The realm's graph is rebuilt from notes and import rows.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 7, 9
+- **PRD criteria:** #5
+- **Specs:**
+  - [ ] `GraphRebuilder::rebuild(Realm)` deletes the realm's ontology nodes and edges (not `Note`/`NoteChunk`, nothing of other realms) and replays `note_facts` and approved, not undone import rows with their decisions through `GraphWriter` in creation order
+  - [ ] After manual entries and an approved import, a rebuild leaves the same nodes (ids, labels, properties) and edges (type, endpoints, provenance) as before
+  - [ ] `ithildin:rebuild-graph {realm}` runs it (all realms without an argument) and prints the counts; `make rebuild-graph` (`REALM=` optional) exists and is documented in `CLAUDE.md` and `docs/operations/`
+- **Files:** `app/Graph/GraphRebuilder.php`, `app/Console/Commands/RebuildGraphCommand.php`, `Makefile`, `CLAUDE.md`, `docs/operations/models-and-eval.md`, `tests/Feature/Graph/GraphRebuilderTest.php`
+
+### Phase 12: Import screens
+- **Goal:** The Import screen as designed: upload, sheet, mapping, presets, progress, review, approve, undo.
+- **Model:** sonnet
+- **Ralph:** no
+- **Depends on:** Phase 9
+- **PRD criteria:** #7, #8, #10, #13
+- **Specs:**
+  - [ ] `/imports` lists the active realm's batches (file, preset, status, counts, date) and offers the upload form (file, visibility); an XLSX with several sheets asks for the sheet before the batch is created; readers see no form and get 403
+  - [ ] The batch page shows headers and the first rows, the mapping form (column → label.property or external id, row edges, constant edges, check-by-hand labels, all choices from the ontology) and a preset picker; saving a preset and applying it to a second upload fills the mapping without remapping
+  - [ ] Starting proposals queues the job; while it runs the page shows processed and total rows, refreshed by a TypeScript module polling `GET /imports/{batch}/progress` (JSON) until the status leaves `proposing` or `writing`
+  - [ ] The review page shows the summary counts, the conflicts with their candidates ("pick one" / "keep both") and the new entities of check-by-hand labels ("accept" / "reject"), and an Approve button that is disabled until every conflict is decided; realm admins and global admins approve and undo, others see the summary only
+  - [ ] A done batch offers Undo through a confirmation page; status flashes after every action
+  - [ ] The navigation shows "Import" to contributors and up
+- **Files:** `app/Http/Controllers/Imports/`, `resources/views/imports/`, `resources/ts/imports/`, `resources/ts/app.ts`, `resources/scss/_imports.scss`, `resources/scss/app.scss`, `routes/web.php`, `app/View/Composers/NavigationComposer.php`, `tests/Feature/Imports/ImportScreensTest.php`, `tests/js/imports/`
+
+### Phase 13: Eval fixtures for the graph
+- **Goal:** Collection, Path and Shared taste questions have graph fixtures in the Eval realm.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 7, 9
+- **PRD criteria:** #15
+- **Specs:**
+  - [ ] `evals/fixtures/graph/` holds a Discogs-style CSV with a preset mapping and a manual facts JSON (people, relations, likes) that support the existing collection, path and shared taste questions
+  - [ ] `EvalFixtureLoader` loads the graph fixtures into the Eval realm through `ManualEntry` and the import pipeline (auto-approved, no conflicts), idempotently on a second run
+  - [ ] Questions of those three types gain `expected_nodes` (label and name); `ithildin:eval-report` shows the per-type results next to the baseline run as before
+- **Files:** `evals/`, `app/Eval/`, `tests/Feature/Eval/EvalGraphFixtureTest.php`
+
+## Parallelization
+
+**Strategy:** Parallel waves
+**Execution method:** Subagents
+**Ralph mode:** true
+
+- Wave 1: Phase 1 (ontology) and Phase 2 (console): no shared files.
+- Wave 2: Phases 3, 4 and 5 all build on the ontology only; their files are disjoint (each its own migration file and test files).
+- Wave 3: Phases 6 and 7 build on the write path; Phase 8 needs 3, 4 and 5.
+- Wave 4: Phases 9 and 10.
+- Wave 5: Phases 11, 12 and 13. Phases that share `routes/web.php`, `NavigationComposer.php`, `Makefile` or `CLAUDE.md` are taken out of a wave by the overlap check and run after it.
+
+## Review
+
+**Review strategy:** per-phase
+
+The write path and the permission filter are data-integrity and security boundaries that every later phase builds on; mistakes there compound.
+
+## Out of Scope
+
+- LLM extraction, the note review screen and Word import (PRD-005).
+- Embedding-based candidate lookup, merges and temporal closing (PRD-006).
+- Enrichment (PRD-008) and live API syncs.
+- Answering graph questions in Ask (PRD-007 adds the agent tools).
+
+## Open Questions
+
+- None blocking. ADR-012 replaces the read-only Browser user; flag for the user's morning review.
+
+## Decisions during execution
+
+| # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
+|---|-------|----------|----------|---------------------------|-------|----|-----|
+| 1 | plan | Neo4j Community has no read-only users (no RBAC), so PRD-004 #14 cannot be met as written | A read-only Cypher console for global admins in the app (READ access mode, row limit); the Neo4j Browser stays bound to localhost | Neo4j refuses writes in read access mode; reused by `run_cypher` later; rejected: Enterprise (licence), a read-only database (blocks the app), exposing the Browser with the admin user (writes possible) | deviation | Plan | [ADR-012](../adrs/ADR-012-read-only-cypher-console-instead-of-a-read-only-browser-user.md) |
+
+## Amendment Log
+
+| Date | Phase | Change | Reason | ADR |
+|------|-------|--------|--------|-----|
