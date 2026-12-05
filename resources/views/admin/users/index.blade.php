@@ -28,35 +28,41 @@
                             <th scope="row">{{ $member->name }}</th>
                             <td>{{ $member->relation }}</td>
                             <td>
-                                <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.update', $member->id) }}">
-                                    @csrf
-                                    @method('PATCH')
-                                    <label class="admin-users__sr" for="role-{{ $member->id }}">{{ __('Role') }}</label>
-                                    <select id="role-{{ $member->id }}" name="role">
-                                        @foreach ($roles as $role)
-                                            <option value="{{ $role->value }}" @selected($role === $member->role)>{{ $role->label() }}</option>
-                                        @endforeach
-                                    </select>
-                                    <button class="button" type="submit">{{ __('Change role') }}</button>
-                                </form>
+                                @if ($member->changeable)
+                                    <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.update', $member->id) }}">
+                                        @csrf
+                                        @method('PATCH')
+                                        <label class="admin-users__sr" for="role-{{ $member->id }}">{{ __('Role') }}</label>
+                                        <select id="role-{{ $member->id }}" name="role">
+                                            @foreach ($roles as $role)
+                                                <option value="{{ $role->value }}" @selected($role === $member->role)>{{ $role->label() }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button class="button" type="submit">{{ __('Change role') }}</button>
+                                    </form>
+                                @else
+                                    {{ $member->role->label() }}
+                                @endif
                             </td>
                             <td>{{ $member->signIn }}</td>
                             <td>{{ $member->sharedNotes }}</td>
                             <td>{{ $member->privateNotes }}</td>
                             <td>{{ $member->lastActiveAt?->diffForHumans() ?? __('Never') }}</td>
                             <td>
-                                @if ($member->canBeInvited)
-                                    <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.invite', $member->id) }}">
+                                @if ($member->changeable)
+                                    @if ($member->canBeInvited)
+                                        <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.invite', $member->id) }}">
+                                            @csrf
+                                            <input type="hidden" name="role" value="{{ \App\Realms\RealmRole::ReaderAll->value }}">
+                                            <button class="button" type="submit">{{ __('Invite to sign in') }}</button>
+                                        </form>
+                                    @endif
+                                    <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.destroy', $member->id) }}">
                                         @csrf
-                                        <input type="hidden" name="role" value="{{ \App\Realms\RealmRole::ReaderAll->value }}">
-                                        <button class="button" type="submit">{{ __('Invite to sign in') }}</button>
+                                        @method('DELETE')
+                                        <button class="button" type="submit">{{ __('Remove') }}</button>
                                     </form>
                                 @endif
-                                <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.destroy', $member->id) }}">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button class="button" type="submit">{{ __('Remove') }}</button>
-                                </form>
                             </td>
                         </tr>
                     @endforeach
