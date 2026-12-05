@@ -226,11 +226,14 @@ class Extractor
     }
 
     /**
-     * The sha256 of the items and new types, independent of the order the model listed them in.
+     * The sha256 of the items and new types, independent of the order the model listed them in; an item without options hashes as it did before options existed.
      */
     private function hash(ParsedExtraction $parsed): string
     {
-        $items = array_map(fn (array $item): array => [...$item, 'status' => $item['status']->value], $parsed->items);
+        $items = array_map(
+            fn (array $item): array => array_filter([...$item, 'status' => $item['status']->value], fn (mixed $value, string $key): bool => $key !== 'options' || $value !== null, ARRAY_FILTER_USE_BOTH),
+            $parsed->items,
+        );
         usort($items, fn (array $a, array $b): int => [$a['kind'], $a['key']] <=> [$b['kind'], $b['key']]);
         $newTypes = $parsed->newTypes;
         usort($newTypes, fn (array $a, array $b): int => [$a['kind'], $a['name']] <=> [$b['kind'], $b['name']]);
