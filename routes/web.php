@@ -9,6 +9,7 @@ use App\Http\Controllers\Account\WebAuthnCredentialController;
 use App\Http\Controllers\Admin\GraphConsoleController;
 use App\Http\Controllers\Admin\InvitationController as AdminInvitationController;
 use App\Http\Controllers\Admin\MemberController;
+use App\Http\Controllers\Admin\OntologyController;
 use App\Http\Controllers\Admin\RealmController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AskController;
@@ -110,6 +111,12 @@ Route::middleware('auth')->prefix('admin/realms')->name('admin.realms.')->group(
 Route::middleware('auth')->prefix('admin/graph')->name('admin.graph.')->group(function () {
     Route::get('/', [GraphConsoleController::class, 'show'])->name('show');
     Route::post('/', [GraphConsoleController::class, 'run'])->name('run');
+});
+
+Route::middleware('auth')->prefix('admin/ontology')->name('admin.ontology.')->group(function () {
+    Route::get('/', [OntologyController::class, 'index'])->name('index');
+    Route::post('/{proposal}/approve', [OntologyController::class, 'approve'])->whereNumber('proposal')->name('approve');
+    Route::post('/{proposal}/reject', [OntologyController::class, 'reject'])->whereNumber('proposal')->name('reject');
 });
 
 Route::middleware('auth')->prefix('admin/users')->name('admin.users.')->group(function () {
