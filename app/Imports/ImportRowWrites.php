@@ -68,7 +68,7 @@ class ImportRowWrites
             }
 
             $ids[$node['id']] = $node['id'];
-            $nodes[$node['id']] = new NodeWrite($node['label'], $node['id'], $node['properties']);
+            $nodes[$node['id']] = new NodeWrite($node['label'], $node['id'], $node['properties'], createOnly: $node['create_only'] ?? false);
         }
 
         $edges = [];
