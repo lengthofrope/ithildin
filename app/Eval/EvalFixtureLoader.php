@@ -2,6 +2,12 @@
 
 namespace App\Eval;
 
+use App\Extraction\ExtractionReview;
+use App\Extraction\ExtractionStatus;
+use App\Extraction\Extractor;
+use App\ModelProviders\ModelClientFactory;
+use App\ModelProviders\ModelRole;
+use App\Models\Extraction;
 use App\Models\Note;
 use App\Models\Realm;
 use App\Models\RealmMembership;
@@ -14,6 +20,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * Loads the eval fixture notes into the realm "Eval", creating the realm when it is missing and inserting only notes that are not there yet.
@@ -34,11 +41,17 @@ class EvalFixtureLoader
      * @param  RealmManager  $realms  creates the realm with the owner as realm admin
      * @param  MembershipManager  $memberships  adds the owner to a realm that already exists
      * @param  EvalGraphFixtures  $graph  loads the graph fixtures
+     * @param  ModelClientFactory  $models  checks that an extraction model is available
+     * @param  Extractor  $extractor  proposes the facts of a fixture note
+     * @param  ExtractionReview  $review  approves the proposals
      */
     public function __construct(
         private readonly RealmManager $realms,
         private readonly MembershipManager $memberships,
         private readonly EvalGraphFixtures $graph,
+        private readonly ModelClientFactory $models,
+        private readonly Extractor $extractor,
+        private readonly ExtractionReview $review,
     ) {}
 
     /**
@@ -63,7 +76,8 @@ class EvalFixtureLoader
         }
 
         return DB::transaction(function () use ($owner, $fixtures): Realm {
-            $realm = $this->realm($owner, array_column($fixtures, 'id'));
+            $extractionIds = array_column(json_decode(file_get_contents(base_path(self::EXTRACTION_NOTES)), true, flags: JSON_THROW_ON_ERROR), 'id');
+            $realm = $this->realm($owner, [...array_column($fixtures, 'id'), ...$extractionIds]);
 
             $elsewhere = Note::whereKey(array_column($fixtures, 'id'))->where('realm_id', '!=', $realm->id)->pluck('id')->all();
             if ($elsewhere !== []) {
@@ -105,6 +119,99 @@ class EvalFixtureLoader
         }
 
         $this->graph->load($owner, $realm);
+    }
+
+    /**
+     * Run the extraction fixture notes of the realm through the extractor and approve every proposal as the owner; notes that already have an extraction are skipped, so a second run changes nothing.
+     *
+     * @return int the number of approved items
+     *
+     * @throws AuthorizationException when the owner is not a global admin
+     * @throws \App\ModelProviders\Exceptions\ModelNotConfigured when the realm has no extraction model, before any note is inserted
+     * @throws \App\ModelProviders\Exceptions\ModelCapabilityMissing when the extraction model lacks its capability
+     * @throws \JsonException when the fixture file is not valid JSON
+     * @throws InvalidArgumentException when a note names an author key other than the owner or already exists in another realm
+     * @throws RuntimeException when the extractor fails a note, naming the note and the reason
+     */
+    public function extract(User $owner, Realm $realm, string $path = self::EXTRACTION_NOTES): int
+    {
+        if (! $owner->is_global_admin) {
+            throw new AuthorizationException('Only a global admin can load the eval fixture.');
+        }
+
+        $fixtures = $this->fixtures($path);
+        $this->models->chat(ModelRole::Extraction, $realm);
+
+        $notes = DB::transaction(fn (): array => $this->insertNotes($owner, $realm, $fixtures));
+        $approved = 0;
+
+        foreach ($notes as $note) {
+            if (Extraction::where('note_id', $note->id)->exists()) {
+                continue;
+            }
+
+            $extraction = $this->extractor->extract($note);
+
+            if ($extraction->status !== ExtractionStatus::Proposed) {
+                throw new RuntimeException("Extraction of fixture note {$note->id} ended as {$extraction->status->value}: {$extraction->error}");
+            }
+
+            $approved += $this->review->approveAll($owner, $extraction);
+        }
+
+        return $approved;
+    }
+
+    /**
+     * Decode the extraction fixture notes and refuse an unknown author key.
+     *
+     * @return list<array<string, mixed>>
+     *
+     * @throws \JsonException
+     * @throws InvalidArgumentException
+     */
+    private function fixtures(string $path): array
+    {
+        $fixtures = json_decode(file_get_contents(base_path($path)), true, flags: JSON_THROW_ON_ERROR);
+
+        foreach ($fixtures as $fixture) {
+            if ($fixture['author'] !== self::OWNER_KEY) {
+                throw new InvalidArgumentException("Fixture note {$fixture['id']} has unknown author key \"{$fixture['author']}\".");
+            }
+        }
+
+        return $fixtures;
+    }
+
+    /**
+     * Insert the fixture notes that are missing from the realm and return every fixture note of the realm in file order.
+     *
+     * @param  list<array<string, mixed>>  $fixtures
+     * @return list<Note>
+     *
+     * @throws InvalidArgumentException when a fixture note exists in another realm
+     */
+    private function insertNotes(User $owner, Realm $realm, array $fixtures): array
+    {
+        $ids = array_column($fixtures, 'id');
+        $elsewhere = Note::whereKey($ids)->where('realm_id', '!=', $realm->id)->pluck('id')->all();
+        if ($elsewhere !== []) {
+            throw new InvalidArgumentException('Fixture notes already exist in another realm: '.implode(', ', $elsewhere));
+        }
+
+        $existing = Note::whereKey($ids)->pluck('id')->all();
+
+        return array_map(fn (array $fixture): Note => in_array($fixture['id'], $existing, true)
+            ? Note::findOrFail($fixture['id'])
+            : Note::create([
+                'id' => $fixture['id'],
+                'realm_id' => $realm->id,
+                'author_id' => $owner->id,
+                'text' => $fixture['text'],
+                'visibility' => $fixture['visibility'],
+                'origin' => NoteOrigin::Capture,
+                'created_at' => Carbon::parse($fixture['created_at']),
+            ]), $fixtures);
     }
 
     /**
