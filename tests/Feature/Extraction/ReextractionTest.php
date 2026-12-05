@@ -74,3 +74,29 @@ it('refuses a realm that does not exist or is not an id', function (string $real
 
     expect(Extraction::count())->toBe(0);
 })->with(['9999', 'abc']);
+
+it('skips a note with a queued, running or proposed extraction and prints the skipped count', function (ExtractionStatus $open) {
+    $note = reextractNote($this->realm, NoteOrigin::Capture);
+    $other = reextractNote($this->realm, NoteOrigin::Capture);
+    $existing = Extraction::create(['note_id' => $note->id, 'realm_id' => $this->realm->id, 'status' => $open]);
+
+    $this->artisan('ithildin:reextract', ['realm' => $this->realm->id])
+        ->expectsOutputToContain('1 queued, 1 skipped, 0 failed')
+        ->assertSuccessful();
+
+    expect(Extraction::query()->where('note_id', $note->id)->count())->toBe(1)
+        ->and($existing->refresh()->status)->toBe($open)
+        ->and(Extraction::query()->where('note_id', $other->id)->count())->toBe(1);
+})->with([ExtractionStatus::Queued, ExtractionStatus::Running, ExtractionStatus::Proposed]);
+
+it('supersedes the failed extractions of a note it queues again', function () {
+    $note = reextractNote($this->realm, NoteOrigin::Capture);
+    $failed = Extraction::create(['note_id' => $note->id, 'realm_id' => $this->realm->id, 'status' => ExtractionStatus::Failed, 'error' => 'timeout']);
+    $reviewed = Extraction::create(['note_id' => $note->id, 'realm_id' => $this->realm->id, 'status' => ExtractionStatus::Reviewed]);
+
+    $this->artisan('ithildin:reextract', ['realm' => $this->realm->id])->assertSuccessful();
+
+    expect($failed->refresh()->status)->toBe(ExtractionStatus::Superseded)
+        ->and($reviewed->refresh()->status)->toBe(ExtractionStatus::Reviewed)
+        ->and(Extraction::query()->where('note_id', $note->id)->where('status', ExtractionStatus::Queued->value)->count())->toBe(1);
+});

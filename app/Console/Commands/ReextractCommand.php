@@ -16,7 +16,7 @@ class ReextractCommand extends Command
     protected $description = 'Queue a new extraction for every not withdrawn capture and import note of a realm';
 
     /**
-     * Queue the extractions and print how many were queued; a failed dispatch makes the command fail.
+     * Queue the extractions and print how many were queued, skipped and failed; a failed dispatch makes the command fail.
      */
     public function handle(Reextraction $reextraction): int
     {
@@ -30,7 +30,7 @@ class ReextractCommand extends Command
         }
 
         $counts = $reextraction->queue($realm);
-        $this->line("{$realm->name}: {$counts['queued']} queued, {$counts['failed']} failed");
+        $this->line("{$realm->name}: {$counts['queued']} queued, {$counts['skipped']} skipped, {$counts['failed']} failed");
 
         return $counts['failed'] === 0 ? self::SUCCESS : self::FAILURE;
     }
