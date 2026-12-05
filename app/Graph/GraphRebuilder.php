@@ -11,7 +11,7 @@ use App\Models\Realm;
 use Laudis\Neo4j\Contracts\TransactionInterface;
 
 /**
- * Rebuilds the ontology part of a realm's graph from its sources: stored note facts and approved, not undone import rows, replayed through the single graph write path.
+ * Rebuilds the ontology part of a realm's graph from its sources: stored facts of notes that were not withdrawn and approved, not undone structured import rows, replayed through the single graph write path.
  */
 class GraphRebuilder
 {
@@ -36,7 +36,7 @@ class GraphRebuilder
         $facts = 0;
         $rows = 0;
 
-        foreach (NoteFact::query()->with('note')->where('realm_id', $realm->id)->orderBy('id')->get() as $fact) {
+        foreach (NoteFact::query()->with('note')->where('realm_id', $realm->id)->whereHas('note', fn ($query) => $query->whereNull('withdrawn_at'))->orderBy('id')->get() as $fact) {
             $timed[] = [$fact->created_at->getTimestamp(), 0, $fact->id, $this->factWrite($realm, $fact)];
             $facts++;
         }
@@ -44,7 +44,7 @@ class GraphRebuilder
         $importRows = ImportRow::query()
             ->with('batch')
             ->where('status', ImportRowStatus::Written->value)
-            ->whereHas('batch', fn ($query) => $query->where('realm_id', $realm->id)->where('status', ImportBatchStatus::Done->value))
+            ->whereHas('batch', fn ($query) => $query->where('realm_id', $realm->id)->where('kind', 'structured')->where('status', ImportBatchStatus::Done->value))
             ->orderBy('id')
             ->get();
 

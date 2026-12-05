@@ -22,10 +22,14 @@ class NoteEmbedder
     }
 
     /**
-     * Embed the note and mark it embedded; a failing model call propagates and changes nothing.
+     * Embed the note and mark it embedded; a failing model call propagates and changes nothing, and a withdrawn note is left alone.
      */
     public function embed(Note $note): void
     {
+        if ($note->withdrawn_at !== null) {
+            return;
+        }
+
         $client = $this->models->embeddings($note->realm);
         $chunks = (new Chunker((int) config('ithildin.chunking.size'), (int) config('ithildin.chunking.overlap')))->chunk($note->text);
 

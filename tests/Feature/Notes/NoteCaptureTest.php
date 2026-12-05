@@ -204,3 +204,22 @@ it('refuses an import batch of another realm and stores no note', function () {
 
     expect(Note::query()->count())->toBe(0);
 });
+
+it('refuses an import note without a batch id', function () {
+    [$user, $realm] = memberWithRealm();
+
+    app(NoteCapture::class)->capture($user, $realm, 'Imported text.', origin: NoteOrigin::Import);
+})->throws(InvalidArgumentException::class);
+
+it('refuses a batch id on a note that is not an import note', function (NoteOrigin $origin) {
+    [$user, $realm] = memberWithRealm();
+    $batch = App\Models\ImportBatch::factory()->create(['realm_id' => $realm->id]);
+
+    app(NoteCapture::class)->capture($user, $realm, 'Plain text.', origin: $origin, importBatchId: $batch->id);
+})->with([NoteOrigin::Capture, NoteOrigin::Manual])->throws(InvalidArgumentException::class);
+
+it('checks the origin and batch pair before the write right', function () {
+    [$user] = memberWithRealm();
+
+    app(NoteCapture::class)->capture($user, Realm::factory()->create(), 'Imported text.', origin: NoteOrigin::Import);
+})->throws(InvalidArgumentException::class);

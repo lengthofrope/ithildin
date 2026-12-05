@@ -19,7 +19,7 @@ class RealmEmbedder
     }
 
     /**
-     * Embed all notes of the realm.
+     * Embed all notes of the realm that were not withdrawn.
      *
      * @return array{embedded: int, failed: int}
      */
@@ -27,7 +27,7 @@ class RealmEmbedder
     {
         $result = ['embedded' => 0, 'failed' => 0];
 
-        foreach (Note::query()->where('realm_id', $realm->id)->orderBy('created_at')->orderBy('id')->cursor() as $note) {
+        foreach (Note::query()->where('realm_id', $realm->id)->whereNull('withdrawn_at')->orderBy('created_at')->orderBy('id')->cursor() as $note) {
             try {
                 $this->embedder->embed($note);
                 $result['embedded']++;

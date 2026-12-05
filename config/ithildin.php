@@ -51,6 +51,10 @@ return [
         'chat_context_size' => (int) env('OLLAMA_CHAT_CONTEXT_SIZE', 8192),
     ],
 
+    'word_import' => [
+        'max_chars' => (int) env('WORD_IMPORT_MAX_CHARS', 2000),
+    ],
+
     'retrieval' => [
         'top_k' => 5,
         'min_similarity' => 0.5,

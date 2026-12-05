@@ -34,6 +34,7 @@ class NoteCapture
      *
      * @param array<string, mixed>|null $metadata
      *
+     * @throws InvalidArgumentException when the origin is import without an import batch id, or another origin with one
      * @throws AuthorizationException when the user may not write notes in the realm
      * @throws ValidationException when the text is empty or too long
      * @throws InvalidArgumentException when the import batch is not one of the realm
@@ -48,6 +49,10 @@ class NoteCapture
         ?int $importBatchId = null,
         ?array $metadata = null,
     ): CaptureResult {
+        if (($origin === NoteOrigin::Import) !== ($importBatchId !== null)) {
+            throw new InvalidArgumentException('A note has an import batch id if and only if its origin is import.');
+        }
+
         if (! $this->access->mayWrite($author, $realm)) {
             throw new AuthorizationException('You may not write notes in this realm.');
         }
