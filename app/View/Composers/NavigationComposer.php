@@ -82,6 +82,7 @@ class NavigationComposer
         if ($realm !== null && $this->access->mayManageMembers($user, $realm)) {
             $items[] = $this->item('Users and roles', 'admin.users.index', self::ICON_PEOPLE, 'admin.users.*');
             $items[] = $this->item('Merge candidates', 'admin.merge-candidates.index', '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>', 'admin.merge-candidates.*');
+            $items[] = $this->item('Enrichment', 'admin.enrichment.index', '<path d="m12 3 1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2Z"/>', 'admin.enrichment.index');
         }
 
         if ($user->is_global_admin) {
