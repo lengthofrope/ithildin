@@ -2,6 +2,7 @@
 
 namespace App\Enrichment;
 
+use App\Enrichment\Exceptions\ExternalIdMalformed;
 use App\Enrichment\Exceptions\ExternalIdUnknown;
 use App\Enrichment\Exceptions\SourceFailure;
 use App\Enrichment\Exceptions\SourceInactive;
@@ -76,6 +77,7 @@ class SourceGateway
      * @return array<mixed>
      *
      * @throws InvalidArgumentException when the template or query is not allowed
+     * @throws ExternalIdMalformed when the external id is not in the source's format
      * @throws SourceFailure when the source is inactive, rate limited or gave no usable answer
      */
     public function get(Realm $realm, EnrichmentSource $source, string $operation, string $pathTemplate, string $externalId, array $query = []): array
@@ -110,11 +112,13 @@ class SourceGateway
      * @param  array<string, string>  $query
      *
      * @throws InvalidArgumentException when the template or query is not allowed
+     * @throws ExternalIdMalformed when the external id is not in the source's format
      */
     public function url(EnrichmentSource $source, string $pathTemplate, string $externalId, array $query = []): string
     {
         $this->assertTemplate($pathTemplate);
         $this->assertQuery($source, $query);
+        $this->assertExternalId($source, $externalId);
 
         $url = 'https://'.$source->host().str_replace('{id}', rawurlencode($externalId), $pathTemplate);
 
@@ -293,6 +297,18 @@ class SourceGateway
             if (! in_array($value, $allowed[$key] ?? [], true)) {
                 throw new InvalidArgumentException("{$source->label()} does not accept the query [{$key}={$value}].");
             }
+        }
+    }
+
+    /**
+     * Refuse an external id that does not match the source's format in full.
+     *
+     * @throws ExternalIdMalformed
+     */
+    private function assertExternalId(EnrichmentSource $source, string $externalId): void
+    {
+        if (preg_match($source->idPattern(), $externalId) !== 1) {
+            throw new ExternalIdMalformed("The {$source->label()} id [{$externalId}] does not match the format {$source->idPattern()}.");
         }
     }
 

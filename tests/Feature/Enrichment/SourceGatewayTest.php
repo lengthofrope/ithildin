@@ -3,6 +3,7 @@
 use App\Enrichment\EnrichmentCache;
 use App\Enrichment\EnrichmentSettings;
 use App\Enrichment\EnrichmentSource;
+use App\Enrichment\Exceptions\ExternalIdMalformed;
 use App\Enrichment\Exceptions\ExternalIdUnknown;
 use App\Enrichment\Exceptions\SourceInactive;
 use App\Enrichment\Exceptions\SourceRateLimited;
@@ -67,20 +68,49 @@ it('sends a GET without a body to the path with the url-encoded id and returns t
         && $request->body() === '');
 });
 
-it('encodes an id so it cannot change the path or add a query', function () {
-    activateSource(EnrichmentSource::Discogs);
+it('refuses an id outside the source format before sending, so it cannot change the path or add a query', function (EnrichmentSource $source, string $template, string $id) {
+    activateSource($source);
     fakeSources();
 
-    app(SourceGateway::class)->get(Realm::factory()->create(), EnrichmentSource::Discogs, 'release', '/releases/{id}', '1/../users?q=x&y');
+    try {
+        app(SourceGateway::class)->get(Realm::factory()->create(), $source, 'lookup', $template, $id);
+        $this->fail('The id was accepted.');
+    } catch (ExternalIdMalformed $malformed) {
+        expect($malformed->getMessage())->toContain($source->label());
+        Http::assertNothingSent();
+        expect(EnrichmentCall::query()->count())->toBe(0);
+    }
+})->with([
+    'discogs traversal' => [EnrichmentSource::Discogs, '/releases/{id}', '1/../users?q=x&y'],
+    'discogs letters' => [EnrichmentSource::Discogs, '/releases/{id}', 'r249504'],
+    'discogs empty' => [EnrichmentSource::Discogs, '/releases/{id}', ''],
+    'discogs trailing newline' => [EnrichmentSource::Discogs, '/releases/{id}', "249504\n"],
+    'tmdb with kind' => [EnrichmentSource::Tmdb, '/3/movie/{id}', 'movie/550'],
+    'tmdb negative' => [EnrichmentSource::Tmdb, '/3/movie/{id}', '-550'],
+    'musicbrainz not a uuid' => [EnrichmentSource::MusicBrainz, '/ws/2/artist/{id}', 'mbid'],
+    'musicbrainz digits' => [EnrichmentSource::MusicBrainz, '/ws/2/artist/{id}', '42'],
+    'musicbrainz uuid with suffix' => [EnrichmentSource::MusicBrainz, '/ws/2/artist/{id}', '0f3c2e4a-1b2c-4d5e-8f90-123456789abc/../x'],
+]);
 
-    Http::assertSent(fn (Request $request) => $request->url() === 'https://api.discogs.com/releases/1%2F..%2Fusers%3Fq%3Dx%26y');
-});
+it('accepts digits for Discogs and TMDB and a UUID for MusicBrainz', function (EnrichmentSource $source, string $template, string $id, string $url) {
+    activateSource($source);
+    fakeSources();
 
-it('sends the user agent with the contact and the source auth header, never the key in the url', function (EnrichmentSource $source, string $path, ?string $authorization) {
+    app(SourceGateway::class)->get(Realm::factory()->create(), $source, 'lookup', $template, $id);
+
+    Http::assertSent(fn (Request $request) => $request->url() === $url);
+})->with([
+    'discogs' => [EnrichmentSource::Discogs, '/releases/{id}', '249504', 'https://api.discogs.com/releases/249504'],
+    'tmdb' => [EnrichmentSource::Tmdb, '/3/movie/{id}', '550', 'https://api.themoviedb.org/3/movie/550'],
+    'musicbrainz lower case' => [EnrichmentSource::MusicBrainz, '/ws/2/artist/{id}', '0f3c2e4a-1b2c-4d5e-8f90-123456789abc', 'https://musicbrainz.org/ws/2/artist/0f3c2e4a-1b2c-4d5e-8f90-123456789abc'],
+    'musicbrainz upper case' => [EnrichmentSource::MusicBrainz, '/ws/2/artist/{id}', '0F3C2E4A-1B2C-4D5E-8F90-123456789ABC', 'https://musicbrainz.org/ws/2/artist/0F3C2E4A-1B2C-4D5E-8F90-123456789ABC'],
+]);
+
+it('sends the user agent with the contact and the source auth header, never the key in the url', function (EnrichmentSource $source, string $path, string $id, ?string $authorization) {
     activateSource($source, 'secret-token-1234');
     fakeSources();
 
-    app(SourceGateway::class)->get(Realm::factory()->create(), $source, 'lookup', $path, '42');
+    app(SourceGateway::class)->get(Realm::factory()->create(), $source, 'lookup', $path, $id);
 
     Http::assertSent(function (Request $request) use ($authorization) {
         expect($request->header('User-Agent'))->toBe(['Ithildin/0.1 ( admin@example.test )'])
@@ -90,9 +120,9 @@ it('sends the user agent with the contact and the source auth header, never the 
         return true;
     });
 })->with([
-    'discogs' => [EnrichmentSource::Discogs, '/releases/{id}', 'Discogs token=secret-token-1234'],
-    'tmdb' => [EnrichmentSource::Tmdb, '/3/movie/{id}', 'Bearer secret-token-1234'],
-    'musicbrainz' => [EnrichmentSource::MusicBrainz, '/ws/2/artist/{id}', null],
+    'discogs' => [EnrichmentSource::Discogs, '/releases/{id}', '42', 'Discogs token=secret-token-1234'],
+    'tmdb' => [EnrichmentSource::Tmdb, '/3/movie/{id}', '42', 'Bearer secret-token-1234'],
+    'musicbrainz' => [EnrichmentSource::MusicBrainz, '/ws/2/artist/{id}', '0f3c2e4a-1b2c-4d5e-8f90-123456789abc', null],
 ]);
 
 it('adds only whitelisted query keys with their fixed values', function () {
@@ -101,10 +131,10 @@ it('adds only whitelisted query keys with their fixed values', function () {
     fakeSources();
     $realm = Realm::factory()->create();
 
-    app(SourceGateway::class)->get($realm, EnrichmentSource::MusicBrainz, 'release', '/ws/2/release/{id}', 'mbid', ['inc' => 'artist-credits+labels+genres', 'fmt' => 'json']);
+    app(SourceGateway::class)->get($realm, EnrichmentSource::MusicBrainz, 'release', '/ws/2/release/{id}', '0f3c2e4a-1b2c-4d5e-8f90-123456789abc', ['inc' => 'artist-credits+labels+genres', 'fmt' => 'json']);
     app(SourceGateway::class)->get($realm, EnrichmentSource::Tmdb, 'movie', '/3/movie/{id}', '550', ['append_to_response' => 'credits']);
 
-    Http::assertSent(fn (Request $request) => $request->url() === 'https://musicbrainz.org/ws/2/release/mbid?inc=artist-credits+labels+genres&fmt=json');
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://musicbrainz.org/ws/2/release/0f3c2e4a-1b2c-4d5e-8f90-123456789abc?inc=artist-credits+labels+genres&fmt=json');
     Http::assertSent(fn (Request $request) => $request->url() === 'https://api.themoviedb.org/3/movie/550?append_to_response=credits');
 });
 
@@ -259,11 +289,11 @@ it('allows a new request once the window has passed', function () {
     $gateway = app(SourceGateway::class);
     $realm = Realm::factory()->create();
 
-    $gateway->get($realm, EnrichmentSource::MusicBrainz, 'artist', '/ws/2/artist/{id}', 'a');
-    expect(fn () => $gateway->get($realm, EnrichmentSource::MusicBrainz, 'artist', '/ws/2/artist/{id}', 'b'))->toThrow(SourceRateLimited::class);
+    $gateway->get($realm, EnrichmentSource::MusicBrainz, 'artist', '/ws/2/artist/{id}', '0f3c2e4a-1b2c-4d5e-8f90-123456789abc');
+    expect(fn () => $gateway->get($realm, EnrichmentSource::MusicBrainz, 'artist', '/ws/2/artist/{id}', 'a1b2c3d4-0000-1111-2222-333344445555'))->toThrow(SourceRateLimited::class);
 
     $this->travel(2)->seconds();
-    $gateway->get($realm, EnrichmentSource::MusicBrainz, 'artist', '/ws/2/artist/{id}', 'b');
+    $gateway->get($realm, EnrichmentSource::MusicBrainz, 'artist', '/ws/2/artist/{id}', 'a1b2c3d4-0000-1111-2222-333344445555');
 
     Http::assertSentCount(2);
 });

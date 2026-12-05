@@ -52,6 +52,17 @@ enum EnrichmentSource: string
     }
 
     /**
+     * The pattern every external id of the source matches in full: digits for Discogs and TMDB, a UUID for MusicBrainz.
+     */
+    public function idPattern(): string
+    {
+        return match ($this) {
+            self::Discogs, self::Tmdb => '/\A[0-9]+\z/',
+            self::MusicBrainz => '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i',
+        };
+    }
+
+    /**
      * What the source adds to the graph, for the settings panel.
      */
     public function description(): string
