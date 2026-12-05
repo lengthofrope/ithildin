@@ -13,6 +13,8 @@ The biggest risk to Ithildin is a graph that fills with duplicates ("dad", "Dad"
 
 - **Candidate lookup before extraction**: the note is embedded, then fulltext and vector lookups over names and aliases in the note's realm return candidate entities with their ids and a score; they replace the fulltext-only candidates of PRD-005.
 - **Role and pronoun resolution**: "I", "me", "my" resolve to the author's person node; relational terms ("my sister", "dad", "my partner") resolve through the relations already in the realm (`SIBLING_OF`, `PARENT_OF`, `PARTNER_OF`); ambiguous cases are proposed with all candidates for the reviewer.
+- **Members and person nodes**: every realm member, with or without a login, is linked to exactly one `Person` node in that realm. Adding a member links an existing person or creates one; People and facts shows which people are members. This link is what "I" resolution, "own data", corrections and hiding rely on.
+- **Whose data an import is**: the upload step has an optional person (default: the uploader's own person node) and one relationship type limited to those that start at `Person` (`OWNS`, `LIKES`, `WATCHED`, `LISTENS_TO` and the like). It becomes a fixed-node edge for every row, chosen by node id instead of a typed name; the generic fixed-node edges stay for other cases.
 - **Merge in review**: "merge into existing node" moves the proposal onto the existing node and adds the new name as an alias.
 - **Merge existing nodes**: an admin action that merges two nodes in a realm: edges move to the survivor, names become aliases, provenance is kept, and the merge is recorded so a rebuild reproduces it.
 - **Temporal edges**: edges carry `valid_from` and `valid_to`. A new fact that contradicts an open one (for example a new `LIVES_IN`, or "I stopped playing bass") proposes closing the old edge with `valid_to` instead of changing it. Nothing is overwritten or deleted.
@@ -58,6 +60,8 @@ The biggest risk to Ithildin is a graph that fills with duplicates ("dad", "Dad"
 14. **Unlink**: unlinking closes the `SAME_AS` edges with `valid_to`, and traversal stops crossing immediately.
 15. **Duplicate check**: the scheduled check lists "Jan" and "jan " in the same realm as a merge candidate pair.
 16. **Eval**: Path and Temporal questions run with resolution enabled, and the duplicate count per batch from PRD-005 drops on the same fixture.
+17. **Members are people**: adding a member without a login to a realm links them to a new or chosen `Person` node; a member is linked to at most one person per realm and a person to at most one member; removing the membership keeps the node and its facts.
+18. **Import owner**: an import with "Bas `OWNS`" chosen at upload proposes an `OWNS` edge from Bas's existing person node to every row's item, never a new "Bas"; without a choice no such edge is proposed; undoing the batch removes those edges.
 
 ## Constraints
 
