@@ -14,6 +14,7 @@ use App\Imports\MatchStatus;
 use App\Models\Extraction;
 use App\Models\ExtractionItem;
 use App\Models\NoteFact;
+use App\Models\Realm;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -227,7 +228,7 @@ class ExtractionReview
         if ($item->kind === 'node') {
             $proposal = $this->validNode($proposal);
             $payload = $this->nodePayload($item, $proposal);
-            $attributes['duplicate_of_existing'] = $this->duplicatesExisting($item->realm_id, $proposal);
+            $attributes['duplicate_of_existing'] = $this->duplicatesExisting($user, $item->realm, $proposal);
         } else {
             $proposal = $this->validEdge($item->extraction, $proposal);
             $payload = $this->edgePayload($item, $proposal);
@@ -241,16 +242,16 @@ class ExtractionReview
     }
 
     /**
-     * Whether a node of the label with the same normalised name or alias is already in the realm's graph.
+     * Whether a node of the label with the same normalised name or alias that the reviewer may see is already in the realm's graph.
      *
      * @param array{label: string, properties: array<string, mixed>} $node
      */
-    private function duplicatesExisting(int $realmId, array $node): bool
+    private function duplicatesExisting(User $user, Realm $realm, array $node): bool
     {
         $name = $node['properties'][$this->ontology->namingProperty($node['label'])];
         $this->matcher->forget();
 
-        return $this->matcher->match($realmId, $node['label'], $name, [])->status !== MatchStatus::New;
+        return $this->matcher->match($user, $realm, $node['label'], $name, [])->status !== MatchStatus::New;
     }
 
     /**

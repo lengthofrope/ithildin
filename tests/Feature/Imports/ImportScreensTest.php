@@ -323,6 +323,7 @@ function reviewableBatch(User $user, string $csv = "Artist,Title,release_id\nNov
         "CREATE (:Artist {id: \$firstId, realm_id: \$realmId, name: 'Nova'}), (:Artist {id: \$secondId, realm_id: \$realmId, name: 'Nova', aliases: \$aliases})",
         ['realmId' => $batch->realm_id, 'firstId' => "nova-1-{$batch->id}", 'secondId' => "nova-2-{$batch->id}", 'aliases' => $secondNovaAlias === null ? [] : [$secondNovaAlias]],
     );
+    test()->mentionBareNodes();
     app(ImportProposer::class)->propose($batch, ImportMapping::fromArray([
         'columns' => ['Artist' => 'Artist.name', 'Title' => 'Work.title', 'release_id' => 'Work.external_ids.discogs'],
         'edges' => [['type' => 'MADE', 'from' => 'Artist', 'to' => 'Work']],
