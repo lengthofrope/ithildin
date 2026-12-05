@@ -36,7 +36,7 @@ class NodeMerge
      * Merge the removed node into the survivor.
      *
      * @throws AuthorizationException when the actor is neither a realm admin of the realm nor a global admin
-     * @throws GraphWriteRefused when the nodes are the same, not both in the realm, of different labels or both linked to a member
+     * @throws GraphWriteRefused when the nodes are the same, not both in the realm, of different labels, share an edge or are both linked to a member
      */
     public function merge(User $actor, Realm $realm, string $survivorId, string $removedId): GraphAmendment
     {

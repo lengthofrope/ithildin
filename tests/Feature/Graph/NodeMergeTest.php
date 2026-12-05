@@ -91,11 +91,17 @@ it('records the redirect and an alias amendment with the removed names', functio
 });
 
 it('mentions the survivor once in a note that mentioned both nodes', function () {
-    $both = app(ManualEntry::class)->addFact($this->admin, $this->realm, $this->jan, 'SIBLING_OF', $this->jantje);
+    $both = Note::factory()->create(['realm_id' => $this->realm->id, 'author_id' => $this->admin->id]);
+    $genre = $this->graph()->run('MATCH (g:Genre) RETURN g.id AS id')->first()->get('id');
+    app(GraphWriter::class)->write(new GraphWrite(
+        realmId: $this->realm->id,
+        provenance: new Provenance(authorId: $both->author_id, visibility: $both->visibility, sourceNoteId: $both->id, confidence: 1.0, validFrom: $both->created_at),
+        edges: [new EdgeWrite('LISTENS_TO', $this->jan, $genre), new EdgeWrite('LISTENS_TO', $this->jantje, $genre)],
+    ));
 
     app(NodeMerge::class)->merge($this->admin, $this->realm, $this->jan, $this->jantje);
 
-    expect($this->graph()->run('MATCH ({id: $id})-[m:MENTIONED_IN {source_note_id: $note}]->() RETURN count(m) AS c', ['id' => $this->jan, 'note' => $both->note_id])->first()->get('c'))->toBe(1)
+    expect($this->graph()->run('MATCH ({id: $id})-[m:MENTIONED_IN {source_note_id: $note}]->() RETURN count(m) AS c', ['id' => $this->jan, 'note' => $both->id])->first()->get('c'))->toBe(1)
         ->and($this->graph()->run('MATCH ({id: $id})-[m:MENTIONED_IN {source_note_id: $note}]->() RETURN count(m) AS c', ['id' => $this->jan, 'note' => $this->likes->note_id])->first()->get('c'))->toBe(1);
 });
 
@@ -127,6 +133,16 @@ it('refuses to merge nodes of another label', function () {
     expect(fn () => app(NodeMerge::class)->merge($this->admin, $this->realm, $this->jan, $genre))->toThrow(GraphWriteRefused::class);
 
     expect(NodeRedirect::query()->count())->toBe(0);
+});
+
+it('refuses to merge two nodes that share an edge, since the edge would point at its own node', function () {
+    $before = mergeEdges($this->realm->id);
+
+    expect(fn () => app(NodeMerge::class)->merge($this->admin, $this->realm, $this->eva, $this->jantje))->toThrow(GraphWriteRefused::class);
+
+    expect(mergeEdges($this->realm->id))->toBe($before)
+        ->and(NodeRedirect::query()->count())->toBe(0)
+        ->and($this->graph()->run('MATCH (n {id: $id}) RETURN count(n) AS c', ['id' => $this->jantje])->first()->get('c'))->toBe(1);
 });
 
 it('refuses to merge a node of another realm or an unknown node', function () {
