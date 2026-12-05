@@ -6,7 +6,7 @@ use Generator;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Reader\Csv;
-use PhpOffice\PhpSpreadsheet\Reader\IReader;
+use PhpOffice\PhpSpreadsheet\Reader\BaseReader;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use RuntimeException;
@@ -23,6 +23,13 @@ class ImportFileReader
     private const DATE_FORMAT = 'Y-m-d';
 
     private const DATE_TIME_FORMAT = 'Y-m-d H:i:s';
+
+    /**
+     * @param int $chunkSize spreadsheet rows loaded into memory at a time
+     */
+    public function __construct(private readonly int $chunkSize = 1000)
+    {
+    }
 
     /**
      * Return the sheet names of the file; a CSV has one sheet.
@@ -139,9 +146,7 @@ class ImportFileReader
             return;
         }
 
-        foreach ($this->grid($reader, $path, $sheet) as $index => $cells) {
-            yield $index + 1 => $cells;
-        }
+        yield from $this->spreadsheetCells($reader, $path, $sheet);
     }
 
     /**
@@ -188,45 +193,67 @@ class ImportFileReader
     }
 
     /**
-     * Load one sheet of a spreadsheet file as a list of rows of raw cell values, releasing the spreadsheet afterwards so repeated reads do not accumulate in memory.
+     * Yield the rows of one sheet of a spreadsheet file, loading them a chunk at a time and releasing every chunk before the next, so a large sheet never sits in memory whole.
      *
-     * @return list<list<mixed>>
+     * @return Generator<int, list<mixed>>
      */
-    private function grid(IReader $reader, string $path, ?string $sheet): array
+    private function spreadsheetCells(BaseReader $reader, string $path, ?string $sheet): Generator
     {
-        if ($sheet !== null) {
-            $reader->setLoadSheetsOnly($sheet);
-        }
+        $info = $this->sheetInfo($reader, $path, $sheet);
+        $reader->setLoadSheetsOnly($info['worksheetName']);
 
-        $spreadsheet = $reader->load($path);
+        for ($first = 1; $first <= $info['totalRows']; $first += $this->chunkSize) {
+            $last = min($first + $this->chunkSize - 1, $info['totalRows']);
+            $reader->setReadFilter(new RowChunkFilter($first, $last));
+            $spreadsheet = $reader->load($path);
 
-        try {
-            return $this->values($spreadsheet->getSheet(0));
-        } finally {
-            $spreadsheet->disconnectWorksheets();
+            try {
+                $chunk = $this->values($spreadsheet->getSheet(0), $first, $last);
+            } finally {
+                $spreadsheet->disconnectWorksheets();
+                unset($spreadsheet);
+            }
+
+            yield from $chunk;
         }
     }
 
     /**
-     * Read every cell of the worksheet: the stored result of a formula and a date cell as a date, without other formatting.
+     * Return the name and row count of the named sheet, or of the first sheet when none is given.
      *
-     * @return list<list<mixed>>
+     * @return array{worksheetName: string, totalRows: int}
      */
-    private function values(Worksheet $worksheet): array
+    private function sheetInfo(BaseReader $reader, string $path, ?string $sheet): array
     {
-        $grid = [];
+        foreach ($reader->listWorksheetInfo($path) as $info) {
+            if ($sheet === null || $info['worksheetName'] === $sheet) {
+                return $info;
+            }
+        }
 
-        foreach ($worksheet->getRowIterator() as $row) {
+        throw new RuntimeException("The file has no sheet named {$sheet}.");
+    }
+
+    /**
+     * Read every cell of the given rows of the worksheet, keyed by row number: the stored result of a formula and a date cell as a date, without other formatting.
+     *
+     * @return array<int, list<mixed>>
+     */
+    private function values(Worksheet $worksheet, int $firstRow, int $lastRow): array
+    {
+        $rows = [];
+
+        foreach ($worksheet->getRowIterator($firstRow, $lastRow) as $row) {
             $cells = [];
 
             foreach ($row->getCellIterator() as $cell) {
                 $cells[] = $this->cellValue($cell);
             }
 
-            $grid[] = $cells;
+            $rows[$row->getRowIndex()] = $cells;
         }
 
-        return $grid;
+        return $rows;
     }
 
     /**
@@ -248,9 +275,15 @@ class ImportFileReader
     /**
      * Create the PhpSpreadsheet reader that matches the file; it reads XLSX number formats, so dates are recognised.
      */
-    private function reader(string $path): IReader
+    private function reader(string $path): BaseReader
     {
-        return IOFactory::createReaderForFile($path);
+        $reader = IOFactory::createReaderForFile($path);
+
+        if (! $reader instanceof BaseReader) {
+            throw new RuntimeException("The file {$path} has no supported reader.");
+        }
+
+        return $reader;
     }
 
     /**

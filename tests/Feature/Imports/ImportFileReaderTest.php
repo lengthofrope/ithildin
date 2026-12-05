@@ -1,6 +1,8 @@
 <?php
 
 use App\Imports\ImportFileReader;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
  * Write a temporary file with the given contents and return its path.
@@ -137,4 +139,44 @@ it('streams the rows of a 5,000-row CSV without holding the file in memory', fun
         ->and($number)->toBe(5001)
         ->and($row)->toBe(['Artist' => 'Artist 0', 'Title' => 'Album 5000', 'Released' => '1980', 'release_id' => '505000'])
         ->and(memory_get_peak_usage() - $before)->toBeLessThan(1024 * 1024);
+});
+
+/**
+ * Write a generated XLSX of the given number of four-column rows, after a first sheet named Other, to a temp file and return its path.
+ */
+function largeReaderXlsx(int $rows): string
+{
+    $spreadsheet = new Spreadsheet();
+    $spreadsheet->getActiveSheet()->setTitle('Other')->fromArray([['Ignored'], ['x']]);
+    $sheet = $spreadsheet->createSheet()->setTitle('Collection');
+    $data = [['Artist', 'Title', 'Released', 'release_id']];
+
+    for ($i = 1; $i <= $rows; $i++) {
+        $data[] = ['Artist '.($i % 250), 'Album '.$i, 1950 + $i % 70, 500000 + $i];
+    }
+
+    $sheet->fromArray($data);
+    $path = tempImportFile('large.xlsx', '');
+    (new Xlsx($spreadsheet))->save($path);
+    $spreadsheet->disconnectWorksheets();
+
+    return $path;
+}
+
+it('reads a large XLSX sheet in chunks, every row once with its row number', function () {
+    $path = largeReaderXlsx(3000);
+    $reader = new ImportFileReader(chunkSize: 250);
+    gc_collect_cycles();
+    $before = memory_get_usage();
+    memory_reset_peak_usage();
+    $numbers = [];
+
+    foreach ($reader->rows($path, 'Collection') as $number => $row) {
+        $numbers[] = $number;
+        $last = $row;
+    }
+
+    expect($numbers)->toBe(range(2, 3001))
+        ->and($last)->toBe(['Artist' => 'Artist 0', 'Title' => 'Album 3000', 'Released' => '2010', 'release_id' => '503000'])
+        ->and(memory_get_peak_usage() - $before)->toBeLessThan(4 * 1024 * 1024);
 });
