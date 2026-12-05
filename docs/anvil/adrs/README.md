@@ -20,6 +20,7 @@ This directory contains ADRs for the project. Each ADR captures a significant ar
 | [ADR-012](ADR-012-read-only-cypher-console-instead-of-a-read-only-browser-user.md) | security | Read-only Cypher console instead of a read-only Browser user | PLAN-004 Phase 2 | Accepted (mechanism superseded by ADR-013) | 2026-12-05 |
 | [ADR-013](ADR-013-read-only-cypher-by-plan-gate-and-rollback.md) | security | Read-only Cypher by a plan gate and a rolled-back transaction | PLAN-004 Phase 2 | Accepted | 2026-12-05 |
 | [ADR-014](ADR-014-create-only-node-writes-for-picked-candidates.md) | data | Create-only node writes for picked import candidates | PLAN-004 Phase 11 | Accepted | 2026-12-05 |
+| [ADR-015](ADR-015-approved-ontology-types-in-a-version-controlled-additions-file.md) | data | Approved ontology types in a version-controlled additions file | PLAN-005 Phase 5 | Proposed | 2026-12-05 |
 
 ## Tags
 

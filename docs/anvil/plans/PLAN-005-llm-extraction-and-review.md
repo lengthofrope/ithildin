@@ -1,0 +1,248 @@
+# PLAN-005: LLM extraction, review and Word import
+
+**Created:** 2026-12-05
+**Status:** Approved
+**Author:** Bas de Kort
+**PRDs:** PRD-005
+
+## PRD References
+
+| PRD | Title | Status |
+|-----|-------|--------|
+| [PRD-005](../prds/PRD-005-llm-extraction-and-review.md) | LLM extraction, review and Word import | Approved |
+
+## Problem Statement
+
+Notes reach the graph only when someone enters facts by hand or maps a spreadsheet (PRD-004). Typing a sentence should be enough: a local LLM proposes nodes and edges inside the fixed ontology, a human approves them, and approved facts go through the single write path with provenance. Old Word documents enter through the same flow. Local models are noisy, so validation, retries, review and metrics are part of the feature, not extras.
+
+## Acceptance Criteria
+
+1. PRD-005 #1: a faked extraction response that violates the schema is retried once with the validation errors; a second invalid response marks the extraction failed with the reason and proposes nothing.
+2. PRD-005 #2: a truncated JSON response never produces proposals and follows the same retry and failure path.
+3. PRD-005 #3: an edge with a type outside the ontology and its synonym map is not proposed and is listed in the extraction report of that note.
+4. PRD-005 #4: an edge returned as `IS_FAN_OF` is proposed as `LIKES`.
+5. PRD-005 #5: the extraction request contains the ontology and the ids of fulltext candidates for names in the note; candidates from other realms or invisible to the author are never included.
+6. PRD-005 #6: after extraction the graph is unchanged until a reviewer approves; rejected items are never written.
+7. PRD-005 #7: an approved edge is in Neo4j with `source_note_id`, `origin` `user`, the proposal's confidence, `status` `approved` and the note's visibility.
+8. PRD-005 #8: editing a relation type or property before approval writes the edited version; the original proposal stays stored.
+9. PRD-005 #9: linking a proposed node to its suggested existing node connects the edges to that node and creates no node.
+10. PRD-005 #10: a contributor gets 403 on proposals of another author's note; the realm admin and global admin can see and act on them.
+11. PRD-005 #11: a `new_types[]` proposal appears on the Ontology admin screen; approving it adds the type with its description to the version-controlled ontology additions file and makes waiting proposals with that type reviewable; rejecting it drops them.
+12. PRD-005 #12: a fixture `.docx` with three headings gives three notes with file name and position; one without headings is split per paragraph with no note over the configured maximum.
+13. PRD-005 #13: re-importing the same documents adds no notes; undoing the batch removes its notes from the realm's search and their approved facts from the graph.
+14. PRD-005 #14: a faked timeout is retried with backoff and ends in "extraction failed" after the last attempt, without blocking other notes in the queue.
+15. PRD-005 #15: after reviewing, the app shows the share approved without edits and the number of new nodes that duplicate an existing name in the realm.
+16. PRD-005 scope: re-running extraction on all notes sends changed output back to review and keeps approved facts without a new review when the output is unchanged; the eval set gains Fuzzy recall and Temporal questions whose fixture notes go through extraction.
+17. Constraints: prompts and the schema are own code (no extraction framework); one write path, one ontology, one permission filter; notes stay immutable (withdrawal is the only way out of a realm); existing data survives the new migrations.
+
+## Technical Design
+
+### Approach
+
+- **Data** (new forward migrations, every table with `realm_id`):
+  - `extractions`: one row per extraction run of a note (note, realm, status `queued`/`running`/`proposed`/`failed`/`reviewed`/`superseded`, attempts, error, `report` JSON with dropped items, `output_hash` of the normalised proposal, provider model id, timestamps).
+  - `extraction_items`: one row per proposed node or edge (extraction, realm, `kind` node/edge, `key` the item's local reference in the response, `proposal` JSON as validated, `edited` JSON nullable, `suggested_match` JSON nullable, `linked_node_id` nullable, confidence, status `proposed`/`waiting_type`/`approved`/`rejected`/`dropped`, `duplicate_of_existing` bool, decided_by, decided_at).
+  - `ontology_type_proposals`: realm, kind `label`/`relationship`, name, description, status `proposed`/`approved`/`rejected`, first extraction, decided_by, decided_at; unique on (kind, name) while proposed.
+  - `notes` gains nullable `import_batch_id`, `metadata` JSON and `withdrawn_at`; `import_batches` gains `kind` (`structured` default, `word`); `import_rows` gains nullable `note_id`.
+- **Withdrawn notes**: `PermissionFilter::apply()` and `cypher()` exclude notes with `withdrawn_at`; this is the only change to the filter, so search, Ask, lists and graph reads all follow. `NoteOrigin` gains `Import`.
+- **Extraction** (`app/Extraction/`, own code): `ExtractionSchema` holds the JSON schema sent as the `format` of the chat call and validates a decoded response itself (no library), returning a list of errors with paths. `CandidateLookup` queries the `entity_names` fulltext index for name-like tokens of the note in the note's realm, filtered by `PermissionFilter::visibleNode()` for the note's author, capped at 20. `ExtractionPrompt` builds the messages: the ontology (labels, naming properties, allowed properties, relationship types with endpoints), the author's name, the candidates with their ids and the note text. `ExtractionParser` turns a valid response into items: synonyms canonicalised through `Ontology`, unknown labels or types or disallowed endpoints dropped into the report, edges whose endpoints were dropped dropped too, `new_types[]` turned into `ontology_type_proposals` and items using them stored as `waiting_type`. `Extractor::extract(Note)` asks `ModelClientFactory` for the realm's `extraction` client, calls it, retries once with the validation errors appended as a user message, and on a second failure marks the extraction failed with the reason. Malformed and truncated JSON are validation failures.
+- **Job**: `ExtractNote` (queue `extraction`, tries 3, backoff 30/120/300 seconds) runs `Extractor`; `ModelTimeout` and `ModelHttpError` are rethrown so the queue retries, and `failed()` marks the extraction failed with the reason. `EmbedNote` dispatches `ExtractNote` after a successful embedding for notes with origin `capture` or `import` (manual notes already carry their facts). A failed extraction can be re-queued by hand, which creates a new extraction and supersedes the old one.
+- **Review** (`app/Extraction/ExtractionReview.php`): the reviewer must be the note's author, a realm admin of the note's realm or a global admin (`ExtractionPolicy`, 403 otherwise, also for listing). Actions: approve, edit (label, properties, relation type, `valid_from`) then approve, link a node item to its suggested existing node, reject, approve all for a note. Approving an edge requires both endpoints approved or linked (approve all orders nodes first). Each approval writes through `GraphWriter` with `source_note_id`, `origin` `user`, `status` `approved`, the item's confidence, the edge's `valid_from` (else the note's creation time) and the note's visibility and author, and stores the write in `note_facts` (payload gains per-edge `confidence` and `valid_from`, which `GraphRebuilder` replays; manual facts keep 1.0). A linked node is written create-only as in ADR-014: the edge points at the existing id and no node is created. At approval, a new node whose normalised name equals an existing node of the same label in the realm sets `duplicate_of_existing`. The extraction becomes `reviewed` when no item is `proposed` or `waiting_type`.
+- **Review queue**: `ReviewQueue::count(User, Realm)` counts extractions with status `proposed` that the user may review in the active realm; the navigation shows it as a badge on "Review".
+- **Ontology governance** ([ADR-015](../adrs/ADR-015-approved-ontology-types-in-a-version-controlled-additions-file.md)): `config/ontology.php` merges `config/ontology-additions.json` (labels and relationship types with description, endpoints for relationships, `approved_at`); `OntologyAdditions` writes that file atomically. Approving a proposal at `/admin/ontology` (global admins) adds the type and moves its `waiting_type` items to `proposed`; rejecting moves them to `dropped`. The fulltext index is re-applied through `GraphSchema` when a label is added.
+- **Word import** (`app/Imports/Word/`): `DocxSplitter` (PhpWord) reads headings and paragraphs; with headings each heading starts a chunk (heading text included), without headings each paragraph is a chunk; any chunk over `ithildin.word_import.max_chars` (default 2,000) is split on paragraph then sentence boundaries. `WordImport::import(User, Realm, files, visibility)` creates one `word` batch, one `import_row` per chunk (`row_hash` = sha256 of the file content hash and position, `data` file name, position and heading) and, for rows whose hash is not already in a done, not undone batch of the realm, a note through `NoteCapture` (origin `import`, `import_batch_id`, `metadata` file name and position). Undo of a `word` batch sets `withdrawn_at` on its notes, deletes their `Note`/`NoteChunk` nodes, deletes every edge with their `source_note_id` and then the nodes left without edges that were created from those notes, and supersedes their open extractions; `GraphRebuilder` skips withdrawn notes.
+- **Re-extraction** (`ithildin:reextract {realm}`): queues a new extraction for every not withdrawn capture and import note. When the new `output_hash` equals the hash of the note's last reviewed extraction, the new extraction copies its decisions and becomes `reviewed` without writing (the facts are already in `note_facts`); otherwise it waits in review and the old reviewed facts stay until a reviewer approves the new ones.
+- **Metrics** (`ExtractionMetrics`): over a set of reviewed extractions (a Word batch, or the last 50 reviewed notes of the realm), the share of decided items approved without edits and the count of `duplicate_of_existing` nodes; shown on the review queue page and the Word batch page.
+- **Eval**: `tests/Fixtures/eval/` gains notes for Fuzzy recall and Temporal; `EvalFixtureLoader` runs them through `Extractor` and approves every proposal in the Eval realm (eval only; documented), so the questions measure extraction plus retrieval.
+
+### Affected Components
+
+| Component | Action | Description |
+|-----------|--------|-------------|
+| `database/migrations/` | Create | Extraction tables, ontology type proposals, note and batch columns |
+| `app/Models/Extraction.php`, `ExtractionItem.php`, `OntologyTypeProposal.php` | Create | Eloquent models |
+| `app/Permissions/PermissionFilter.php` | Modify | Exclude withdrawn notes |
+| `app/Notes/NoteOrigin.php`, `NoteCapture.php`, `EmbedNote.php` | Modify | `Import` origin, batch and metadata, dispatch extraction |
+| `app/Extraction/` | Create | Schema, candidates, prompt, parser, extractor, job, review, queue, metrics |
+| `app/Graph/Ontology.php`, `config/ontology.php`, `config/ontology-additions.json`, `app/Graph/OntologyAdditions.php` | Create/Modify | Approved additions |
+| `app/Graph/GraphRebuilder.php` | Modify | Per-edge confidence and `valid_from`, skip withdrawn notes |
+| `app/Imports/Word/` | Create | Splitter, import, undo |
+| `app/Http/Controllers/Review/`, `Admin/OntologyController.php`, `Imports/WordImportController.php` | Create | Screens |
+| `resources/views/review/`, `admin/ontology/`, `imports/` | Create/Modify | Views |
+| `app/Console/Commands/ReextractCommand.php`, `Makefile`, `CLAUDE.md`, `docs/operations/` | Create/Modify | Re-extraction |
+| `app/Eval/EvalFixtureLoader.php`, `tests/Fixtures/eval/`, eval set file | Modify | Fuzzy recall and Temporal |
+
+### Data Flow
+
+1. Capture or Word import creates a note → `EmbedNote` → `ExtractNote`.
+2. `Extractor`: candidates (realm, author visibility) → prompt → chat with schema → validate → retry once → parse → `extractions` + `extraction_items` (+ `ontology_type_proposals`).
+3. Reviewer opens the queue → note review → approve, edit, link, reject → `GraphWriter` + `note_facts`.
+4. Global admin approves a new type → additions file → waiting items become reviewable.
+5. Undo of a Word batch → notes withdrawn → graph facts of those notes removed.
+
+### Edge Cases & Error Handling
+
+- Response is not JSON, is truncated, or violates the schema: one retry with the errors, then failed with the reason; no items stored.
+- Response references a candidate id that was not offered or belongs to another realm: the item is dropped into the report.
+- Edge whose endpoint was dropped: dropped too, reported.
+- Empty proposal (valid, no items): extraction `reviewed` at once with nothing to do.
+- Timeout or HTTP error: queue retries with backoff; other notes continue (no `WithoutOverlapping` on the realm).
+- No extraction model configured for the realm: extraction failed with the `ModelNotConfigured` reason; re-queue after configuring.
+- Reviewer loses rights between list and action: 403 on the action.
+- Approving an edge whose endpoint is still proposed: refused with a message; approve all handles ordering.
+- Two reviewers act at once: decisions use an optimistic status check (`where status = proposed`), the second gets a stale message.
+- A note withdrawn while its extraction waits: the extraction is superseded and leaves the queue.
+- A proposed type approved after its note was withdrawn: its items stay superseded.
+- Word file that is not a valid `.docx`, or empty: rejected per file with a message; other files continue.
+
+## Implementation Phases
+
+### Phase 1: Extraction data and withdrawn notes
+- **Goal:** The tables and columns exist and withdrawn notes are invisible everywhere.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** none
+- **PRD criteria:** #13 (filter part), constraints
+- **Specs:**
+  - [ ] Migrations create `extractions`, `extraction_items` and `ontology_type_proposals` with `realm_id` foreign keys, and add `notes.import_batch_id`, `notes.metadata`, `notes.withdrawn_at`, `import_batches.kind` (default `structured`) and `import_rows.note_id`; existing rows keep working (SchemaRealmColumnTest passes)
+  - [ ] Models `Extraction`, `ExtractionItem` and `OntologyTypeProposal` with status enums (`ExtractionStatus`, `ExtractionItemStatus`, `OntologyTypeProposalStatus`) and relations to note, realm and items
+  - [ ] `PermissionFilter` excludes notes with `withdrawn_at` in both the Eloquent filter and the Cypher condition; table-driven tests show a withdrawn note is invisible to every role in lists, search and graph reads
+  - [ ] `NoteOrigin::Import` exists and `NoteCapture` accepts an import batch id and metadata
+- **Files:** `database/migrations/`, `app/Models/Extraction.php`, `app/Models/ExtractionItem.php`, `app/Models/OntologyTypeProposal.php`, `app/Extraction/ExtractionStatus.php`, `app/Extraction/ExtractionItemStatus.php`, `app/Extraction/OntologyTypeProposalStatus.php`, `app/Permissions/PermissionFilter.php`, `app/Notes/NoteOrigin.php`, `app/Notes/NoteCapture.php`, `tests/Feature/Extraction/ExtractionModelsTest.php`, `tests/Feature/Permissions/WithdrawnNotesTest.php`
+
+### Phase 2: Extraction pipeline
+- **Goal:** A note is turned into stored, validated proposals inside the ontology, or a clear failure.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 1
+- **PRD criteria:** #1, #2, #3, #4, #5, #14
+- **Specs:**
+  - [ ] `ExtractionSchema` exposes the JSON schema (nodes with existing id or new key, label and properties; edges with from, type, to, `valid_from`, confidence; `new_types`) and validates a decoded response with path-named errors
+  - [ ] `CandidateLookup` returns fulltext candidates with ids for names in the note, only from the note's realm and only nodes the author may see (a private node of another author and a node in another realm are never returned)
+  - [ ] `ExtractionPrompt` includes the ontology, the author, the candidates with ids and the note text; a test asserts the faked client received the ontology types and candidate ids
+  - [ ] `ExtractionParser` maps synonyms (`IS_FAN_OF` → `LIKES`), drops unknown labels, unknown types, disallowed endpoints, unknown candidate ids and edges with dropped endpoints into the report, and stores items using a proposed new type as `waiting_type` with an `ontology_type_proposals` row
+  - [ ] `Extractor` retries once with the validation errors on invalid, malformed or truncated JSON and marks the extraction failed with the reason after the second failure, storing no items
+  - [ ] `ExtractNote` retries timeouts and HTTP errors with backoff, marks the extraction failed after the last attempt, and a failing note does not stop the next note's job
+  - [ ] `EmbedNote` dispatches `ExtractNote` after a successful embedding for capture and import notes, not for manual notes; extraction never writes to Neo4j (graph unchanged after extraction)
+- **Files:** `app/Extraction/`, `app/Notes/EmbedNote.php`, `tests/Feature/Extraction/`, `tests/Fixtures/extraction/`
+
+### Phase 3: Review core
+- **Goal:** Reviewers decide on proposals and approved items reach the graph through the single write path.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 2
+- **PRD criteria:** #6, #7, #8, #9, #10
+- **Specs:**
+  - [ ] `ExtractionPolicy`: the note's author, realm admins and global admins may view and decide; a contributor on another author's note is refused (403 at the HTTP layer in Phase 4)
+  - [ ] Approving an edge writes it through `GraphWriter` with `source_note_id`, `origin` `user`, `status` `approved`, the proposal's confidence, its `valid_from` (else the note's time) and the note's visibility, and stores the write in `note_facts`; rejecting writes nothing
+  - [ ] Editing label, properties, relation type or `valid_from` stores `edited` next to the untouched `proposal` and writes the edited version; an edit to a type outside the ontology is refused
+  - [ ] Linking a node item to its suggested existing node points its edges at that node and creates no node
+  - [ ] An edge cannot be approved while an endpoint is still proposed; approve all approves nodes before edges and skips `waiting_type` items; concurrent decisions on the same item give a stale error to the second
+  - [ ] A new node whose normalised name equals an existing node of the same label in the realm is flagged `duplicate_of_existing` at approval; the extraction becomes `reviewed` when nothing is open
+  - [ ] `GraphRebuilder` replays extraction facts with their per-edge confidence and `valid_from`, giving the same graph after `ithildin:rebuild-graph`
+  - [ ] `ReviewQueue::count()` counts open extractions the user may review in the active realm
+- **Files:** `app/Extraction/ExtractionReview.php`, `app/Extraction/ExtractionPolicy.php`, `app/Extraction/ReviewQueue.php`, `app/Extraction/ReviewDecisionRefused.php`, `app/Graph/GraphRebuilder.php`, `app/Providers/AppServiceProvider.php`, `tests/Feature/Extraction/ExtractionReviewTest.php`, `tests/Feature/Extraction/ReviewQueueTest.php`, `tests/Feature/Graph/GraphRebuilderExtractionTest.php`
+
+### Phase 4: Review screens
+- **Goal:** The Review and Desktop-Review designs work on the real data.
+- **Model:** sonnet
+- **Ralph:** no
+- **Depends on:** Phase 3
+- **PRD criteria:** #6 to #10 (screens), review queue
+- **Specs:**
+  - [ ] `/review` lists notes with open proposals in the active realm that the user may review, newest first, plus failed extractions with their reason and a re-queue button
+  - [ ] `/review/{extraction}` shows the note, proposed nodes and edges with confidence and suggested matches, and the dropped items of the report; another author's note gives 403 to a contributor
+  - [ ] Per item: approve, edit (form for label, properties, relation type, `valid_from`), link to suggested match, reject; "Approve all" per note; errors shown next to the item
+  - [ ] The navigation shows "Review" with the open count badge from `ReviewQueue`
+  - [ ] Re-queue creates a new extraction, supersedes the failed one and dispatches `ExtractNote`
+- **Files:** `app/Http/Controllers/Review/`, `resources/views/review/`, `resources/views/layouts/partials/navigation.blade.php`, `app/View/`, `routes/web.php`, `resources/scss/`, `tests/Feature/Review/`
+
+### Phase 5: Ontology governance
+- **Goal:** Proposed types are approved or rejected by a global admin and the ontology follows.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 2
+- **PRD criteria:** #11
+- **Specs:**
+  - [ ] `config/ontology.php` merges `config/ontology-additions.json`; a test with an addition in a fixture file shows `Ontology` accepts the added label and relationship type
+  - [ ] `OntologyAdditions::add()` writes a type with description (and endpoints for a relationship) atomically, refuses names that already exist or are not uppercase snake case (relationships) or PascalCase (labels)
+  - [ ] Approving a proposal adds it, moves its `waiting_type` items to `proposed` and re-applies the graph schema for a new label; rejecting moves them to `dropped`
+  - [ ] `/admin/ontology` lists proposals with example notes for global admins only (403 for others) and offers approve with description and reject
+- **Files:** `config/ontology.php`, `config/ontology-additions.json`, `app/Graph/OntologyAdditions.php`, `app/Extraction/OntologyGovernance.php`, `app/Http/Controllers/Admin/OntologyController.php`, `resources/views/admin/ontology/`, `routes/web.php`, `tests/Feature/Graph/OntologyAdditionsTest.php`, `tests/Feature/Extraction/OntologyGovernanceTest.php`, `tests/Feature/Admin/OntologyScreenTest.php`, `tests/Fixtures/ontology-additions.json`
+
+### Phase 6: Word import
+- **Goal:** Word documents become notes in a batch that is idempotent and undoable.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 1
+- **PRD criteria:** #12, #13
+- **Specs:**
+  - [ ] PhpWord is installed; `DocxSplitter` splits a fixture with three headings into three chunks with position and heading, and one without headings per paragraph, with no chunk over the configured maximum; an invalid file throws a named error
+  - [ ] `WordImport` creates one `word` batch with one row per chunk and a note per new row (origin `import`, batch id, file name and position in metadata, chosen visibility); re-importing the same documents adds no notes
+  - [ ] Undoing a `word` batch withdraws its notes, deletes their `Note`/`NoteChunk` nodes, their edges and the nodes left without edges that came from them, and supersedes their open extractions; other notes' facts stay
+  - [ ] `GraphRebuilder` skips withdrawn notes' facts
+  - [ ] The import page accepts several `.docx` files at once; the batch page shows the created notes and the undo action, and invalid files are reported per file
+- **Files:** `composer.json`, `composer.lock`, `config/ithildin.php`, `app/Imports/Word/`, `app/Http/Controllers/Imports/WordImportController.php`, `resources/views/imports/word/`, `routes/web.php`, `tests/Feature/Imports/Word/`, `tests/Fixtures/word/`
+
+### Phase 7: Re-extraction and metrics
+- **Goal:** The graph can be rebuilt through extraction and its quality is visible.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 4, 6
+- **PRD criteria:** #15, scope (rebuild with extraction)
+- **Specs:**
+  - [ ] `ithildin:reextract {realm}` (and `make reextract REALM=`) queues a new extraction for every not withdrawn capture and import note
+  - [ ] When the new output hash equals the last reviewed extraction's, decisions are copied and the extraction is `reviewed` without a graph write; otherwise it waits in review and the old facts stay
+  - [ ] `ExtractionMetrics` gives the share approved without edits and the duplicate count for a Word batch and for the last 50 reviewed notes of the realm; shown on the review list and the Word batch page
+  - [ ] `CLAUDE.md` and `docs/operations/` document `make reextract` and the extraction queue worker
+- **Files:** `app/Console/Commands/ReextractCommand.php`, `app/Extraction/Reextraction.php`, `app/Extraction/ExtractionMetrics.php`, `resources/views/review/_metrics.blade.php`, `resources/views/review/index.blade.php`, `resources/views/imports/word/show.blade.php`, `Makefile`, `CLAUDE.md`, `docs/operations/`, `tests/Feature/Extraction/ReextractionTest.php`, `tests/Feature/Extraction/ExtractionMetricsTest.php`
+
+### Phase 8: Eval through extraction
+- **Goal:** Fuzzy recall and Temporal questions measure extraction plus retrieval.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 3
+- **PRD criteria:** scope (eval)
+- **Specs:**
+  - [ ] The eval set gains Fuzzy recall and Temporal questions with fixture notes; the set file validation passes
+  - [ ] `EvalFixtureLoader` runs the fixture notes through `Extractor` and approves every proposal in the Eval realm only, after the model checks pass; a test with a faked extraction client shows the facts in the graph
+- **Files:** `app/Eval/EvalFixtureLoader.php`, `tests/Fixtures/eval/`, `docs/eval/`, `tests/Feature/Eval/EvalExtractionFixtureTest.php`
+
+## Parallelization
+
+**Strategy:** Parallel waves
+**Execution method:** Subagents
+**Ralph mode:** true
+
+- Wave 1: Phase 1.
+- Wave 2: Phase 2.
+- Wave 3: Phases 3, 5 and 6: review core, governance and Word import touch disjoint files.
+- Wave 4: Phases 4 and 8.
+- Wave 5: Phase 7. Phases that share `routes/web.php`, the navigation, `Makefile` or `CLAUDE.md` are taken out of a wave by the overlap check and run after it.
+
+## Review
+
+**Review strategy:** per-phase
+
+The review path is the gate that keeps LLM output out of the graph, and the policy is a permission boundary; mistakes there compound.
+
+## Out of Scope
+
+- Vector candidate lookup, pronoun and role resolution, merges with aliases, temporal closing (PRD-006).
+- Auto-approve of high-confidence edges.
+- External extraction providers and their admin (PRD-007).
+- Formats other than `.docx`.
+
+## Open Questions
+
+- None blocking. ADR-015 (approved types in a version-controlled additions file written by the app) needs the user's review.
+
+## Decisions during execution
+
+| # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
+|---|-------|----------|----------|---------------------------|-------|----|-----|
+
+## Amendment Log
+
+| Date | Phase | Change | Reason | ADR |
+|------|-------|--------|--------|-----|
