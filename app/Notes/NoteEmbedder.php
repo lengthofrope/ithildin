@@ -124,13 +124,16 @@ class NoteEmbedder
      */
     public function notesWithout(Realm $realm, int $embeddingModelId): Collection
     {
+        $embedded = array_flip($this->graph->noteIdsWithChunksOf($realm->id, $embeddingModelId));
+
         return Note::query()
             ->where('realm_id', $realm->id)
             ->whereNull('withdrawn_at')
-            ->whereNotIn('id', $this->graph->noteIdsWithChunksOf($realm->id, $embeddingModelId))
             ->orderBy('created_at')
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->reject(fn (Note $note): bool => isset($embedded[$note->id]))
+            ->values();
     }
 
     /**
