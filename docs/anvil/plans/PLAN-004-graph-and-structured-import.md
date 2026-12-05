@@ -283,7 +283,10 @@ flowchart LR
   - [x] A done batch offers Undo through a confirmation page; status flashes after every action
   - [x] The navigation shows "Import" to contributors and up
   - [x] A new forward migration adds `proposal_run` (unsigned integer, default 0) to `import_batches`; `ProposeImportBatch`'s claim increments it in the same conditional update; the progress JSON returns it and the page renders it as `data-run`; `ImportProgress` leaves its awaiting-start state when a poll returns a different `proposal_run` or status, then reloads once the status is not running; Vitest: same status with a higher run reloads, same status and run keeps polling; Pest: a claim increments the run, a refused claim does not
-- **Files:** `app/Http/Controllers/Imports/`, `resources/views/imports/`, `resources/ts/imports/`, `resources/ts/app.ts`, `resources/scss/_imports.scss`, `resources/scss/app.scss`, `routes/web.php`, `app/View/Composers/NavigationComposer.php`, `tests/Feature/Imports/ImportScreensTest.php`, `tests/js/imports/`, `database/migrations/2026_12_05_700002_add_proposal_run_to_import_batches.php`, `app/Imports/ProposeImportBatch.php`, `app/Models/ImportBatch.php`
+  - [ ] While a workbook waits for its sheet, `/imports` also shows the upload form; posting a new file creates its batch and removes the pending workbook from `imports/pending/`
+  - [ ] On the review page "Pick one" buttons name their candidate (with aliases or external ids to tell same-name candidates apart), Accept/Reject buttons name their item, and a decided pick shows which candidate was picked
+  - [ ] A new forward migration adds a nullable JSON `mapping` to `import_batches`; proposing saves the validated mapping on the batch, and the batch page falls back to it before the preset, so a batch back in review or failed shows the mapping it was proposed with; a preset applied after the last proposal still wins
+- **Files:** `app/Http/Controllers/Imports/`, `resources/views/imports/`, `resources/ts/imports/`, `resources/ts/app.ts`, `resources/scss/_imports.scss`, `resources/scss/app.scss`, `routes/web.php`, `app/View/Composers/NavigationComposer.php`, `tests/Feature/Imports/ImportScreensTest.php`, `tests/js/imports/`, `database/migrations/2026_12_05_700002_add_proposal_run_to_import_batches.php`, `app/Imports/ProposeImportBatch.php`, `app/Models/ImportBatch.php`, `database/migrations/2026_12_05_700003_add_mapping_to_import_batches.php`
 
 ### Phase 13: Eval fixtures for the graph
 - **Goal:** Collection, Path and Shared taste questions have graph fixtures in the Eval realm.
@@ -489,6 +492,7 @@ The write path and the permission filter are data-integrity and security boundar
 | 156 | 11 | Review: rebuild fails when a picked node's creating batch was undone | Create-only node write for picked graph candidates | Keeps the graph rebuildable; rejected: refusing undo (changes the contract), leaving it | deviation | Oracle | [ADR-014](../adrs/ADR-014-create-only-node-writes-for-picked-candidates.md) |
 | 157 | 12 | Review: the progress page can poll forever when a re-proposed batch finishes before the first poll | A proposal_run counter incremented by the atomic claim | Reliable regardless of timing; rejected: comparing updated_at (second precision), claiming in the controller (conflicts with decision 83) | detail | Oracle | |
 | 158 | 13 | Review: the graph fixtures never reach a real eval run (PRD-004 #15) | EvalRunner loads the graph fixtures after the model checks | Meets #15 through the documented command; rejected: a separate fixtures command | detail | Oracle | |
+| 159 | 12 | Phase check: no way to replace a pending workbook, indistinguishable pick buttons, the mapping is lost after proposing | Three fix specs: upload form while pending, named pick/accept/reject buttons, store the mapping on the batch | Usable review of conflicts and re-proposals; rejected: leaving it | detail | Oracle | |
 
 ## Amendment Log
 
