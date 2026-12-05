@@ -1,0 +1,122 @@
+{
+    "0e7a1000-0000-4000-8000-000000000101": {
+        "nodes": [
+            {
+                "key": "me",
+                "id": null,
+                "label": "Person",
+                "properties": {
+                    "name": "Me"
+                }
+            },
+            {
+                "key": "thai",
+                "id": null,
+                "label": "Place",
+                "properties": {
+                    "name": "Thai place near the station"
+                }
+            }
+        ],
+        "edges": [
+            {
+                "from": "me",
+                "type": "LOVES",
+                "to": "thai",
+                "valid_from": "2024-03",
+                "confidence": 0.8
+            }
+        ],
+        "new_types": []
+    },
+    "0e7a1000-0000-4000-8000-000000000102": {
+        "nodes": [
+            {
+                "key": "clarke",
+                "id": null,
+                "label": "Person",
+                "properties": {
+                    "name": "Susanna Clarke"
+                }
+            },
+            {
+                "key": "piranesi",
+                "id": null,
+                "label": "Work",
+                "properties": {
+                    "title": "Piranesi"
+                }
+            }
+        ],
+        "edges": [
+            {
+                "from": "clarke",
+                "type": "MADE",
+                "to": "piranesi",
+                "valid_from": null,
+                "confidence": 0.9
+            }
+        ],
+        "new_types": []
+    },
+    "0e7a1000-0000-4000-8000-000000000103": {
+        "nodes": [
+            {
+                "key": "me",
+                "id": null,
+                "label": "Person",
+                "properties": {
+                    "name": "Me"
+                }
+            },
+            {
+                "key": "lantern",
+                "id": null,
+                "label": "Organization",
+                "properties": {
+                    "name": "Lantern Labs"
+                }
+            }
+        ],
+        "edges": [
+            {
+                "from": "me",
+                "type": "WORKS_AT",
+                "to": "lantern",
+                "valid_from": "2021-09",
+                "confidence": 0.9
+            }
+        ],
+        "new_types": []
+    },
+    "0e7a1000-0000-4000-8000-000000000104": {
+        "nodes": [
+            {
+                "key": "me",
+                "id": null,
+                "label": "Person",
+                "properties": {
+                    "name": "Me"
+                }
+            },
+            {
+                "key": "ghent",
+                "id": null,
+                "label": "Place",
+                "properties": {
+                    "name": "Ghent"
+                }
+            }
+        ],
+        "edges": [
+            {
+                "from": "me",
+                "type": "LIVES_IN",
+                "to": "ghent",
+                "valid_from": "2023-06",
+                "confidence": 0.9
+            }
+        ],
+        "new_types": []
+    }
+}

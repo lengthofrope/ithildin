@@ -63,6 +63,10 @@ Recall@k is the share of a question's expected notes among the first k retrieved
 
 A question the model could not answer is stored with its error; the run is kept and the command exits non-zero. A fixture note that could not be embedded also makes the command exit non-zero, because it cannot be retrieved and lowers recall. Any other error while asking (for example Neo4j going away) removes the unfinished run. A fixture note id that already exists in another realm (say after renaming the realm "Eval") stops the load before anything is inserted, and so does a note in the realm "Eval" that is not in the fixture (notes are immutable, so after removing a note from the fixture, rename the realm to start a fresh one). A missing or incapable embeddings or query model stops the run with one error line before anything is embedded. The first finished run without errors or unembedded fixture notes becomes its baseline; `BASELINE=1` makes the new run the baseline instead, errors or not, and unflags the previous one.
 
+## Extraction eval set
+
+`docs/eval/` holds a second, small set for the Fuzzy recall and Temporal question types that measure extraction plus retrieval: `extraction-notes.json` (fixture notes with fixed ids) and `extraction-questions.json` (questions with the expected notes and the facts that extraction must put in the graph). `EvalFixtureLoader::extract()` inserts these notes into the realm "Eval", runs each through the `Extractor` with the realm's extraction model and approves every proposal in that realm only; it checks the extraction model first and skips notes that already have an extraction, so a second run changes nothing. The set is not yet part of `make eval`; the wiring into the run follows in a later change.
+
 ## Judge and compare runs
 
 ```sh
