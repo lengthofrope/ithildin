@@ -361,11 +361,11 @@ sequenceDiagram
 - **Depends on:** Phase 9
 - **PRD criteria:** #5, constraints (rebuildable, never overwritten)
 - **Specs:**
-  - [ ] After a rebuild the realm has the same enrichment nodes, edges, edge ids and properties as before (`make rebuild-graph`), with no request sent and no `EntitiesWritten` raised.
-  - [ ] Enrichments replay after the facts and rows of their second and before amendments; an amendment that closed an enrichment edge is reapplied.
-  - [ ] An enrichment whose entity's import batch was undone or whose note was withdrawn is skipped in the rebuild; a related node whose user source is gone is recreated from the enrichment's own data, without the user's aliases.
-  - [ ] `EnrichmentRemoval::remove()` (realm admin or global admin; others `AuthorizationException`) deletes the edges of that enrichment and the realm's edgeless nodes created by removed enrichments, keeps a node another enrichment, a note or an import holds, and marks the row `removed`; a rebuild leaves it out and a new write of the entity does not re-queue it.
-  - [ ] `reenrich()` turns a `removed`, `failed`, `not_found` or `skipped` row back into `queued` and dispatches the job; a `done` or `running` row is refused.
+  - [x] After a rebuild the realm has the same enrichment nodes, edges, edge ids and properties as before (`make rebuild-graph`), with no request sent and no `EntitiesWritten` raised.
+  - [x] Enrichments replay after the facts and rows of their second and before amendments; an amendment that closed an enrichment edge is reapplied.
+  - [x] An enrichment whose entity's import batch was undone or whose note was withdrawn is skipped in the rebuild; a related node whose user source is gone is recreated from the enrichment's own data, without the user's aliases.
+  - [x] `EnrichmentRemoval::remove()` (realm admin or global admin; others `AuthorizationException`) deletes the edges of that enrichment and the realm's edgeless nodes created by removed enrichments, keeps a node another enrichment, a note or an import holds, and marks the row `removed`; a rebuild leaves it out and a new write of the entity does not re-queue it.
+  - [x] `reenrich()` turns a `removed`, `failed`, `not_found` or `skipped` row back into `queued` and dispatches the job; a `done` or `running` row is refused.
 - **Files:** `app/Graph/GraphRebuilder.php`, `app/Enrichment/EnrichmentRemoval.php`, `tests/Feature/Enrichment/EnrichmentRebuildTest.php`, `tests/Feature/Enrichment/EnrichmentRemovalTest.php`
 
 ### Phase 12: Citations name the external source
@@ -657,6 +657,15 @@ Still open:
 | 196 | 10 | Heads-up for lanes 11 and 12 (sent to the orchestrator mid-run) | any new test that enables enrichment plus a source and writes a matching Work/Artist through GraphWriter will auto-queue and (sync queue) run EnrichEntity; such tests need `Event::fake([EntitiesWritten::class])` too | merge risk for wave 6 | detail | Builder | |
 | 197 | 10 | Red phase honesty | the tests of specs 2, 3 (listener half) and 9 passed on first run because cycle 1's listener already held that behaviour; the redirect test was then checked by mutation (removing the redirect made it fail) and tightened to name only the removed id. The QueueEnrichment tests of cycle 1 were run after the listener was written, not before | for the orchestrator | detail | Builder | |
 | 198 | 10 | Test noise | the shared neo4j-test gave random failures while other lanes ran; final runs used a wait-for-quiet loop: "Enrichment/SourceGateway/Extraction/Import/Graph/Manual/Permissions" 1470 passed | same as decisions 99/139/150 | detail | Builder | |
+| 199 | 11 | Rebuild sort key | facts 0, rows 1, enrichments 2, amendments 3, each timed by its second (enrichment by written_at) | the plan's order within a second | detail | Builder | |
+| 200 | 11 | Rebuild counts | `rebuild()` returns an extra `enrichments` count; RebuildGraphCommand (outside Files) does not print it yet | minimal change; the orchestrator may add it to the command output | detail | Builder | |
+| 201 | 11 | Where reenrich lives | `EnrichmentRemoval::reenrich(User, Enrichment)`, same authorisation as remove() (realm admin or global admin) | only file in Phase 11's Files; the screen in Phase 18 calls both | detail | Builder | |
+| 202 | 11 | Refused status changes | new `App\Enrichment\EnrichmentChangeRefused` (RuntimeException), thrown by remove() on a running row and by reenrich() on queued, running or done rows | typed like ReviewDecisionRefused; queued is refused too because it is already waiting | detail | Builder | |
+| 203 | 11 | Race safety | remove() and reenrich() change status with one conditional UPDATE (status not running / status in the allowed set) before touching the graph or dispatching | a job claiming the row at the same time cannot be overtaken | detail | Builder | |
+| 204 | 11 | Removing a removed row | allowed; it repeats the edge delete and the sweep | makes a failed Neo4j step recoverable | detail | Builder | |
+| 205 | 11 | Sweep scope | nodes with created_by_enrichment IN ids of every removed enrichment of the realm and no edges left | mirrors ImportGraphRemoval; a node shared with a second enrichment is swept once that one is removed too | detail | Builder | |
+| 206 | 11 | reenrich resets | reason null, attempts 0, removed_at and removed_by null; result and written_at stay until the Enricher overwrites them | a fresh run with a fresh retry budget | detail | Builder | |
+| 207 | 11 | Test infrastructure | lanes share one neo4j-test container (only PostgreSQL is per lane), so concurrent lanes empty the graph mid-test; I reran when no other test container ran | worth fixing in the Makefile (per-lane Neo4j database or container) before the next parallel run | detail | Builder | |
 
 ## Amendment Log
 
