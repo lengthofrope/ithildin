@@ -99,7 +99,7 @@ No data changes. The Home counters reuse existing queries:
 
     All values from tokens in rem. Test: the compiled app CSS from `make assets` is not needed; the stylesheet rule test covers units.
   - [x] NavigationComposer exposes `realm`, `admin` and `account` groups with permission-filtered items, each with route, label, icon and `tab` (true for Home as Capture, Review, Ask, Import). Test per role: a contributor gets no admin group; a realm admin gets Users and roles and Merge candidates; a global admin gets every admin item.
-  - [ ] The desktop sidebar renders "This realm", then "Admin" only when that group has items, with the realm switcher on top and Security, Data and Sign out in an account area at the bottom. Test: the rendered navigation for a contributor has no "Admin" heading; for a global admin it lists the admin group after the realm group.
+  - [x] The desktop sidebar renders "This realm", then "Admin" only when that group has items, with the realm switcher on top and Security, Data and Sign out in an account area at the bottom. Test: the rendered navigation for a contributor has no "Admin" heading; for a global admin it lists the admin group after the realm group.
   - [ ] `tests/Feature/Layout/StylesheetRulesTest.php` fails on any `px` unit in `resources/scss/`, any `style="` in `resources/views/`, and any hex, `rgb(` or `hsl(` literal in `resources/scss/` outside `_tokens.scss`. Fix any existing violations it finds.
 - **Files:** `resources/views/components/`, `resources/scss/_page.scss`, `resources/scss/app.scss`, `resources/scss/_shell.scss`, `resources/scss/_tokens.scss`, `resources/views/layouts/`, `app/View/Composers/NavigationComposer.php`, `tests/Feature/` (new tests under `tests/Feature/Layout/`; existing navigation assertions in other feature tests may be updated)
 
@@ -216,6 +216,7 @@ None.
 |---|-------|----------|----------|---------------------------|-------|----|-----|
 | 1 | 1 | Width of `page--narrow` | 40rem, the width of the former single column | Plan only names 75rem and 20rem; no new token needed | detail | Builder | |
 | 2 | 1 | Item shape and phone tab label | Items carry `label`, `route`, `match`, `icon`, `badge`, `tab` (bool) and `tab_label` (Capture for Home); the realm group is empty without a realm, so the guest shell test (AppShellTest) now signs in a member | Follows the plan's realm-less edge case; the old guest test relied on Home showing without a realm | detail | Builder | |
+| 3 | 1 | Sidebar structure and phone behaviour | The nav partial renders one `shell__nav-group` per non-empty group with a heading (This realm, Admin, Account) and the account group, with a Sign out form, pinned to the bottom; the realm switcher stays in the header above. On a phone the groups use `display: contents`, headings and the nav Sign out are hidden and the header Sign out stays, until Phase 2 builds the bar | Phase 2 owns the phone bar; no route or contract touched | detail | Builder | |
 
 ## Amendment Log
 
