@@ -109,14 +109,14 @@ it('posts chat completions and returns the first message content', function () {
         && ! isset($request['response_format']));
 });
 
-it('sends the format as a strict json_schema response format', function () {
+it('sends the format as a non-strict json_schema response format', function () {
     Http::fake(['*' => Http::response(['choices' => [['message' => ['content' => '{"a":1}']]]])]);
     $schema = ['type' => 'object', 'properties' => ['a' => ['type' => 'integer']], 'required' => ['a']];
 
     $this->driver->chat($this->model, [['role' => 'user', 'content' => 'Hi']], $schema);
 
     Http::assertSent(fn (Request $request) => $request['response_format']['type'] === 'json_schema'
-        && $request['response_format']['json_schema']['strict'] === true
+        && $request['response_format']['json_schema']['strict'] === false
         && $request['response_format']['json_schema']['schema'] === $schema
         && is_string($request['response_format']['json_schema']['name']));
 });

@@ -66,7 +66,7 @@ class OpenAiCompatibleDriver implements EmbeddingsDriver, ChatDriver, ToolChatDr
             'messages' => $messages,
             ...($format === null ? [] : ['response_format' => [
                 'type' => 'json_schema',
-                'json_schema' => ['name' => 'response', 'schema' => $format, 'strict' => true],
+                'json_schema' => ['name' => 'response', 'schema' => $format, 'strict' => false],
             ]]),
         ]);
 
