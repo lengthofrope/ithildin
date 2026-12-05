@@ -267,3 +267,72 @@ it('refuses an external embeddings model for a local-only realm without starting
 
     expect(App\Models\EmbeddingSwitch::query()->exists())->toBeFalse();
 });
+
+it('gives an overview of the defaults and each realm per role', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    $films = Realm::factory()->create(['name' => 'Films']);
+    $films->forceFill(['local_models_only' => true])->save();
+    $remote = settingsChatModel('remote-chat', 'eu');
+    $remote->provider->update(['forwards_upstream' => true]);
+    settingsChatModel('sleeping-chat', enabled: false);
+    settingsModel('no-tools', 'local', ['structured_output' => true]);
+    $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Query, $remote);
+    $switch = $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Embeddings, settingsEmbeddingsModel('bge-m3'));
+    $switch->update(['total' => 10, 'embedded' => 4]);
+    $seededChat = settingsDefaultId(ModelRole::Query);
+
+    $overview = $this->settings->overview();
+
+    expect(collect($overview->realms)->pluck('name')->all())->toBe(['Films', 'Music']);
+
+    $defaultQuery = $overview->for(null, ModelRole::Query);
+    expect($defaultQuery['model']->id)->toBe($seededChat)
+        ->and($defaultQuery['inherited'])->toBeFalse()
+        ->and($defaultQuery['selectable']->pluck('name')->sort()->values()->all())->toBe(collect([ProviderModel::query()->find($seededChat)->name, 'remote-chat'])->sort()->values()->all())
+        ->and($defaultQuery['leaves'])->toBe('Nothing.')
+        ->and($defaultQuery['switch'])->toBeNull();
+
+    $musicQuery = $overview->for($this->realm, ModelRole::Query);
+    expect($musicQuery['model']->id)->toBe($remote->id)
+        ->and($musicQuery['inherited'])->toBeFalse()
+        ->and($musicQuery['leaves'])->toContain('go to Settings provider remote-chat in the EU.')
+        ->and($musicQuery['leaves'])->toContain('forwards each request to an upstream model host');
+
+    $musicExtraction = $overview->for($this->realm, ModelRole::Extraction);
+    expect($musicExtraction['model']->id)->toBe(settingsDefaultId(ModelRole::Extraction))
+        ->and($musicExtraction['inherited'])->toBeTrue();
+
+    $musicEmbeddings = $overview->for($this->realm, ModelRole::Embeddings);
+    expect($musicEmbeddings['model']->id)->toBe(settingsDefaultId(ModelRole::Embeddings))
+        ->and($musicEmbeddings['switch']->is($switch))->toBeTrue()
+        ->and([$musicEmbeddings['switch']->embedded, $musicEmbeddings['switch']->total])->toBe([4, 10])
+        ->and($overview->for($this->realm, ModelRole::Query)['switch'])->toBeNull();
+
+    $filmsQuery = $overview->for($films, ModelRole::Query);
+    expect($filmsQuery['selectable']->pluck('name')->all())->not->toContain('remote-chat')
+        ->and($filmsQuery['selectable']->pluck('name')->all())->not->toContain('sleeping-chat')
+        ->and($filmsQuery['selectable']->pluck('name')->all())->not->toContain('no-tools')
+        ->and($filmsQuery['inherited'])->toBeTrue();
+});
+
+it('shows a failed switch in the overview so it can be retried, but not a finished one', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    $switch = $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Embeddings, settingsEmbeddingsModel('bge-m3'));
+
+    $switch->update(['status' => App\ModelProviders\EmbeddingSwitchStatus::Failed]);
+    expect($this->settings->overview()->for($this->realm, ModelRole::Embeddings)['switch']->is($switch))->toBeTrue();
+
+    $switch->update(['status' => App\ModelProviders\EmbeddingSwitchStatus::Done]);
+    expect($this->settings->overview()->for($this->realm, ModelRole::Embeddings)['switch'])->toBeNull();
+});
+
+it('has no resolved model for a local-only realm that would resolve to an external default', function () {
+    Illuminate\Support\Facades\DB::table('realms')->where('id', $this->realm->id)->update(['local_models_only' => true]);
+    Illuminate\Support\Facades\DB::table('model_role_defaults')->where('role', 'query')->update(['provider_model_id' => settingsChatModel('remote', 'us')->id]);
+
+    $entry = $this->settings->overview()->for($this->realm->fresh(), ModelRole::Query);
+
+    expect($entry['model'])->toBeNull()
+        ->and($entry['inherited'])->toBeTrue()
+        ->and($entry['leaves'])->toBe('Nothing.');
+});

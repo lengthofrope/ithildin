@@ -13,6 +13,7 @@ use App\Models\Realm;
 use App\Models\RealmModelSetting;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -23,8 +24,63 @@ class ModelSettings
     /**
      * Create the settings on top of the factory's model resolution and the embedding switches.
      */
-    public function __construct(private readonly ModelClientFactory $models, private readonly EmbeddingSwitches $switches)
+    public function __construct(
+        private readonly ModelClientFactory $models,
+        private readonly EmbeddingSwitches $switches,
+        private readonly LeavesThisMachine $leaves,
+    ) {
+    }
+
+    /**
+     * The settings of the defaults and every realm per role, with the selectable models, the notice on what leaves this machine and the embedding switch to show.
+     */
+    public function overview(): ModelSettingsOverview
     {
+        $realms = Realm::query()->orderBy('name')->get();
+        $entries = [];
+
+        foreach ([null, ...$realms] as $realm) {
+            foreach (ModelRole::cases() as $role) {
+                $entries[ModelSettingsOverview::scopeKey($realm)][$role->value] = [
+                    'model' => $this->currentModel($role, $realm),
+                    'inherited' => $realm !== null && $this->followsDefault($realm, $role),
+                    'selectable' => $this->selectable($role, $realm !== null && $this->localOnly($realm)),
+                    'leaves' => $this->leaves->forRole($realm, $role),
+                    'switch' => $realm !== null && $role === ModelRole::Embeddings ? $this->shownSwitch($realm) : null,
+                ];
+            }
+        }
+
+        return new ModelSettingsOverview($realms->all(), $entries);
+    }
+
+    /**
+     * The models of enabled providers that have the role's capability, only local ones when asked, ordered by provider and name.
+     *
+     * @return Collection<int, ProviderModel>
+     */
+    private function selectable(ModelRole $role, bool $localOnly): Collection
+    {
+        return ProviderModel::query()
+            ->select('provider_models.*')
+            ->join('model_providers', 'model_providers.id', '=', 'provider_models.model_provider_id')
+            ->where('provider_models.'.$role->requiredCapability()->value, true)
+            ->where('model_providers.enabled', true)
+            ->when($localOnly, fn ($query) => $query->where('model_providers.data_location', DataLocation::Local->value))
+            ->orderBy('model_providers.name')
+            ->orderBy('provider_models.name')
+            ->with('provider')
+            ->get();
+    }
+
+    /**
+     * The realm's newest embedding switch when it is still open or failed (so it can be retried), else null.
+     */
+    private function shownSwitch(Realm $realm): ?EmbeddingSwitch
+    {
+        $switch = EmbeddingSwitch::query()->where('realm_id', $realm->id)->latest('id')->first();
+
+        return $switch !== null && ($switch->status->isOpen() || $switch->status === EmbeddingSwitchStatus::Failed) ? $switch : null;
     }
 
     /**
@@ -142,9 +198,9 @@ class ModelSettings
     }
 
     /**
-     * The model that serves the role in the realm now, null when none resolves.
+     * The model that serves the role in the realm now, or by default without a realm; null when none resolves.
      */
-    private function currentModel(ModelRole $role, Realm $realm): ?ProviderModel
+    private function currentModel(ModelRole $role, ?Realm $realm): ?ProviderModel
     {
         try {
             return $this->models->model($role, $realm);
