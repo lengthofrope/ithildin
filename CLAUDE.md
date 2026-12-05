@@ -26,6 +26,7 @@ Laravel 13 on PHP 8.5 at the repository root, run in Docker Compose (FrankenPHP 
 | Pull the models of the enabled Ollama providers | `make models` |
 | Eval run (realm "Eval"), judge, compare | `make eval` (`BASELINE=1` marks it the baseline), `make artisan ithildin:eval-judge 4`, `make artisan ithildin:eval-report 4`; see [docs/operations/models-and-eval.md](docs/operations/models-and-eval.md) |
 | Rebuild the note graph, re-embed after a model change | `make rebuild-notes` (`REALM=3` for one realm), `make reembed MODEL=nomic-embed-text` |
+| Rebuild the ontology graph from note facts and approved import rows | `make rebuild-graph` (`REALM=3` for one realm) |
 
 Never run Pest on the host: the suite only works inside the `test` profile, which cannot reach the development database or the `neo4j` host.
 
