@@ -28,26 +28,20 @@ class ProviderModelController extends Controller
      * Add a model to the provider.
      *
      * @throws AuthorizationException
-     * @throws ValidationException
      */
     public function store(Request $request, ModelProvider $provider): RedirectResponse
     {
-        $this->inBag('model-new', fn () => $this->administration->addModel($request->user(), $provider, $request->all()));
-
-        return $this->back($provider);
+        return $this->inBag($provider, 'model-new', fn () => $this->administration->addModel($request->user(), $provider, $request->all()));
     }
 
     /**
      * Change a model; unchecked capabilities are cleared.
      *
      * @throws AuthorizationException
-     * @throws ValidationException
      */
     public function update(Request $request, ModelProvider $provider, ProviderModel $model): RedirectResponse
     {
-        $this->inBag("model-{$model->id}", fn () => $this->administration->updateModel($request->user(), $model, $request->all()));
-
-        return $this->back($provider);
+        return $this->inBag($provider, "model-{$model->id}", fn () => $this->administration->updateModel($request->user(), $model, $request->all()));
     }
 
     /**
@@ -67,19 +61,21 @@ class ProviderModelController extends Controller
     }
 
     /**
-     * Run the change and put its validation errors in the bag of the model form that sent it, so they show with that form and not with the provider fields.
+     * Run the change and go back to the provider form; validation errors go to the bag of the model form that sent it, without flashing its input, so neither the errors nor the model's name end up in the provider fields.
      *
      * @param  callable(): mixed  $change
      *
-     * @throws ValidationException
+     * @throws AuthorizationException
      */
-    private function inBag(string $bag, callable $change): void
+    private function inBag(ModelProvider $provider, string $bag, callable $change): RedirectResponse
     {
         try {
             $change();
         } catch (ValidationException $invalid) {
-            throw $invalid->errorBag($bag);
+            return $this->back($provider)->withErrors($invalid->errors(), $bag);
         }
+
+        return $this->back($provider);
     }
 
     /**

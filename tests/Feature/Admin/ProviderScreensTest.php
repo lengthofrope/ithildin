@@ -172,3 +172,34 @@ it('shows a model validation error with the model form, not under the provider n
     $response->assertSee('model-name-new-error', false)
         ->assertDontSee('provider-name-error', false);
 });
+
+/**
+ * Whether the provider form in the response has the forwards upstream box checked.
+ */
+function upstreamChecked(string $html): bool
+{
+    return preg_match('/<input type="checkbox" name="forwards_upstream" value="1"\s+checked/', $html) === 1;
+}
+
+it('keeps an unchecked upstream box unchecked after a failed provider save', function () {
+    $this->provider->forceFill(['forwards_upstream' => true])->save();
+
+    $response = $this->actingAs($this->admin)->from("/admin/providers/{$this->provider->id}/edit")->followingRedirects()
+        ->patch("/admin/providers/{$this->provider->id}", ['name' => '', 'driver' => 'openai_compatible', 'base_url' => 'https://api.mistral.example/v1', 'data_location' => 'eu', 'forwards_upstream' => '0']);
+
+    expect(upstreamChecked($response->getContent()))->toBeFalse();
+});
+
+it('keeps the stored upstream box and provider name after a refused model delete or a failed model save', function () {
+    $this->provider->forceFill(['forwards_upstream' => true])->save();
+    $realm = Realm::factory()->create();
+    RealmModelSetting::query()->create(['realm_id' => $realm->id, 'role' => 'extraction', 'provider_model_id' => $this->model->id]);
+
+    $refused = $this->actingAs($this->admin)->followingRedirects()->delete("/admin/providers/{$this->provider->id}/models/{$this->model->id}");
+    expect(upstreamChecked($refused->getContent()))->toBeTrue();
+
+    $invalid = $this->actingAs($this->admin)->from("/admin/providers/{$this->provider->id}/edit")->followingRedirects()
+        ->post("/admin/providers/{$this->provider->id}/models", ['name' => 'mistral-small']);
+    expect(upstreamChecked($invalid->getContent()))->toBeTrue();
+    $invalid->assertSee('id="provider-name" name="name" type="text" maxlength="255" value="Mistral EU"', false);
+});
