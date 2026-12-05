@@ -5,6 +5,8 @@ namespace App\ModelProviders;
 use App\ModelProviders\Exceptions\ExternalModelRefused;
 use App\ModelProviders\Exceptions\ModelNotConfigured;
 use App\ModelProviders\Exceptions\ModelSettingRefused;
+use App\ModelProviders\Exceptions\EmbeddingSwitchRefused;
+use App\Models\EmbeddingSwitch;
 use App\Models\ModelRoleDefault;
 use App\Models\ProviderModel;
 use App\Models\Realm;
@@ -18,9 +20,9 @@ use Illuminate\Auth\Access\AuthorizationException;
 class ModelSettings
 {
     /**
-     * Create the settings on top of the factory's model resolution.
+     * Create the settings on top of the factory's model resolution and the embedding switches.
      */
-    public function __construct(private readonly ModelClientFactory $models)
+    public function __construct(private readonly ModelClientFactory $models, private readonly EmbeddingSwitches $switches)
     {
     }
 
@@ -39,19 +41,18 @@ class ModelSettings
     }
 
     /**
-     * Make the model serve the role in the realm; null clears the override so the realm uses the default.
+     * Make the model serve the role in the realm; null clears the override so the realm uses the default. An embeddings change starts a switch that re-embeds the realm's notes and returns it; the realm keeps its model until the switch is done.
      *
      * @throws AuthorizationException
      * @throws ModelSettingRefused
+     * @throws EmbeddingSwitchRefused
      */
-    public function setForRealm(User $actor, Realm $realm, ModelRole $role, ?ProviderModel $model): void
+    public function setForRealm(User $actor, Realm $realm, ModelRole $role, ?ProviderModel $model): ?EmbeddingSwitch
     {
         $this->authorize($actor);
 
         if ($model === null) {
-            RealmModelSetting::query()->where('realm_id', $realm->id)->where('role', $role)->delete();
-
-            return;
+            return $this->clearForRealm($actor, $realm, $role);
         }
 
         $this->assertSelectable($role, $model);
@@ -60,10 +61,46 @@ class ModelSettings
             throw ModelSettingRefused::external($realm, $model);
         }
 
+        if ($role === ModelRole::Embeddings) {
+            return $this->switches->start($actor, $realm, $model);
+        }
+
         RealmModelSetting::query()->updateOrCreate(
             ['realm_id' => $realm->id, 'role' => $role],
             ['provider_model_id' => $model->id],
         );
+
+        return null;
+    }
+
+    /**
+     * Clear the realm's override for the role; for embeddings on another model than the default, start a switch back to the default instead.
+     *
+     * @throws EmbeddingSwitchRefused
+     */
+    private function clearForRealm(User $actor, Realm $realm, ModelRole $role): ?EmbeddingSwitch
+    {
+        $default = ModelRoleDefault::query()->where('role', $role)->first()?->providerModel;
+
+        if ($role === ModelRole::Embeddings && $default !== null && ! $this->currentModel($role, $realm)?->is($default)) {
+            return $this->switches->start($actor, $realm, $default);
+        }
+
+        RealmModelSetting::query()->where('realm_id', $realm->id)->where('role', $role)->delete();
+
+        return null;
+    }
+
+    /**
+     * The model that serves the role in the realm now, null when none resolves.
+     */
+    private function currentModel(ModelRole $role, Realm $realm): ?ProviderModel
+    {
+        try {
+            return $this->models->model($role, $realm);
+        } catch (ModelNotConfigured) {
+            return null;
+        }
     }
 
     /**

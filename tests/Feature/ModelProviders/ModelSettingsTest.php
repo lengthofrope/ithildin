@@ -193,3 +193,77 @@ it('allows local-only when a local override covers an external default', functio
 
     expect($this->realm->fresh()->local_models_only)->toBeTrue();
 });
+
+/**
+ * A local model that can make embeddings.
+ */
+function settingsEmbeddingsModel(string $name, string $location = 'local'): ProviderModel
+{
+    return settingsModel($name, $location, ['embeddings' => true, 'dimensions' => 16]);
+}
+
+it('starts an embedding switch for a realm instead of writing the setting', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    $target = settingsEmbeddingsModel('bge-m3');
+
+    $switch = $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Embeddings, $target);
+
+    expect($switch)->toBeInstanceOf(App\Models\EmbeddingSwitch::class)
+        ->and($switch->realm_id)->toBe($this->realm->id)
+        ->and($switch->from_provider_model_id)->toBe(settingsDefaultId(ModelRole::Embeddings))
+        ->and($switch->to_provider_model_id)->toBe($target->id)
+        ->and($switch->actor_id)->toBe($this->admin->id)
+        ->and(settingsOverrideId($this->realm, ModelRole::Embeddings))->toBeNull();
+    Illuminate\Support\Facades\Queue::assertPushed(App\ModelProviders\SwitchRealmEmbeddings::class);
+});
+
+it('writes query and extraction realm settings at once without a switch', function () {
+    Illuminate\Support\Facades\Queue::fake();
+
+    $result = $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Query, settingsChatModel('qwen-big'));
+
+    expect($result)->toBeNull()
+        ->and(App\Models\EmbeddingSwitch::query()->exists())->toBeFalse();
+    Illuminate\Support\Facades\Queue::assertNothingPushed();
+});
+
+it('switches back to the default when an embeddings override is cleared', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    $pinned = settingsEmbeddingsModel('bge-m3');
+    RealmModelSetting::query()->create(['realm_id' => $this->realm->id, 'role' => ModelRole::Embeddings, 'provider_model_id' => $pinned->id]);
+
+    $switch = $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Embeddings, null);
+
+    expect($switch->from_provider_model_id)->toBe($pinned->id)
+        ->and($switch->to_provider_model_id)->toBe(settingsDefaultId(ModelRole::Embeddings))
+        ->and(settingsOverrideId($this->realm, ModelRole::Embeddings))->toBe($pinned->id);
+});
+
+it('removes an embeddings pin on the default model without a switch', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    RealmModelSetting::query()->create(['realm_id' => $this->realm->id, 'role' => ModelRole::Embeddings, 'provider_model_id' => settingsDefaultId(ModelRole::Embeddings)]);
+
+    $result = $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Embeddings, null);
+
+    expect($result)->toBeNull()
+        ->and(settingsOverrideId($this->realm, ModelRole::Embeddings))->toBeNull()
+        ->and(App\Models\EmbeddingSwitch::query()->exists())->toBeFalse();
+});
+
+it('passes on the refusal of a second switch for the realm', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Embeddings, settingsEmbeddingsModel('bge-m3'));
+
+    expect(fn () => $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Embeddings, settingsEmbeddingsModel('mxbai')))
+        ->toThrow(App\ModelProviders\Exceptions\EmbeddingSwitchRefused::class, 'already switching');
+});
+
+it('refuses an external embeddings model for a local-only realm without starting a switch', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    $this->realm->forceFill(['local_models_only' => true])->save();
+
+    expect(fn () => $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Embeddings, settingsEmbeddingsModel('remote-embed', 'eu')))
+        ->toThrow(ModelSettingRefused::class, 'only allows local models');
+
+    expect(App\Models\EmbeddingSwitch::query()->exists())->toBeFalse();
+});
