@@ -79,12 +79,23 @@ class GraphWriter
      */
     private function labelsById(GraphWrite $write, array $existing): array
     {
+        foreach ($existing as $id => $node) {
+            if ($node['realm_id'] !== $write->realmId) {
+                throw new GraphWriteRefused("Node {$id} belongs to another realm than realm {$write->realmId}.");
+            }
+        }
+
         $labels = array_map(fn (array $node) => $node['label'], $existing);
 
         foreach ($write->nodes as $node) {
             $this->ontology->assertLabel($node->label);
             $this->ontology->assertProperties($node->label, $node->properties);
             $this->assertStorableValues($node);
+
+            if (isset($labels[$node->id]) && $labels[$node->id] !== $node->label) {
+                throw new GraphWriteRefused("Node {$node->id} is already a {$labels[$node->id]}, not a {$node->label}.");
+            }
+
             $labels[$node->id] = $node->label;
         }
 

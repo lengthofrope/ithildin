@@ -164,3 +164,40 @@ it('stores a synonym relationship type as its canonical type', function () {
 
     expect($types)->toBe(['LIKES']);
 });
+
+it('cannot build a provenance without exactly one complete source reference', function (array $arguments) {
+    expect(fn () => new Provenance(...['authorId' => 5, 'visibility' => NoteVisibility::Shared, ...$arguments]))
+        ->toThrow(GraphWriteRefused::class);
+})->with([
+    'no source' => [[]],
+    'both sources' => [['sourceNoteId' => WRITER_NOTE_ID, 'importRowId' => 11, 'importBatchId' => 3]],
+    'row without batch' => [['importRowId' => 11]],
+    'note with batch' => [['sourceNoteId' => WRITER_NOTE_ID, 'importBatchId' => 3]],
+    'unknown origin' => [['sourceNoteId' => WRITER_NOTE_ID, 'origin' => 'gossip']],
+    'confidence above 1' => [['sourceNoteId' => WRITER_NOTE_ID, 'confidence' => 1.5]],
+]);
+
+it('refuses an edge to an existing node of another realm and stores nothing', function () {
+    $this->graph()->run('CREATE (:Artist {id: "a-other", realm_id: 8, name: "Miles Davis"})');
+
+    expect(fn () => app(GraphWriter::class)->write(new GraphWrite(7, importProvenance(), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+    ], [new EdgeWrite('LIKES', 'p-1', 'a-other')])))->toThrow(GraphWriteRefused::class, 'a-other');
+
+    expect(graphCounts())->toBe(['nodes' => 1, 'edges' => 0]);
+});
+
+it('refuses to merge a node whose id belongs to another realm or label', function (string $existing) {
+    $this->graph()->run($existing);
+
+    expect(fn () => app(GraphWriter::class)->write(new GraphWrite(7, importProvenance(), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Artist', 'a-1', ['name' => 'Renamed']),
+    ], [new EdgeWrite('LIKES', 'p-1', 'a-1')])))->toThrow(GraphWriteRefused::class, 'a-1');
+
+    expect(graphCounts())->toBe(['nodes' => 1, 'edges' => 0])
+        ->and($this->graph()->run('MATCH (n {id: "a-1"}) RETURN n.name AS name')->first()->get('name'))->toBe('Miles Davis');
+})->with([
+    'other realm' => 'CREATE (:Artist {id: "a-1", realm_id: 8, name: "Miles Davis"})',
+    'other label' => 'CREATE (:Genre {id: "a-1", realm_id: 7, name: "Miles Davis"})',
+]);
