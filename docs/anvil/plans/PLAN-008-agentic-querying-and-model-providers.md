@@ -226,6 +226,7 @@ sequenceDiagram
   - [x] `chatWithTools()` maps `ToolDefinition`s to `tools` of type `function`, parses `tool_calls` (arguments as a JSON string) into `ToolCall`s, and maps assistant tool calls and tool results (role `tool`, `tool_call_id`) back; invalid argument JSON raises `ModelResponseInvalid`.
   - [x] 401 raises `ModelAuthenticationFailed`, 429 and 5xx raise `ModelHttpError` with the status, a cURL timeout raises `ModelTimeout`, a body without `choices` raises `ModelResponseInvalid`; all against `Http::fake`.
   - [x] No request ever sends the key in the URL or a request body.
+  - [ ] `OpenAiCompatibleDriver` sends `response_format` with `json_schema` and `strict: false`, because the extraction schema is not strict-compliant (optional properties, no `additionalProperties: false`) and strict providers reject it with a 400; the reply is still validated by the parser; test: the faked request body has `strict` false and the schema unchanged.
 - **Files:** `app/ModelProviders/Drivers/OpenAiCompatibleDriver.php`, `tests/Feature/ModelProviders/OpenAiCompatibleDriverTest.php`
 
 ### Phase 4: anthropic driver
@@ -240,6 +241,7 @@ sequenceDiagram
   - [x] `chatWithTools()` maps tools to `{name, description, input_schema}`, parses `tool_use` blocks into `ToolCall`s, and maps assistant tool calls back as `tool_use` blocks and tool results as `tool_result` blocks in a user message.
   - [x] The driver does not implement `EmbeddingsDriver`; the factory refuses an embeddings model on it (test through the factory with a provider record).
   - [x] 401 raises `ModelAuthenticationFailed`, 429, 529 and 5xx raise `ModelHttpError`, a timeout raises `ModelTimeout`, a reply without content blocks raises `ModelResponseInvalid`.
+  - [ ] Revise decision 40: an Anthropic reply with `content: []` and `stop_reason: end_turn` is a final reply with empty text and no tool calls (Claude may answer that after tool results), not a malformed reply; `content: []` with any other stop reason, or a missing `content`, stays `ModelResponseInvalid`; update the existing 'an empty content list' test accordingly.
 - **Files:** `app/ModelProviders/Drivers/AnthropicDriver.php`, `tests/Feature/ModelProviders/AnthropicDriverTest.php`
 
 ### Phase 5: Graph tools
@@ -272,6 +274,7 @@ sequenceDiagram
   - [x] Role-matrix test: `search_notes` never returns other realms' notes, others' private notes for non-admins or withdrawn notes.
   - [x] When the embeddings call fails, `SearchNotes` returns the fulltext ranking alone and says so in the payload.
   - [x] ADR-022 (hybrid note search with a PostgreSQL fulltext expression index and RRF) and its line in the ADR index.
+  - [ ] `SearchNotes` drops stale vector hits (chunks of withdrawn notes or notes no longer visible) before the merged ranking is cut at top_k, so it returns top_k notes whenever that many visible notes match; revise decision 67; test: with the best vector hit on a withdrawn note and top_k 3, three visible notes are returned.
 - **Files:** `database/migrations/2026_12_05_902000_add_fulltext_index_to_notes.php`, `app/Retrieval/NoteFulltextSearch.php`, `app/Retrieval/ReciprocalRankFusion.php`, `app/Extraction/CandidateLookup.php`, `app/Querying/Tools/SearchNotes.php`, `tests/Feature/Retrieval/NoteFulltextSearchTest.php`, `tests/Feature/Retrieval/ReciprocalRankFusionTest.php`, `tests/Feature/Querying/SearchNotesToolTest.php`, `docs/anvil/adrs/ADR-022-hybrid-note-search-with-postgres-fulltext-and-rrf.md`, `docs/anvil/adrs/README.md`
 
 ### Phase 7: Agent loop, citations, fallback and plain search
@@ -535,6 +538,7 @@ All questions below were settled at planning on 2026-12-05 by the orchestrator o
 | 66 | 6 | search_notes embeddings failure | `ModelCallFailed`, `ModelNotConfigured` and `ModelCapabilityMissing` from the vector search all fall back to fulltext only | a realm without a usable embeddings model should still find notes by words | detail | Builder | |
 | 67 | 6 | search_notes permission defence in depth | the merged ids are loaded through `PermissionFilter::notes()` and ids it does not return are dropped, so a stale vector chunk of a withdrawn note (chunk without `withdrawn_at`) never surfaces | tested in the role-matrix test with a withdrawn note whose chunk is still in Neo4j | detail | Builder | |
 | 68 | 6 | Test helpers | the role-matrix tests sort the dataset's expected kinds before comparing, since `roleMatrixKinds()` returns sorted kinds and the dataset lists are not sorted | dataset left untouched | detail | Builder | |
+| 69 | 3, 4, 6 | Wave 2 review decisions (strict json_schema, Anthropic empty content after tools, stale hits after the top-k cut) | Three fix specs: strict false; empty content with end_turn is an empty final reply (decision 40 revised); filter stale hits before the cut (decision 67 revised) | Extraction must work on OpenRouter models; Claude legitimately returns empty content after tools; top_k should mean top_k visible notes; rejected: making ExtractionSchema strict-compliant (changes the extraction contract for every driver) | scope | Oracle | |
 
 ## Amendment Log
 
