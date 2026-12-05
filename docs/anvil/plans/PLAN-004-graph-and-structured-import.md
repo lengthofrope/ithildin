@@ -109,10 +109,10 @@ flowchart LR
 - **Depends on:** none
 - **PRD criteria:** #1, #2
 - **Specs:**
-  - [ ] `config/ontology.php` holds the briefing's ten labels with their properties and naming property, the 18 relationship types plus `MENTIONED_IN` with allowed start and end labels, and the synonym map (at least `ENJOYS`→`LIKES`, `LOVES`→`LIKES`, `HATES`→`DISLIKES`, `LISTENED_TO`→`LISTENS_TO`, `SAW`→`WATCHED`, `MARRIED_TO`→`PARTNER_OF`)
-  - [ ] `Ontology` exposes labels, relationship types, the naming property of a label and `canonicalRelationship()` (synonyms resolved, case-insensitive, unknown types throw `UnknownOntologyType` naming the type)
-  - [ ] `Ontology::assertLabel()`, `assertProperties()` and `assertRelationship(type, startLabel, endLabel)` throw `UnknownOntologyType` naming the label, property or type, including a relationship between labels it does not allow
-  - [ ] A test replaces `config('ontology')` with a fixture containing an extra label and relationship type, and `Ontology` accepts them and rejects a briefing type left out of the fixture
+  - [x] `config/ontology.php` holds the briefing's ten labels with their properties and naming property, the 18 relationship types plus `MENTIONED_IN` with allowed start and end labels, and the synonym map (at least `ENJOYS`→`LIKES`, `LOVES`→`LIKES`, `HATES`→`DISLIKES`, `LISTENED_TO`→`LISTENS_TO`, `SAW`→`WATCHED`, `MARRIED_TO`→`PARTNER_OF`)
+  - [x] `Ontology` exposes labels, relationship types, the naming property of a label and `canonicalRelationship()` (synonyms resolved, case-insensitive, unknown types throw `UnknownOntologyType` naming the type)
+  - [x] `Ontology::assertLabel()`, `assertProperties()` and `assertRelationship(type, startLabel, endLabel)` throw `UnknownOntologyType` naming the label, property or type, including a relationship between labels it does not allow
+  - [x] A test replaces `config('ontology')` with a fixture containing an extra label and relationship type, and `Ontology` accepts them and rejects a briefing type left out of the fixture
 - **Files:** `config/ontology.php`, `app/Graph/Ontology.php`, `app/Graph/UnknownOntologyType.php`, `tests/Feature/Graph/OntologyTest.php`, `tests/Fixtures/ontology.php`
 
 ### Phase 2: Read-only Cypher console
@@ -311,6 +311,12 @@ The write path and the permission filter are data-integrity and security boundar
 | # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
 |---|-------|----------|----------|---------------------------|-------|----|-----|
 | 1 | plan | Neo4j Community has no read-only users (no RBAC), so PRD-004 #14 cannot be met as written | A read-only Cypher console for global admins in the app (READ access mode, row limit); the Neo4j Browser stays bound to localhost | Neo4j refuses writes in read access mode; reused by `run_cypher` later; rejected: Enterprise (licence), a read-only database (blocks the app), exposing the Browser with the admin user (writes possible) | deviation | Plan | [ADR-012](../adrs/ADR-012-read-only-cypher-console-instead-of-a-read-only-browser-user.md) |
+| 2 | 1 | The 18th relationship type | `SAME_AS` (briefing realm linking) | the briefing lists 17 types plus MENTIONED_IN; the plan says 18 | detail | Builder | |
+| 3 | 1 | Endpoint rules per type | chosen sensibly in config (e.g. LIKES: Person to most entity labels; MADE: Artist/Person to Work) | the briefing gives no endpoints; easy to adjust in the config | detail | Builder | |
+| 4 | 1 | Naming property of `Note` | `text` | keeps `namingProperty()` always a string | detail | Builder | |
+| 5 | 1 | Extra methods | `Ontology::properties($label)` | needed by `assertProperties` | detail | Builder | |
+| 6 | 1 | Label properties | `aliases` added to every entity label except Note | the plan's fulltext index covers `aliases` | detail | Builder | |
+| 7 | 1 | Property allow-list excludes system properties (`id`, `realm_id`) | the writer sets them itself (phase 4) |  | detail | Builder | |
 
 ## Amendment Log
 
