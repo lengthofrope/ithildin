@@ -84,3 +84,22 @@ it('refuses a caller who is not a global admin and runs no query', function (?Re
     'reader_own' => [RealmRole::ReaderOwn],
     'non-member' => [null],
 ]);
+
+it('returns an error result for a write query and leaves the graph unchanged', function (string $query) {
+    $this->graph()->run('CREATE (:Probe {n: 1})');
+
+    $result = app(RunCypher::class)->run(adminToolContext(), ['query' => $query]);
+
+    $count = $this->graph()->run('MATCH (n) RETURN count(n) AS c')->first()->get('c');
+    $n = $this->graph()->run('MATCH (p:Probe) RETURN p.n AS n')->first()->get('n');
+    expect($result->error)->toBeTrue()
+        ->and($result->payload)->toContain('refused')
+        ->and($count)->toBe(1)
+        ->and($n)->toBe(1);
+})->with([
+    'create' => 'CREATE (:Evil) RETURN 1',
+    'merge' => 'MERGE (:Evil {id: 1}) RETURN 1',
+    'delete' => 'MATCH (p:Probe) DETACH DELETE p',
+    'set' => 'MATCH (p:Probe) SET p.n = 2 RETURN p.n',
+    'writing apoc procedure' => "CALL apoc.create.node(['Evil'], {})",
+]);
