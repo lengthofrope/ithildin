@@ -30,6 +30,7 @@ Laravel 13 on PHP 8.5 at the repository root, run in Docker Compose (FrankenPHP 
 | Embed entity names and aliases for candidate lookup (also queued after every graph write) | `make embed-entities` (`REALM=3` for one realm); needed once after upgrading and after changing a realm's embeddings model |
 | Look for duplicate nodes and rare relationship types (runs daily at 03:30) | `make duplicate-check` (`REALM=3` for one realm); results on Admin > Merge candidates |
 | Queue a new extraction for every capture and import note of a realm | `make reextract REALM=3`; the `queue-extraction` worker (own Redis connection, `--queue=extraction`) runs them, see [docs/operations/models-and-eval.md](docs/operations/models-and-eval.md) |
+| Queue the enrichment of every work and artist with an external id in a realm (after switching enrichment on; reviewed writes queue it automatically) | `make enrich REALM=3` (`RETRY=1` also re-queues failed and skipped ones); the `queue` worker (`--queue=default,enrichment`) runs them, see [docs/operations/enrichment-and-discovery.md](docs/operations/enrichment-and-discovery.md) |
 
 Never run Pest on the host: the suite only works inside the `test` profile, which cannot reach the development database or the `neo4j` host.
 

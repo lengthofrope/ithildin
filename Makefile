@@ -27,7 +27,7 @@ composer: ## Run a Composer command in the app container (make composer require 
 
 ifeq ($(filter $(firstword $(MAKECMDGOALS)),$(PASSTHROUGH)),)
 
-.PHONY: help assets init-env certs build up down restart rebuild ps logs shell migrate create-admin test test-js test-filter test-lane test-lane-dbs test-down gpu backup restore models eval rebuild-notes rebuild-graph reembed reextract embed-entities duplicate-check
+.PHONY: help assets init-env certs build up down restart rebuild ps logs shell migrate create-admin test test-js test-filter test-lane test-lane-dbs test-down gpu backup restore models eval rebuild-notes rebuild-graph reembed reextract embed-entities duplicate-check enrich
 
 help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -122,6 +122,10 @@ rebuild-graph: ## Rebuild the ontology graph from note facts and import rows (RE
 reextract: ## Queue a new extraction for every capture and import note of a realm (REALM=<id>)
 	@test -n "$(REALM)" || { echo "Usage: make reextract REALM=<realm id>"; exit 1; }
 	$(APP) php artisan ithildin:reextract $(REALM)
+
+enrich: ## Queue the enrichment of every work and artist with an external id in a realm (REALM=<id>; RETRY=1 also re-queues failed and skipped ones)
+	@test -n "$(REALM)" || { echo "Usage: make enrich REALM=<realm id> [RETRY=1]"; exit 1; }
+	$(APP) php artisan ithildin:enrich $(REALM) $(if $(RETRY),--retry)
 
 embed-entities: ## Embed the names and aliases of entity nodes for candidate lookup (REALM=<id> for one realm)
 	$(APP) php artisan ithildin:embed-entities $(REALM)

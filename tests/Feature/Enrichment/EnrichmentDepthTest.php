@@ -5,6 +5,7 @@ use App\Enrichment\EnrichmentSettings;
 use App\Enrichment\EnrichmentSource;
 use App\Enrichment\EnrichmentStatus;
 use App\Graph\EdgeWrite;
+use App\Graph\EntitiesWritten;
 use App\Graph\GraphWrite;
 use App\Graph\GraphWriter;
 use App\Graph\NodeWrite;
@@ -14,12 +15,14 @@ use App\Models\Realm;
 use App\Models\User;
 use App\Notes\NoteVisibility;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\RefreshesGraph;
 
 uses(RefreshDatabase::class, RefreshesGraph::class);
 
 beforeEach(function () {
+    Event::fake([EntitiesWritten::class]);
     Http::preventStrayRequests();
     Http::fake(['api.discogs.com/releases/1234' => Http::response(json_decode(file_get_contents(base_path('tests/Fixtures/enrichment/discogs/release-mezzanine.json')), true))]);
 
