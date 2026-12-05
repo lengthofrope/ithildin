@@ -155,3 +155,12 @@ it('deletes a provider that is not in use', function () {
 
     expect(ModelProvider::query()->whereKey($this->provider->id)->exists())->toBeFalse();
 });
+
+it('never flashes the api key into the old input when validation fails', function () {
+    $this->actingAs($this->admin)->from('/admin/providers/create')->post('/admin/providers', [
+        'name' => '', 'driver' => 'nope', 'api_key' => 'sk-leaked-on-error-1234',
+    ])->assertSessionHasErrors(['name']);
+
+    expect(session()->getOldInput())->not->toHaveKey('api_key')
+        ->and(session()->getOldInput('driver'))->toBe('nope');
+});
