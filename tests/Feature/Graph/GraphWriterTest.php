@@ -201,3 +201,13 @@ it('refuses to merge a node whose id belongs to another realm or label', functio
     'other realm' => 'CREATE (:Artist {id: "a-1", realm_id: 8, name: "Miles Davis"})',
     'other label' => 'CREATE (:Genre {id: "a-1", realm_id: 7, name: "Miles Davis"})',
 ]);
+
+it('refuses a new node that no edge of the write connects and stores nothing', function () {
+    expect(fn () => app(GraphWriter::class)->write(new GraphWrite(7, importProvenance(), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Artist', 'a-1', ['name' => 'Miles Davis']),
+        new NodeWrite('Genre', 'g-lonely', ['name' => 'Jazz']),
+    ], [new EdgeWrite('LIKES', 'p-1', 'a-1')])))->toThrow(GraphWriteRefused::class, 'g-lonely');
+
+    expect(graphCounts())->toBe(['nodes' => 0, 'edges' => 0]);
+});

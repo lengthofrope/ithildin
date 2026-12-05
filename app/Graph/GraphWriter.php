@@ -34,6 +34,7 @@ class GraphWriter
             $existing = $this->existingNodes($tx, $write);
             $labels = $this->labelsById($write, $existing);
             $edges = $this->validatedEdges($write, $labels);
+            $this->assertNewNodesConnected($write, $existing);
 
             $this->mergeNodes($tx, $write);
             $this->createEdges($tx, $write, $edges);
@@ -138,6 +139,22 @@ class GraphWriter
                 'to' => $edge->toId,
             ];
         }, $write->edges);
+    }
+
+    /**
+     * Refuse a node that is not in the graph yet and that no edge of the write connects, so the write never leaves an orphan.
+     *
+     * @param array<string, array{label: string, realm_id: mixed}> $existing
+     */
+    private function assertNewNodesConnected(GraphWrite $write, array $existing): void
+    {
+        $connected = array_flip(array_merge([], ...array_map(fn (EdgeWrite $edge) => [$edge->fromId, $edge->toId], $write->edges)));
+
+        foreach ($write->nodes as $node) {
+            if (! isset($existing[$node->id]) && ! isset($connected[$node->id])) {
+                throw new GraphWriteRefused("New node {$node->id} is not connected by any edge of the write.");
+            }
+        }
     }
 
     /**
