@@ -16,6 +16,8 @@ class ImportProposer
 
     private const ALIAS_SEPARATOR = ';';
 
+    private const EXTERNAL_ID_SEPARATOR = '|';
+
     /**
      * Proposed nodes of the current run, keyed by label and identity.
      *
@@ -271,21 +273,24 @@ class ImportProposer
     }
 
     /**
-     * The row's own external id: the first mapped external id column with a value, as "source:value".
+     * The row's own external id: every mapped external id column with a value as "source:value", joined in column order,
+     * so rows that only share the external id of one of their entities are not the same row.
      *
      * @param array<string, string> $data
      */
     private function rowExternalId(array $data, ImportMapping $mapping): ?string
     {
+        $keys = [];
+
         foreach ($mapping->targets() as $column => $target) {
             $value = trim((string) ($data[$column] ?? ''));
 
             if ($target['source'] !== null && $value !== '') {
-                return $target['source'].':'.$value;
+                $keys[] = $target['source'].':'.$value;
             }
         }
 
-        return null;
+        return $keys === [] ? null : implode(self::EXTERNAL_ID_SEPARATOR, $keys);
     }
 
     /**

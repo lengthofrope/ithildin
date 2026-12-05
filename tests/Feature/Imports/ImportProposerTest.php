@@ -240,3 +240,18 @@ it('does not count rows of other realms, undone rows or unapproved rows as impor
 
     expect($batch->rows()->first()->status)->toBe(ImportRowStatus::Proposed);
 })->with(['other realm', 'undone', 'proposed']);
+
+it('does not mark rows duplicate that only share the external id of another label', function () {
+    $mapping = ImportMapping::fromArray([
+        'columns' => ['artist_id' => 'Artist.external_ids.discogs', 'Artist' => 'Artist.name', 'Title' => 'Work.title', 'release_id' => 'Work.external_ids.discogs'],
+        'edges' => [['type' => 'MADE', 'from' => 'Artist', 'to' => 'Work']],
+    ]);
+    $batch = proposerBatch("artist_id,Artist,Title,release_id\n501,Nova,Night Signals,100007\n501,Nova,Daybreak Tapes,100023\n", $this->realm, $this->user);
+
+    app(ImportProposer::class)->propose($batch, $mapping);
+
+    $rows = $batch->rows()->orderBy('row_number')->get();
+
+    expect($rows->pluck('status')->all())->toBe([ImportRowStatus::Proposed, ImportRowStatus::Proposed])
+        ->and($rows->pluck('external_id')->all())->toBe(['discogs:501|discogs:100007', 'discogs:501|discogs:100023']);
+});
