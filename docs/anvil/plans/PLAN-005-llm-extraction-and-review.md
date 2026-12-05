@@ -169,7 +169,7 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
   - [x] `OntologyAdditions::add()` writes a type with description (and endpoints for a relationship) atomically, refuses names that already exist or are not uppercase snake case (relationships) or PascalCase (labels)
   - [x] Approving a proposal adds it, moves its `waiting_type` items to `proposed` and re-applies the graph schema for a new label; rejecting moves them to `dropped`
   - [x] `/admin/ontology` lists proposals with example notes for global admins only (403 for others) and offers approve with description and reject
-  - [ ] `RestoreCommandTest` "a backup restores into…" passes in the full suite again after the Phase 5 merge (it fails only in the full run since then, exit code 1 from `ithildin:restore`); find the cause in the Phase 5 changes or test isolation and fix it without weakening the test
+  - [x] `RestoreCommandTest` "a backup restores into…" passes in the full suite again after the Phase 5 merge (it fails only in the full run since then, exit code 1 from `ithildin:restore`); find the cause in the Phase 5 changes or test isolation and fix it without weakening the test
 - **Files:** `config/ontology.php`, `config/ontology-additions.json`, `app/Graph/OntologyAdditions.php`, `app/Extraction/OntologyGovernance.php`, `app/Http/Controllers/Admin/OntologyController.php`, `resources/views/admin/ontology/`, `routes/web.php`, `tests/Feature/Graph/OntologyAdditionsTest.php`, `tests/Feature/Extraction/OntologyGovernanceTest.php`, `tests/Feature/Admin/OntologyScreenTest.php`, `tests/Fixtures/ontology-additions.json`
 
 ### Phase 6: Word import
