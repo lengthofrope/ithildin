@@ -50,12 +50,14 @@ class ImportProposer
      * @param EntityMatcher $matcher matches entities to the realm's nodes
      * @param NameNormaliser $normaliser the form names are compared in
      * @param Ontology $ontology the only reader of the ontology config
+     * @param DiscogsNames $discogsNames cleans the names of labels with a Discogs id column
      * @param int $chunkSize rows read and counted as processed per step
      */
     public function __construct(
         private readonly EntityMatcher $matcher,
         private readonly NameNormaliser $normaliser,
         private readonly Ontology $ontology,
+        private readonly DiscogsNames $discogsNames,
         private readonly int $chunkSize = 100,
     ) {
     }
@@ -267,6 +269,8 @@ class ImportProposer
                 $externalIds[$target['label']][$target['source']] = $value;
             } elseif ($target['property'] === 'aliases') {
                 $properties[$target['label']]['aliases'] = array_values(array_filter(array_map('trim', explode(self::ALIAS_SEPARATOR, $value)), 'strlen'));
+            } elseif ($target['property'] === $this->ontology->namingProperty($target['label'])) {
+                $properties[$target['label']][$target['property']] = $this->discogsNames->clean($value, $target['label'], $mapping);
             } else {
                 $properties[$target['label']][$target['property']] = $value;
             }
