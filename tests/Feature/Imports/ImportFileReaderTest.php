@@ -86,3 +86,19 @@ it('keeps both columns when two headers share a name', function () {
 
     expect((new ImportFileReader())->preview($path)[0])->toBe(['Artist' => 'Nova', 'Title' => 'One', 'Artist (2)' => 'Delta']);
 });
+
+it('releases the spreadsheet after reading, so repeated reads of a file do not pile up in memory', function () {
+    $reader = new ImportFileReader();
+    $path = base_path('tests/Fixtures/imports/discogs-collection.csv');
+    iterator_to_array($reader->rows($path));
+    gc_collect_cycles();
+    $before = memory_get_usage();
+
+    for ($read = 0; $read < 20; $read++) {
+        iterator_to_array($reader->rows($path));
+    }
+
+    gc_collect_cycles();
+
+    expect(memory_get_usage() - $before)->toBeLessThan(1024 * 1024);
+});

@@ -114,7 +114,7 @@ class ImportFileReader
     }
 
     /**
-     * Load one sheet as a list of rows of raw cell values.
+     * Load one sheet as a list of rows of raw cell values, releasing the spreadsheet afterwards so repeated reads do not accumulate in memory.
      *
      * @return list<list<mixed>>
      */
@@ -126,9 +126,13 @@ class ImportFileReader
             $reader->setLoadSheetsOnly($sheet);
         }
 
-        $worksheet = $reader->load($path)->getSheet(0);
+        $spreadsheet = $reader->load($path);
 
-        return $this->values($worksheet);
+        try {
+            return $this->values($spreadsheet->getSheet(0));
+        } finally {
+            $spreadsheet->disconnectWorksheets();
+        }
     }
 
     /**
