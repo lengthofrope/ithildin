@@ -162,10 +162,10 @@ No data changes. The Home counters reuse existing queries:
 - **Depends on:** Phase 2
 - **PRD criteria:** #8, #9
 - **Specs:**
-  - [ ] People and facts: the three add forms in a grid whose panels size to their content (`align-items: start`). The people directory is a multi-column grid of cards (min 16rem).
-  - [ ] Person page: the valid-on and period filters in one `.form-grid` row with Show facts and Now inline. Each fact is a row with its text on the left and Correct and Hide on the right on desktop, wrapping below on a phone. No list bullets.
-  - [ ] An incoming fact reads "{other}, {relation} of {person}" and an outgoing fact "{Relation} {other}", without stray separators. Test: the existing PersonPageTest order assertion is updated to the new wording, and no "·" appears between the names and the relation.
-  - [ ] The correction form uses `<x-page narrow>`; its "What is wrong?" fieldset shows the legend as a heading and the two choices as inline radio cards.
+  - [x] People and facts: the three add forms in a grid whose panels size to their content (`align-items: start`). The people directory is a multi-column grid of cards (min 16rem).
+  - [x] Person page: the valid-on and period filters in one `.form-grid` row with Show facts and Now inline. Each fact is a row with its text on the left and Correct and Hide on the right on desktop, wrapping below on a phone. No list bullets.
+  - [x] An incoming fact reads "{other}, {relation} of {person}" and an outgoing fact "{Relation} {other}", without stray separators. Test: the existing PersonPageTest order assertion is updated to the new wording, and no "·" appears between the names and the relation.
+  - [x] The correction form uses `<x-page narrow>`; its "What is wrong?" fieldset shows the legend as a heading and the two choices as inline radio cards.
 - **Files:** `resources/views/graph/`, `resources/scss/_graph.scss`, `tests/Feature/Graph/PersonPageTest.php`, `tests/Feature/Graph/GraphLayoutTest.php`
 
 ### Phase 7: Notes, Data, Review, Ask and Security
@@ -241,6 +241,9 @@ None.
 | 24 | 7 | Security card class | new account-card (account__section also used by admin views of other lanes) | avoid cross-lane styling | detail | Builder | |
 | 25 | 7 | review/_metrics is shared with imports/word/show; tile markup applies there too; ExtractionMetricsTest assertSee changed to assertSeeText (outside Files list, text assertion only) |  |  | detail | Builder | |
 | 26 | 7 | Changed .notes__status styles removed in favour of .badge |  |  | detail | Builder | |
+| 27 | 6 | Incoming wording | "{other}, {relation lowercased} {person}" (e.g. "Bas, parent of Lotte") | relation names already contain "of"/"in", so adding "of" would read "parent of of" | detail | Builder | |
+| 28 | 6 | also removed the "·" separators from the fact meta line (source note/import batch) and the person page lede; used x-empty for empty states |  |  | detail | Builder | |
+| 29 | 6 | tests sharing neo4j-test with other lanes are flaky (empty lists, 404/500); reruns pass, so results above are from a clean run |  |  | detail | Builder | |
 
 ## Amendment Log
 
