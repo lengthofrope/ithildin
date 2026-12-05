@@ -292,6 +292,7 @@ sequenceDiagram
   - [ ] `FallbackPipeline` runs `search_notes`, `find_entity` on the question's words and `get_neighbors` depth 1 for the top 3 entities, fits them with `ContextBudget`, asks one chat call (JSON schema when the model has structured output, parsed leniently otherwise) and cites only ledger items.
   - [ ] `PlainSearch::search(user, realm, text)` returns entities and notes while the factory's query client is faked to fail (no chat call is made).
   - [ ] ADR-023 (own agent loop with a terminal answer tool and a fixed fallback) and its line in the ADR index.
+  - [ ] `run_cypher` reaches the model only when the realm's query provider keeps data on this machine (data location local): the agent leaves it out of the offered tools otherwise, and `RunCypher::run()` itself returns an error result without running a query when the context's query provider is external (defence in depth, since its rows are not realm-filtered); tests: a global admin in a realm whose query model is on an external provider is not offered run_cypher and a direct call is refused, with a local provider it is offered.
 - **Files:** `app/Querying/AgentTools.php`, `app/Querying/AgentLoop.php`, `app/Querying/AgentPrompt.php`, `app/Querying/AgentAnswerer.php`, `app/Querying/CitationLedger.php`, `app/Querying/Citation.php`, `app/Querying/QueryAnswer.php`, `app/Querying/FallbackReason.php`, `app/Querying/FallbackPipeline.php`, `app/Querying/PlainSearch.php`, `tests/Feature/Querying/AgentLoopTest.php`, `tests/Feature/Querying/CitationLedgerTest.php`, `tests/Feature/Querying/FallbackPipelineTest.php`, `tests/Feature/Querying/PlainSearchTest.php`, `docs/anvil/adrs/ADR-023-own-agent-loop-with-answer-tool-and-fallback.md`, `docs/anvil/adrs/README.md`
 
 ### Phase 8: Provider records, local-only realms and the factory guard
@@ -460,6 +461,8 @@ All questions below were settled at planning on 2026-12-05 by the orchestrator o
 - Seeding disabled "OpenRouter EU" and "Anthropic" records follows the briefing's three v1 providers; decided at planning: seed both, disabled, so enabling one is a key and a toggle.
 - A local query model with reliable tool calling within 6 GB VRAM is still pending (PRD dependency); until then the fallback rate in the eval is expected to be high.
 
+- Open point (wave 1 review): a payload cut at `max_tool_result_chars` keeps items past the cut citable and may leave invalid JSON; the factory no longer checks capabilities for the Query role, so Phase 13 must enforce it in settings and RagAnswerer must not send a JSON-schema format to a model without structured output.
+
 ## Decisions during execution
 
 | # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
@@ -489,6 +492,7 @@ All questions below were settled at planning on 2026-12-05 by the orchestrator o
 | 23 | 2 | run_cypher row note position | the `note: "cut at 100 rows"` key comes first in the payload | survives the character cut (tested) | detail | Builder | |
 | 24 | 2 | Extra test file | `tests/Feature/Querying/ToolResultTest.php` for payload encoding and truncation | planned directory; keeps ToolArgumentsTest about validation | detail | Builder | |
 | 25 | 2 | Code style | followed the existing project style (`! $x`, multi-line empty constructor bodies); `vendor/bin/pint` default rules disagree with the whole codebase (ReadOnlyCypher fails too), so pint was not applied | no pint.json in the project | detail | Builder | |
+| 26 | 2, 7 | Wave 1 review: run_cypher rows are not realm-filtered, so with an external query model other realms' and private notes could leave the machine | run_cypher only with a local query provider: left out of the offered tools and refused in the tool otherwise (fix spec in Phase 7) | Raw Cypher is an admin learning tool; data leaving the machine must never depend on the query an admin types; rejected: realm-filtering arbitrary Cypher rows (not reliable for paths and aggregates) | scope | Oracle | |
 
 ## Amendment Log
 
