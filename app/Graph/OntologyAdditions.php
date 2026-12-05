@@ -57,8 +57,14 @@ class OntologyAdditions
         $section = $kind === 'label' ? 'labels' : 'relationships';
 
         $entry = Cache::lock('ontology-additions', 10)->block(5, function () use ($kind, $name, $description, $from, $to, $section): array {
-            $entry = $this->entry($kind, $name, $description, $from, $to);
             $document = self::read($this->path);
+            $other = $section === 'labels' ? 'relationships' : 'labels';
+
+            if (isset($document[$other][$name])) {
+                throw new OntologyAdditionRefused("\"{$name}\" is already approved as another kind of type.");
+            }
+
+            $entry = $this->entry($kind, $name, $description, $from, $to, $document[$section][$name] ?? null);
             $document[$section][$name] = $entry;
             $this->write($document);
 
@@ -89,12 +95,13 @@ class OntologyAdditions
      *
      * @param list<string> $from
      * @param list<string> $to
+     * @param array<string, mixed>|null $approved The entry already approved under this name, if any.
      *
      * @return array<string, mixed>
      *
      * @throws OntologyAdditionRefused
      */
-    private function entry(string $kind, string $name, string $description, array $from, array $to): array
+    private function entry(string $kind, string $name, string $description, array $from, array $to, ?array $approved): array
     {
         $ontology = new Ontology();
 
@@ -106,7 +113,7 @@ class OntologyAdditions
         $approvedAt = ['approved_at' => (new DateTimeImmutable())->format(DATE_ATOM)];
 
         if ($kind === 'label') {
-            $this->assertName($name, self::LABEL_PATTERN, 'PascalCase', in_array($name, $ontology->labels(), true));
+            $this->assertName($name, self::LABEL_PATTERN, 'PascalCase', $approved === null && in_array($name, $ontology->labels(), true));
 
             return [...$base, 'naming_property' => 'name', 'properties' => ['name', 'aliases'], ...$approvedAt];
         }
@@ -115,10 +122,33 @@ class OntologyAdditions
             throw new OntologyAdditionRefused("Unknown type kind \"{$kind}\".");
         }
 
-        $this->assertName($name, self::RELATIONSHIP_PATTERN, 'UPPER_SNAKE_CASE', $this->relationshipExists($ontology, $name));
+        $this->assertName($name, self::RELATIONSHIP_PATTERN, 'UPPER_SNAKE_CASE', $approved === null && $this->relationshipExists($ontology, $name));
         $this->assertEndpoints($ontology, $from, $to);
+        $this->assertSameEndpoints($approved, $name, $from, $to);
 
         return [...$base, 'from' => array_values($from), 'to' => array_values($to), ...$approvedAt];
+    }
+
+    /**
+     * Throw when an approved relationship is re-added with other endpoints; endpoint order does not matter.
+     *
+     * @param array<string, mixed>|null $approved
+     * @param list<string> $from
+     * @param list<string> $to
+     *
+     * @throws OntologyAdditionRefused
+     */
+    private function assertSameEndpoints(?array $approved, string $name, array $from, array $to): void
+    {
+        if ($approved === null) {
+            return;
+        }
+
+        $same = fn (array $a, array $b): bool => array_diff($a, $b) === [] && array_diff($b, $a) === [];
+
+        if (! $same($approved['from'] ?? [], $from) || ! $same($approved['to'] ?? [], $to)) {
+            throw new OntologyAdditionRefused("\"{$name}\" is already approved with other endpoints.");
+        }
     }
 
     /**

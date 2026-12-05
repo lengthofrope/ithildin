@@ -83,12 +83,40 @@ it('refuses a type that already exists', function (string $kind, string $name) {
     'synonym' => ['relationship', 'LOVES'],
 ]);
 
-it('refuses a type added twice', function () {
+it('overwrites an identical approved type instead of refusing it', function () {
     $path = emptyAdditionsFile();
     $additions = new OntologyAdditions($path);
     $additions->add('label', 'Vehicle', 'A vehicle');
+    $additions->add('label', 'Vehicle', 'A vehicle');
 
-    expect(fn () => $additions->add('label', 'Vehicle', 'A vehicle'))->toThrow(OntologyAdditionRefused::class);
+    expect(array_keys(json_decode(file_get_contents($path), true)['labels']))->toBe(['Vehicle']);
+});
+
+it('treats relationship endpoints as sets when re-adding', function () {
+    $path = emptyAdditionsFile();
+    $additions = new OntologyAdditions($path);
+    $additions->add('relationship', 'COLLECTS', 'Collects', ['Person', 'Organization'], ['Work']);
+    $additions->add('relationship', 'COLLECTS', 'Collects', ['Organization', 'Person'], ['Work']);
+
+    expect(array_keys(json_decode(file_get_contents($path), true)['relationships']))->toBe(['COLLECTS']);
+});
+
+it('refuses a re-added approved type with other endpoints or of the other kind', function (callable $second) {
+    $path = emptyAdditionsFile();
+    $additions = new OntologyAdditions($path);
+    $additions->add('relationship', 'COLLECTS', 'Collects', ['Person'], ['Work']);
+
+    expect(fn () => $second($additions))->toThrow(OntologyAdditionRefused::class);
+})->with([
+    'other endpoints' => [fn (OntologyAdditions $a) => $a->add('relationship', 'COLLECTS', 'Collects', ['Person'], ['Organization'])],
+    'other kind' => [fn (OntologyAdditions $a) => $a->add('label', 'COLLECTS', 'Collects')],
+]);
+
+it('refuses an approved label re-added as a relationship', function () {
+    $additions = new OntologyAdditions(emptyAdditionsFile());
+    $additions->add('label', 'VEHICLE', 'A vehicle');
+
+    expect(fn () => $additions->add('relationship', 'VEHICLE', 'x', ['Person'], ['Work']))->toThrow(OntologyAdditionRefused::class);
 });
 
 it('refuses names in the wrong case', function (string $kind, string $name) {
