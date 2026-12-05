@@ -45,7 +45,7 @@ class GraphAmendments
             'edge_id' => $edgeId,
             'payload' => ['valid_to' => $validTo->format(DateTimeInterface::RFC3339_EXTENDED)],
             'source_note_id' => $sourceNoteId,
-        ], $edgeId);
+        ], "graph-amendment:{$edgeId}");
     }
 
     /**
@@ -62,7 +62,7 @@ class GraphAmendments
      */
     public function alias(User $actor, Realm $realm, string $nodeId, array $names, array $writes = []): GraphAmendment
     {
-        return $this->record($realm, $actor, GraphAmendmentKind::Alias, ['node_ids' => [$nodeId], 'payload' => ['names' => array_values($names)]], "node:{$nodeId}", $writes);
+        return $this->record($realm, $actor, GraphAmendmentKind::Alias, ['node_ids' => [$nodeId], 'payload' => ['names' => array_values($names)]], self::nodeLock($nodeId), $writes);
     }
 
     /**
@@ -97,16 +97,24 @@ class GraphAmendments
     }
 
     /**
+     * The name of the advisory lock that every amendment of the node takes, so amendments and merges of one node run one after the other.
+     */
+    public static function nodeLock(string $nodeId): string
+    {
+        return "graph-amendment:node:{$nodeId}";
+    }
+
+    /**
      * Record an amendment and apply its graph change in one database transaction; amendments of the same edge or node wait for each other.
      *
      * @param array<string, mixed> $attributes the columns of the amendment besides realm, kind and actor
-     * @param string $lock what the amendment touches, so concurrent amendments of it run one after the other
+     * @param string $lock the advisory lock of what the amendment touches, so concurrent amendments of it run one after the other
      * @param list<GraphWrite> $writes facts written before the amendment's change in the same graph transaction
      */
     private function record(Realm $realm, User $actor, GraphAmendmentKind $kind, array $attributes, string $lock, array $writes = []): GraphAmendment
     {
         return DB::transaction(function () use ($realm, $actor, $kind, $attributes, $lock, $writes): GraphAmendment {
-            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ["graph-amendment:{$lock}"]);
+            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', [$lock]);
 
             $amendment = GraphAmendment::create([...$attributes, 'realm_id' => $realm->id, 'kind' => $kind, 'actor_id' => $actor->id]);
 
