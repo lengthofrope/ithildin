@@ -1,6 +1,10 @@
 <?php
 
+use App\Graph\EdgeWrite;
+use App\Graph\GraphWrite;
+use App\Graph\GraphWriter;
 use App\Graph\GraphWriteRefused;
+use App\Graph\NodeWrite;
 use App\Graph\Provenance;
 use App\Notes\NoteVisibility;
 use Carbon\CarbonImmutable;
@@ -91,4 +95,85 @@ it('adds the enrichment references to the edge properties', function () {
         'enriched_node_id' => 'w-1',
         'origin' => 'enrichment',
     ])->not->toHaveKey('source_note_id');
+});
+
+/**
+ * Write work w-1 into realm 7 from import row 11 of batch 3, so enrichment has an entity to enrich.
+ */
+function seedEnrichedWork(array $properties = ['title' => 'Dummy', 'external_ids' => ['discogs:249504']]): void
+{
+    app(GraphWriter::class)->write(new GraphWrite(
+        realmId: 7,
+        provenance: new Provenance(authorId: 5, visibility: NoteVisibility::Shared, importRowId: 11, importBatchId: 3),
+        nodes: [new NodeWrite('Person', 'p-1', ['name' => 'Bas']), new NodeWrite('Work', 'w-1', $properties)],
+        edges: [new EdgeWrite('OWNS', 'p-1', 'w-1')],
+    ));
+}
+
+/**
+ * The enrichment write of enrichment 21: Genre g-1 (create-only) with HAS_GENRE from w-1, plus any extra nodes.
+ *
+ * @param list<NodeWrite> $nodes
+ * @param list<EdgeWrite> $edges
+ */
+function enrichmentWrite(array $nodes = [], array $edges = [], array $skipWhenMissing = []): GraphWrite
+{
+    return new GraphWrite(
+        realmId: 7,
+        provenance: enrichmentProvenance(),
+        nodes: [new NodeWrite('Genre', 'g-1', ['name' => 'Trip Hop'], createOnly: true), ...$nodes],
+        edges: [new EdgeWrite('HAS_GENRE', 'w-1', 'g-1'), ...$edges],
+        skipWhenMissing: $skipWhenMissing,
+    );
+}
+
+it('writes an enrichment edge with its provenance and an ADR-018 id', function () {
+    seedEnrichedWork();
+
+    app(GraphWriter::class)->write(enrichmentWrite());
+    app(GraphWriter::class)->write(enrichmentWrite());
+
+    $edges = $this->graph()->run('MATCH (:Work {id: "w-1"})-[r:HAS_GENRE]->(:Genre {id: "g-1"}) RETURN properties(r) AS r');
+    $edge = $edges->first()->get('r')->toArray();
+
+    expect($edges)->toHaveCount(1)
+        ->and($edge)->toMatchArray([
+            'origin' => 'enrichment',
+            'enrichment_id' => 21,
+            'enrichment_source' => 'discogs',
+            'external_id' => '249504',
+            'enriched_node_id' => 'w-1',
+            'realm_id' => 7,
+            'id' => EdgeWrite::idOf(7, 'enrichment', '21', 'HAS_GENRE', 'w-1', 'g-1'),
+        ])
+        ->and($edge)->toHaveKey('valid_from')
+        ->and($edge)->not->toHaveKey('source_note_id');
+});
+
+it('marks the nodes an enrichment creates and leaves existing nodes untouched', function () {
+    seedEnrichedWork();
+    app(GraphWriter::class)->write(new GraphWrite(
+        realmId: 7,
+        provenance: new Provenance(authorId: 5, visibility: NoteVisibility::Shared, importRowId: 12, importBatchId: 3),
+        nodes: [new NodeWrite('Artist', 'a-1', ['name' => 'Massive Attack', 'aliases' => ['MA']])],
+        edges: [new EdgeWrite('LIKES', 'p-1', 'a-1')],
+    ));
+
+    app(GraphWriter::class)->write(enrichmentWrite(
+        nodes: [new NodeWrite('Artist', 'a-1', ['name' => 'Massive Attack (2)'], createOnly: true)],
+        edges: [new EdgeWrite('MADE', 'a-1', 'w-1')],
+    ));
+
+    $nodes = $this->graph()->run('MATCH (n) WHERE n.id IN ["g-1", "a-1", "w-1"] RETURN n.id AS id, properties(n) AS p');
+    $properties = [];
+
+    foreach ($nodes as $row) {
+        $properties[$row->get('id')] = $row->get('p')->toArray();
+    }
+
+    expect($properties['g-1']['created_by_enrichment'])->toBe(21)
+        ->and($properties['a-1'])->not->toHaveKey('created_by_enrichment')
+        ->and($properties['a-1']['name'])->toBe('Massive Attack')
+        ->and($properties['w-1'])->not->toHaveKey('created_by_enrichment')
+        ->and($properties['w-1']['created_by_batch'])->toBe(3);
 });

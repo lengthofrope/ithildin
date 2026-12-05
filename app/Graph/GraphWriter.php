@@ -409,7 +409,7 @@ class GraphWriter
             throw new GraphWriteRefused("Node {$merge->removedId} shares an open edge with node {$merge->survivorId}; close or reject it before merging.");
         }
 
-        $fill = array_diff_key($nodes[$merge->removedId]['properties'], $nodes[$merge->survivorId]['properties'], array_flip(['id', 'realm_id', 'created_by_batch']));
+        $fill = array_diff_key($nodes[$merge->removedId]['properties'], $nodes[$merge->survivorId]['properties'], array_flip(['id', 'realm_id', 'created_by_batch', 'created_by_enrichment']));
 
         if ($fill !== []) {
             $tx->run('MATCH (a {id: $survivor, realm_id: $realmId}) SET a += $fill', [...$parameters, 'fill' => array_map(fn (mixed $value) => $value instanceof CypherList ? $value->toArray() : $value, $fill)]);
@@ -595,7 +595,7 @@ class GraphWriter
     }
 
     /**
-     * Merge the write's nodes on id, one statement per label and mode, filling nodes last; nodes an import creates remember its batch for undo,
+     * Merge the write's nodes on id, one statement per label and mode, filling nodes last; nodes an import or enrichment creates remember its batch or enrichment for undo and depth,
      * create-only nodes never change an existing node and filling nodes only add the properties an existing node lacks.
      */
     private function mergeNodes(TransactionInterface $tx, GraphWrite $write): void
@@ -616,11 +616,11 @@ class GraphWriter
             foreach ($groups[$mode] ?? [] as $label => $nodes) {
                 $tx->run(
                     sprintf(
-                        'UNWIND $nodes AS node MERGE (n:%s {id: node.id}) ON CREATE SET n.realm_id = $realmId, n.created_by_batch = $batchId%s',
+                        'UNWIND $nodes AS node MERGE (n:%s {id: node.id}) ON CREATE SET n.realm_id = $realmId, n.created_by_batch = $batchId, n.created_by_enrichment = $enrichmentId%s',
                         $this->identifier($label),
                         $set,
                     ),
-                    ['nodes' => $nodes, 'realmId' => $write->realmId, 'batchId' => $write->provenance->importBatchId],
+                    ['nodes' => $nodes, 'realmId' => $write->realmId, 'batchId' => $write->provenance->importBatchId, 'enrichmentId' => $write->provenance->enrichmentId],
                 );
             }
         }
