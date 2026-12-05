@@ -17,10 +17,14 @@ class EvalReport
     public function __construct(private readonly ExtractionMetrics $metrics) {}
 
     /**
-     * The duplicates among the reviewed extractions of the run's realm that existed when the run finished, as the first global admin sees them; null when there is no global admin or no reviewed extraction yet.
+     * The duplicates among the reviewed extractions of the run's realm that existed when the run finished, as the first global admin sees them; null when the run has not finished, there is no global admin or no reviewed extraction yet.
      */
     public function duplicates(EvalRun $run): ?int
     {
+        if ($run->finished_at === null) {
+            return null;
+        }
+
         $admin = User::where('is_global_admin', true)->orderBy('id')->first();
 
         if ($admin === null) {

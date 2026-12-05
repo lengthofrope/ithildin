@@ -196,4 +196,15 @@ describe('the duplicate count in the eval report', function () {
 
         expect(Artisan::output())->toContain('extraction duplicates -');
     });
+
+    it('shows a dash for a run that has not finished, instead of counting extractions made after it started', function () {
+        reviewedWithDuplicates(2, Carbon::parse('2026-12-01 10:00'));
+        $run = duplicatesRun(Carbon::parse('2026-12-02 10:00'));
+        $run->update(['finished_at' => null]);
+        reviewedWithDuplicates(5, Carbon::parse('2026-12-03 10:00'));
+
+        Artisan::call('ithildin:eval-report', ['run' => $run->id]);
+
+        expect(Artisan::output())->toContain('extraction duplicates -');
+    });
 });
