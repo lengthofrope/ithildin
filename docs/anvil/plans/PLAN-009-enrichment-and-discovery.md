@@ -221,12 +221,12 @@ sequenceDiagram
 - **Depends on:** none
 - **PRD criteria:** #3, #5
 - **Specs:**
-  - [ ] `Provenance` accepts `enrichmentId` with `enrichmentSource`, `externalId` and `enrichedNodeId` as the one source reference; `sourceKind()` is `enrichment`; origin `enrichment` without an enrichment source and an enrichment source with origin `user` are refused with `GraphWriteRefused`.
-  - [ ] An enrichment edge carries `origin` enrichment, `enrichment_id`, `enrichment_source`, `external_id`, `enriched_node_id`, `realm_id` and `valid_from`, and its id follows ADR-018 with source kind `enrichment` (writing it twice leaves one edge).
-  - [ ] Nodes created by an enrichment write get `created_by_enrichment`; an existing node written create-only keeps its properties and gets no marker.
-  - [ ] An enrichment write with a `Person` node or an edge to an existing `Person` is refused.
-  - [ ] A `GraphWrite` with `skipWhenMissing` ids is skipped without error when one id is not in the realm's graph and written normally otherwise; in `writeAll` the other writes still apply.
-  - [ ] After commit `writeAll()` dispatches one `EntitiesWritten` per realm with the author and the touched node ids of its origin-user `GraphWrite`s; none for enrichment writes, for a rolled-back write, or with `replay: true`; `GraphRebuilder` passes `replay: true` (test with `Event::fake`).
+  - [x] `Provenance` accepts `enrichmentId` with `enrichmentSource`, `externalId` and `enrichedNodeId` as the one source reference; `sourceKind()` is `enrichment`; origin `enrichment` without an enrichment source and an enrichment source with origin `user` are refused with `GraphWriteRefused`.
+  - [x] An enrichment edge carries `origin` enrichment, `enrichment_id`, `enrichment_source`, `external_id`, `enriched_node_id`, `realm_id` and `valid_from`, and its id follows ADR-018 with source kind `enrichment` (writing it twice leaves one edge).
+  - [x] Nodes created by an enrichment write get `created_by_enrichment`; an existing node written create-only keeps its properties and gets no marker.
+  - [x] An enrichment write with a `Person` node or an edge to an existing `Person` is refused.
+  - [x] A `GraphWrite` with `skipWhenMissing` ids is skipped without error when one id is not in the realm's graph and written normally otherwise; in `writeAll` the other writes still apply.
+  - [x] After commit `writeAll()` dispatches one `EntitiesWritten` per realm with the author and the touched node ids of its origin-user `GraphWrite`s; none for enrichment writes, for a rolled-back write, or with `replay: true`; `GraphRebuilder` passes `replay: true` (test with `Event::fake`).
 - **Files:** `app/Graph/Provenance.php`, `app/Graph/GraphWrite.php`, `app/Graph/GraphWriter.php`, `app/Graph/EntitiesWritten.php`, `app/Graph/GraphRebuilder.php`, `tests/Feature/Graph/EnrichmentProvenanceTest.php`, `tests/Feature/Graph/EntitiesWrittenTest.php`
 
 ### Phase 3: Visibility of enrichment edges
@@ -527,6 +527,15 @@ Still open:
 |---|-------|----------|----------|---------------------------|-------|----|-----|
 | 1 | Planning | Open questions at planning | Defaults in Open Questions accepted on the user's behalf (back-to-back run): RELEASED type and Organization.external_ids (ADR-025), ids only, enrichment edge visibility follows the entity (ADR-026), no GDS (ADR-027), stored enrichments replayed on rebuild (ADR-028), off by default | User asked to plan and build PRD-008 back-to-back without questions | planning | Orchestrator | ADR-025..028 |
 | 2 | 1 | OntologyTest relationship count 19 -> 20 | updated the existing assertion | RELEASED adds one type | detail | Builder | |
+| 3 | 2 | Type of enrichmentId | int (the enrichments row id), parameters appended after realmLinkId as named, nullable constructor args | matches importRowId; all callers use named args, so nothing else changes | detail | Builder | |
+| 4 | 2 | Incomplete enrichment reference | enrichmentId without source, external id or enriched node is refused, and those three details without an enrichmentId are refused too | keeps provenance unambiguous; a blank string counts as missing | detail | Builder | |
+| 5 | 2 | Provenance::isEnrichment() | new public helper next to isNoteSourced() | GraphWriter and later phases (filter, removal) need the check | detail | Builder | |
+| 6 | 2 | Visibility on enrichment provenance | stays a required constructor argument; tests pass Shared | the plan gives enrichment no visibility of its own (ADR-026, Phase 3 filters on origin); Phase 9 should pass Shared and Phase 3 must ignore the stored visibility for origin enrichment edges | detail | Builder | |
+| 7 | 2 | created_by_enrichment on merges | added to the properties a NodeMergeChange never copies onto the survivor (next to created_by_batch) | otherwise merging an enrichment-created duplicate into a user node would mark the survivor as enrichment-created, blocking its enrichment and exposing it to removal sweeps | detail | Builder | |
+| 8 | 2 | skipWhenMissing check | resolved through NodeRedirects, must exist in the write's realm and not be a Note; checked before any validation, so a skipped write is never refused | an enrichment whose entity was merged is written under the survivor, and a missing or other-realm entity is dropped quietly | detail | Builder | |
+| 9 | 2 | EntitiesWritten grouping | one event per (realm, author) pair, node ids in first-touched order, survivor ids after redirects, skipped writes left out | spec says per realm with the author; a single writeAll with two authors in one realm would otherwise lose one author. In practice every caller writes for one author | detail | Builder | |
+| 10 | 2 | EntitiesWritten for note-sourced writes | node ids are the touched entity nodes only; the Note node itself is not included | the listener only cares about Work/Artist entities | detail | Builder | |
+| 11 | 2 | writeAll replay flag | new named parameter `replay: false`; only GraphRebuilder passes true. GraphAmendments' own replay flags on changes are unrelated and untouched | minimal surface | detail | Builder | |
 
 ## Amendment Log
 
