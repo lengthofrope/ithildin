@@ -21,6 +21,14 @@ class EmbedEntitiesCommand extends Command
      */
     public function handle(): int
     {
+        $realm = $this->argument('realm');
+
+        if ($realm !== null && ! ctype_digit((string) $realm)) {
+            $this->error('The realm must be a numeric id.');
+
+            return self::FAILURE;
+        }
+
         $realms = Realm::query()->orderBy('id')
             ->when($this->argument('realm') !== null, fn ($query) => $query->whereKey($this->argument('realm')))
             ->get();
