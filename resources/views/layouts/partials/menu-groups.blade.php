@@ -10,8 +10,8 @@ $groups = [
     @foreach ($groups as $name => $heading)
         @php($items = array_values(array_filter($navigation[$name], fn (array $item) => ! $item['tab'])))
         @continue ($items === [])
-        <section class="menu__group" aria-labelledby="menu-{{ $name }}">
-            <h2 class="menu__heading" id="menu-{{ $name }}">{{ $heading }}</h2>
+        <section class="menu__group" aria-label="{{ $heading }}">
+            <h2 class="menu__heading">{{ $heading }}</h2>
             <ul class="menu__list">
                 @foreach ($items as $item)
                     <li>
