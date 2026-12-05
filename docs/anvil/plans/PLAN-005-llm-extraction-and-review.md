@@ -142,6 +142,7 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
   - [x] A new node whose normalised name equals an existing node of the same label in the realm is flagged `duplicate_of_existing` at approval; the extraction becomes `reviewed` when nothing is open
   - [x] `GraphRebuilder` replays extraction facts with their per-edge confidence and `valid_from`, giving the same graph after `ithildin:rebuild-graph`
   - [x] `ReviewQueue::count()` counts open extractions the user may review in the active realm
+  - [ ] Reproducing tests (each failing before its fix) pin the Phase 3+5 review fixes in the review path: calendar-checked `valid_from` in edits, edges re-checked after an endpoint label edit, waiting edges checked against edited labels, the additions write order inside the transaction, and the note re-read after embedding before queueing extraction
 - **Files:** `app/Extraction/ExtractionReview.php`, `app/Extraction/ExtractionPolicy.php`, `app/Extraction/ReviewQueue.php`, `app/Extraction/ReviewDecisionRefused.php`, `app/Graph/GraphRebuilder.php`, `app/Providers/AppServiceProvider.php`, `tests/Feature/Extraction/ExtractionReviewTest.php`, `tests/Feature/Extraction/ReviewQueueTest.php`, `tests/Feature/Graph/GraphRebuilderExtractionTest.php`
 
 ### Phase 4: Review screens
@@ -166,10 +167,12 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
 - **PRD criteria:** #11
 - **Specs:**
   - [x] `config/ontology.php` merges `config/ontology-additions.json`; a test with an addition in a fixture file shows `Ontology` accepts the added label and relationship type
-  - [x] `OntologyAdditions::add()` writes a type with description (and endpoints for a relationship) atomically, refuses names that already exist or are not uppercase snake case (relationships) or PascalCase (labels)
+  - [x] `OntologyAdditions::add()` writes a type with description (and endpoints for a relationship) atomically, refuses names that already exist with a different definition (re-adding an identical approved type is idempotent) or are not uppercase snake case (relationships) or PascalCase (labels)
   - [x] Approving a proposal adds it, moves its `waiting_type` items to `proposed` and re-applies the graph schema for a new label; rejecting moves them to `dropped`
   - [x] `/admin/ontology` lists proposals with example notes for global admins only (403 for others) and offers approve with description and reject
   - [x] `RestoreCommandTest` "a backup restores into…" passes in the full suite again after the Phase 5 merge (it fails only in the full run since then, exit code 1 from `ithildin:restore`); find the cause in the Phase 5 changes or test isolation and fix it without weakening the test
+  - [ ] `OntologyAdditions::add()` is idempotent for an identical approved type (same kind, relationship endpoints compared as sets): it overwrites the entry instead of refusing; same name with other endpoints, the other kind or a base-ontology name is still refused; a failed approval transaction after `add()` can be retried to completion with one file entry (decision of Oracle 9)
+  - [ ] Reproducing tests (each failing before its fix) pin the governance review fixes: ontology validation on every approval path, extractions closed when dropped items leave nothing open, `queue:restart` after approval, and the additions lock
 - **Files:** `config/ontology.php`, `config/ontology-additions.json`, `app/Graph/OntologyAdditions.php`, `app/Extraction/OntologyGovernance.php`, `app/Http/Controllers/Admin/OntologyController.php`, `resources/views/admin/ontology/`, `routes/web.php`, `tests/Feature/Graph/OntologyAdditionsTest.php`, `tests/Feature/Extraction/OntologyGovernanceTest.php`, `tests/Feature/Admin/OntologyScreenTest.php`, `tests/Fixtures/ontology-additions.json`
 
 ### Phase 6: Word import
@@ -335,6 +338,7 @@ The review path is the gate that keeps LLM output out of the graph, and the poli
 | 83 | 8 | Constructor of `EvalFixtureLoader` gains `ModelClientFactory`, `Extractor`, `ExtractionReview` | container-resolved, no other `new` callers | needed for the new method | detail | Builder | |
 | 84 | 8 | Commit trailer | the attribution reminder asked for a Co-Authored-By trailer; commits carry none | the global CLAUDE.md forbids AI attribution | detail | Builder | |
 | 85 | 8 | Test environment | with another lane's tests running, the shared `neo4j-test` gives random failures (decision 68); all 122 `Eval` tests passed in a quiet run |  | detail | Builder | |
+| 86 | 3, 5 | Review fixes without tests; a failed type approval blocks re-approval | Fix specs: reproducing tests in Phase 3 and Phase 5; idempotent `OntologyAdditions::add()` for identical types | Retries must converge; rejected compensating remove() and writing after commit | detail | Oracle | |
 
 ## Amendment Log
 
