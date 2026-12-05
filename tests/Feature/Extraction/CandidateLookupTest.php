@@ -51,7 +51,7 @@ it('returns the visible nodes of the realm whose names appear in the note, with 
 
     $candidates = app(CandidateLookup::class)->lookup($note);
 
-    expect(collect($candidates)->keyBy('id')->all())->toEqualCanonicalizing([
+    expect(collect($candidates)->map(fn (array $candidate) => array_intersect_key($candidate, array_flip(['id', 'label', 'name'])))->keyBy('id')->all())->toEqualCanonicalizing([
         'person-anna' => ['id' => 'person-anna', 'label' => 'Person', 'name' => 'Anna'],
         'artist-bjork' => ['id' => 'artist-bjork', 'label' => 'Artist', 'name' => 'Björk'],
         'work-dune' => ['id' => 'work-dune', 'label' => 'Work', 'name' => 'Dune'],

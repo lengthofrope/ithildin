@@ -24,7 +24,7 @@
             <ul class="graph__people">
                 @foreach ($people as $person)
                     <li class="graph__person">
-                        <h2 class="graph__name">{{ $person['name'] }}@if ($person['birth_year']) <span class="graph__meta">({{ $person['birth_year'] }})</span>@endif</h2>
+                        <h2 class="graph__name"><a class="graph__link" href="{{ route('graph.people.show', $person['id']) }}">{{ $person['name'] }}</a>@if ($person['birth_year']) <span class="graph__meta">({{ $person['birth_year'] }})</span>@endif @if (isset($memberNames[$person['id']]))<span class="graph__meta graph__member">{{ __('Member: :name', ['name' => $memberNames[$person['id']]]) }}</span>@endif</h2>
                         @if ($person['aliases'] !== [])
                             <p class="graph__meta">{{ __('Also known as :aliases', ['aliases' => implode(', ', $person['aliases'])]) }}</p>
                         @endif

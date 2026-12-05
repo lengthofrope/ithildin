@@ -1,6 +1,8 @@
 @php
-    $edgeRows = array_pad($values['edges'], count($values['edges']) + 2, ['type' => '', 'from' => '', 'to' => '']);
-    $constantRows = array_pad($values['constants'], count($values['constants']) + 1, ['type' => '', 'label' => '', 'direction' => 'out', 'fixed_label' => '', 'fixed_name' => '']);
+    $blankEdge = ['type' => '', 'from' => '', 'to' => ''];
+    $blankConstant = ['type' => '', 'label' => '', 'direction' => 'out', 'fixed_label' => '', 'fixed_name' => '', 'fixed_id' => ''];
+    $edgeRows = $values['edges'] === [] ? [$blankEdge] : $values['edges'];
+    $constantRows = $values['constants'] === [] ? [$blankConstant] : $values['constants'];
 @endphp
 <section class="graph__form-card" aria-labelledby="import-preset-title">
     <h2 class="capture__title" id="import-preset-title">{{ __('Preset') }}</h2>
@@ -20,77 +22,52 @@
 
 <section class="graph__form-card" aria-labelledby="import-mapping-title">
     <h2 class="capture__title" id="import-mapping-title">{{ __('Mapping') }}</h2>
-    <form class="graph__form" method="POST" action="{{ route('imports.presets.store', $batch) }}">
+    <form class="graph__form" method="POST" action="{{ route('imports.presets.store', $batch) }}" data-mapping-rows data-endpoints="{{ json_encode($endpoints) }}">
         @csrf
         <fieldset class="imports__fieldset">
             <legend class="capture__label">{{ __('Columns') }}</legend>
             @foreach ($headers as $position => $header)
-                <div class="imports__row">
+                @php($isExternal = str_ends_with($values['columns'][$header] ?? '', '.external_ids'))
+                <div class="imports__row" data-column-row>
                     <label class="capture__label" for="column-{{ $position }}">{{ $header }}</label>
-                    <select class="capture__text" id="column-{{ $position }}" name="columns[{{ $position }}]">
+                    <select class="capture__text" id="column-{{ $position }}" name="columns[{{ $position }}]" data-target>
                         <option value="">{{ __('Skip') }}</option>
                         @foreach ($targets as $target)
                             <option value="{{ $target }}" @selected(($values['columns'][$header] ?? '') === $target)>{{ $target }}</option>
                         @endforeach
                     </select>
-                    <label class="capture__label" for="source-{{ $position }}">{{ __('External id source') }}</label>
-                    <input class="capture__text" id="source-{{ $position }}" name="sources[{{ $position }}]" type="text" value="{{ $values['sources'][$header] ?? '' }}">
+                    <div data-source-field {{ $isExternal ? '' : 'hidden' }}>
+                        <label class="capture__label" for="source-{{ $position }}">{{ __('External id source') }}</label>
+                        <input class="capture__text" id="source-{{ $position }}" name="sources[{{ $position }}]" type="text" value="{{ $values['sources'][$header] ?? '' }}" @error('sources.'.$position) aria-invalid="true" @enderror>
+                        @error('sources.'.$position)<p class="capture__error" role="alert">{{ $message }}</p>@enderror
+                    </div>
                 </div>
             @endforeach
         </fieldset>
 
         <fieldset class="imports__fieldset">
             <legend class="capture__label">{{ __('Edges between columns') }}</legend>
-            @foreach ($edgeRows as $index => $edge)
-                <div class="imports__row">
-                    <label class="capture__label" for="edge-{{ $index }}-from">{{ __('From') }}</label>
-                    <select class="capture__text" id="edge-{{ $index }}-from" name="edges[{{ $index }}][from]">
-                        <option value=""></option>
-                        @foreach ($labels as $label)<option value="{{ $label }}" @selected($edge['from'] === $label)>{{ $label }}</option>@endforeach
-                    </select>
-                    <label class="capture__label" for="edge-{{ $index }}-type">{{ __('Relation') }}</label>
-                    <select class="capture__text" id="edge-{{ $index }}-type" name="edges[{{ $index }}][type]">
-                        <option value=""></option>
-                        @foreach ($relationshipTypes as $type)<option value="{{ $type }}" @selected($edge['type'] === $type)>{{ $type }}</option>@endforeach
-                    </select>
-                    <label class="capture__label" for="edge-{{ $index }}-to">{{ __('To') }}</label>
-                    <select class="capture__text" id="edge-{{ $index }}-to" name="edges[{{ $index }}][to]">
-                        <option value=""></option>
-                        @foreach ($labels as $label)<option value="{{ $label }}" @selected($edge['to'] === $label)>{{ $label }}</option>@endforeach
-                    </select>
-                </div>
-            @endforeach
+            <div data-rows="edges">
+                @foreach ($edgeRows as $index => $edge)
+                    @include('imports._edge-row', ['index' => $index, 'edge' => $edge])
+                @endforeach
+            </div>
+            <template data-row-template="edges">@include('imports._edge-row', ['index' => '__INDEX__', 'edge' => $blankEdge])</template>
+            <button class="button" type="button" data-add-row="edges">{{ __('Add a relation') }}</button>
         </fieldset>
 
         <fieldset class="imports__fieldset">
             <legend class="capture__label">{{ __('Edges to a fixed node') }}</legend>
-            @foreach ($constantRows as $index => $constant)
-                <div class="imports__row">
-                    <label class="capture__label" for="constant-{{ $index }}-label">{{ __('Mapped kind') }}</label>
-                    <select class="capture__text" id="constant-{{ $index }}-label" name="constants[{{ $index }}][label]">
-                        <option value=""></option>
-                        @foreach ($labels as $label)<option value="{{ $label }}" @selected($constant['label'] === $label)>{{ $label }}</option>@endforeach
-                    </select>
-                    <label class="capture__label" for="constant-{{ $index }}-direction">{{ __('Direction') }}</label>
-                    <select class="capture__text" id="constant-{{ $index }}-direction" name="constants[{{ $index }}][direction]">
-                        <option value="out" @selected($constant['direction'] === 'out')>{{ __('Mapped to fixed') }}</option>
-                        <option value="in" @selected($constant['direction'] === 'in')>{{ __('Fixed to mapped') }}</option>
-                    </select>
-                    <label class="capture__label" for="constant-{{ $index }}-type">{{ __('Relation') }}</label>
-                    <select class="capture__text" id="constant-{{ $index }}-type" name="constants[{{ $index }}][type]">
-                        <option value=""></option>
-                        @foreach ($relationshipTypes as $type)<option value="{{ $type }}" @selected($constant['type'] === $type)>{{ $type }}</option>@endforeach
-                    </select>
-                    <label class="capture__label" for="constant-{{ $index }}-fixed-label">{{ __('Fixed kind') }}</label>
-                    <select class="capture__text" id="constant-{{ $index }}-fixed-label" name="constants[{{ $index }}][fixed_label]">
-                        <option value=""></option>
-                        @foreach ($labels as $label)<option value="{{ $label }}" @selected($constant['fixed_label'] === $label)>{{ $label }}</option>@endforeach
-                    </select>
-                    <label class="capture__label" for="constant-{{ $index }}-fixed-name">{{ __('Fixed name') }}</label>
-                    <input class="capture__text" id="constant-{{ $index }}-fixed-name" name="constants[{{ $index }}][fixed_name]" type="text" value="{{ $constant['fixed_name'] }}">
-                </div>
-            @endforeach
+            <div data-rows="constants">
+                @foreach ($constantRows as $index => $constant)
+                    @include('imports._constant-row', ['index' => $index, 'constant' => $constant])
+                @endforeach
+            </div>
+            <template data-row-template="constants">@include('imports._constant-row', ['index' => '__INDEX__', 'constant' => $blankConstant])</template>
+            <button class="button" type="button" data-add-row="constants">{{ __('Add a fixed node') }}</button>
         </fieldset>
+
+        @include('imports._owner')
 
         <fieldset class="imports__fieldset">
             <legend class="capture__label">{{ __('Check new entities by hand') }}</legend>

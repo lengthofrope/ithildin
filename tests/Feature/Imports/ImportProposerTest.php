@@ -126,6 +126,7 @@ it('gives the same file in two empty realms identical proposals apart from the r
 
 it('uses the id of the matched node', function () {
     $this->graph()->run("CREATE (:Artist {id: 'artist-nova', realm_id: \$realmId, name: 'NOVA'})", ['realmId' => $this->realm->id]);
+    $this->mentionBareNodes();
     $batch = proposerBatch("Artist,Title,Year,release_id\nNova,Night Signals,1977,100007\n", $this->realm, $this->user);
 
     app(ImportProposer::class)->propose($batch, proposerMapping());
@@ -138,6 +139,7 @@ it('uses the id of the matched node', function () {
 
 it('keeps the derived id and lists the candidates of a conflict', function () {
     $this->graph()->run("CREATE (:Artist {id: 'nova-1', realm_id: \$realmId, name: 'Nova'}), (:Artist {id: 'nova-2', realm_id: \$realmId, name: 'Nova'})", ['realmId' => $this->realm->id]);
+    $this->mentionBareNodes();
     $batch = proposerBatch("Artist,Title,Year,release_id\nNova,Night Signals,1977,100007\n", $this->realm, $this->user);
 
     app(ImportProposer::class)->propose($batch, proposerMapping());

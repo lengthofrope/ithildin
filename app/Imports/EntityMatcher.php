@@ -4,10 +4,14 @@ namespace App\Imports;
 
 use App\Graph\Neo4jConnection;
 use App\Graph\Ontology;
+use App\Models\Realm;
+use App\Models\User;
+use App\Permissions\PermissionFilter;
+use App\Permissions\Validity;
 use Laudis\Neo4j\Types\CypherList;
 
 /**
- * Matches an imported entity to the existing nodes of its label in the realm: by external id first, then by normalised name or alias.
+ * Matches an imported entity to the existing nodes of its label in the realm that the user may see now: by external id first, then by normalised name or alias.
  */
 class EntityMatcher
 {
@@ -20,11 +24,13 @@ class EntityMatcher
      * @param Neo4jConnection $connection the app's Neo4j client binding
      * @param Ontology $ontology the only reader of the ontology config
      * @param NameNormaliser $normaliser the form names are compared in
+     * @param PermissionFilter $permissions the one permission rule for graph reads
      */
     public function __construct(
         private readonly Neo4jConnection $connection,
         private readonly Ontology $ontology,
         private readonly NameNormaliser $normaliser,
+        private readonly PermissionFilter $permissions,
     ) {
     }
 
@@ -37,13 +43,14 @@ class EntityMatcher
     }
 
     /**
-     * Match the entity; the realm's nodes of the label are read once per matcher.
+     * Match the entity against the nodes the user may see; the realm's visible nodes of the label are read once per user and matcher.
      *
+     * @param User $user the uploader or reviewer the match is for
      * @param array<string, string> $externalIds external ids keyed by source
      */
-    public function match(int $realmId, string $label, string $name, array $externalIds): EntityMatch
+    public function match(User $user, Realm $realm, string $label, string $name, array $externalIds): EntityMatch
     {
-        $index = $this->index($realmId, $label);
+        $index = $this->index($user, $realm, $label);
         $keys = $this->externalKeys($externalIds);
 
         $byExternalId = $this->unique(array_merge(...array_map(fn (string $key) => $index['byExternalId'][$key] ?? [], $keys)));
@@ -117,22 +124,23 @@ class EntityMatcher
     }
 
     /**
-     * Read the realm's nodes of the label once and index them by normalised name, alias and external id.
+     * Read the realm's nodes of the label the user may see now once and index them by normalised name, alias and external id.
      *
      * @return array{byName: array<string, list<array{id: string, name: string, aliases: list<string>, external_ids: list<string>}>>, byExternalId: array<string, list<array{id: string, name: string, aliases: list<string>, external_ids: list<string>}>>}
      */
-    private function index(int $realmId, string $label): array
+    private function index(User $user, Realm $realm, string $label): array
     {
-        $cacheKey = $realmId.'|'.$label;
+        $cacheKey = $user->id.'|'.$realm->id.'|'.$label;
 
         if (isset($this->indexes[$cacheKey])) {
             return $this->indexes[$cacheKey];
         }
 
         $index = ['byName' => [], 'byExternalId' => []];
+        $visible = $this->permissions->visibleNode($user, $realm, 'n', Validity::now());
         $rows = $this->connection->client()->run(
-            sprintf('MATCH (n:`%s`) WHERE n.realm_id = $realmId RETURN n.id AS id, n[$naming] AS name, n.aliases AS aliases, n.external_ids AS external_ids ORDER BY n.id', str_replace('`', '``', $label)),
-            ['realmId' => $realmId, 'naming' => $this->ontology->namingProperty($label)],
+            sprintf('MATCH (n:`%s`) WHERE %s RETURN n.id AS id, n[$naming] AS name, n.aliases AS aliases, n.external_ids AS external_ids ORDER BY n.id', str_replace('`', '``', $label), $visible->where),
+            [...$visible->parameters, 'naming' => $this->ontology->namingProperty($label)],
         );
 
         foreach ($rows as $row) {

@@ -3,6 +3,7 @@
 use App\Extraction\ExtractionItemStatus;
 use App\Extraction\ExtractionStatus;
 use App\Extraction\Extractor;
+use App\Extraction\ParsedExtraction;
 use App\Extraction\OntologyTypeProposalStatus;
 use App\Graph\EdgeWrite;
 use App\Graph\GraphSchema;
@@ -300,4 +301,24 @@ it('does not propose a rejected type again when an unchanged re-extraction carri
     expect($again->status)->toBe(ExtractionStatus::Reviewed)
         ->and(OntologyTypeProposal::count())->toBe(1)
         ->and(OntologyTypeProposal::sole()->status)->toBe(OntologyTypeProposalStatus::Rejected);
+});
+
+it('hashes an item with options null the same as the item without the key, so a reviewed pre-options output still matches', function () {
+    $item = [
+        'kind' => 'node',
+        'key' => 'me',
+        'proposal' => ['label' => 'Person', 'properties' => ['name' => 'Bas']],
+        'suggested_match' => null,
+        'confidence' => 0.9,
+        'status' => ExtractionItemStatus::Proposed,
+    ];
+    $hash = new ReflectionMethod(Extractor::class, 'hash');
+    $extractor = app(Extractor::class);
+
+    $withoutKey = $hash->invoke($extractor, new ParsedExtraction([$item], [], []));
+    $withNull = $hash->invoke($extractor, new ParsedExtraction([[...$item, 'options' => null]], [], []));
+    $withOptions = $hash->invoke($extractor, new ParsedExtraction([[...$item, 'options' => [['id' => 'p1', 'label' => 'Person', 'name' => 'Jan']]]], [], []));
+
+    expect($withNull)->toBe($withoutKey)
+        ->and($withOptions)->not->toBe($withoutKey);
 });

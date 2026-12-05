@@ -10,7 +10,7 @@ class ExtractionSchema
     public const VALID_FROM_PATTERN = '^\d{4}(-\d{2}(-\d{2})?)?$';
 
     /**
-     * Whether a valid_from is absent or a real year, year and month, or calendar date.
+     * Whether a valid_from or valid_to is absent or a real year, year and month, or calendar date.
      */
     public static function isValidFrom(mixed $value): bool
     {
@@ -26,7 +26,27 @@ class ExtractionSchema
     }
 
     /**
-     * The schema: proposed nodes (a local key, an existing candidate id or null, a label and properties), edges between node keys and proposed new types.
+     * Whether a validity period of two dates written as YYYY, YYYY-MM or YYYY-MM-DD ends after it starts, comparing the first moment of each; true when either is absent.
+     */
+    public static function endsAfterStart(?string $validFrom, ?string $validTo): bool
+    {
+        if ($validFrom === null || $validTo === null) {
+            return true;
+        }
+
+        return self::startOf($validTo) > self::startOf($validFrom);
+    }
+
+    /**
+     * The first day of a year, month or day written as YYYY, YYYY-MM or YYYY-MM-DD, as YYYY-MM-DD.
+     */
+    public static function startOf(string $date): string
+    {
+        return substr($date.'-01-01', 0, 10);
+    }
+
+    /**
+     * The schema: proposed nodes (a local key, an existing candidate id or null, a label and properties), edges between node keys (with when they started, whether they ended and when) and proposed new types.
      *
      * @return array<string, mixed>
      */
@@ -61,6 +81,8 @@ class ExtractionSchema
                         'type' => $text,
                         'to' => $text,
                         'valid_from' => ['type' => ['string', 'null'], 'pattern' => self::VALID_FROM_PATTERN],
+                        'ended' => ['type' => 'boolean'],
+                        'valid_to' => ['type' => ['string', 'null'], 'pattern' => self::VALID_FROM_PATTERN],
                         'confidence' => $confidence,
                     ],
                 ]],
@@ -216,6 +238,7 @@ class ExtractionSchema
                 'array' => is_array($value) && array_is_list($value),
                 'string' => is_string($value),
                 'number' => (is_int($value) || is_float($value)),
+                'boolean' => is_bool($value),
                 'null' => $value === null,
                 default => false,
             };

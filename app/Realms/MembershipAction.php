@@ -13,6 +13,8 @@ enum MembershipAction: string
     case Joined = 'joined';
     case RoleChanged = 'role_changed';
     case Removed = 'removed';
+    case PersonLinked = 'person_linked';
+    case PersonUnlinked = 'person_unlinked';
 
     /**
      * The action in words for screens.
@@ -26,6 +28,8 @@ enum MembershipAction: string
             self::Joined => __('Joined'),
             self::RoleChanged => __('Role changed'),
             self::Removed => __('Removed'),
+            self::PersonLinked => __('Person linked'),
+            self::PersonUnlinked => __('Person unlinked'),
         };
     }
 }

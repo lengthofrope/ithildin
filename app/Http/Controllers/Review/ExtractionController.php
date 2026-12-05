@@ -56,6 +56,7 @@ class ExtractionController extends Controller
             'open' => $extraction->status === ExtractionStatus::Proposed,
             'nodes' => $nodes,
             'edges' => $items->where('kind', 'edge')->values(),
+            'closures' => $items->where('kind', 'closure')->values(),
             'names' => $nodes->mapWithKeys(fn ($node) => [$node->key => ($node->edited ?? $node->proposal)['label'].' '.$this->nameOf($node->edited ?? $node->proposal)]),
             'dropped' => $extraction->report['dropped'] ?? [],
             'labels' => $this->types->labels(),

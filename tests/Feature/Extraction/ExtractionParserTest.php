@@ -59,9 +59,9 @@ it('turns valid nodes and edges into proposed items with the candidate as sugges
     $parsed = parseExtraction([$this->anna, $this->bjork], [proposedEdge('n1', 'LIKES', 'n2', '2019', 0.9)]);
 
     expect($parsed->items)->toBe([
-        ['kind' => 'node', 'key' => 'n1', 'proposal' => ['label' => 'Person', 'properties' => ['name' => 'Anna']], 'suggested_match' => null, 'confidence' => null, 'status' => ExtractionItemStatus::Proposed],
-        ['kind' => 'node', 'key' => 'n2', 'proposal' => ['label' => 'Artist', 'properties' => ['name' => 'Björk']], 'suggested_match' => ['id' => 'artist-bjork', 'label' => 'Artist', 'name' => 'Björk'], 'confidence' => null, 'status' => ExtractionItemStatus::Proposed],
-        ['kind' => 'edge', 'key' => 'n1-LIKES->n2', 'proposal' => ['from' => 'n1', 'type' => 'LIKES', 'to' => 'n2', 'valid_from' => '2019'], 'suggested_match' => null, 'confidence' => 0.9, 'status' => ExtractionItemStatus::Proposed],
+        ['kind' => 'node', 'key' => 'n1', 'proposal' => ['label' => 'Person', 'properties' => ['name' => 'Anna']], 'suggested_match' => null, 'options' => null, 'confidence' => null, 'status' => ExtractionItemStatus::Proposed],
+        ['kind' => 'node', 'key' => 'n2', 'proposal' => ['label' => 'Artist', 'properties' => ['name' => 'Björk']], 'suggested_match' => ['id' => 'artist-bjork', 'label' => 'Artist', 'name' => 'Björk'], 'options' => null, 'confidence' => null, 'status' => ExtractionItemStatus::Proposed],
+        ['kind' => 'edge', 'key' => 'n1-LIKES->n2', 'proposal' => ['from' => 'n1', 'type' => 'LIKES', 'to' => 'n2', 'valid_from' => '2019'], 'suggested_match' => null, 'options' => null, 'confidence' => 0.9, 'status' => ExtractionItemStatus::Proposed],
     ])->and($parsed->dropped)->toBe([])->and($parsed->newTypes)->toBe([]);
 });
 

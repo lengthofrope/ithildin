@@ -31,6 +31,8 @@ class EvalGraphFixtures
 
     private const FACTS = 'facts.json';
 
+    public const OWNER_PERSON = 'Me';
+
     /**
      * @param ImportBatches $batches turns the CSV into a batch
      * @param ImportPresets $presets stores the preset mapping and links it to the batch
@@ -57,6 +59,15 @@ class EvalGraphFixtures
     {
         $this->importCollection($owner, $realm);
         $this->enterFacts($owner, $realm);
+    }
+
+    /**
+     * The id of the person node that stands for the owner ("Me"), entered by hand when the realm has none yet.
+     */
+    public function ownerPersonId(User $owner, Realm $realm): string
+    {
+        return $this->nodeId($realm, 'Person', self::OWNER_PERSON)
+            ?? $this->manual->addPerson($owner, $realm, self::OWNER_PERSON)->payload['nodes'][0]['id'];
     }
 
     /**

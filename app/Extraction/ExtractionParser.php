@@ -19,10 +19,10 @@ class ExtractionParser
     }
 
     /**
-     * Parse the response against the candidates that were offered to the model.
+     * Parse the response against the candidates that were offered to the model; a node that names a candidate of an ambiguous relational phrase gets that candidate's options and no suggested match.
      *
      * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>, new_types: list<array<string, mixed>>} $response
-     * @param list<array{id: string, label: string, name: string}> $candidates
+     * @param list<array{id: string, label: string, name: string, options?: list<array{id: string, label: string, name: string}>|null}> $candidates
      */
     public function parse(array $response, array $candidates): ParsedExtraction
     {
@@ -95,7 +95,7 @@ class ExtractionParser
      * Keep a node with a known label or a proposed new label, checking its candidate and properties.
      *
      * @param array{key: string, id?: string|null, label: string, properties: array<string, mixed>, confidence?: float|int} $node
-     * @param array<string, array{id: string, label: string, name: string}> $candidates
+     * @param array<string, array{id: string, label: string, name: string, options?: list<array{id: string, label: string, name: string}>|null}> $candidates
      */
     private function node(ParserRun $run, array $node, array $candidates): void
     {
@@ -127,13 +127,26 @@ class ExtractionParser
 
         $properties = $waiting ? $node['properties'] : $this->allowedProperties($run, $key, $label, $node['properties']);
         $run->nodeLabels[$key] = ['label' => $label, 'waiting' => $waiting];
-        $run->keep('node', $key, ['label' => $label, 'properties' => $properties], $id === null ? null : $candidates[$id], isset($node['confidence']) ? (float) $node['confidence'] : null, $waiting);
+        $ambiguous = $id === null ? null : ($candidates[$id]['options'] ?? null);
+        $suggested = $id === null || $ambiguous !== null ? null : $this->match($candidates[$id]);
+        $run->keep('node', $key, ['label' => $label, 'properties' => $properties], $suggested, isset($node['confidence']) ? (float) $node['confidence'] : null, $waiting, $ambiguous);
+    }
+
+    /**
+     * The candidate as the id, label and name a stored match keeps.
+     *
+     * @param array{id: string, label: string, name: string} $candidate
+     * @return array{id: string, label: string, name: string}
+     */
+    private function match(array $candidate): array
+    {
+        return ['id' => $candidate['id'], 'label' => $candidate['label'], 'name' => $candidate['name']];
     }
 
     /**
      * Keep an edge between kept nodes with a known type or a proposed new type, checking its endpoints against the ontology.
      *
-     * @param array{from: string, type: string, to: string, valid_from?: string|null, confidence: float|int} $edge
+     * @param array{from: string, type: string, to: string, valid_from?: string|null, ended?: bool, valid_to?: string|null, confidence: float|int} $edge
      */
     private function edge(ParserRun $run, array $edge): void
     {
@@ -151,6 +164,8 @@ class ExtractionParser
             ! $known && ! $newType => "Unknown relationship type \"{$edge['type']}\".",
             $known && ! $this->types->allowsRelationship($type) => "Relationship type {$type} cannot be proposed by extraction.",
             ! ExtractionSchema::isValidFrom($edge['valid_from'] ?? null) => "Invalid valid_from \"{$edge['valid_from']}\".",
+            ! ExtractionSchema::isValidFrom($edge['valid_to'] ?? null) => "Invalid valid_to \"{$edge['valid_to']}\".",
+            ! ExtractionSchema::endsAfterStart($edge['valid_from'] ?? null, $edge['valid_to'] ?? null) => "valid_to \"{$edge['valid_to']}\" does not lie after valid_from \"{$edge['valid_from']}\".",
             $run->hasKey($key) => "Repeated key \"{$key}\".",
             default => null,
         };
@@ -165,7 +180,28 @@ class ExtractionParser
             return;
         }
 
-        $run->keep('edge', $key, ['from' => $edge['from'], 'type' => $type, 'to' => $edge['to'], 'valid_from' => $edge['valid_from'] ?? null], null, (float) $edge['confidence'], $waiting);
+        $run->keep('edge', $key, $this->edgeProposal($edge, $type), null, (float) $edge['confidence'], $waiting);
+    }
+
+    /**
+     * The proposal of a kept edge; `ended` and `valid_to` are only present when the edge ended or has an end, so proposals without them keep their earlier form.
+     *
+     * @param array{from: string, type: string, to: string, valid_from?: string|null, ended?: bool, valid_to?: string|null} $edge
+     * @return array{from: string, type: string, to: string, valid_from: string|null, ended?: true, valid_to?: string}
+     */
+    private function edgeProposal(array $edge, string $type): array
+    {
+        $proposal = ['from' => $edge['from'], 'type' => $type, 'to' => $edge['to'], 'valid_from' => $edge['valid_from'] ?? null];
+
+        if ($edge['ended'] ?? false) {
+            $proposal['ended'] = true;
+        }
+
+        if (($edge['valid_to'] ?? null) !== null) {
+            $proposal['valid_to'] = $edge['valid_to'];
+        }
+
+        return $proposal;
     }
 
     /**

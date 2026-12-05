@@ -24,6 +24,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Definition:** The realm a user currently works in, stored as `active_realm_id` so it survives a new session. It falls back to the default realm when it is empty or no longer allowed.
 **Related:** [[realm]], [[default-realm]], [[realm-membership]]
 
+### Ambiguous phrase
+
+**Slug:** `ambiguous-phrase`
+**Aliases:** options
+**Definition:** A relational term or name in a note that reaches more than one person. Its candidates are stored as the proposed node's options, and the reviewer must link the node to one of them, or reject it, before the node or its edges can be approved.
+**Related:** [[relational-term]], [[review]], [[proposal]]
+
 ### Backup timestamp
 
 **Slug:** `backup-timestamp`
@@ -38,6 +45,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Definition:** The IndexedDB store on a device that holds notes captured there, each with its client id and author, until the server has accepted them.
 **Related:** [[note]], [[sync-round]], [[rejected-note]]
 
+### Closing
+
+**Slug:** `closing`
+**Aliases:** closed fact
+**Definition:** Ending an open edge by setting `valid_to` through a `close` graph amendment. The edge and its provenance stay; a closed fact is never overwritten or deleted.
+**Related:** [[graph-amendment]], [[validity]], [[provenance]]
+
 ### Default realm
 
 **Slug:** `default-realm`
@@ -51,6 +65,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Aliases:** none
 **Definition:** Code that talks to one kind of model API (`ollama`, `openai_compatible`, `anthropic`) and implements the role interfaces it supports. A new service with an existing API kind needs a provider record, not a new driver.
 **Related:** [[provider]]
+
+### Edge id
+
+**Slug:** `edge-id`
+**Aliases:** none
+**Definition:** The deterministic uuid5 of realm, source kind, source id, canonical type and endpoints that names one edge, so the same fact keeps the same id across writes and rebuilds.
+**Related:** [[graph-amendment]], [[provenance]]
 
 ### Embedding purpose
 
@@ -94,6 +115,20 @@ The canonical glossary for this project. Every role and every team member uses t
 **Definition:** A user with `is_global_admin`, who can create and rename realms and switch to every realm. A global admin must have a confirmed second factor.
 **Related:** [[forced-factor-setup]], [[realm]]
 
+### Graph amendment
+
+**Slug:** `graph-amendment`
+**Aliases:** amendment
+**Definition:** An append-only record of a change to the graph that is not a new fact: closing an edge, adding an alias, a SAME_AS link or its closing, unlinking, hiding or showing a fact. The graph rebuild replays amendments after the notes and import rows.
+**Related:** [[closing]], [[edge-id]], [[hidden-fact]]
+
+### Hidden fact
+
+**Slug:** `hidden-fact`
+**Aliases:** hidden edge
+**Definition:** An edge with `hidden_for` set to a member, because that member hid a fact about themselves. Only that member and realm and global admins still see it.
+**Related:** [[graph-amendment]], [[permission-filter]], [[person-link]]
+
 ### Import batch
 
 **Slug:** `import-batch`
@@ -101,12 +136,26 @@ The canonical glossary for this project. Every role and every team member uses t
 **Definition:** One run of an uploaded file into a realm, with its file, mapping preset, visibility, status and counts. Every node and edge it creates carries its `import_batch_id`, so the batch can be undone as a whole.
 **Related:** [[mapping-preset]], [[review]]
 
+### Import owner
+
+**Slug:** `import-owner`
+**Aliases:** owner
+**Definition:** The person an import batch's data belongs to, with a relation type; by default the uploader's own linked person. Each row then proposes an owner edge to that person.
+**Related:** [[import-batch]], [[person-link]]
+
 ### Mapping preset
 
 **Slug:** `mapping-preset`
 **Aliases:** preset, column mapping
 **Definition:** A saved mapping from the columns of a CSV or Excel layout to ontology labels, properties and constant edges, reused for later uploads of the same layout (for example "Discogs collection").
 **Related:** [[import-batch]], [[ontology]]
+
+### Merge candidate
+
+**Slug:** `merge-candidate`
+**Aliases:** none
+**Definition:** A pair of nodes of one label in a realm that share a normalised name or alias, found by the daily duplicate check and waiting on Admin > Merge candidates to be merged or dismissed.
+**Related:** [[node-redirect]]
 
 ### Model call
 
@@ -121,6 +170,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Aliases:** role (of a model)
 **Definition:** What the app asks a model to do: `embeddings`, `query` or `extraction`. Each role requires one capability of the model that serves it.
 **Related:** [[role-default]], [[realm-model-setting]]
+
+### Node redirect
+
+**Slug:** `node-redirect`
+**Aliases:** survivor
+**Definition:** The record that a merged-away node id of a realm lives on as its survivor, the node that stays after a merge. Every later write that names the old id lands on the survivor.
+**Related:** [[merge-candidate]], [[edge-id]]
 
 ### Note
 
@@ -164,6 +220,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Definition:** The single query-layer component that restricts every read (screens, search, agent tools) to the caller's realms, role and visibility before any data reaches a screen or an LLM.
 **Related:** [[realm]], [[visibility]]
 
+### Person link
+
+**Slug:** `person-link`
+**Aliases:** linked person
+**Definition:** The link from a realm membership to the Person node that describes the member (`realm_memberships.person_node_id`), set and changed by an admin on Users and roles. It makes I, me and my resolvable and lets a member correct or hide facts about themselves.
+**Related:** [[realm-membership]], [[relational-term]], [[hidden-fact]]
+
 ### Proposal
 
 **Slug:** `proposal`
@@ -199,6 +262,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Definition:** A separate partition of the graph, such as family, work or friends, with its own members and roles. Every note, node and edge carries its `realm_id`, and no edge crosses realms except reviewed `SAME_AS` edges between linked realms.
 **Related:** [[permission-filter]], [[note]]
 
+### Realm link
+
+**Slug:** `realm-link`
+**Aliases:** linked realms
+**Definition:** A global admin's link between two realms that allows reviewed `SAME_AS` edges between their nodes. Unlinking closes every SAME_AS edge of the link.
+**Related:** [[realm]], [[same-as]]
+
 ### Realm membership
 
 **Slug:** `realm-membership`
@@ -227,6 +297,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Definition:** A queued note the server refused (403 or 422). It stays on the device with the reason until its author edits or dismisses it, and is never posted again.
 **Related:** [[capture-queue]]
 
+### Relational term
+
+**Slug:** `relational-term`
+**Aliases:** none
+**Definition:** A word like "my sister" or "dad" that resolves through a family edge of the author's linked person (`ithildin.resolution.relations`); it resolves only after "my", or as bare dad or mum.
+**Related:** [[person-link]], [[ambiguous-phrase]]
+
 ### Review
 
 **Slug:** `review`
@@ -240,6 +317,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Aliases:** none
 **Definition:** The provider model that serves a role in every realm without its own realm model setting.
 **Related:** [[model-role]], [[realm-model-setting]]
+
+### SAME_AS
+
+**Slug:** `same-as`
+**Aliases:** none
+**Definition:** A reviewed edge between nodes of two linked realms that say they are the same entity. It is the only edge that crosses realms, and traversal follows it only for members of the other realm.
+**Related:** [[realm-link]], [[realm]]
 
 ### Second factor
 
@@ -289,6 +373,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Aliases:** none
 **Definition:** A browser that skips the second step for 30 days through a cookie whose token is stored hashed. Revoking trusted devices deletes all of a user's tokens.
 **Related:** [[second-step]], [[sign-in-completion]]
+
+### Validity
+
+**Slug:** `validity`
+**Aliases:** none
+**Definition:** The moment or period a graph read asks about: `now` (the default), `at` a date or `between` two dates. The permission filter keeps only edges valid for it.
+**Related:** [[closing]], [[permission-filter]]
 
 ### Visibility
 

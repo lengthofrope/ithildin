@@ -53,7 +53,16 @@ make reembed MODEL=nomic-embed-text
 make reembed MODEL=7
 ```
 
-Vectors from different embedding models cannot be compared, so search only uses chunks of the realm's current embeddings model. After pointing a realm at another embeddings model in the admin, run `make reembed MODEL=<name or id>` (`ithildin:reembed`) with the provider model's name or numeric id: it re-embeds the notes of every realm whose embeddings client resolves to that model and skips the others. Failing notes are marked failed and the command exits non-zero. Until it has run, the notes of those realms are not searchable. Pull a new Ollama model with `make models` first.
+Vectors from different embedding models cannot be compared, so search only uses chunks of the realm's current embeddings model. After pointing a realm at another embeddings model in the admin, run `make reembed MODEL=<name or id>` (`ithildin:reembed`) with the provider model's name or numeric id: it re-embeds the notes of every realm whose embeddings client resolves to that model and skips the others. Failing notes are marked failed and the command exits non-zero. Until it has run, the notes of those realms are not searchable. Pull a new Ollama model with `make models` first. Then run `make embed-entities` for those realms too (see below), or entity names only get cosine candidates again after the next graph write.
+
+## Embed entity names
+
+```sh
+make embed-entities
+make embed-entities REALM=3
+```
+
+Candidate lookup before extraction compares the note with the names and aliases of the realm's entity nodes by exact cosine similarity (ADR-019), next to the fulltext index. Each entity node carries `name_embedding`, `name_embedding_model_id` and `name_embedding_text` (its name and aliases, comma separated). After every graph write, including a rebuild, the `EmbedEntityNames` job on the default `queue` worker embeds the nodes of the realm whose text or embeddings model changed. `make embed-entities` (`ithildin:embed-entities`) does the same at once for one realm or every realm and prints how many names it embedded per realm; run it once after upgrading to this version and after changing a realm's embeddings model. A realm without an embeddings model is skipped; a failing realm is reported and the command exits non-zero after the others.
 
 ## Run the eval
 
@@ -77,7 +86,7 @@ A question the model could not answer is stored with its error; the run is kept 
 
 ## Extraction eval set
 
-`docs/eval/` holds a second, small set for the Fuzzy recall and Temporal question types that measure extraction plus retrieval: `extraction-notes.json` (fixture notes with fixed ids) and `extraction-questions.json` (questions with the expected notes and the facts that extraction must put in the graph). `EvalFixtureLoader::extract()` inserts these notes into the realm "Eval", runs each through the `Extractor` with the realm's extraction model and approves every proposal in that realm only; it checks the extraction model first and skips notes whose extraction is reviewed, so a second run changes nothing, while a note whose extraction failed is extracted again. The set is not yet part of `make eval`; the wiring into the run follows in a later change.
+`docs/eval/` holds a second, small set for the Fuzzy recall and Temporal question types that measure extraction plus retrieval: `extraction-notes.json` (fixture notes with fixed ids) and `extraction-questions.json` (questions with the expected notes and the facts that extraction must put in the graph). `EvalFixtureLoader::extract()` inserts these notes into the realm "Eval", runs each through the `Extractor` with the realm's extraction model and approves every proposal in that realm only; it checks the extraction model first and skips notes whose extraction is reviewed, so a second run changes nothing, while a note whose extraction failed is extracted again. `extract()` first links the owner's membership to their person "Me" (entered when the realm has none) so that "I", "dad" and "my sister" resolve, then links every proposed node that has a suggested match to that node before approving the rest. The notes 105 to 108 and the questions x5 to x8 (Path and Temporal) depend on that resolution and on closing the old home when the owner moves; the graph fixtures hold the father Jan (`PARENT_OF` Me). `make artisan ithildin:eval-report {run}` prints `extraction duplicates N` (nodes of the realm's reviewed extractions that duplicated an existing name when the run finished) and, next to the baseline, the change. The set is not yet part of `make eval`; the wiring into the run follows in a later change.
 
 ## Word import chunk size
 

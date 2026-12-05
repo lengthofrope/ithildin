@@ -5,10 +5,11 @@ namespace App\Extraction;
 use App\Models\Extraction;
 use App\Models\Realm;
 use App\Models\User;
+use App\Notes\NoteOrigin;
 use App\Realms\RealmAccess;
 
 /**
- * Who may see and decide on the proposals of an extraction: the note's author while they may write in the realm, the realm admins of the note's realm and global admins.
+ * Who may see and decide on the proposals of an extraction: the note's author while they may write in the realm, the realm admins of the note's realm and global admins; a member's correction of a fact about themselves only realm and global admins.
  */
 class ExtractionPolicy
 {
@@ -52,7 +53,7 @@ class ExtractionPolicy
     }
 
     /**
-     * The one review rule: managers of the realm, or the note's author with write access to it.
+     * The one review rule: managers of the realm, or the note's author with write access to it unless the note is a correction.
      */
     private function mayReview(User $user, Extraction $extraction): bool
     {
@@ -62,6 +63,8 @@ class ExtractionPolicy
             return true;
         }
 
-        return $extraction->note->author_id === $user->id && $this->reviewsOwnNotes($user, $realm);
+        $note = $extraction->note;
+
+        return $note->origin !== NoteOrigin::Correction && $note->author_id === $user->id && $this->reviewsOwnNotes($user, $realm);
     }
 }

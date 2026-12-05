@@ -23,6 +23,8 @@ class MembershipLog
         ?RealmRole $oldRole,
         ?RealmRole $newRole,
         ?Invitation $invitation = null,
+        ?string $oldPersonNodeId = null,
+        ?string $newPersonNodeId = null,
     ): MembershipEvent {
         return MembershipEvent::create([
             'realm_id' => $realm->id,
@@ -32,6 +34,8 @@ class MembershipLog
             'action' => $action,
             'old_role' => $oldRole,
             'new_role' => $newRole,
+            'old_person_node_id' => $oldPersonNodeId,
+            'new_person_node_id' => $newPersonNodeId,
         ]);
     }
 }

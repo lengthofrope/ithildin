@@ -20,6 +20,8 @@ final readonly class MemberRow
      * @param int $sharedNotes shared notes the member authored that the viewer may see
      * @param int $privateNotes private notes the member authored that the viewer may see
      * @param Carbon|null $lastActiveAt the last time the member was active, or null when never
+     * @param string|null $personNodeId the person node linked to the member, or null
+     * @param string|null $personName the name of the linked person node as the viewer sees it, or null
      */
     public function __construct(
         public int $id,
@@ -32,6 +34,8 @@ final readonly class MemberRow
         public int $sharedNotes,
         public int $privateNotes,
         public ?Carbon $lastActiveAt,
+        public ?string $personNodeId = null,
+        public ?string $personName = null,
     ) {
     }
 }

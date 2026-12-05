@@ -12,7 +12,7 @@ class ImportMapping
     /**
      * @param array<string, array{label: string, property: string, source: ?string}> $targets the target of every used column
      * @param list<array{type: string, from: string, to: string}> $edges edges between mapped labels
-     * @param list<array{type: string, from: string|array{label: string, name: string}, to: string|array{label: string, name: string}}> $constants edges to or from fixed named nodes
+     * @param list<array{type: string, from: string|array{label: string, name: string, id?: string}, to: string|array{label: string, name: string, id?: string}}> $constants edges to or from fixed named nodes
      * @param list<string> $checkLabels labels whose new entities are checked by hand
      */
     private function __construct(
@@ -118,7 +118,7 @@ class ImportMapping
     /**
      * The edges to or from fixed named nodes, with canonical types.
      *
-     * @return list<array{type: string, from: string|array{label: string, name: string}, to: string|array{label: string, name: string}}>
+     * @return list<array{type: string, from: string|array{label: string, name: string, id?: string}, to: string|array{label: string, name: string, id?: string}}>
      */
     public function constants(): array
     {
@@ -265,7 +265,7 @@ class ImportMapping
      * @param list<array<string, mixed>> $constants
      * @param list<string> $labels
      *
-     * @return list<array{type: string, from: string|array{label: string, name: string}, to: string|array{label: string, name: string}}>
+     * @return list<array{type: string, from: string|array{label: string, name: string, id?: string}, to: string|array{label: string, name: string, id?: string}}>
      */
     private static function parseConstants(array $constants, array $labels, Ontology $ontology): array
     {
@@ -293,10 +293,10 @@ class ImportMapping
     /**
      * Validate one end of a constant edge: a mapped label or a fixed named node.
      *
-     * @param string|array{label?: string, name?: string} $end
+     * @param string|array{label?: string, name?: string, id?: string} $end
      * @param list<string> $labels
      *
-     * @return string|array{label: string, name: string}
+     * @return string|array{label: string, name: string, id?: string}
      */
     private static function constantEnd(string|array $end, array $labels, Ontology $ontology): string|array
     {
@@ -315,7 +315,10 @@ class ImportMapping
             throw new InvalidImportMapping("The fixed {$end['label']} node needs a name.");
         }
 
-        return ['label' => $end['label'], 'name' => $name];
+        $fixed = ['label' => $end['label'], 'name' => $name];
+        $id = trim((string) ($end['id'] ?? ''));
+
+        return $id === '' ? $fixed : ['label' => $fixed['label'], 'id' => $id, 'name' => $name];
     }
 
     /**

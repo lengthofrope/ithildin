@@ -5,9 +5,10 @@ namespace App\Graph;
 use App\Models\Realm;
 use App\Models\User;
 use App\Permissions\PermissionFilter;
+use App\Permissions\Validity;
 
 /**
- * Reads the people of a realm with their family relations, limited to what the user may see through the permission filter.
+ * Reads the people of a realm with their family relations, limited to what the user may see through the permission filter and to what is valid now.
  */
 class PeopleDirectory
 {
@@ -34,15 +35,16 @@ class PeopleDirectory
      */
     public function people(User $user, Realm $realm): array
     {
-        $person = $this->permissions->visibleNode($user, $realm, 'p');
-        $edge = $this->permissions->cypher($user, $realm, 'm');
-        $relation = $this->permissions->cypher($user, $realm, 'r');
+        $now = Validity::now();
+        $person = $this->permissions->visibleNode($user, $realm, 'p', $now);
+        $edge = $this->permissions->cypher($user, $realm, 'm', $now);
+        $relation = $this->permissions->cypher($user, $realm, 'r', $now);
 
         $rows = $this->connection->client()->run(
             "MATCH (p:Person) WHERE {$person->where}
             MATCH (p)-[m]-() WHERE {$edge->where}
             WITH p, min(m.valid_from) AS since
-            OPTIONAL MATCH (p)-[r:PARENT_OF|PARTNER_OF|SIBLING_OF]-(q:Person) WHERE {$relation->where} AND r.valid_to IS NULL
+            OPTIONAL MATCH (p)-[r:PARENT_OF|PARTNER_OF|SIBLING_OF]-(q:Person) WHERE {$relation->where}
             RETURN p.id AS id, p.name AS name, p.aliases AS aliases, p.birth_year AS birth_year, since,
                 collect(CASE WHEN r IS NULL THEN null ELSE {type: type(r), outgoing: startNode(r) = p, id: q.id, name: q.name} END) AS relations
             ORDER BY since DESC, name",

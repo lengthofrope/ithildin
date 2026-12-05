@@ -18,6 +18,8 @@ return [
         'model_providers',
         'provider_models',
         'model_role_defaults',
+        'realm_links',
+        'same_as_proposals',
     ],
 
     'login_lockout_seconds' => 300,
@@ -75,6 +77,54 @@ return [
         'top_k' => 5,
         'min_similarity' => 0.5,
         'fallback_context_size' => 8192,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Entity resolution
+    |--------------------------------------------------------------------------
+    |
+    | Relational terms in a note resolve through the family edges of the
+    | author's linked person. Direction "in" follows an edge that ends at that
+    | person ("dad": the parent points at the author), "out" one that starts
+    | there and "both" either way. A term counts after "my"; with "bare" it
+    | also counts on its own ("dad"), unless a possessive, a determiner or a
+    | word ending in 's comes right before it ("his dad", "Lisa's dad").
+    |
+    */
+
+    'resolution' => [
+        'relations' => [
+            'sister' => ['type' => 'SIBLING_OF', 'direction' => 'both'],
+            'brother' => ['type' => 'SIBLING_OF', 'direction' => 'both'],
+            'sibling' => ['type' => 'SIBLING_OF', 'direction' => 'both'],
+            'dad' => ['type' => 'PARENT_OF', 'direction' => 'in', 'bare' => true],
+            'mum' => ['type' => 'PARENT_OF', 'direction' => 'in', 'bare' => true],
+            'father' => ['type' => 'PARENT_OF', 'direction' => 'in'],
+            'mother' => ['type' => 'PARENT_OF', 'direction' => 'in'],
+            'parent' => ['type' => 'PARENT_OF', 'direction' => 'in'],
+            'son' => ['type' => 'PARENT_OF', 'direction' => 'out'],
+            'daughter' => ['type' => 'PARENT_OF', 'direction' => 'out'],
+            'child' => ['type' => 'PARENT_OF', 'direction' => 'out'],
+            'kid' => ['type' => 'PARENT_OF', 'direction' => 'out'],
+            'partner' => ['type' => 'PARTNER_OF', 'direction' => 'both'],
+            'wife' => ['type' => 'PARTNER_OF', 'direction' => 'both'],
+            'husband' => ['type' => 'PARTNER_OF', 'direction' => 'both'],
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Duplicate check
+    |--------------------------------------------------------------------------
+    |
+    | The daily duplicate check lists relationship types with fewer valid
+    | edges than the threshold in a realm, as hints at typos or near synonyms.
+    |
+    */
+
+    'duplicates' => [
+        'rare_type_threshold' => (int) env('DUPLICATES_RARE_TYPE_THRESHOLD', 3),
     ],
 
 ];

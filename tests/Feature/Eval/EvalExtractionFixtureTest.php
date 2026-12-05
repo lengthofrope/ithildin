@@ -50,13 +50,13 @@ it('holds extraction fixture notes with unique UUIDs that are not in the main fi
     }
 });
 
-it('holds fuzzy recall and temporal questions that expect extraction fixture notes and ontology facts', function () {
+it('holds fuzzy recall, temporal and path questions that expect extraction fixture notes and ontology facts', function () {
     $questions = extractionSetFile(EvalFixtureLoader::EXTRACTION_QUESTIONS);
     $noteIds = array_column(extractionSetFile(EvalFixtureLoader::EXTRACTION_NOTES), 'id');
     $mainQuestionIds = array_column(extractionSetFile('evals/questions.json'), 'id');
     $ontology = app(Ontology::class);
 
-    expect(array_values(array_unique(array_column($questions, 'type'))))->toEqualCanonicalizing([QuestionType::FuzzyRecall->value, QuestionType::Temporal->value])
+    expect(array_values(array_unique(array_column($questions, 'type'))))->toEqualCanonicalizing([QuestionType::FuzzyRecall->value, QuestionType::Temporal->value, QuestionType::Path->value])
         ->and(array_intersect(array_column($questions, 'id'), $mainQuestionIds))->toBe([]);
 
     foreach ($questions as $question) {
@@ -79,14 +79,31 @@ it('scripts one valid reply for every extraction fixture note', function () {
 });
 
 /**
- * Script the fake extraction client with one reply per extraction fixture note, in file order.
+ * Script the fake extraction client with one reply per extraction fixture note, in file order; the owner is linked to their person first and an id written as "@Name" becomes the id of the node of that name in the realm, or null when there is none.
  */
 function scriptExtractionReplies(): void
 {
+    test()->loader->linkOwner(test()->owner, test()->realm);
+
     $replies = extractionSetFile('tests/Fixtures/eval/extraction-responses.json');
     $ids = array_column(extractionSetFile(EvalFixtureLoader::EXTRACTION_NOTES), 'id');
+    $nodeIds = [];
 
-    test()->fakeModels()->replyWith(...array_map(fn (string $id): string => json_encode($replies[$id]), $ids));
+    foreach (test()->graph()->run('MATCH (n {realm_id: $realm}) WHERE n.name IS NOT NULL RETURN n.name AS name, n.id AS id', ['realm' => test()->realm->id]) as $row) {
+        $nodeIds['@'.$row->get('name')] = $row->get('id');
+    }
+
+    $encode = function (array $reply) use ($nodeIds): string {
+        foreach ($reply['nodes'] as &$node) {
+            if (is_string($node['id'] ?? null) && str_starts_with($node['id'], '@')) {
+                $node['id'] = $nodeIds[$node['id']] ?? null;
+            }
+        }
+
+        return json_encode($reply);
+    };
+
+    test()->fakeModels()->replyWith(...array_map(fn (string $id): string => $encode($replies[$id]), $ids));
 }
 
 describe('extracting the fixture notes', function () {
@@ -127,8 +144,8 @@ describe('extracting the fixture notes', function () {
 
         $this->loader->extract($this->owner, $this->realm);
 
-        expect(Extraction::count())->toBe(4)
-            ->and(Extraction::where('status', ExtractionStatus::Reviewed->value)->count())->toBe(4)
+        expect(Extraction::count())->toBe(count(extractionSetFile(EvalFixtureLoader::EXTRACTION_NOTES)))
+            ->and(Extraction::where('status', ExtractionStatus::Reviewed->value)->count())->toBe(count(extractionSetFile(EvalFixtureLoader::EXTRACTION_NOTES)))
             ->and(ExtractionItem::where('status', '!=', ExtractionItemStatus::Approved->value)->count())->toBe(0);
     });
 
@@ -139,9 +156,9 @@ describe('extracting the fixture notes', function () {
 
         $this->loader->extract($this->owner, $this->realm);
 
-        expect(Extraction::count())->toBe(4)
+        expect(Extraction::count())->toBe(count(extractionSetFile(EvalFixtureLoader::EXTRACTION_NOTES)))
             ->and(evalGraphCounts($this->realm->id))->toBe($before)
-            ->and($this->fakeModels()->chatRequests())->toHaveCount(4);
+            ->and($this->fakeModels()->chatRequests())->toHaveCount(count(extractionSetFile(EvalFixtureLoader::EXTRACTION_NOTES)));
     });
 
     it('stops before touching anything when no extraction model is configured', function () {
@@ -161,7 +178,7 @@ describe('extracting the fixture notes', function () {
         $this->fakeModels()->replyWith('not json', 'still not json');
 
         expect(fn () => $this->loader->extract($this->owner, $this->realm))->toThrow(RuntimeException::class)
-            ->and(evalGraphCounts($this->realm->id)['edges'])->toBe(0);
+            ->and($this->graph()->run('MATCH ()-[r {realm_id: $realm}]->() WHERE NOT type(r) = "MENTIONED_IN" RETURN count(r) AS total', ['realm' => $this->realm->id])->first()->get('total'))->toBe(0);
     });
 
     it('extracts a note again on the next run when its earlier extraction failed', function () {
@@ -171,7 +188,7 @@ describe('extracting the fixture notes', function () {
         scriptExtractionReplies();
         $this->loader->extract($this->owner, $this->realm);
 
-        expect(Extraction::where('status', ExtractionStatus::Reviewed->value)->count())->toBe(4)
+        expect(Extraction::where('status', ExtractionStatus::Reviewed->value)->count())->toBe(count(extractionSetFile(EvalFixtureLoader::EXTRACTION_NOTES)))
             ->and(Extraction::where('status', ExtractionStatus::Failed->value)->count())->toBe(0);
     });
 

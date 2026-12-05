@@ -2,6 +2,7 @@
 
 namespace App\Realms;
 
+use App\Graph\PeopleDirectory;
 use App\Models\Realm;
 use App\Models\RealmMembership;
 use App\Models\User;
@@ -17,10 +18,12 @@ class MemberDirectory
     /**
      * @param PermissionFilter $filter the single rule for which notes the viewer may count
      * @param MemberAdministration $administration the single rule for which members the viewer may change
+     * @param PeopleDirectory $people the people of the realm the viewer may see
      */
     public function __construct(
         private readonly PermissionFilter $filter,
         private readonly MemberAdministration $administration,
+        private readonly PeopleDirectory $people,
     ) {
     }
 
@@ -32,12 +35,13 @@ class MemberDirectory
     public function members(User $viewer, Realm $realm): Collection
     {
         $counts = $this->noteCounts($viewer, $realm);
+        $names = collect($this->people->people($viewer, $realm))->pluck('name', 'id');
 
         return RealmMembership::query()
             ->where('realm_id', $realm->id)
             ->with(['user' => fn ($users) => $users->withExists('webAuthnCredentials')])
             ->get()
-            ->map(fn (RealmMembership $membership): MemberRow => $this->row($viewer, $realm, $membership, $counts))
+            ->map(fn (RealmMembership $membership): MemberRow => $this->row($viewer, $realm, $membership, $counts, $names))
             ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
             ->values();
     }
@@ -59,8 +63,9 @@ class MemberDirectory
 
     /**
      * @param Collection<int, Collection<string, int>> $counts
+     * @param Collection<string, string> $names person names by node id
      */
-    private function row(User $viewer, Realm $realm, RealmMembership $membership, Collection $counts): MemberRow
+    private function row(User $viewer, Realm $realm, RealmMembership $membership, Collection $counts, Collection $names): MemberRow
     {
         $user = $membership->user;
         $own = $counts->get($user->id, collect());
@@ -76,6 +81,8 @@ class MemberDirectory
             $own->get(NoteVisibility::Shared->value, 0),
             $own->get(NoteVisibility::Private->value, 0),
             $user->last_active_at,
+            $membership->person_node_id,
+            $names->get($membership->person_node_id),
         );
     }
 

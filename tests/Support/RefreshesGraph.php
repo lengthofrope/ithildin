@@ -39,6 +39,18 @@ trait RefreshesGraph
     }
 
     /**
+     * Give every node without edges a shared, open mention in its own realm, so a node seeded by hand is visible to the
+     * members of its realm the way a node written from a shared note is.
+     */
+    protected function mentionBareNodes(): void
+    {
+        $this->graph()->run(
+            "MATCH (n) WHERE NOT n:Note AND NOT (n)--()
+            CREATE (n)-[:MENTIONED_IN {realm_id: n.realm_id, visibility: 'shared', author_id: 0, valid_from: datetime('2000-01-01T00:00:00Z')}]->(:Note {id: 'seed-note-' + n.id, realm_id: n.realm_id})",
+        );
+    }
+
+    /**
      * The Neo4j client of the test graph.
      */
     protected function graph(): \Laudis\Neo4j\Contracts\ClientInterface

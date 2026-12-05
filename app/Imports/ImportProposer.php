@@ -50,12 +50,16 @@ class ImportProposer
      * @param EntityMatcher $matcher matches entities to the realm's nodes
      * @param NameNormaliser $normaliser the form names are compared in
      * @param Ontology $ontology the only reader of the ontology config
+     * @param FixedNodes $fixedNodes checks the fixed nodes picked by id
+     * @param DiscogsNames $discogsNames cleans the names of labels with a Discogs id column
      * @param int $chunkSize rows read and counted as processed per step
      */
     public function __construct(
         private readonly EntityMatcher $matcher,
         private readonly NameNormaliser $normaliser,
         private readonly Ontology $ontology,
+        private readonly FixedNodes $fixedNodes,
+        private readonly DiscogsNames $discogsNames,
         private readonly int $chunkSize = 100,
     ) {
     }
@@ -182,11 +186,25 @@ class ImportProposer
                 }
 
                 $fixed = $constant[$end];
-                $ends[$end] = $this->entity($batch, $mapping, $fixed['label'], $fixed['name'], [], [$this->ontology->namingProperty($fixed['label']) => $fixed['name']]);
+                $ends[$end] = isset($fixed['id'])
+                    ? $this->pickedEntity($batch, $fixed['label'], $fixed['id'])
+                    : $this->entity($batch, $mapping, $fixed['label'], $fixed['name'], [], [$this->ontology->namingProperty($fixed['label']) => $fixed['name']]);
                 $proposed[] = $ends[$end];
             }
 
             $edges[] = ['type' => $constant['type'], 'from' => $ends['from']['id'], 'to' => $ends['to']['id']];
+        }
+
+        $owner = ImportBatchOwner::fromBatch($batch);
+
+        if ($owner !== null) {
+            if (! isset($nodes[$owner->label])) {
+                throw new InvalidImportMapping("Whose data is this? points to {$owner->label}, which the mapping does not read.");
+            }
+
+            $person = $this->pickedEntity($batch, ImportBatchOwner::PERSON, $owner->nodeId);
+            $proposed[] = $person;
+            $edges[] = ['type' => $owner->relation, 'from' => $person['id'], 'to' => $nodes[$owner->label]['id']];
         }
 
         $this->store($row, ImportRowStatus::Proposed, ['nodes' => $this->uniqueNodes($proposed), 'edges' => $edges], $externalId);
@@ -267,6 +285,8 @@ class ImportProposer
                 $externalIds[$target['label']][$target['source']] = $value;
             } elseif ($target['property'] === 'aliases') {
                 $properties[$target['label']]['aliases'] = array_values(array_filter(array_map('trim', explode(self::ALIAS_SEPARATOR, $value)), 'strlen'));
+            } elseif ($target['property'] === $this->ontology->namingProperty($target['label'])) {
+                $properties[$target['label']][$target['property']] = $this->discogsNames->clean($value, $target['label'], $mapping);
             } else {
                 $properties[$target['label']][$target['property']] = $value;
             }
@@ -303,7 +323,7 @@ class ImportProposer
             return $this->entities[$key];
         }
 
-        $match = $this->matcher->match($batch->realm_id, $label, $name, $externalIds);
+        $match = $this->matcher->match($batch->uploader, $batch->realm, $label, $name, $externalIds);
 
         if ($match->status === MatchStatus::Matched) {
             $keys = array_values(array_unique([...$match->candidates[0]['external_ids'], ...$keys]));
@@ -321,6 +341,29 @@ class ImportProposer
             'match' => $match->status->value,
             'candidates' => $match->candidates,
             'check' => $match->status === MatchStatus::New && in_array($label, $mapping->checkLabels(), true),
+        ];
+    }
+
+    /**
+     * Return the proposed node of a fixed node picked by id: that node itself, written create-only so a rebuild recreates it from its snapshot when needed.
+     *
+     * @return array{key: string, label: string, id: string, properties: array<string, mixed>, match: string, candidates: list<array<string, mixed>>, check: bool, create_only: bool}
+     *
+     * @throws InvalidImportMapping when the node is not a visible node of that label in the batch's realm
+     */
+    private function pickedEntity(ImportBatch $batch, string $label, string $id): array
+    {
+        $key = $label.'|id:'.$id;
+
+        return $this->entities[$key] ??= [
+            'key' => $key,
+            'label' => $label,
+            'id' => $id,
+            'properties' => [$this->ontology->namingProperty($label) => $this->fixedNodes->name($batch, $label, $id)],
+            'match' => MatchStatus::Matched->value,
+            'candidates' => [],
+            'check' => false,
+            'create_only' => true,
         ];
     }
 
@@ -344,7 +387,7 @@ class ImportProposer
         $candidates = [];
 
         foreach ($joinable as $externalIdentity => $entity) {
-            $match = $this->matcher->match($batch->realm_id, $label, $entity['name'], $entity['external_ids']);
+            $match = $this->matcher->match($batch->uploader, $batch->realm, $label, $entity['name'], $entity['external_ids']);
             $candidates[] = [
                 'id' => $match->id() ?? self::nodeId($batch->realm_id, $label, $externalIdentity),
                 'name' => $entity['name'],

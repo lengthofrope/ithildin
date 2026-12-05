@@ -16,7 +16,7 @@ use InvalidArgumentException;
 use Throwable;
 
 /**
- * The single write path for captured notes: validates, checks the write right in the realm and is idempotent per author and client id.
+ * The single write path for captured notes: validates, checks the write right in the realm (for a correction of a fact about oneself only access to the realm, as every role may correct) and is idempotent per author and client id.
  */
 class NoteCapture
 {
@@ -35,7 +35,7 @@ class NoteCapture
      * @param array<string, mixed>|null $metadata
      *
      * @throws InvalidArgumentException when the origin is import without an import batch id, or another origin with one
-     * @throws AuthorizationException when the user may not write notes in the realm
+     * @throws AuthorizationException when the user may not write notes in the realm, or for a correction note may not be in it
      * @throws ValidationException when the text is empty or too long
      * @throws InvalidArgumentException when the import batch is not one of the realm
      */
@@ -53,7 +53,9 @@ class NoteCapture
             throw new InvalidArgumentException('A note has an import batch id if and only if its origin is import.');
         }
 
-        if (! $this->access->mayWrite($author, $realm)) {
+        $allowed = $origin === NoteOrigin::Correction ? $this->access->allows($author, $realm) : $this->access->mayWrite($author, $realm);
+
+        if (! $allowed) {
             throw new AuthorizationException('You may not write notes in this realm.');
         }
 

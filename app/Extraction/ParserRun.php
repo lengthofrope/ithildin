@@ -7,7 +7,7 @@ namespace App\Extraction;
  */
 final class ParserRun
 {
-    /** @var list<array{kind: string, key: string, proposal: array<string, mixed>, suggested_match: array{id: string, label: string, name: string}|null, confidence: float|null, status: ExtractionItemStatus}> */
+    /** @var list<array{kind: string, key: string, proposal: array<string, mixed>, suggested_match: array{id: string, label: string, name: string}|null, options: list<array{id: string, label: string, name: string}>|null, confidence: float|null, status: ExtractionItemStatus}> */
     public array $items = [];
 
     /** @var list<array{kind: string, key: string, reason: string, item: mixed}> */
@@ -35,8 +35,9 @@ final class ParserRun
      *
      * @param array<string, mixed> $proposal
      * @param array{id: string, label: string, name: string}|null $suggestedMatch
+     * @param list<array{id: string, label: string, name: string}>|null $options the candidates of an ambiguous phrase the reviewer picks from
      */
-    public function keep(string $kind, string $key, array $proposal, ?array $suggestedMatch, ?float $confidence, bool $waiting): void
+    public function keep(string $kind, string $key, array $proposal, ?array $suggestedMatch, ?float $confidence, bool $waiting, ?array $options = null): void
     {
         $this->keys[$key] = true;
         $this->items[] = [
@@ -44,6 +45,7 @@ final class ParserRun
             'key' => $key,
             'proposal' => $proposal,
             'suggested_match' => $suggestedMatch,
+            'options' => $options,
             'confidence' => $confidence,
             'status' => $waiting ? ExtractionItemStatus::WaitingType : ExtractionItemStatus::Proposed,
         ];

@@ -7,7 +7,7 @@ use Carbon\CarbonImmutable;
 use DateTimeInterface;
 
 /**
- * Where a graph write comes from: exactly one source reference (a note or an import row) plus author, visibility, origin, status, confidence and start of validity.
+ * Where a graph write comes from: exactly one source reference (a note, an import row or a realm link) plus author, visibility, origin, status, confidence and validity.
  */
 final readonly class Provenance
 {
@@ -25,6 +25,8 @@ final readonly class Provenance
      * @param string $status the review status of the facts
      * @param float $confidence how sure the source is, from 0 to 1
      * @param DateTimeInterface|null $validFrom when the facts start to hold; now when null
+     * @param DateTimeInterface|null $validTo when the facts stop holding; open when null
+     * @param int|null $realmLinkId the realm link a reviewed SAME_AS edge comes from
      *
      * @throws GraphWriteRefused when the source reference is missing, doubled or incomplete, or a value is out of range
      */
@@ -38,9 +40,11 @@ final readonly class Provenance
         public string $status = 'approved',
         public float $confidence = 1.0,
         ?DateTimeInterface $validFrom = null,
+        public ?DateTimeInterface $validTo = null,
+        public ?int $realmLinkId = null,
     ) {
-        if (($sourceNoteId === null) === ($importRowId === null)) {
-            throw new GraphWriteRefused('A graph write needs exactly one source reference: a note or an import row.');
+        if (count(array_filter([$sourceNoteId, $importRowId, $realmLinkId], fn (mixed $source) => $source !== null)) !== 1) {
+            throw new GraphWriteRefused('A graph write needs exactly one source reference: a note, an import row or a realm link.');
         }
 
         if (($importRowId === null) !== ($importBatchId === null)) {
@@ -56,6 +60,30 @@ final readonly class Provenance
         }
 
         $this->validFrom = $validFrom ?? CarbonImmutable::now();
+
+        if ($validTo !== null && $validTo <= $this->validFrom) {
+            throw new GraphWriteRefused('The end of validity must lie after its start.');
+        }
+    }
+
+    /**
+     * The kind of source the facts come from: `note`, `row` or `link`.
+     */
+    public function sourceKind(): string
+    {
+        return match (true) {
+            $this->isNoteSourced() => 'note',
+            $this->importRowId !== null => 'row',
+            default => 'link',
+        };
+    }
+
+    /**
+     * The id of the note, import row or realm link the facts come from.
+     */
+    public function sourceId(): string
+    {
+        return (string) ($this->sourceNoteId ?? $this->importRowId ?? $this->realmLinkId);
     }
 
     /**
@@ -77,12 +105,14 @@ final readonly class Provenance
             'source_note_id' => $this->sourceNoteId,
             'import_row_id' => $this->importRowId,
             'import_batch_id' => $this->importBatchId,
+            'realm_link_id' => $this->realmLinkId,
             'author_id' => $this->authorId,
             'visibility' => $this->visibility->value,
             'origin' => $this->origin,
             'status' => $this->status,
             'confidence' => $this->confidence,
             'valid_from' => $this->validFrom->format(DateTimeInterface::RFC3339_EXTENDED),
+            'valid_to' => $this->validTo?->format(DateTimeInterface::RFC3339_EXTENDED),
         ], fn (mixed $value) => $value !== null);
     }
 }

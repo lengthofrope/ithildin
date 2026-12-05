@@ -8,6 +8,7 @@ use App\Models\Realm;
 use App\Models\User;
 use App\Models\Extraction;
 use App\Permissions\PermissionFilter;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -40,14 +41,15 @@ class ExtractionMetrics
     }
 
     /**
-     * The figures over the newest reviewed extraction of each of the last reviewed notes of the realm the user may see.
+     * The figures over the newest reviewed extraction of each of the last reviewed notes of the realm the user may see; with a moment, only extractions made up to then count.
      */
-    public function forRealm(User $user, Realm $realm): MetricsResult
+    public function forRealm(User $user, Realm $realm, ?CarbonInterface $asOf = null): MetricsResult
     {
         $ids = $this->newestPerNote(
             Extraction::query()
                 ->where('realm_id', $realm->id)
                 ->where('status', ExtractionStatus::Reviewed->value)
+                ->when($asOf !== null, fn (Builder $extractions) => $extractions->where('created_at', '<=', $asOf))
                 ->whereHas('note', fn (Builder $notes) => $this->permissions->apply($notes, $user, $realm)),
         )
             ->orderByRaw('max(id) desc')

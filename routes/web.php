@@ -10,7 +10,9 @@ use App\Http\Controllers\Admin\GraphConsoleController;
 use App\Http\Controllers\Admin\InvitationController as AdminInvitationController;
 use App\Http\Controllers\Admin\MemberController;
 use App\Http\Controllers\Admin\OntologyController;
+use App\Http\Controllers\Admin\MergeCandidateController;
 use App\Http\Controllers\Admin\RealmController;
+use App\Http\Controllers\Admin\RealmLinkController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AskController;
 use App\Http\Controllers\Auth\FactorSetupController;
@@ -24,8 +26,13 @@ use App\Http\Controllers\Auth\WebAuthnSetupController;
 use App\Http\Controllers\Auth\WebAuthnVerificationController;
 use App\Http\Controllers\DefaultRealmController;
 use App\Http\Controllers\Graph\FactController;
+use App\Http\Controllers\Graph\FactCorrectionController;
+use App\Http\Controllers\Graph\FactHidingController;
+use App\Http\Controllers\Graph\NodeMergeController;
+use App\Http\Controllers\Graph\NodeSearchController;
 use App\Http\Controllers\Graph\PeopleController;
 use App\Http\Controllers\Graph\PersonController;
+use App\Http\Controllers\Graph\PersonPageController;
 use App\Http\Controllers\Graph\RelationController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Imports\ImportBatchController;
@@ -78,8 +85,15 @@ Route::post('/ask', [AskController::class, 'store'])->middleware('auth')->name('
 Route::middleware('auth')->prefix('graph')->name('graph.')->group(function () {
     Route::get('/people', [PeopleController::class, 'index'])->name('people');
     Route::post('/people', [PersonController::class, 'store'])->name('people.store');
+    Route::get('/people/{node}', [PersonPageController::class, 'show'])->where('node', '[A-Za-z0-9_.:-]+')->name('people.show');
+    Route::get('/nodes', [NodeSearchController::class, 'index'])->name('nodes');
+    Route::post('/nodes/{node}/merge', [NodeMergeController::class, 'store'])->where('node', '[A-Za-z0-9_.:-]+')->name('nodes.merge');
     Route::post('/relations', [RelationController::class, 'store'])->name('relations.store');
     Route::post('/facts', [FactController::class, 'store'])->name('facts.store');
+    Route::get('/facts/{edge}/correct', [FactCorrectionController::class, 'create'])->where('edge', '[A-Za-z0-9_.:-]+')->name('facts.correct');
+    Route::post('/facts/{edge}/correct', [FactCorrectionController::class, 'store'])->where('edge', '[A-Za-z0-9_.:-]+')->name('facts.correct.store');
+    Route::post('/facts/{edge}/hide', [FactHidingController::class, 'store'])->where('edge', '[A-Za-z0-9_.:-]+')->name('facts.hide');
+    Route::delete('/facts/{edge}/hide', [FactHidingController::class, 'destroy'])->where('edge', '[A-Za-z0-9_.:-]+')->name('facts.unhide');
 });
 
 Route::middleware('auth')->prefix('imports')->name('imports.')->group(function () {
@@ -120,6 +134,22 @@ Route::middleware('auth')->prefix('admin/realms')->name('admin.realms.')->group(
     Route::get('/', [RealmController::class, 'index'])->name('index');
     Route::post('/', [RealmController::class, 'store'])->name('store');
     Route::patch('/{realm}', [RealmController::class, 'update'])->whereNumber('realm')->name('update');
+});
+
+Route::middleware('auth')->prefix('admin/merge-candidates')->name('admin.merge-candidates.')->group(function () {
+    Route::get('/', [MergeCandidateController::class, 'index'])->name('index');
+    Route::post('/{candidate}/merge', [MergeCandidateController::class, 'merge'])->whereNumber('candidate')->name('merge');
+    Route::post('/{candidate}/dismiss', [MergeCandidateController::class, 'dismiss'])->whereNumber('candidate')->name('dismiss');
+});
+
+Route::middleware('auth')->prefix('admin/realm-links')->name('admin.realm-links.')->group(function () {
+    Route::get('/', [RealmLinkController::class, 'index'])->name('index');
+    Route::post('/', [RealmLinkController::class, 'store'])->name('store');
+    Route::post('/{link}/propose', [RealmLinkController::class, 'propose'])->whereNumber('link')->name('propose');
+    Route::get('/{link}/unlink', [RealmLinkController::class, 'confirmUnlink'])->whereNumber('link')->name('confirm-unlink');
+    Route::delete('/{link}', [RealmLinkController::class, 'destroy'])->whereNumber('link')->name('destroy');
+    Route::post('/proposals/{proposal}/approve', [RealmLinkController::class, 'approve'])->whereNumber('proposal')->name('approve');
+    Route::post('/proposals/{proposal}/reject', [RealmLinkController::class, 'reject'])->whereNumber('proposal')->name('reject');
 });
 
 Route::middleware('auth')->prefix('admin/graph')->name('admin.graph.')->group(function () {

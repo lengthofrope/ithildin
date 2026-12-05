@@ -109,3 +109,35 @@ it('exposes the endpoints of the canonical type for a synonym', function () {
 it('rejects the endpoints of an unknown relationship type', function () {
     (new Ontology())->endpoints('COLLECTS');
 })->throws(UnknownOntologyType::class, 'COLLECTS');
+
+it('marks LIVES_IN and PARTNER_OF as single, one open fact at a time', function () {
+    $ontology = new Ontology();
+
+    expect($ontology->isSingle('LIVES_IN'))->toBeTrue()
+        ->and($ontology->isSingle('PARTNER_OF'))->toBeTrue()
+        ->and($ontology->isSingle('married_to'))->toBeTrue()
+        ->and($ontology->isSingle('LIKES'))->toBeFalse()
+        ->and($ontology->isSingle('SIBLING_OF'))->toBeFalse();
+});
+
+it('treats a relationship type without the single flag as not single', function () {
+    config()->set('ontology.relationships.COLLECTS', ['from' => ['Person'], 'to' => ['Work']]);
+
+    expect((new Ontology())->isSingle('COLLECTS'))->toBeFalse();
+});
+
+it('rejects the single flag of an unknown relationship type', function () {
+    (new Ontology())->isSingle('FROBNICATES');
+})->throws(UnknownOntologyType::class, 'FROBNICATES');
+
+it('marks only PARTNER_OF and SIBLING_OF as symmetric, following synonyms', function () {
+    $ontology = new Ontology();
+    $symmetric = array_values(array_filter($ontology->relationshipTypes(), $ontology->isSymmetric(...)));
+
+    expect($symmetric)->toBe(['PARTNER_OF', 'SIBLING_OF'])
+        ->and($ontology->isSymmetric('married_to'))->toBeTrue();
+});
+
+it('rejects the symmetric flag of an unknown relationship type', function () {
+    (new Ontology())->isSymmetric('FROBNICATES');
+})->throws(UnknownOntologyType::class, 'FROBNICATES');

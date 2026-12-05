@@ -46,9 +46,9 @@ it('stores an event without roles', function () {
         ->and($event->actor)->toBeNull();
 });
 
-it('names the six membership actions as the log stores them', function () {
+it('names the membership actions as the log stores them', function () {
     expect(array_map(fn (MembershipAction $action) => $action->value, MembershipAction::cases()))
-        ->toBe(['subject_added', 'invited', 'invitation_revoked', 'joined', 'role_changed', 'removed']);
+        ->toBe(['subject_added', 'invited', 'invitation_revoked', 'joined', 'role_changed', 'removed', 'person_linked', 'person_unlinked']);
 });
 
 it('stores an invitation event without a subject user and links it to the invitation', function () {
