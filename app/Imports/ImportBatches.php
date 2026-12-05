@@ -132,6 +132,7 @@ class ImportBatches
 
         foreach ($rows as $number => $data) {
             $records[] = [
+                'realm_id' => $batch->realm_id,
                 'import_batch_id' => $batch->id,
                 'row_number' => $number,
                 'row_hash' => hash('sha256', json_encode(array_values($data), JSON_THROW_ON_ERROR)),

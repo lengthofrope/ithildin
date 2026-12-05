@@ -43,6 +43,7 @@ return new class extends Migration
 
         Schema::create('import_rows', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('realm_id')->constrained()->cascadeOnDelete();
             $table->foreignId('import_batch_id')->constrained()->cascadeOnDelete();
             $table->unsignedInteger('row_number');
             $table->string('row_hash', 64);
