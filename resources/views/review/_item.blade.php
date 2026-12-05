@@ -58,8 +58,17 @@
                         @endforeach
                     </select>
                     @foreach ($properties[$chosenLabel] ?? [] as $property)
-                        <label class="capture__label" for="prop-{{ $item->id }}-{{ $property }}">{{ $property }}</label>
-                        <input class="capture__text" id="prop-{{ $item->id }}-{{ $property }}" name="properties[{{ $property }}]" type="text" value="{{ $input('properties.'.$property, is_array($version['properties'][$property] ?? null) ? implode(', ', $version['properties'][$property]) : ($version['properties'][$property] ?? '')) }}">
+                        @php($current = $version['properties'][$property] ?? null)
+                        @if ($property === 'aliases' || is_array($current))
+                            @php($listItems = array_values(array_filter((array) $input('properties.'.$property, $current ?? []), fn ($listItem) => trim((string) $listItem) !== '')))
+                            <span class="capture__label">{{ $property }}</span>
+                            @foreach ([...$listItems, ''] as $index => $listItem)
+                                <input class="capture__text" id="prop-{{ $item->id }}-{{ $property }}-{{ $index }}" name="properties[{{ $property }}][]" type="text" value="{{ $listItem }}" aria-label="{{ $property }}">
+                            @endforeach
+                        @else
+                            <label class="capture__label" for="prop-{{ $item->id }}-{{ $property }}">{{ $property }}</label>
+                            <input class="capture__text" id="prop-{{ $item->id }}-{{ $property }}" name="properties[{{ $property }}]" type="text" value="{{ $input('properties.'.$property, $current ?? '') }}">
+                        @endif
                     @endforeach
                 @else
                     <label class="capture__label" for="type-{{ $item->id }}">{{ __('Relation type') }}</label>

@@ -92,11 +92,28 @@ it('tells the reviewer when the extraction is no longer open', function () {
     $this->actingAs($this->author)->get(route('review.show', $extraction))->assertOk()->assertSee('no longer open');
 });
 
-it('renders an array property such as aliases joined in the edit input', function () {
+it('renders a list property such as aliases as one input per item plus an empty one', function () {
     $extraction = ReviewScreens::extraction($this->author, $this->realm);
-    $extraction->items()->create(['realm_id' => $this->realm->id, 'status' => ExtractionItemStatus::Proposed, 'kind' => 'node', 'key' => 'bjork', 'proposal' => ['label' => 'Artist', 'properties' => ['name' => 'Björk', 'aliases' => ['Bjork', 'Björk G.']]]]);
+    $extraction->items()->create(['realm_id' => $this->realm->id, 'status' => ExtractionItemStatus::Proposed, 'kind' => 'node', 'key' => 'bjork', 'proposal' => ['label' => 'Artist', 'properties' => ['name' => 'Björk', 'aliases' => ['Bjork', 'Earth, Wind & Fire']]]]);
 
-    $this->actingAs($this->author)->get(route('review.show', $extraction))
-        ->assertOk()
-        ->assertSee('name="properties[aliases]" type="text" value="Bjork, Björk G."', false);
+    $html = $this->actingAs($this->author)->get(route('review.show', $extraction))->assertOk()->getContent();
+
+    expect(substr_count($html, 'name="properties[aliases][]"'))->toBe(3)
+        ->and($html)->toContain('type="text" value="Bjork"')
+        ->and($html)->toContain('value="Earth, Wind &amp; Fire"')
+        ->and($html)->toContain('type="text" value="">');
+});
+
+it('restores the list inputs of a refused edit with one empty input', function () {
+    $extraction = ReviewScreens::extraction($this->author, $this->realm);
+    $item = $extraction->items()->create(['realm_id' => $this->realm->id, 'status' => ExtractionItemStatus::Proposed, 'kind' => 'node', 'key' => 'bjork', 'proposal' => ['label' => 'Artist', 'properties' => ['name' => 'Björk', 'aliases' => ['Bjork']]]]);
+
+    $html = $this->actingAs($this->author)->followingRedirects()
+        ->post(route('review.items.edit', [$extraction, $item]), ['label' => 'Artist', 'properties' => ['name' => 'Björk', 'aliases' => ['Typed A', '', 'Typed B'], 'bogus' => 'x']])
+        ->assertOk()->getContent();
+    $html = substr($html, strpos($html, 'id="item-'.$item->id.'"'));
+
+    expect(substr_count($html, 'name="properties[aliases][]"'))->toBe(3)
+        ->and($html)->toContain('value="Typed A"')->and($html)->toContain('value="Typed B"')
+        ->and($html)->not->toContain('value="Bjork"');
 });

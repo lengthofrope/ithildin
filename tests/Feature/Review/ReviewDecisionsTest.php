@@ -110,15 +110,33 @@ it('does not resolve an item of another extraction', function () {
     $this->actingAs($this->author)->post(route('review.items.approve', [$this->extraction, $second->items()->first()]))->assertNotFound();
 });
 
-it('saves a submitted aliases string as a list of trimmed non-empty names in the edit and the graph', function () {
+it('saves submitted alias inputs as a list of trimmed non-empty names in the edit and the graph', function () {
     $extraction = ReviewScreens::extraction($this->author, $this->realm);
     $item = $extraction->items()->create(['realm_id' => $this->realm->id, 'status' => ExtractionItemStatus::Proposed, 'kind' => 'node', 'key' => 'bjork', 'proposal' => ['label' => 'Artist', 'properties' => ['name' => 'Björk', 'aliases' => ['Bjork']]]]);
 
-    $this->actingAs($this->author)->post(route('review.items.edit', [$extraction, $item]), ['label' => 'Artist', 'properties' => ['name' => 'Björk', 'aliases' => 'Bjork, Björk G., ,']]);
+    $this->actingAs($this->author)->post(route('review.items.edit', [$extraction, $item]), ['label' => 'Artist', 'properties' => ['name' => 'Björk', 'aliases' => [' Bjork ', 'Björk G.', '', '  ']]]);
 
     expect($item->refresh()->edited['properties']['aliases'])->toBe(['Bjork', 'Björk G.']);
     $rows = $this->graph()->run('MATCH (n:Artist {realm_id: $realm}) RETURN n.aliases AS aliases', ['realm' => $this->realm->id]);
     expect(collect($rows)->first()->get('aliases')->toArray())->toBe(['Bjork', 'Björk G.']);
+});
+
+it('keeps an alias with a comma as one alias when only the label is edited', function () {
+    $extraction = ReviewScreens::extraction($this->author, $this->realm);
+    $item = $extraction->items()->create(['realm_id' => $this->realm->id, 'status' => ExtractionItemStatus::Proposed, 'kind' => 'node', 'key' => 'ewf', 'proposal' => ['label' => 'Artist', 'properties' => ['name' => 'EWF', 'aliases' => ['Earth, Wind & Fire']]]]);
+
+    $this->actingAs($this->author)->post(route('review.items.edit', [$extraction, $item]), ['label' => 'Artist', 'properties' => ['name' => 'Earth Wind and Fire', 'aliases' => ['Earth, Wind & Fire', '']]]);
+
+    expect($item->refresh()->edited['properties']['aliases'])->toBe(['Earth, Wind & Fire']);
+});
+
+it('adds an alias from the empty input and removes one that is blanked', function () {
+    $extraction = ReviewScreens::extraction($this->author, $this->realm);
+    $item = $extraction->items()->create(['realm_id' => $this->realm->id, 'status' => ExtractionItemStatus::Proposed, 'kind' => 'node', 'key' => 'ewf', 'proposal' => ['label' => 'Artist', 'properties' => ['name' => 'EWF', 'aliases' => ['One', 'Two']]]]);
+
+    $this->actingAs($this->author)->post(route('review.items.edit', [$extraction, $item]), ['label' => 'Artist', 'properties' => ['name' => 'EWF', 'aliases' => ['One', '', 'Three']]]);
+
+    expect($item->refresh()->edited['properties']['aliases'])->toBe(['One', 'Three']);
 });
 
 it('moves the old naming property value to the new label when the label changes', function () {

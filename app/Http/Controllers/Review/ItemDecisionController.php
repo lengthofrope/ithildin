@@ -38,13 +38,14 @@ class ItemDecisionController extends Controller
         $data = $request->validate([
             'label' => ['sometimes', 'string'],
             'properties' => ['sometimes', 'array'],
-            'properties.*' => ['nullable', 'string'],
+            'properties.*' => ['nullable'],
+            'properties.*.*' => ['nullable', 'string'],
             'type' => ['sometimes', 'string'],
             'valid_from' => ['nullable', 'string'],
         ]);
 
         if (isset($data['properties'])) {
-            $data['properties'] = $this->cleanProperties($data['properties'], $item->edited['properties'] ?? $item->proposal['properties'] ?? []);
+            $data['properties'] = $this->cleanProperties($data['properties']);
         }
 
         if (array_key_exists('valid_from', $data)) {
@@ -55,26 +56,31 @@ class ItemDecisionController extends Controller
     }
 
     /**
-     * Trim the submitted values and drop the blank ones; a property that is a list now, and always aliases, becomes a list of trimmed non-empty strings.
+     * Trim the submitted values and drop the blank ones; a list input becomes a list of trimmed non-empty strings, never split on commas.
      *
-     * @param array<string, string|null> $submitted
-     * @param array<string, mixed> $current
+     * @param array<string, string|list<string|null>|null> $submitted
      * @return array<string, string|list<string>>
      */
-    private function cleanProperties(array $submitted, array $current): array
+    private function cleanProperties(array $submitted): array
     {
         $clean = [];
 
         foreach ($submitted as $key => $value) {
-            $value = trim((string) $value);
+            if (is_array($value)) {
+                $items = array_values(array_filter(array_map(fn (mixed $item) => trim((string) $item), $value), fn (string $item) => $item !== ''));
 
-            if ($value === '') {
+                if ($items !== []) {
+                    $clean[$key] = $items;
+                }
+
                 continue;
             }
 
-            $clean[$key] = $key === 'aliases' || is_array($current[$key] ?? null)
-                ? array_values(array_filter(array_map('trim', explode(',', $value)), fn (string $part) => $part !== ''))
-                : $value;
+            $value = trim((string) $value);
+
+            if ($value !== '') {
+                $clean[$key] = $key === 'aliases' ? [$value] : $value;
+            }
         }
 
         return $clean;
