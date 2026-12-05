@@ -230,7 +230,7 @@ flowchart LR
   - [ ] Re-importing the Discogs fixture after approval adds nothing; the fixture plus 3 new rows adds exactly those rows' nodes and edges
   - [ ] `ImportUndo::undo(User, ImportBatch)` deletes the batch's edges and then the nodes with `created_by_batch` = this batch that have no edges left, marks the batch `undone` (refused unless the batch is `done`); a node the batch created that later gained an edge from another batch or a manual note stays, and nothing of other batches changes
   - [ ] A 5,000-row generated fixture is proposed and written through the queued jobs with processed rows reaching the total
-- **Files:** `app/Imports/ImportReview.php`, `app/Imports/WriteImportBatch.php`, `app/Imports/ImportUndo.php`, `tests/Feature/Imports/ImportReviewTest.php`, `tests/Feature/Imports/WriteImportBatchTest.php`, `tests/Feature/Imports/ImportUndoTest.php`, `tests/Feature/Imports/ImportIdempotencyTest.php`, `tests/Feature/Imports/LargeImportTest.php`
+- **Files:** `app/Imports/ImportReview.php`, `app/Imports/WriteImportBatch.php`, `app/Imports/ImportUndo.php`, `tests/Feature/Imports/ImportReviewTest.php`, `tests/Feature/Imports/WriteImportBatchTest.php`, `tests/Feature/Imports/ImportUndoTest.php`, `tests/Feature/Imports/ImportIdempotencyTest.php`, `tests/Feature/Imports/LargeImportTest.php`, `app/Graph/GraphWriter.php`, `tests/Feature/Graph/GraphWriterTest.php`
 
 ### Phase 10: People and facts screen
 - **Goal:** Contributors add people and facts by hand in the active realm.
@@ -411,6 +411,7 @@ The write path and the permission filter are data-integrity and security boundar
 | 91 | 10 | SCSS build not run in the worktree (no node_modules); plain SCSS added, @use 'graph' in app.scss |  |  | detail | Builder | |
 | 92 | 10 | Commits carry no Co-Authored-By trailer | the user's global CLAUDE.md forbids AI attribution and overrides the session reminder | - | detail | Builder | |
 | 93 | 10 | Full suite red after merging Phase 10: the audit flags `PeopleDirectory` | Prefer Cypher that does not name Note nodes; else allowlist as a filtered read like NoteSearch | Keeps the audit meaningful; rejected: allowlisting by default | detail | Oracle | |
+| 94 | 9 | A batch is one `GraphWrite` per row, but `GraphWriter::write()` commits its own transaction; how to write a batch atomically? | Add `GraphWriter::writeAll(iterable)`: one transaction, the existing per-write validation and statements in order (later rows see earlier rows' nodes), commit once, roll back and rethrow on failure; `write()` delegates; `WriteImportBatch` passes all rows to one call; GraphWriter and its test join Phase 9's Files | Real atomicity in the single write path; rejected: per-row transactions with compensating undo (not atomic), a per-edge row id (changes the Provenance contract) | scope | Oracle | |
 
 ## Amendment Log
 
