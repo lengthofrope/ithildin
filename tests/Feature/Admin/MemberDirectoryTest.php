@@ -109,3 +109,14 @@ it('marks a member changeable only when the viewer may change them', function ()
         ->and($rows->firstWhere('name', 'Gina')->changeable)->toBeFalse()
         ->and($rows->firstWhere('name', $admin->name)->changeable)->toBeFalse();
 });
+
+it('labels a member with a username but no password as having a login in progress, not "No login"', function () {
+    [$realm, $admin] = directoryScene();
+    $half = User::factory()->create(['name' => 'Half', 'username' => 'half', 'password' => null]);
+    app(MembershipManager::class)->add($half, $realm, RealmRole::Contributor);
+
+    $row = app(MemberDirectory::class)->members($admin, $realm)->firstWhere('name', 'Half');
+
+    expect($row->signIn)->not->toBe('No login')
+        ->and($row->canBeInvited)->toBeFalse();
+});

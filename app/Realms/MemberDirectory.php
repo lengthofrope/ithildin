@@ -71,7 +71,7 @@ class MemberDirectory
             $membership->relation,
             $membership->role,
             $this->signIn($user),
-            $user->username === null && $user->password === null,
+            $user->isSubjectOnly(),
             $this->administration->mayChange($viewer, $user, $realm),
             $own->get(NoteVisibility::Shared->value, 0),
             $own->get(NoteVisibility::Private->value, 0),
@@ -85,7 +85,7 @@ class MemberDirectory
     private function signIn(User $user): string
     {
         return match (true) {
-            $user->password === null => __('No login'),
+            $user->isSubjectOnly() => __('No login'),
             $user->web_authn_credentials_exists => __('Security key'),
             $user->totp_confirmed_at !== null => __('Password and authenticator app'),
             default => __('Password'),
