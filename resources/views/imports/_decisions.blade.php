@@ -41,7 +41,7 @@
                     @csrf
                     <input type="hidden" name="item" value="{{ $item['key'] }}">
                     <input type="hidden" name="action" value="{{ $action }}">
-                    <button class="button" type="submit" aria-label="{{ $text }} {{ $item['name'] }}">{{ $text }}</button>
+                    <button class="button" type="submit" aria-label="{{ __(':action :item', ['action' => $text, 'item' => $item['name']]) }}">{{ $text }}</button>
                 </form>
             @endforeach
         </article>
