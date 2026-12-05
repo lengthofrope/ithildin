@@ -16,6 +16,8 @@ final class RunCypher implements AgentTool
 {
     public const ROW_LIMIT = 100;
 
+    private const NOT_CITABLE_LABELS = ['Note', 'NoteChunk'];
+
     /**
      * @param ReadOnlyCypher $cypher runs the query without ever changing the graph
      */
@@ -81,6 +83,55 @@ final class RunCypher implements AgentTool
             $data['note'] = sprintf('cut at %d rows', self::ROW_LIMIT);
         }
 
-        return ToolResult::data($data);
+        $nodes = [];
+        $edges = [];
+        $this->collectCitable($result->rows, $context->realm->id, $nodes, $edges);
+
+        return ToolResult::data($data, array_values($nodes), array_values($edges));
+    }
+
+    /**
+     * Walk plain result values and keep, once per id, every entity node and relationship of the realm; note and chunk nodes are not entities and other realms are never cited.
+     *
+     * @param mixed $value a plain value from ReadOnlyCypher
+     * @param int $realmId the context realm
+     * @param array<string, array{id: string, label: string, name: string|null, origin: string}> $nodes citable nodes by id
+     * @param array<string, array{id: string, type: string, from: string|null, to: string|null, origin: string, source_note_id: string|null, valid_from: string|null, valid_to: string|null}> $edges citable edges by id
+     */
+    private function collectCitable(mixed $value, int $realmId, array &$nodes, array &$edges): void
+    {
+        if (! is_array($value)) {
+            return;
+        }
+
+        $properties = $value['properties'] ?? null;
+
+        if (is_array($properties) && isset($properties['id']) && (int) ($properties['realm_id'] ?? 0) === $realmId) {
+            if (is_array($value['labels'] ?? null) && array_intersect($value['labels'], self::NOT_CITABLE_LABELS) === []) {
+                $nodes[(string) $properties['id']] ??= [
+                    'id' => (string) $properties['id'],
+                    'label' => (string) ($value['labels'][0] ?? ''),
+                    'name' => $properties['name'] ?? $properties['title'] ?? null,
+                    'origin' => (string) ($properties['origin'] ?? 'user'),
+                ];
+            } elseif (is_string($value['type'] ?? null) && ! isset($value['labels'])) {
+                $edges[(string) $properties['id']] ??= [
+                    'id' => (string) $properties['id'],
+                    'type' => $value['type'],
+                    'from' => null,
+                    'to' => null,
+                    'origin' => (string) ($properties['origin'] ?? 'user'),
+                    'source_note_id' => $properties['source_note_id'] ?? null,
+                    'valid_from' => $properties['valid_from'] ?? null,
+                    'valid_to' => $properties['valid_to'] ?? null,
+                ];
+            }
+        }
+
+        foreach ($value as $key => $child) {
+            if ($key !== 'properties') {
+                $this->collectCitable($child, $realmId, $nodes, $edges);
+            }
+        }
     }
 }

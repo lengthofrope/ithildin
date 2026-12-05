@@ -103,3 +103,61 @@ it('returns an error result for a write query and leaves the graph unchanged', f
     'set' => 'MATCH (p:Probe) SET p.n = 2 RETURN p.n',
     'writing apoc procedure' => "CALL apoc.create.node(['Evil'], {})",
 ]);
+
+/**
+ * Two people who like an artist in the context realm, a look-alike pair in another realm, and a note node.
+ */
+function seedCitableGraph(int $realmId, int $otherRealmId): void
+{
+    test()->graph()->run(
+        "CREATE (p:Person {id: 'p-1', realm_id: \$realm, name: 'Bas'})-[:LIKES {id: 'e-1', realm_id: \$realm, origin: 'enrichment', source_note_id: 'n-1', valid_from: datetime('2026-01-01T00:00:00Z')}]->(a:Artist {id: 'a-1', realm_id: \$realm, name: 'Portishead'})
+        CREATE (p)-[:MENTIONED_IN {id: 'm-1', realm_id: \$realm, source_note_id: 'n-1', valid_from: datetime('2026-01-01T00:00:00Z')}]->(:Note {id: 'n-1', realm_id: \$realm})
+        CREATE (:Person {id: 'p-9', realm_id: \$other, name: 'Eve'})-[:LIKES {id: 'e-9', realm_id: \$other, source_note_id: 'n-9', valid_from: datetime('2026-01-01T00:00:00Z')}]->(:Artist {id: 'a-9', realm_id: \$other, name: 'Massive Attack'})",
+        ['realm' => $realmId, 'other' => $otherRealmId],
+    );
+}
+
+it('makes nodes and relationships of the context realm citable and skips other realms', function () {
+    $context = adminToolContext();
+    $other = Realm::factory()->create();
+    seedCitableGraph($context->realm->id, $other->id);
+
+    $result = app(RunCypher::class)->run($context, ['query' => 'MATCH (p:Person)-[r:LIKES]->(a) RETURN p, r, a ORDER BY p.id']);
+
+    expect($result->error)->toBeFalse()
+        ->and($result->nodes)->toBe([
+            ['id' => 'p-1', 'label' => 'Person', 'name' => 'Bas', 'origin' => 'user'],
+            ['id' => 'a-1', 'label' => 'Artist', 'name' => 'Portishead', 'origin' => 'user'],
+        ])
+        ->and($result->edges)->toHaveCount(1)
+        ->and($result->edges[0])->toMatchArray([
+            'id' => 'e-1',
+            'type' => 'LIKES',
+            'origin' => 'enrichment',
+            'source_note_id' => 'n-1',
+            'valid_to' => null,
+        ])
+        ->and($result->edges[0]['valid_from'])->toStartWith('2026-01-01T00:00:00')
+        ->and($result->notes)->toBe([]);
+});
+
+it('finds citable items inside lists and paths once each, and does not cite note nodes', function () {
+    $context = adminToolContext();
+    seedCitableGraph($context->realm->id, Realm::factory()->create()->id);
+
+    $result = app(RunCypher::class)->run($context, [
+        'query' => "MATCH path = (:Note)<-[:MENTIONED_IN]-(p:Person {id: 'p-1'})-[:LIKES]->(a) RETURN path, collect(p) AS people, [a, a] AS twice",
+    ]);
+
+    expect(array_column($result->nodes, 'id'))->toEqualCanonicalizing(['p-1', 'a-1'])
+        ->and(array_column($result->edges, 'id'))->toEqualCanonicalizing(['e-1', 'm-1']);
+});
+
+it('cites nothing for plain values', function () {
+    $context = adminToolContext();
+    seedCitableGraph($context->realm->id, Realm::factory()->create()->id);
+
+    $result = app(RunCypher::class)->run($context, ['query' => 'MATCH (p:Person) RETURN p.id AS id, p.realm_id AS realm']);
+
+    expect([$result->nodes, $result->edges, $result->notes])->toBe([[], [], []]);
+});
