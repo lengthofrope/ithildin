@@ -12,6 +12,7 @@
         "laravel/tinker": "^3.0",
         "laudis/neo4j-php-client": "^3.7",
         "phpoffice/phpspreadsheet": "^5.12",
+        "phpoffice/phpword": "^1.4",
         "pragmarx/google2fa": "^9.1",
         "web-auth/webauthn-lib": "^5.3"
     },
