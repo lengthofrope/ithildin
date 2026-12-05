@@ -81,7 +81,46 @@ class ExtractionReview
             throw new ReviewDecisionRefused('A '.$item->kind.' edit cannot change '.implode(', ', $unknown).'.');
         }
 
-        $this->approveAs($user, $item, [...$item->proposal, ...$changes], true);
+        $current = $item->edited ?? $item->proposal;
+        $edited = [...$current, ...$changes];
+
+        if ($item->kind === 'node') {
+            $edited['properties'] = $this->carryNamingProperty($current, $edited);
+        }
+
+        $this->approveAs($user, $item, $edited, true);
+    }
+
+    /**
+     * The properties of an edited node; when its label changed to one with another naming property, the old naming value moves to the new key unless that key was submitted non-empty.
+     *
+     * @param array<string, mixed> $current the node before the edit
+     * @param array<string, mixed> $edited the node with the submitted changes
+     * @return mixed the properties to validate
+     */
+    private function carryNamingProperty(array $current, array $edited): mixed
+    {
+        $properties = $edited['properties'] ?? null;
+
+        if (! is_array($properties) || ! is_string($edited['label'] ?? null) || $edited['label'] === $current['label'] || ! $this->types->allowsLabel($edited['label'])) {
+            return $properties;
+        }
+
+        $old = $this->ontology->namingProperty($current['label']);
+        $new = $this->ontology->namingProperty($edited['label']);
+
+        if ($old === $new) {
+            return $properties;
+        }
+
+        $moved = $properties[$old] ?? null;
+        unset($properties[$old]);
+
+        if (is_string($moved) && trim($moved) !== '' && (! is_string($properties[$new] ?? null) || trim($properties[$new]) === '')) {
+            $properties[$new] = $moved;
+        }
+
+        return $properties;
     }
 
     /**

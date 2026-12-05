@@ -120,3 +120,33 @@ it('saves a submitted aliases string as a list of trimmed non-empty names in the
     $rows = $this->graph()->run('MATCH (n:Artist {realm_id: $realm}) RETURN n.aliases AS aliases', ['realm' => $this->realm->id]);
     expect(collect($rows)->first()->get('aliases')->toArray())->toBe(['Bjork', 'Björk G.']);
 });
+
+it('moves the old naming property value to the new label when the label changes', function () {
+    $extraction = ReviewScreens::extraction($this->author, $this->realm);
+    $item = $extraction->items()->create(['realm_id' => $this->realm->id, 'status' => ExtractionItemStatus::Proposed, 'kind' => 'node', 'key' => 'homogenic', 'proposal' => ['label' => 'Artist', 'properties' => ['name' => 'Homogenic']]]);
+
+    $this->actingAs($this->author)->post(route('review.items.edit', [$extraction, $item]), ['label' => 'Work', 'properties' => ['name' => 'Homogenic', 'title' => '']]);
+
+    expect($item->refresh()->status)->toBe(ExtractionItemStatus::Approved);
+    expect($item->edited)->toBe(['label' => 'Work', 'properties' => ['title' => 'Homogenic']]);
+    $rows = $this->graph()->run('MATCH (n:Work {realm_id: $realm}) RETURN n.title AS title', ['realm' => $this->realm->id]);
+    expect(collect($rows)->map(fn ($row) => $row->get('title'))->all())->toBe(['Homogenic']);
+});
+
+it('keeps a submitted non-empty naming property of the new label instead of the old value', function () {
+    $extraction = ReviewScreens::extraction($this->author, $this->realm);
+    $item = $extraction->items()->create(['realm_id' => $this->realm->id, 'status' => ExtractionItemStatus::Proposed, 'kind' => 'node', 'key' => 'homogenic', 'proposal' => ['label' => 'Artist', 'properties' => ['name' => 'Homogenic']]]);
+
+    $this->actingAs($this->author)->post(route('review.items.edit', [$extraction, $item]), ['label' => 'Work', 'properties' => ['name' => 'Homogenic', 'title' => 'Homogenic (album)']]);
+
+    expect($item->refresh()->edited['properties'])->toBe(['title' => 'Homogenic (album)']);
+});
+
+it('refuses a property the new label still disallows next to the item', function () {
+    $extraction = ReviewScreens::extraction($this->author, $this->realm);
+    $item = $extraction->items()->create(['realm_id' => $this->realm->id, 'status' => ExtractionItemStatus::Proposed, 'kind' => 'node', 'key' => 'homogenic', 'proposal' => ['label' => 'Artist', 'properties' => ['name' => 'Homogenic']]]);
+
+    $this->actingAs($this->author)->post(route('review.items.edit', [$extraction, $item]), ['label' => 'Work', 'properties' => ['name' => 'Homogenic', 'bogus' => 'x']])->assertSessionHasErrors('item_'.$item->id);
+
+    expect($item->refresh()->status)->toBe(ExtractionItemStatus::Proposed);
+});
