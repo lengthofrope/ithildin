@@ -260,3 +260,41 @@ it('marks the fields of the relation and fact forms with their own errors and le
         ->and($relationType[0])->not->toContain('aria-invalid')
         ->and($subject[0])->not->toContain('aria-invalid');
 });
+
+it('adds a fact between existing people by id without creating a second Person node', function () {
+    $user = peopleMember();
+    $realm = Realm::find($user->active_realm_id);
+    $bas = app(ManualEntry::class)->addPerson($user, $realm, 'Bas')->payload['nodes'][0]['id'];
+
+    $this->actingAs($user)->post('/graph/facts', ['subject_id' => $bas, 'type' => 'LIKES', 'object_label' => 'Artist', 'object_name' => 'Miles Davis'])
+        ->assertRedirect('/graph/people')->assertSessionHas('status');
+
+    expect(test()->graph()->run('MATCH (p:Person {name: "Bas"}) RETURN p')->count())->toBe(1)
+        ->and(test()->graph()->run('MATCH (:Person {name: "Bas"})-[:LIKES]->(:Artist {name: "Miles Davis"}) RETURN 1 AS x')->count())->toBe(1);
+});
+
+
+it('refuses a fact end that is not a visible person', function (string $kind) {
+    $user = peopleMember();
+    $realm = Realm::find($user->active_realm_id);
+    $outsider = peopleMember();
+    $foreign = app(ManualEntry::class)->addPerson($outsider, Realm::find($outsider->active_realm_id), 'Eve')->payload['nodes'][0]['id'];
+    $fact = app(ManualEntry::class)->addFact($user, $realm, ['label' => 'Person', 'name' => 'Bas'], 'LIKES', ['label' => 'Artist', 'name' => 'Miles Davis']);
+    $artist = collect($fact->payload['nodes'])->firstWhere('label', 'Artist')['id'];
+    $id = $kind === 'foreign' ? $foreign : ($kind === 'artist' ? $artist : 'nope');
+
+    $this->actingAs($user)->from('/graph/people')->post('/graph/facts', ['subject_id' => $id, 'type' => 'LIKES', 'object_label' => 'Artist', 'object_name' => 'Chet'])
+        ->assertRedirect('/graph/people')->assertSessionHasErrors('subject_id', null, 'addFact');
+
+    expect(Note::where('realm_id', $realm->id)->count())->toBe(1);
+})->with(['foreign', 'artist', 'unknown']);
+
+it('offers the visible people with a new one first in the fact form', function () {
+    $user = peopleMember();
+    app(ManualEntry::class)->addPerson($user, Realm::find($user->active_realm_id), 'Bas');
+
+    $html = $this->actingAs($user)->get('/graph/people')->getContent();
+    preg_match('/<select[^>]*id="fact-subject-id".*?<\/select>/s', $html, $select);
+
+    expect($select[0])->toMatch('#<option value="">.*?</option>\s*<option value="[^"]+"[^>]*>Bas<#s');
+});

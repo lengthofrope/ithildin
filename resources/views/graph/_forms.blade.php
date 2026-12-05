@@ -66,8 +66,17 @@
         <h2 class="capture__title" id="graph-fact-title">{{ __('Add a fact') }}</h2>
         <form class="graph__form" method="POST" action="{{ route('graph.facts.store') }}">
             @csrf
+            <label class="capture__label" for="fact-subject-id">{{ __('Subject') }}</label>
+            <select class="capture__text" id="fact-subject-id" name="subject_id" @error('subject_id', 'addFact') aria-invalid="true" aria-describedby="fact-subject-id-error" @enderror>
+                <option value="">{{ __('A new one') }}</option>
+                @foreach ($people as $person)
+                    <option value="{{ $person['id'] }}" @selected($old('addFact', 'subject_id') === $person['id'])>{{ $person['name'] }}</option>
+                @endforeach
+            </select>
+            @if ($errors->addFact->has('subject_id'))<p class="capture__error" id="fact-subject-id-error" role="alert">{{ $errors->addFact->first('subject_id') }}</p>@endif
+
             <label class="capture__label" for="fact-subject-label">{{ __('Subject kind') }}</label>
-            <select class="capture__text" id="fact-subject-label" name="subject_label" required @error('subject_label', 'addFact') aria-invalid="true" aria-describedby="fact-subject-label-error" @enderror>
+            <select class="capture__text" id="fact-subject-label" name="subject_label" @error('subject_label', 'addFact') aria-invalid="true" aria-describedby="fact-subject-label-error" @enderror>
                 @foreach ($labels as $label)
                     <option value="{{ $label }}" @selected($old('addFact', 'subject_label') === $label)>{{ $label }}</option>
                 @endforeach
@@ -75,7 +84,7 @@
             @if ($errors->addFact->has('subject_label'))<p class="capture__error" id="fact-subject-label-error" role="alert">{{ $errors->addFact->first('subject_label') }}</p>@endif
 
             <label class="capture__label" for="fact-subject-name">{{ __('Subject name') }}</label>
-            <input class="capture__text" id="fact-subject-name" name="subject_name" type="text" value="{{ $old('addFact', 'subject_name') }}" required @error('subject_name', 'addFact') aria-invalid="true" aria-describedby="fact-subject-name-error" @enderror>
+            <input class="capture__text" id="fact-subject-name" name="subject_name" type="text" value="{{ $old('addFact', 'subject_name') }}" @error('subject_name', 'addFact') aria-invalid="true" aria-describedby="fact-subject-name-error" @enderror>
             @if ($errors->addFact->has('subject_name'))<p class="capture__error" id="fact-subject-name-error" role="alert">{{ $errors->addFact->first('subject_name') }}</p>@endif
 
             <label class="capture__label" for="fact-type">{{ __('Relation') }}</label>
@@ -86,8 +95,17 @@
             </select>
             @if ($errors->addFact->has('type'))<p class="capture__error" id="fact-type-error" role="alert">{{ $errors->addFact->first('type') }}</p>@endif
 
+            <label class="capture__label" for="fact-object-id">{{ __('Object') }}</label>
+            <select class="capture__text" id="fact-object-id" name="object_id" @error('object_id', 'addFact') aria-invalid="true" aria-describedby="fact-object-id-error" @enderror>
+                <option value="">{{ __('A new one') }}</option>
+                @foreach ($people as $person)
+                    <option value="{{ $person['id'] }}" @selected($old('addFact', 'object_id') === $person['id'])>{{ $person['name'] }}</option>
+                @endforeach
+            </select>
+            @if ($errors->addFact->has('object_id'))<p class="capture__error" id="fact-object-id-error" role="alert">{{ $errors->addFact->first('object_id') }}</p>@endif
+
             <label class="capture__label" for="fact-object-label">{{ __('Object kind') }}</label>
-            <select class="capture__text" id="fact-object-label" name="object_label" required @error('object_label', 'addFact') aria-invalid="true" aria-describedby="fact-object-label-error" @enderror>
+            <select class="capture__text" id="fact-object-label" name="object_label" @error('object_label', 'addFact') aria-invalid="true" aria-describedby="fact-object-label-error" @enderror>
                 @foreach ($labels as $label)
                     <option value="{{ $label }}" @selected($old('addFact', 'object_label') === $label)>{{ $label }}</option>
                 @endforeach
@@ -95,7 +113,7 @@
             @if ($errors->addFact->has('object_label'))<p class="capture__error" id="fact-object-label-error" role="alert">{{ $errors->addFact->first('object_label') }}</p>@endif
 
             <label class="capture__label" for="fact-object-name">{{ __('Object name') }}</label>
-            <input class="capture__text" id="fact-object-name" name="object_name" type="text" value="{{ $old('addFact', 'object_name') }}" required @error('object_name', 'addFact') aria-invalid="true" aria-describedby="fact-object-name-error" @enderror>
+            <input class="capture__text" id="fact-object-name" name="object_name" type="text" value="{{ $old('addFact', 'object_name') }}" @error('object_name', 'addFact') aria-invalid="true" aria-describedby="fact-object-name-error" @enderror>
             @if ($errors->addFact->has('object_name'))<p class="capture__error" id="fact-object-name-error" role="alert">{{ $errors->addFact->first('object_name') }}</p>@endif
 
             @include('graph._visibility', ['bag' => 'addFact', 'id' => 'fact-visibility'])
