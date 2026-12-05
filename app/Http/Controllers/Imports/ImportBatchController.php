@@ -44,7 +44,6 @@ class ImportBatchController extends Controller
     public function show(Request $request, int $batch): View
     {
         $batch = $this->visibleBatch($request, $this->resolver, $batch);
-        abort_unless($batch->kind === 'structured', 404);
         $path = Storage::disk('local')->path($batch->stored_path);
         $labels = array_values(array_diff($this->ontology->labels(), ['Note']));
         $mayWrite = $this->access->mayWrite($request->user(), $batch->realm);

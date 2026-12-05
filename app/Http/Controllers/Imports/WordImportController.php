@@ -150,10 +150,6 @@ class WordImportController extends Controller
      */
     private function wordBatch(Request $request, int $id): ImportBatch
     {
-        $batch = $this->visibleBatch($request, $this->resolver, $id);
-
-        abort_unless($batch->kind === WordImport::KIND, 404);
-
-        return $batch;
+        return $this->visibleBatch($request, $this->resolver, $id, WordImport::KIND);
     }
 }

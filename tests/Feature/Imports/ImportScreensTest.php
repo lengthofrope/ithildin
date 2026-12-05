@@ -558,3 +558,19 @@ it('answers 404 when a Word batch is opened on the structured batch page', funct
 
     $this->actingAs($user)->get(route('imports.show', $batch))->assertNotFound();
 });
+
+it('answers 404 when a structured batch route is used on a Word batch, so a Word batch is never undone without withdrawing its notes', function (string $method, string $suffix) {
+    $admin = importMember(RealmRole::RealmAdmin);
+    $batch = ImportBatch::factory()->create(['realm_id' => $admin->active_realm_id, 'kind' => 'word', 'status' => ImportBatchStatus::Done]);
+
+    $this->actingAs($admin)->call($method, "/imports/{$batch->id}{$suffix}")->assertNotFound();
+
+    expect($batch->refresh()->status)->toBe(ImportBatchStatus::Done);
+})->with([
+    'undo confirmation' => ['GET', '/undo'],
+    'undo' => ['DELETE', '/undo'],
+    'progress' => ['GET', '/progress'],
+    'review' => ['GET', '/review'],
+    'approval' => ['POST', '/approval'],
+    'proposals' => ['POST', '/proposals'],
+]);
