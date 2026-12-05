@@ -7,6 +7,8 @@ use App\ModelProviders\EmbeddingsClient;
 use App\ModelProviders\ModelClientFactory;
 use App\Models\Note;
 use App\Models\NoteEmbedding;
+use App\Models\Realm;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -113,6 +115,46 @@ class NoteEmbedder
                 ]);
             }
         });
+    }
+
+    /**
+     * The realm's notes that are not withdrawn and have no chunks of the model yet, oldest first.
+     *
+     * @return Collection<int, Note>
+     */
+    public function notesWithout(Realm $realm, int $embeddingModelId): Collection
+    {
+        return Note::query()
+            ->where('realm_id', $realm->id)
+            ->whereNull('withdrawn_at')
+            ->whereNotIn('id', $this->graph->noteIdsWithChunksOf($realm->id, $embeddingModelId))
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * How many notes of the realm are not withdrawn.
+     */
+    public function countNotes(Realm $realm): int
+    {
+        return Note::query()->where('realm_id', $realm->id)->whereNull('withdrawn_at')->count();
+    }
+
+    /**
+     * Mark every note of the realm that is not withdrawn embedded with the model, once the realm has moved to it.
+     */
+    public function adopt(Realm $realm, int $embeddingModelId): void
+    {
+        foreach (Note::query()->where('realm_id', $realm->id)->whereNull('withdrawn_at')->cursor() as $note) {
+            $this->record($note, [
+                'status' => EmbeddingStatus::Embedded,
+                'provider_model_id' => $embeddingModelId,
+                'error' => null,
+                'attempts' => 0,
+                'embedded_at' => now(),
+            ]);
+        }
     }
 
     /**

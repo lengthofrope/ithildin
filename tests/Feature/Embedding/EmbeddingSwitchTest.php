@@ -7,6 +7,7 @@ use App\ModelProviders\Exceptions\ExternalModelRefused;
 use App\ModelProviders\ModelClientFactory;
 use App\ModelProviders\SwitchRealmEmbeddings;
 use App\ModelProviders\ModelRole;
+use App\Extraction\EmbedEntityNames;
 use App\Graph\NoteGraphWriter;
 use App\Models\EmbeddingSwitch;
 use App\Models\Note;
@@ -14,6 +15,7 @@ use App\Models\ModelProvider;
 use App\Models\ModelRoleDefault;
 use App\Models\ProviderModel;
 use App\Models\Realm;
+use App\Models\RealmModelSetting;
 use App\Models\User;
 use App\Notes\EmbeddingStatus;
 use App\Notes\NoteEmbedder;
@@ -271,4 +273,78 @@ it('searches only the old model chunks during a switch', function () {
     $hits = app(NoteSearch::class)->search($member, $realm, 'Anna cello');
 
     expect(array_map(fn ($hit) => $hit->noteId, $hits))->toBe([$old->id]);
+});
+
+/**
+ * Create a realm with a member and shared notes embedded with its current model.
+ *
+ * @return array{0: Realm, 1: User, 2: list<Note>}
+ */
+function switchRealmWithNotes(string ...$texts): array
+{
+    $realm = Realm::factory()->create();
+    $member = User::factory()->create();
+    app(MembershipManager::class)->add($member, $realm, RealmRole::Contributor);
+    $notes = array_map(function (string $text) use ($realm, $member): Note {
+        $note = Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $member->id, 'text' => $text]);
+        app(NoteEmbedder::class)->embed($note);
+
+        return $note;
+    }, $texts);
+
+    return [$realm, $member, $notes];
+}
+
+it('moves the realm to the target once every note is embedded with it', function () {
+    Queue::fake([EmbedEntityNames::class]);
+    config()->set('ithildin.retrieval', ['top_k' => 5, 'min_similarity' => 0.2]);
+    [$realm, $member, $notes] = switchRealmWithNotes('Anna plays the cello', 'Bram builds boats');
+    $target = switchTargetModel();
+
+    $switch = app(EmbeddingSwitches::class)->start(User::factory()->create(), $realm, $target)->fresh();
+
+    expect($switch->status)->toBe(EmbeddingSwitchStatus::Done)
+        ->and([$switch->total, $switch->embedded, $switch->failed])->toBe([2, 2, 0])
+        ->and($switch->started_at)->not->toBeNull()
+        ->and($switch->finished_at)->not->toBeNull()
+        ->and(RealmModelSetting::query()->where('realm_id', $realm->id)->where('role', ModelRole::Embeddings)->sole()->provider_model_id)->toBe($target->id)
+        ->and(app(ModelClientFactory::class)->embeddings($realm)->model()->is($target))->toBeTrue()
+        ->and(app(ModelClientFactory::class)->pendingEmbeddings($realm))->toBeNull();
+
+    foreach ($notes as $note) {
+        expect(switchChunkModels($note))->toBe([$target->id])
+            ->and($note->fresh()->embedding->provider_model_id)->toBe($target->id)
+            ->and($note->fresh()->embedding->status)->toBe(EmbeddingStatus::Embedded);
+    }
+
+    Queue::assertPushed(EmbedEntityNames::class, fn (EmbedEntityNames $job) => $job->realmId === $realm->id);
+    $hits = app(NoteSearch::class)->search($member, $realm, 'Anna cello');
+    expect($hits[0]->noteId)->toBe($notes[0]->id);
+});
+
+it('removes the realm pin when the target is the default', function () {
+    Queue::fake([EmbedEntityNames::class]);
+    $pinned = switchTargetModel('pinned-embed');
+    $realm = Realm::factory()->create();
+    RealmModelSetting::query()->create(['realm_id' => $realm->id, 'role' => ModelRole::Embeddings, 'provider_model_id' => $pinned->id]);
+    $note = Note::factory()->create(['realm_id' => $realm->id]);
+    app(NoteEmbedder::class)->embed($note);
+
+    $switch = app(EmbeddingSwitches::class)->start(User::factory()->create(), $realm, switchCurrentModel())->fresh();
+
+    expect($switch->status)->toBe(EmbeddingSwitchStatus::Done)
+        ->and($switch->from_provider_model_id)->toBe($pinned->id)
+        ->and(RealmModelSetting::query()->where('realm_id', $realm->id)->exists())->toBeFalse()
+        ->and(switchChunkModels($note))->toBe([switchCurrentModel()->id]);
+});
+
+it('leaves withdrawn notes out of the switch', function () {
+    Queue::fake([EmbedEntityNames::class]);
+    [$realm, , $notes] = switchRealmWithNotes('Kept note', 'Withdrawn note');
+    DB::table('notes')->where('id', $notes[1]->id)->update(['withdrawn_at' => now()]);
+
+    $switch = app(EmbeddingSwitches::class)->start(User::factory()->create(), $realm, switchTargetModel())->fresh();
+
+    expect($switch->status)->toBe(EmbeddingSwitchStatus::Done)
+        ->and([$switch->total, $switch->embedded])->toBe([1, 1]);
 });
