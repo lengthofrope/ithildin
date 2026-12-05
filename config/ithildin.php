@@ -85,7 +85,9 @@ return [
     | Relational terms in a note resolve through the family edges of the
     | author's linked person. Direction "in" follows an edge that ends at that
     | person ("dad": the parent points at the author), "out" one that starts
-    | there and "both" either way.
+    | there and "both" either way. A term counts after "my"; with "bare" it
+    | also counts on its own ("dad"), unless a possessive, a determiner or a
+    | word ending in 's comes right before it ("his dad", "Lisa's dad").
     |
     */
 
@@ -94,8 +96,8 @@ return [
             'sister' => ['type' => 'SIBLING_OF', 'direction' => 'both'],
             'brother' => ['type' => 'SIBLING_OF', 'direction' => 'both'],
             'sibling' => ['type' => 'SIBLING_OF', 'direction' => 'both'],
-            'dad' => ['type' => 'PARENT_OF', 'direction' => 'in'],
-            'mum' => ['type' => 'PARENT_OF', 'direction' => 'in'],
+            'dad' => ['type' => 'PARENT_OF', 'direction' => 'in', 'bare' => true],
+            'mum' => ['type' => 'PARENT_OF', 'direction' => 'in', 'bare' => true],
             'father' => ['type' => 'PARENT_OF', 'direction' => 'in'],
             'mother' => ['type' => 'PARENT_OF', 'direction' => 'in'],
             'parent' => ['type' => 'PARENT_OF', 'direction' => 'in'],
