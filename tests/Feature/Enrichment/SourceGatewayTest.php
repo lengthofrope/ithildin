@@ -1,0 +1,138 @@
+<?php
+
+use App\Enrichment\EnrichmentSettings;
+use App\Enrichment\EnrichmentSource;
+use App\Enrichment\SourceGateway;
+use App\Models\Realm;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    Http::preventStrayRequests();
+    config()->set('ithildin.enrichment.contact', 'admin@example.test');
+});
+
+/**
+ * Switch enrichment on globally and for the source, with a key for sources that need one.
+ */
+function activateSource(EnrichmentSource $source, string $key = 'secret-token-1234'): void
+{
+    $admin = User::factory()->globalAdmin()->create();
+    $settings = app(EnrichmentSettings::class);
+
+    $settings->enable($admin);
+
+    if ($source->needsKey()) {
+        $settings->setKey($admin, $source, $key);
+    }
+
+    $settings->enableSource($admin, $source);
+}
+
+/**
+ * Fake every source host with a small JSON answer.
+ */
+function fakeSources(): void
+{
+    Http::fake([
+        'api.discogs.com/*' => Http::response(['id' => 249504]),
+        'api.themoviedb.org/*' => Http::response(['id' => 550]),
+        'musicbrainz.org/*' => Http::response(['id' => 'mbid']),
+    ]);
+}
+
+it('sends a GET without a body to the path with the url-encoded id and returns the decoded answer', function () {
+    activateSource(EnrichmentSource::Discogs);
+    fakeSources();
+
+    $answer = app(SourceGateway::class)->get(Realm::factory()->create(), EnrichmentSource::Discogs, 'release', '/releases/{id}', '249504');
+
+    expect($answer)->toBe(['id' => 249504]);
+    Http::assertSentCount(1);
+    Http::assertSent(fn (Request $request) => $request->method() === 'GET'
+        && $request->url() === 'https://api.discogs.com/releases/249504'
+        && $request->body() === '');
+});
+
+it('encodes an id so it cannot change the path or add a query', function () {
+    activateSource(EnrichmentSource::Discogs);
+    fakeSources();
+
+    app(SourceGateway::class)->get(Realm::factory()->create(), EnrichmentSource::Discogs, 'release', '/releases/{id}', '1/../users?q=x&y');
+
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://api.discogs.com/releases/1%2F..%2Fusers%3Fq%3Dx%26y');
+});
+
+it('sends the user agent with the contact and the source auth header, never the key in the url', function (EnrichmentSource $source, string $path, ?string $authorization) {
+    activateSource($source, 'secret-token-1234');
+    fakeSources();
+
+    app(SourceGateway::class)->get(Realm::factory()->create(), $source, 'lookup', $path, '42');
+
+    Http::assertSent(function (Request $request) use ($authorization) {
+        expect($request->header('User-Agent'))->toBe(['Ithildin/0.1 ( admin@example.test )'])
+            ->and($request->header('Authorization'))->toBe($authorization === null ? [] : [$authorization])
+            ->and($request->url())->not->toContain('secret-token-1234');
+
+        return true;
+    });
+})->with([
+    'discogs' => [EnrichmentSource::Discogs, '/releases/{id}', 'Discogs token=secret-token-1234'],
+    'tmdb' => [EnrichmentSource::Tmdb, '/3/movie/{id}', 'Bearer secret-token-1234'],
+    'musicbrainz' => [EnrichmentSource::MusicBrainz, '/ws/2/artist/{id}', null],
+]);
+
+it('adds only whitelisted query keys with their fixed values', function () {
+    activateSource(EnrichmentSource::MusicBrainz);
+    activateSource(EnrichmentSource::Tmdb);
+    fakeSources();
+    $realm = Realm::factory()->create();
+
+    app(SourceGateway::class)->get($realm, EnrichmentSource::MusicBrainz, 'release', '/ws/2/release/{id}', 'mbid', ['inc' => 'artist-credits+labels+genres', 'fmt' => 'json']);
+    app(SourceGateway::class)->get($realm, EnrichmentSource::Tmdb, 'movie', '/3/movie/{id}', '550', ['append_to_response' => 'credits']);
+
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://musicbrainz.org/ws/2/release/mbid?inc=artist-credits+labels+genres&fmt=json');
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://api.themoviedb.org/3/movie/550?append_to_response=credits');
+});
+
+it('refuses a query key or value outside the source whitelist before sending', function (EnrichmentSource $source, array $query) {
+    activateSource($source);
+    fakeSources();
+
+    try {
+        app(SourceGateway::class)->get(Realm::factory()->create(), $source, 'lookup', '/x/{id}', '1', $query);
+        $this->fail('The query was accepted.');
+    } catch (InvalidArgumentException) {
+        Http::assertNothingSent();
+    }
+})->with([
+    'discogs takes no query' => [EnrichmentSource::Discogs, ['q' => 'Juno-60']],
+    'tmdb unknown key' => [EnrichmentSource::Tmdb, ['query' => 'Mara']],
+    'tmdb other value' => [EnrichmentSource::Tmdb, ['append_to_response' => 'credits,keywords']],
+    'musicbrainz unknown inc' => [EnrichmentSource::MusicBrainz, ['inc' => 'aliases', 'fmt' => 'json']],
+    'musicbrainz key of another source' => [EnrichmentSource::MusicBrainz, ['append_to_response' => 'credits']],
+]);
+
+it('refuses a path template with anything but the id placeholder before sending', function (string $template) {
+    activateSource(EnrichmentSource::Discogs);
+    fakeSources();
+
+    try {
+        app(SourceGateway::class)->get(Realm::factory()->create(), EnrichmentSource::Discogs, 'release', $template, '1');
+        $this->fail('The template was accepted.');
+    } catch (InvalidArgumentException) {
+        Http::assertNothingSent();
+    }
+})->with([
+    'no placeholder' => ['/releases/1'],
+    'other placeholder' => ['/releases/{id}/{name}'],
+    'twice' => ['/releases/{id}/{id}'],
+    'query in the template' => ['/database/search?q=Mara&id={id}'],
+    'absolute url' => ['https://evil.test/{id}'],
+    'no leading slash' => ['releases/{id}'],
+    'traversal' => ['/releases/../{id}'],
+]);
