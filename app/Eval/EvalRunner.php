@@ -21,7 +21,7 @@ use InvalidArgumentException;
 use Throwable;
 
 /**
- * Runs the eval set: loads and embeds the fixture notes, asks every question through the RAG answerer and stores the run with its answers.
+ * Runs the eval set: loads the fixture notes and graph, embeds the notes, asks every question through the RAG answerer and stores the run with its answers.
  */
 class EvalRunner
 {
@@ -46,6 +46,7 @@ class EvalRunner
      * @throws ModelNotConfigured when the realm "Eval" has no embeddings or query model, before anything is embedded
      * @throws ModelCapabilityMissing when a resolved model lacks its role's capability, before anything is embedded
      * @throws InvalidArgumentException when the fixture cannot be loaded into the realm "Eval"
+     * @throws \JsonException when a graph fixture file is not valid JSON
      * @throws Throwable when a question fails with anything other than CouldNotAnswer
      */
     public function run(User $owner, bool $baseline = false): EvalRun
@@ -53,6 +54,7 @@ class EvalRunner
         $realm = $this->fixtures->load($owner);
         $embeddingModelId = $this->models->embeddings($realm)->model()->id;
         $queryModelId = $this->models->chat(ModelRole::Query, $realm)->model()->id;
+        $this->fixtures->loadGraph($owner, $realm);
         $this->embedMissing($realm, $embeddingModelId);
 
         $k = (int) config('ithildin.retrieval.top_k');

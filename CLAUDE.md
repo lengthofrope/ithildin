@@ -14,7 +14,7 @@ Laravel 13 on PHP 8.5 at the repository root, run in Docker Compose (FrankenPHP 
 | Rebuild after image or migration changes | `make rebuild` (down if running, build, up until healthy, migrate) |
 | Logs, shell | `make logs S=app`, `make shell` |
 | Artisan, Composer, npm | `make artisan migrate:status`, `make composer require foo/bar`, `make npm install`; options after `--` (`make artisan -- migrate --seed`); anything with `=` only through `CMD="route:list --path=up"` |
-| Migrations | `make migrate` |
+| Migrations (also applies the Neo4j constraints and indexes via `ithildin:graph-schema`) | `make migrate` |
 | Frontend assets (Vite; `/`, `/offline` and `/sw.js` need `public/build`) | `make assets` installs and builds; `make npm run build` for any other npm command |
 | Full test suite (Pest, throwaway `ithildin_test` + `neo4j-test`) | `make test` (= `docker compose --profile test run --rm test`) |
 | TypeScript unit tests (Vitest, `fake-indexeddb`) | `make test-js` |
@@ -26,6 +26,7 @@ Laravel 13 on PHP 8.5 at the repository root, run in Docker Compose (FrankenPHP 
 | Pull the models of the enabled Ollama providers | `make models` |
 | Eval run (realm "Eval"), judge, compare | `make eval` (`BASELINE=1` marks it the baseline), `make artisan ithildin:eval-judge 4`, `make artisan ithildin:eval-report 4`; see [docs/operations/models-and-eval.md](docs/operations/models-and-eval.md) |
 | Rebuild the note graph, re-embed after a model change | `make rebuild-notes` (`REALM=3` for one realm), `make reembed MODEL=nomic-embed-text` |
+| Rebuild the ontology graph from note facts and approved import rows | `make rebuild-graph` (`REALM=3` for one realm) |
 
 Never run Pest on the host: the suite only works inside the `test` profile, which cannot reach the development database or the `neo4j` host.
 

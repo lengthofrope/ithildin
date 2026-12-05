@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Imports;
+
+/**
+ * Converts between the mapping form fields and the mapping array of a preset.
+ */
+class ImportMappingForm
+{
+    public const EXTERNAL_IDS = 'external_ids';
+
+    /**
+     * Build the mapping array from submitted form fields; blank choices are left out, validation is left to ImportMapping.
+     *
+     * @param array<string, mixed> $input the request fields: columns and sources by header position, edges, constants and check_labels
+     * @param list<string> $headers the headers of the file, by position
+     *
+     * @return array<string, mixed>
+     */
+    public function toMapping(array $input, array $headers): array
+    {
+        return [
+            'columns' => $this->columns($input, $headers),
+            'edges' => $this->edges($input['edges'] ?? []),
+            'constants' => $this->constants($input['constants'] ?? []),
+            'check_labels' => array_values(array_filter((array) ($input['check_labels'] ?? []), 'is_string')),
+        ];
+    }
+
+    /**
+     * The form values of a stored mapping: the choice and external source per header, the edge and constant rows and the checked labels.
+     *
+     * @param array<string, mixed>|null $mapping
+     *
+     * @return array{columns: array<string, string>, sources: array<string, string>, edges: list<array<string, string>>, constants: list<array<string, string>>, check_labels: list<string>}
+     */
+    public function toForm(?array $mapping): array
+    {
+        $columns = [];
+        $sources = [];
+
+        foreach ((array) ($mapping['columns'] ?? []) as $header => $target) {
+            $parts = explode('.', (string) $target, 3);
+            $columns[$header] = $parts[0].'.'.($parts[1] ?? '');
+            $sources[$header] = $parts[2] ?? '';
+        }
+
+        return [
+            'columns' => $columns,
+            'sources' => $sources,
+            'edges' => array_values((array) ($mapping['edges'] ?? [])),
+            'constants' => array_map($this->constantRow(...), array_values((array) ($mapping['constants'] ?? []))),
+            'check_labels' => array_values((array) ($mapping['check_labels'] ?? [])),
+        ];
+    }
+
+    /**
+     * Map every chosen header to its target; an external id target gets its source appended.
+     *
+     * @param array<string, mixed> $input
+     * @param list<string> $headers
+     *
+     * @return array<string, string>
+     */
+    private function columns(array $input, array $headers): array
+    {
+        $columns = [];
+
+        foreach ((array) ($input['columns'] ?? []) as $position => $target) {
+            $target = trim((string) $target);
+
+            if ($target === '' || ! isset($headers[$position])) {
+                continue;
+            }
+
+            if (str_ends_with($target, '.'.self::EXTERNAL_IDS)) {
+                $target .= '.'.trim((string) ($input['sources'][$position] ?? ''));
+            }
+
+            $columns[$headers[$position]] = $target;
+        }
+
+        return $columns;
+    }
+
+    /**
+     * Keep the edge rows that name a type.
+     *
+     * @param mixed $rows
+     *
+     * @return list<array{type: string, from: string, to: string}>
+     */
+    private function edges(mixed $rows): array
+    {
+        $edges = [];
+
+        foreach ((array) $rows as $row) {
+            if (is_array($row) && trim((string) ($row['type'] ?? '')) !== '') {
+                $edges[] = ['type' => (string) $row['type'], 'from' => (string) ($row['from'] ?? ''), 'to' => (string) ($row['to'] ?? '')];
+            }
+        }
+
+        return $edges;
+    }
+
+    /**
+     * Turn the constant rows into edges between a mapped label and a fixed named node, in the chosen direction.
+     *
+     * @param mixed $rows
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function constants(mixed $rows): array
+    {
+        $constants = [];
+
+        foreach ((array) $rows as $row) {
+            if (! is_array($row) || trim((string) ($row['type'] ?? '')) === '') {
+                continue;
+            }
+
+            $mapped = (string) ($row['label'] ?? '');
+            $fixed = ['label' => (string) ($row['fixed_label'] ?? ''), 'name' => (string) ($row['fixed_name'] ?? '')];
+            $inbound = ($row['direction'] ?? 'out') === 'in';
+
+            $constants[] = ['type' => (string) $row['type'], 'from' => $inbound ? $fixed : $mapped, 'to' => $inbound ? $mapped : $fixed];
+        }
+
+        return $constants;
+    }
+
+    /**
+     * The form row of a stored constant edge.
+     *
+     * @param array{type: string, from: string|array<string, string>, to: string|array<string, string>} $constant
+     *
+     * @return array{type: string, label: string, direction: string, fixed_label: string, fixed_name: string}
+     */
+    private function constantRow(array $constant): array
+    {
+        $inbound = is_array($constant['from']);
+        $fixed = $inbound ? $constant['from'] : $constant['to'];
+
+        return [
+            'type' => $constant['type'],
+            'label' => $inbound ? (string) $constant['to'] : (string) $constant['from'],
+            'direction' => $inbound ? 'in' : 'out',
+            'fixed_label' => $fixed['label'],
+            'fixed_name' => $fixed['name'],
+        ];
+    }
+}

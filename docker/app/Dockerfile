@@ -12,7 +12,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends postgresql-client-17 \
     && apt-get clean
 
-RUN install-php-extensions pdo_pgsql redis sodium pcntl intl zip bcmath opcache
+RUN install-php-extensions pdo_pgsql redis sodium pcntl intl zip bcmath gd opcache
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY --from=node:22-bookworm-slim /usr/local/ /usr/local/node/

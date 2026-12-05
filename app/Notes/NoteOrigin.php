@@ -8,4 +8,5 @@ namespace App\Notes;
 enum NoteOrigin: string
 {
     case Capture = 'capture';
+    case Manual = 'manual';
 }

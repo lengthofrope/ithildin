@@ -29,10 +29,12 @@ class EvalFixtureLoader
     /**
      * @param  RealmManager  $realms  creates the realm with the owner as realm admin
      * @param  MembershipManager  $memberships  adds the owner to a realm that already exists
+     * @param  EvalGraphFixtures  $graph  loads the graph fixtures
      */
     public function __construct(
         private readonly RealmManager $realms,
         private readonly MembershipManager $memberships,
+        private readonly EvalGraphFixtures $graph,
     ) {}
 
     /**
@@ -87,9 +89,24 @@ class EvalFixtureLoader
     }
 
     /**
+     * Load the graph fixtures (collection import, people, relations and likes) into the realm, adding only what is not there yet.
+     *
+     * @throws AuthorizationException when the owner is not a global admin
+     * @throws \JsonException when a graph fixture file is not valid JSON
+     */
+    public function loadGraph(User $owner, Realm $realm): void
+    {
+        if (! $owner->is_global_admin) {
+            throw new AuthorizationException('Only a global admin can load the eval fixture.');
+        }
+
+        $this->graph->load($owner, $realm);
+    }
+
+    /**
      * Return the realm "Eval" with the owner as a member, creating the realm when it is missing.
      *
-     * @param  list<string>  $fixtureIds  the ids of the fixture notes; an existing realm holding any other note is refused
+     * @param  list<string>  $fixtureIds  the ids of the fixture notes; an existing realm holding any other note is refused, except the manual notes the graph fixtures enter
      *
      * @throws InvalidArgumentException when the existing realm holds a note that is not in the fixture
      */
@@ -101,7 +118,7 @@ class EvalFixtureLoader
             return $this->realms->create($owner, self::REALM_NAME);
         }
 
-        $foreign = Note::where('realm_id', $realm->id)->whereKeyNot($fixtureIds)->pluck('id')->all();
+        $foreign = Note::where('realm_id', $realm->id)->whereKeyNot($fixtureIds)->where('origin', '!=', NoteOrigin::Manual->value)->pluck('id')->all();
         if ($foreign !== []) {
             throw new InvalidArgumentException('The realm "'.self::REALM_NAME.'" holds notes that are not in the fixture: '.implode(', ', $foreign).'. Notes are immutable; rename that realm so the next run starts a fresh one.');
         }

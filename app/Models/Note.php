@@ -6,6 +6,7 @@ use App\Notes\EmbeddingStatus;
 use App\Notes\NoteOrigin;
 use App\Notes\NoteVisibility;
 use Database\Factories\NoteFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -73,6 +74,16 @@ class Note extends Model
     public function embeddingStatus(): EmbeddingStatus
     {
         return $this->embedding?->status ?? EmbeddingStatus::Pending;
+    }
+
+    /**
+     * Order newest first; the time-ordered UUID breaks ties between notes created in the same second.
+     *
+     * @param Builder<Note> $query
+     */
+    public function scopeNewestFirst(Builder $query): void
+    {
+        $query->latest('created_at')->latest('id');
     }
 
     /**

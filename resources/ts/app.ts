@@ -2,6 +2,7 @@ import { AskForm } from './ask/AskForm';
 import { SecurityKeyRemoval } from './auth/SecurityKeyRemoval';
 import { SecurityKeySignIn } from './auth/SecurityKeySignIn';
 import { SecurityKeySetup } from './auth/SecurityKeySetup';
+import { ImportProgress } from './imports/ImportProgress';
 import { CaptureForm } from './notes/CaptureForm';
 import { NoteSync } from './notes/NoteSync';
 import { OfflineCaptureQueue } from './notes/OfflineCaptureQueue';
@@ -40,4 +41,8 @@ document.querySelectorAll<HTMLFormElement>('[data-capture-form]').forEach((form)
 
 document.querySelectorAll<HTMLFormElement>('.ask__form').forEach((form) => {
     new AskForm(form).bind();
+});
+
+document.querySelectorAll<HTMLElement>('[data-import-progress]').forEach((root) => {
+    new ImportProgress(root, (input, init) => window.fetch(input, init), window).bind();
 });

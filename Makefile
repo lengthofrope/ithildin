@@ -27,7 +27,7 @@ composer: ## Run a Composer command in the app container (make composer require 
 
 ifeq ($(filter $(firstword $(MAKECMDGOALS)),$(PASSTHROUGH)),)
 
-.PHONY: help assets init-env certs build up down restart rebuild ps logs shell migrate create-admin test test-js test-filter test-lane test-lane-dbs test-down gpu backup restore models eval rebuild-notes reembed
+.PHONY: help assets init-env certs build up down restart rebuild ps logs shell migrate create-admin test test-js test-filter test-lane test-lane-dbs test-down gpu backup restore models eval rebuild-notes rebuild-graph reembed
 
 help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -66,8 +66,9 @@ logs: ## Follow the logs (S=<service> for one service)
 shell: ## Open a shell in the app container
 	$(APP) bash
 
-migrate: ## Run the database migrations
+migrate: ## Run the database migrations, then apply the Neo4j graph schema
 	$(APP) php artisan migrate --force
+	$(APP) php artisan ithildin:graph-schema
 
 create-admin: ## Create a global admin (asks username and password; FORCE=1 when one exists)
 	$(APP) php artisan ithildin:create-admin $(if $(FORCE),--force)
@@ -114,6 +115,9 @@ eval: ## Run the eval set against the realm "Eval" (BASELINE=1 marks the run as 
 
 rebuild-notes: ## Re-embed every note and rewrite the note graph (REALM=<id> for one realm)
 	$(APP) php artisan ithildin:rebuild-notes $(if $(REALM),--realm=$(REALM))
+
+rebuild-graph: ## Rebuild the ontology graph from note facts and import rows (REALM=<id> for one realm)
+	$(APP) php artisan ithildin:rebuild-graph $(REALM)
 
 reembed: ## Re-embed the notes of the realms on an embeddings model (MODEL=<name or id>)
 	@test -n "$(MODEL)" || { echo "Usage: make reembed MODEL=<provider model name or id>"; exit 1; }

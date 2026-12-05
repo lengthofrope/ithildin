@@ -144,6 +144,24 @@ it('puts the newest note first on the notes page', function () {
     $this->actingAs($user)->get('/notes')->assertSeeInOrder(['Newer note', 'Older note']);
 });
 
+it('orders notes created in the same second by creation, newest first, on Home and the notes page', function () {
+    [$user, $realm] = listMember();
+    $this->freezeTime();
+    DB::statement('SET LOCAL enable_indexscan = off');
+    DB::statement('SET LOCAL enable_bitmapscan = off');
+    DB::statement('SET LOCAL enable_indexonlyscan = off');
+
+    foreach (range(1, 5) as $number) {
+        Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $user->id, 'text' => "Same second note {$number}"]);
+    }
+
+    foreach (['/', '/notes'] as $path) {
+        $this->actingAs($user)->get($path)->assertSeeInOrder([
+            'Same second note 5', 'Same second note 4', 'Same second note 3', 'Same second note 2', 'Same second note 1',
+        ]);
+    }
+});
+
 it('requires authentication for the notes page', function () {
     $this->get('/notes')->assertRedirect('/login');
 });

@@ -1,0 +1,370 @@
+{
+    "people": [
+        {
+            "name": "Me"
+        },
+        {
+            "name": "Mara"
+        },
+        {
+            "name": "Joris"
+        },
+        {
+            "name": "Ilse"
+        },
+        {
+            "name": "Pieter"
+        },
+        {
+            "name": "Daan"
+        },
+        {
+            "name": "Wout"
+        }
+    ],
+    "relations": [
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Ilse"
+            },
+            "type": "SIBLING_OF",
+            "object": {
+                "label": "Person",
+                "name": "Me"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Pieter"
+            },
+            "type": "PARTNER_OF",
+            "object": {
+                "label": "Person",
+                "name": "Ilse"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Ilse"
+            },
+            "type": "PARENT_OF",
+            "object": {
+                "label": "Person",
+                "name": "Daan"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "MADE",
+            "object": {
+                "label": "Work",
+                "name": "Low Tide"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Ilse"
+            },
+            "type": "APPEARS_IN",
+            "object": {
+                "label": "Work",
+                "name": "Low Tide"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "WORKS_AT",
+            "object": {
+                "label": "Organization",
+                "name": "Lantern Field"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Wout"
+            },
+            "type": "WORKS_AT",
+            "object": {
+                "label": "Organization",
+                "name": "Lantern Field"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "ATTENDED",
+            "object": {
+                "label": "Event",
+                "name": "Joris's birthday party"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Joris"
+            },
+            "type": "ATTENDED",
+            "object": {
+                "label": "Event",
+                "name": "Joris's birthday party"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Wout"
+            },
+            "type": "ATTENDED",
+            "object": {
+                "label": "Event",
+                "name": "Joris's birthday party"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Daan"
+            },
+            "type": "ATTENDED",
+            "object": {
+                "label": "Event",
+                "name": "Lantern Field gig at the Vooruit"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Wout"
+            },
+            "type": "ATTENDED",
+            "object": {
+                "label": "Event",
+                "name": "Lantern Field gig at the Vooruit"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "OWNS",
+            "object": {
+                "label": "Collection",
+                "name": "Vinyl collection"
+            }
+        }
+    ],
+    "likes": [
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Work",
+                "name": "Severance"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Work",
+                "name": "The Bear"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Work",
+                "name": "Fleabag"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Work",
+                "name": "Dark"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Work",
+                "name": "Succession"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Work",
+                "name": "Dune"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Work",
+                "name": "Arrival"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Work",
+                "name": "Tenet"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Mara"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Work",
+                "name": "Severance"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Mara"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Work",
+                "name": "The Bear"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Mara"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Work",
+                "name": "Fleabag"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Mara"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Work",
+                "name": "Dune"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Mara"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Work",
+                "name": "Arrival"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Mara"
+            },
+            "type": "DISLIKES",
+            "object": {
+                "label": "Work",
+                "name": "Tenet"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Artist",
+                "name": "Bonobo"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Joris"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Artist",
+                "name": "Bonobo"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Artist",
+                "name": "Bicep"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Joris"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Artist",
+                "name": "Bicep"
+            }
+        }
+    ]
+}

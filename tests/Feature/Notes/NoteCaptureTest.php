@@ -154,3 +154,12 @@ it('returns the note a concurrent request inserted first for the same client id,
         ->and($result->note->id)->toBe($racedId)
         ->and(Note::count())->toBe(1);
 });
+
+it('stores the given origin and defaults to capture', function () {
+    [$user, $realm] = memberWithRealm();
+
+    $manual = app(NoteCapture::class)->capture($user, $realm, 'Bas is a person.', origin: NoteOrigin::Manual)->note;
+    $plain = app(NoteCapture::class)->capture($user, $realm, 'Plain note.')->note;
+
+    expect($manual->origin)->toBe(NoteOrigin::Manual)->and($plain->origin)->toBe(NoteOrigin::Capture);
+});
