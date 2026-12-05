@@ -265,7 +265,7 @@ flowchart LR
   - [x] `GraphRebuilder::rebuild(Realm)` deletes the realm's ontology nodes and edges (not `Note`/`NoteChunk`, nothing of other realms) and replays `note_facts` and approved, not undone import rows with their decisions through `GraphWriter` in creation order
   - [x] After manual entries and an approved import, a rebuild leaves the same nodes (ids, labels, properties) and edges (type, endpoints, provenance) as before
   - [x] `ithildin:rebuild-graph {realm}` runs it (all realms without an argument) and prints the counts; `make rebuild-graph` (`REALM=` optional) exists and is documented in `CLAUDE.md` and `docs/operations/`
-  - [ ] Make the full suite green after merging Phase 11: `NoteQueryAudit` lists `app/Graph/GraphRebuilder.php` as a known write path (it reads note facts and their notes only to replay them through `GraphWriter`), so `NoteQueryAuditTest` passes; other new files are still flagged
+  - [x] Make the full suite green after merging Phase 11: `NoteQueryAudit` lists `app/Graph/GraphRebuilder.php` as a known write path (it reads note facts and their notes only to replay them through `GraphWriter`), so `NoteQueryAuditTest` passes; other new files are still flagged
 - **Files:** `app/Graph/GraphRebuilder.php`, `app/Console/Commands/RebuildGraphCommand.php`, `Makefile`, `CLAUDE.md`, `docs/operations/models-and-eval.md`, `tests/Feature/Graph/GraphRebuilderTest.php`
 
 ### Phase 12: Import screens
