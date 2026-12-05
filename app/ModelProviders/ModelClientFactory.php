@@ -5,6 +5,7 @@ namespace App\ModelProviders;
 use App\ModelProviders\Exceptions\ExternalModelRefused;
 use App\ModelProviders\Exceptions\ModelCapabilityMissing;
 use App\ModelProviders\Exceptions\ModelNotConfigured;
+use App\Models\EmbeddingSwitch;
 use App\Models\ModelRoleDefault;
 use App\Models\ProviderModel;
 use App\Models\Realm;
@@ -31,14 +32,32 @@ class ModelClientFactory
      */
     public function embeddings(Realm $realm): EmbeddingsClient
     {
-        $model = $this->resolve(ModelRole::Embeddings, $realm);
-        $driver = $this->drivers->driver($model->provider->driver);
+        return $this->embeddingsClient($this->resolve(ModelRole::Embeddings, $realm), $realm);
+    }
 
-        if (! $driver instanceof EmbeddingsDriver) {
-            throw $this->driverLacks($model, 'embeddings');
+    /**
+     * The embeddings client for the target of the realm's open embedding switch, null without one; new notes are embedded with it too, while search keeps the model embeddings() hands out until the switch is done (ADR-024).
+     *
+     * @throws ExternalModelRefused when the realm only allows local models and the target is not local
+     * @throws ModelCapabilityMissing
+     */
+    public function pendingEmbeddings(Realm $realm): ?EmbeddingsClient
+    {
+        $model = EmbeddingSwitch::query()->where('realm_id', $realm->id)->open()->latest('id')->first()?->toModel;
+
+        if ($model === null) {
+            return null;
         }
 
-        return new ModelEmbeddingsClient($driver, $model, $realm, $this->log);
+        if ($this->localOnly($realm) && ! $this->isLocal($model)) {
+            throw ExternalModelRefused::for($realm, ModelRole::Embeddings, $model);
+        }
+
+        if (! $model->hasCapability(ModelCapability::Embeddings)) {
+            throw ModelCapabilityMissing::for(ModelRole::Embeddings, $model, ModelCapability::Embeddings);
+        }
+
+        return $this->embeddingsClient($model, $realm);
     }
 
     /**
@@ -107,6 +126,22 @@ class ModelClientFactory
         }
 
         return $model;
+    }
+
+    /**
+     * The embeddings client for the model in the realm.
+     *
+     * @throws ModelCapabilityMissing when the model's driver cannot embed
+     */
+    private function embeddingsClient(ProviderModel $model, Realm $realm): EmbeddingsClient
+    {
+        $driver = $this->drivers->driver($model->provider->driver);
+
+        if (! $driver instanceof EmbeddingsDriver) {
+            throw $this->driverLacks($model, 'embeddings');
+        }
+
+        return new ModelEmbeddingsClient($driver, $model, $realm, $this->log);
     }
 
     /**
