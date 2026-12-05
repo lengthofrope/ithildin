@@ -30,6 +30,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Enrichment extends Model
 {
     /**
+     * The storage format of its dates, with microseconds to match the timestamp(6) column of when it was first written.
+     *
+     * @var string
+     */
+    protected $dateFormat = 'Y-m-d H:i:s.u';
+
+    /**
      * The attribute defaults of a new enrichment.
      *
      * @var array<string, mixed>

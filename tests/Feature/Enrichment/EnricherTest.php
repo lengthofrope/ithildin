@@ -21,6 +21,7 @@ use App\Models\Enrichment;
 use App\Models\Realm;
 use App\Models\User;
 use App\Notes\NoteVisibility;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -442,4 +443,12 @@ it('writes enrichment edges as the system author whoever requested them', functi
     app(Enricher::class)->enrich($enrichment);
 
     expect(test()->graph()->run('MATCH ()-[r {enrichment_id: $id}]->() RETURN collect(DISTINCT r.author_id) AS authors', ['id' => $enrichment->id])->first()->get('authors')->toArray())->toBe([0]);
+});
+
+it('keeps when an enrichment was first written to the microsecond', function () {
+    $enrichment = enricherRow($this->realm, 'w-mezz', EnrichmentSource::Discogs, '1234');
+
+    $enrichment->update(['written_at' => CarbonImmutable::parse('2026-11-01 10:00:00.123456')]);
+
+    expect($enrichment->fresh()->written_at->format('Y-m-d H:i:s.u'))->toBe('2026-11-01 10:00:00.123456');
 });
