@@ -3,11 +3,13 @@
 use App\Graph\ManualEntry;
 use App\Graph\Neo4jConnection;
 use App\Graph\PeopleDirectory;
+use App\Graph\PersonFacts;
 use App\Models\Realm;
 use App\Models\SameAsProposal;
 use App\Models\User;
 use App\Notes\NoteVisibility;
 use App\Permissions\PermissionFilter;
+use App\Permissions\Validity;
 use App\RealmLinks\RealmLinker;
 use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
@@ -105,4 +107,22 @@ it('never makes a node of A visible through its SAME_AS alone', function () {
 
     expect($this->graph()->run('MATCH ({id: $id})-[r:SAME_AS]->() RETURN count(r) AS c', ['id' => $this->twinA])->first()->get('c'))->toBe(1)
         ->and(nodeVisible($reader, $this->a, $this->twinA))->toBeFalse();
+});
+
+it('lets a member of both realms cross only through PersonFacts', function () {
+    $member = User::factory()->create();
+    app(MembershipManager::class)->add($member, $this->a, RealmRole::Contributor);
+    app(MembershipManager::class)->add($member, $this->b, RealmRole::Contributor);
+    $member->refresh();
+    $basA = $this->graph()->run('MATCH (n {realm_id: $r, name: "Bas"}) RETURN n.id AS id', ['r' => $this->a->id])->first()->get('id');
+    $basB = $this->graph()->run('MATCH (n {realm_id: $r, name: "Bas"}) RETURN n.id AS id', ['r' => $this->b->id])->first()->get('id');
+
+    approveAll($this->admin);
+    $page = app(PersonFacts::class)->for($member, $this->a, $basA, Validity::now());
+
+    expect(directoryIds($member, $this->a))->not->toContain($basB)
+        ->and(directoryIds($member, $this->b))->not->toContain($basA)
+        ->and(passingSameAs($member, $this->a))->toBe(0)
+        ->and(passingSameAs($member, $this->b))->toBe(0)
+        ->and(collect($page['facts'])->pluck('realm_id')->unique()->sort()->values()->all())->toBe([$this->a->id, $this->b->id]);
 });
