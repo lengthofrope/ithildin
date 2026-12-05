@@ -323,7 +323,7 @@ class ImportProposer
             return $this->entities[$key];
         }
 
-        $match = $this->matcher->match($batch->realm_id, $label, $name, $externalIds);
+        $match = $this->matcher->match($batch->uploader, $batch->realm, $label, $name, $externalIds);
 
         if ($match->status === MatchStatus::Matched) {
             $keys = array_values(array_unique([...$match->candidates[0]['external_ids'], ...$keys]));
@@ -387,7 +387,7 @@ class ImportProposer
         $candidates = [];
 
         foreach ($joinable as $externalIdentity => $entity) {
-            $match = $this->matcher->match($batch->realm_id, $label, $entity['name'], $entity['external_ids']);
+            $match = $this->matcher->match($batch->uploader, $batch->realm, $label, $entity['name'], $entity['external_ids']);
             $candidates[] = [
                 'id' => $match->id() ?? self::nodeId($batch->realm_id, $label, $externalIdentity),
                 'name' => $entity['name'],

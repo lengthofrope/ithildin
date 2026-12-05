@@ -5,9 +5,10 @@ namespace App\Extraction;
 use App\Graph\Neo4jConnection;
 use App\Models\Note;
 use App\Permissions\PermissionFilter;
+use App\Permissions\Validity;
 
 /**
- * Finds existing entities whose names or aliases appear in a note, through the fulltext index, limited to what the note's author may see in the note's realm.
+ * Finds existing entities whose names or aliases appear in a note, through the fulltext index, limited to what the note's author may see in the note's realm through edges valid now.
  */
 class CandidateLookup
 {
@@ -40,7 +41,7 @@ class CandidateLookup
             return [];
         }
 
-        $visible = $this->permissions->visibleNode($note->author, $note->realm, 'n');
+        $visible = $this->permissions->visibleNode($note->author, $note->realm, 'n', Validity::now());
         $rows = $this->connection->client()->run(
             'CALL db.index.fulltext.queryNodes($index, $query) YIELD node, score '
             ."WITH node AS n, score WHERE {$visible->where} "

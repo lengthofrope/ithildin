@@ -53,11 +53,14 @@ class PermissionFilter
     /**
      * The same rule as a Cypher condition on a node or relationship alias that carries `realm_id`, `visibility` and `author_id`,
      * such as a note chunk or a graph edge, which inherits them from its source note or import batch; an alias with a
-     * `withdrawn_at` is hidden.
+     * `withdrawn_at` is hidden, and so is one not valid at the asked moment or period (default now). An alias with a
+     * `hidden_for` is visible only to that user and to realm and global admins.
+     *
+     * @param Validity|null $validity the moment or period the read asks about; now when null
      *
      * @throws \InvalidArgumentException when the alias is not a plain identifier, since it is written into the query text
      */
-    public function cypher(User $user, Realm $realm, string $alias): CypherCondition
+    public function cypher(User $user, Realm $realm, string $alias, ?Validity $validity = null): CypherCondition
     {
         $this->assertAlias($alias);
 
@@ -65,14 +68,52 @@ class PermissionFilter
             return new CypherCondition('(false)', []);
         }
 
-        $realmOnly = "{$alias}.realm_id = \$permission_realm_id AND {$alias}.withdrawn_at IS NULL";
+        return $this->withValidity($this->roleCondition($user, $realm, $alias), $alias, $validity ?? Validity::now());
+    }
+
+    /**
+     * A Cypher condition on a graph node alias: the node is in the realm and valid, and at least one of its edges passes the
+     * edge condition of {@see cypher()} for the same moment or period, so a node reached only through edges the user may
+     * not see, or that do not hold then, stays hidden.
+     *
+     * @param Validity|null $validity the moment or period the read asks about; now when null
+     *
+     * @throws \InvalidArgumentException when the alias is not a plain identifier, since it is written into the query text
+     */
+    public function visibleNode(User $user, Realm $realm, string $nodeAlias, ?Validity $validity = null): CypherCondition
+    {
+        $this->assertAlias($nodeAlias);
+
+        if (! $this->access->allows($user, $realm)) {
+            return new CypherCondition('(false)', []);
+        }
+
+        $validity ??= Validity::now();
+        $edgeAlias = "{$nodeAlias}_permission_edge";
+        $edge = $this->cypher($user, $realm, $edgeAlias, $validity);
+        $node = $validity->cypher($nodeAlias);
+
+        return new CypherCondition(
+            "({$nodeAlias}.realm_id = \$permission_realm_id AND {$node->where} AND EXISTS { MATCH ({$nodeAlias})-[{$edgeAlias}]-() WHERE {$edge->where} })",
+            [...$edge->parameters, ...$node->parameters],
+        );
+    }
+
+    /**
+     * The realm, role and hidden-edge part of {@see cypher()} for a user with access to the realm.
+     */
+    private function roleCondition(User $user, Realm $realm, string $alias): CypherCondition
+    {
         $role = $this->access->role($user, $realm);
 
         if ($user->is_global_admin || $role === RealmRole::RealmAdmin) {
-            return new CypherCondition("({$realmOnly})", [
+            return new CypherCondition("({$alias}.realm_id = \$permission_realm_id AND {$alias}.withdrawn_at IS NULL)", [
                 'permission_realm_id' => $realm->id,
             ]);
         }
+
+        $realmOnly = "{$alias}.realm_id = \$permission_realm_id AND {$alias}.withdrawn_at IS NULL"
+            ." AND coalesce({$alias}.hidden_for, \$permission_user_id) = \$permission_user_id";
 
         if ($role === RealmRole::ReaderOwn) {
             return new CypherCondition("({$realmOnly} AND {$alias}.author_id = \$permission_user_id)", [
@@ -92,26 +133,13 @@ class PermissionFilter
     }
 
     /**
-     * A Cypher condition on a graph node alias: the node is in the realm and at least one of its edges passes the edge
-     * condition of {@see cypher()}, so a node reached only through edges the user may not see stays hidden.
-     *
-     * @throws \InvalidArgumentException when the alias is not a plain identifier, since it is written into the query text
+     * Join the validity condition on the alias to a condition.
      */
-    public function visibleNode(User $user, Realm $realm, string $nodeAlias): CypherCondition
+    private function withValidity(CypherCondition $condition, string $alias, Validity $validity): CypherCondition
     {
-        $this->assertAlias($nodeAlias);
+        $valid = $validity->cypher($alias);
 
-        if (! $this->access->allows($user, $realm)) {
-            return new CypherCondition('(false)', []);
-        }
-
-        $edgeAlias = "{$nodeAlias}_permission_edge";
-        $edge = $this->cypher($user, $realm, $edgeAlias);
-
-        return new CypherCondition(
-            "({$nodeAlias}.realm_id = \$permission_realm_id AND EXISTS { MATCH ({$nodeAlias})-[{$edgeAlias}]-() WHERE {$edge->where} })",
-            $edge->parameters,
-        );
+        return new CypherCondition("({$condition->where} AND {$valid->where})", [...$condition->parameters, ...$valid->parameters]);
     }
 
     /**

@@ -131,6 +131,7 @@ it('gives the Discogs summary with the two Nova artists of the realm as one conf
         "CREATE (:Artist {id: 'nova-synth', realm_id: \$realmId, name: 'Nova'}), (:Artist {id: 'nova-jazz', realm_id: \$realmId, name: 'Nova', aliases: ['Nova Quartet']}), (:Work {id: 'album-one', realm_id: \$realmId, title: 'Album One (remaster)', external_ids: ['discogs:100001']}), (:Artist {id: 'nova-other-realm', realm_id: \$otherRealmId, name: 'Nova'})",
         ['realmId' => $this->realm->id, 'otherRealmId' => $this->realm->id + 1],
     );
+    $this->mentionBareNodes();
     $batch = jobBatch('discogs-collection.csv', $this->realm, $this->user);
 
     ProposeImportBatch::dispatch($batch->id, jobMapping());

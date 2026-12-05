@@ -59,6 +59,7 @@ function reviewTwoNovas(Realm $realm): void
         "CREATE (:Artist {id: 'nova-1', realm_id: \$realmId, name: 'Nova'}), (:Artist {id: 'nova-2', realm_id: \$realmId, name: 'Nova'})",
         ['realmId' => $realm->id],
     );
+    test()->mentionBareNodes();
 }
 
 /**
@@ -226,10 +227,11 @@ it('clears the decisions when a batch is proposed again, so a pick of a candidat
     Queue::fake();
     reviewTwoNovas($this->realm);
     test()->graph()->run("CREATE (:Artist {id: 'nova-3', realm_id: \$realmId, name: 'Nova'})", ['realmId' => $this->realm->id]);
+    test()->mentionBareNodes();
     $batch = reviewBatch("Artist,Title,release_id\nNova,Night Signals,100007\n", $this->realm, $this->admin);
     app(ImportReview::class)->decide($this->admin, $batch, 'Artist|name:nova', ImportDecision::pick('nova-3'));
 
-    test()->graph()->run("MATCH (n:Artist {id: 'nova-3'}) DELETE n");
+    test()->graph()->run("MATCH (n:Artist {id: 'nova-3'}) DETACH DELETE n");
     app(ImportProposer::class)->propose($batch, ImportMapping::fromArray([
         'columns' => ['Artist' => 'Artist.name', 'Title' => 'Work.title', 'release_id' => 'Work.external_ids.discogs'],
         'edges' => [['type' => 'MADE', 'from' => 'Artist', 'to' => 'Work']],

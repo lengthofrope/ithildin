@@ -61,6 +61,7 @@ it('matches an imported name with a Discogs number to the existing node', functi
     $realm = Realm::factory()->create();
     app(MembershipManager::class)->add($user, $realm, RealmRole::Contributor);
     $this->graph()->run("CREATE (:Artist {id: 'oasis-1', realm_id: \$realmId, name: 'Oasis'})", ['realmId' => $realm->id]);
+    $this->mentionBareNodes();
     $path = tempnam(sys_get_temp_dir(), 'names');
     file_put_contents($path, "Artist,artist_id,Title\nOasis (2),55,Definitely\n");
     $batch = app(ImportBatches::class)->upload($user, $realm, new UploadedFile($path, 'export.csv', null, null, true), NoteVisibility::Shared);
