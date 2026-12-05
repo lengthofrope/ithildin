@@ -105,9 +105,9 @@ class ImportRowWrites
     }
 
     /**
-     * The properties of a picked in-batch entity: its name, aliases and external ids.
+     * The properties of a picked candidate, in-batch entity or graph node: its name, aliases and external ids.
      *
-     * @param array{name: string, aliases: list<string>, external_ids: list<string>} $candidate
+     * @param array{name: string|null, aliases: list<string>, external_ids: list<string>} $candidate
      * @return array<string, mixed>
      */
     private function candidateProperties(string $label, array $candidate): array

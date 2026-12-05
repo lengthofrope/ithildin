@@ -46,6 +46,7 @@ class EvalRunner
      * @throws ModelNotConfigured when the realm "Eval" has no embeddings or query model, before anything is embedded
      * @throws ModelCapabilityMissing when a resolved model lacks its role's capability, before anything is embedded
      * @throws InvalidArgumentException when the fixture cannot be loaded into the realm "Eval"
+     * @throws \JsonException when a graph fixture file is not valid JSON
      * @throws Throwable when a question fails with anything other than CouldNotAnswer
      */
     public function run(User $owner, bool $baseline = false): EvalRun
