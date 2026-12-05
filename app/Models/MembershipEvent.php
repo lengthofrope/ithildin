@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * One logged membership change: who changed whose membership in which realm, how, through which invitation, and the role before and after.
  */
-#[Fillable(['realm_id', 'actor_id', 'subject_id', 'invitation_id', 'action', 'old_role', 'new_role'])]
+#[Fillable(['realm_id', 'actor_id', 'subject_id', 'invitation_id', 'action', 'old_role', 'new_role', 'old_person_node_id', 'new_person_node_id'])]
 class MembershipEvent extends Model
 {
     public const UPDATED_AT = null;

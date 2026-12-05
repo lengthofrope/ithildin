@@ -310,3 +310,18 @@ it('refuses a relation from a person to themselves and writes nothing', function
     expect(Note::where('realm_id', $realm->id)->count())->toBe(1)
         ->and(test()->graph()->run('MATCH ()-[r:PARTNER_OF]->() RETURN 1 AS x')->count())->toBe(0);
 });
+
+it('marks the people who are linked to a member of the realm', function () {
+    $user = peopleMember();
+    $realm = Realm::find($user->active_realm_id);
+    $entry = app(ManualEntry::class);
+    $linked = $entry->addPerson($user, $realm, 'Linked')->payload['nodes'][0]['id'];
+    $entry->addPerson($user, $realm, 'Unlinked');
+    $admin = User::factory()->globalAdmin()->create();
+    app(\App\Realms\MemberAdministration::class)->linkPerson($admin, \App\Models\RealmMembership::where('user_id', $user->id)->first(), $linked);
+
+    $html = $this->actingAs($user)->get('/graph/people')->assertOk()->getContent();
+
+    expect(substr_count($html, 'graph__member'))->toBe(1)
+        ->and($html)->toMatch('/Linked\s*<span class="graph__meta graph__member">/');
+});

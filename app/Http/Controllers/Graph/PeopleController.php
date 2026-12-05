@@ -6,6 +6,7 @@ use App\Graph\Ontology;
 use App\Graph\PeopleDirectory;
 use App\Graph\UnknownOntologyType;
 use App\Http\Controllers\Controller;
+use App\Models\RealmMembership;
 use App\Realms\ActiveRealmResolver;
 use App\Realms\RealmAccess;
 use Illuminate\Http\Request;
@@ -45,6 +46,7 @@ class PeopleController extends Controller
         return view('graph.people', [
             'realm' => $realm,
             'people' => $people,
+            'memberNodeIds' => $realm ? RealmMembership::where('realm_id', $realm->id)->whereNotNull('person_node_id')->pluck('person_node_id')->all() : [],
             'mayWrite' => $realm !== null && $this->access->mayWrite($user, $realm),
             'labels' => $labels,
             'factTypes' => $this->factTypes($labels),

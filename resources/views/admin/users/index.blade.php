@@ -9,6 +9,8 @@
 
         @if (session('status') === 'role-changed')
             <p class="account__notice" role="status">{{ __('Role changed.') }}</p>
+        @elseif (session('status') === 'person-linked')
+            <p class="account__notice" role="status">{{ __('Person link saved.') }}</p>
         @elseif (session('status') === 'member-removed')
             <p class="account__notice" role="status">{{ __('Member removed.') }}</p>
         @elseif (session('status') === 'person-added')
@@ -25,6 +27,7 @@
                         <th scope="col">{{ __('Name') }}</th>
                         <th scope="col">{{ __('Relation') }}</th>
                         <th scope="col">{{ __('Role') }}</th>
+                        <th scope="col">{{ __('Person') }}</th>
                         <th scope="col">{{ __('Sign-in') }}</th>
                         <th scope="col">{{ __('Shared notes') }}</th>
                         <th scope="col">{{ __('Private notes') }}</th>
@@ -52,6 +55,29 @@
                                     </form>
                                 @else
                                     {{ $member->role->label() }}
+                                @endif
+                            </td>
+                            <td>
+                                @if ($member->changeable)
+                                    @php($personErrors = $errors->getBag('person-'.$member->id))
+                                    <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.update', $member->id) }}">
+                                        @csrf
+                                        @method('PATCH')
+                                        <label class="admin-users__sr" for="person-{{ $member->id }}">{{ __('Person for :name', ['name' => $member->name]) }}</label>
+                                        <select id="person-{{ $member->id }}" name="person" @if ($personErrors->has('person')) aria-invalid="true" aria-describedby="person-error-{{ $member->id }}" @endif>
+                                            <option value="" @selected($member->personNodeId === null)>{{ __('None') }}</option>
+                                            <option value="new">{{ __('New person with this name') }}</option>
+                                            @foreach ($people as $person)
+                                                <option value="{{ $person['id'] }}" @selected($person['id'] === $member->personNodeId)>{{ $person['name'] }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button class="button" type="submit">{{ __('Save person') }}<span class="admin-users__sr"> {{ $member->name }}</span></button>
+                                    </form>
+                                    @if ($personErrors->has('person'))
+                                        <p class="form__error" id="person-error-{{ $member->id }}" role="alert">{{ $personErrors->first('person') }}</p>
+                                    @endif
+                                @else
+                                    {{ $member->personName ?? __('None') }}
                                 @endif
                             </td>
                             <td>{{ $member->signIn }}</td>
