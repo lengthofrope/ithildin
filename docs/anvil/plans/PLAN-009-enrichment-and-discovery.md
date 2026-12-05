@@ -207,11 +207,11 @@ sequenceDiagram
 - **Depends on:** none
 - **PRD criteria:** #2, #4 (ontology), #8 (types stay fixed)
 - **Specs:**
-  - [ ] `Organization` has property `external_ids`; `Ontology::assertProperties('Organization', ['external_ids' => …])` passes.
-  - [ ] `RELEASED` from `Organization` to `Work` is a core type; `assertRelationship('RELEASED', 'Organization', 'Work')` returns it and `('RELEASED', 'Work', 'Organization')` is refused.
-  - [ ] An import mapping with `Organization.external_ids.discogs` and an edge `RELEASED` from Organization to Work is valid, and a written row stores `discogs:{id}` on the label node (test through `ImportMapping` and `WriteImportBatch`).
-  - [ ] The briefing's Data model lists `external_ids` on Organization and `RELEASED` (record label to work).
-  - [ ] ADR-025 (record labels as Organization with external ids and RELEASED) and its line in the ADR index.
+  - [x] `Organization` has property `external_ids`; `Ontology::assertProperties('Organization', ['external_ids' => …])` passes.
+  - [x] `RELEASED` from `Organization` to `Work` is a core type; `assertRelationship('RELEASED', 'Organization', 'Work')` returns it and `('RELEASED', 'Work', 'Organization')` is refused.
+  - [x] An import mapping with `Organization.external_ids.discogs` and an edge `RELEASED` from Organization to Work is valid, and a written row stores `discogs:{id}` on the label node (test through `ImportMapping` and `WriteImportBatch`).
+  - [x] The briefing's Data model lists `external_ids` on Organization and `RELEASED` (record label to work).
+  - [x] ADR-025 (record labels as Organization with external ids and RELEASED) and its line in the ADR index.
 - **Files:** `config/ontology.php`, `docs/briefing/ithildin-project-briefing.md`, `tests/Feature/Graph/OntologyEnrichmentTypesTest.php`, `tests/Feature/Imports/ImportLabelMappingTest.php`, `docs/anvil/adrs/ADR-025-record-labels-as-organizations-with-released.md`, `docs/anvil/adrs/README.md`
 
 ### Phase 2: Enrichment provenance in the write path
@@ -526,6 +526,7 @@ Still open:
 | # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
 |---|-------|----------|----------|---------------------------|-------|----|-----|
 | 1 | Planning | Open questions at planning | Defaults in Open Questions accepted on the user's behalf (back-to-back run): RELEASED type and Organization.external_ids (ADR-025), ids only, enrichment edge visibility follows the entity (ADR-026), no GDS (ADR-027), stored enrichments replayed on rebuild (ADR-028), off by default | User asked to plan and build PRD-008 back-to-back without questions | planning | Orchestrator | ADR-025..028 |
+| 2 | 1 | OntologyTest relationship count 19 -> 20 | updated the existing assertion | RELEASED adds one type | detail | Builder | |
 
 ## Amendment Log
 
