@@ -22,6 +22,7 @@ class Enricher
      * @param  GraphWriter  $writer  the single write path
      * @param  Neo4jConnection  $connection  the app's Neo4j client binding
      * @param  NodeRedirects  $redirects  where merged nodes live on
+     * @param  EnrichmentSettings  $settings  whether enrichment and each source are switched on
      */
     public function __construct(
         private readonly EnrichmentSources $sources,
@@ -31,11 +32,12 @@ class Enricher
         private readonly GraphWriter $writer,
         private readonly Neo4jConnection $connection,
         private readonly NodeRedirects $redirects,
+        private readonly EnrichmentSettings $settings,
     ) {
     }
 
     /**
-     * Enrich the entity of the row (its survivor when it was merged) and mark it done; a row that is not queued or running is left alone, a missing entity or one created by enrichment is skipped.
+     * Enrich the entity of the row (its survivor when it was merged) and mark it done; a row that is not queued or running is left alone, a missing entity, one created by enrichment, one the source does not enrich and one of a switched-off source are skipped.
      *
      * @throws SourceFailure when the source is inactive, rate limited, unknown about the id or gave no usable answer; the row and the graph are left as they were
      */
@@ -46,20 +48,22 @@ class Enricher
         }
 
         $node = $this->node($enrichment);
+        $client = $this->sources->client($enrichment->source);
+        $reason = match (true) {
+            $node === null => 'entity_missing',
+            $node['created_by_enrichment'] !== null => 'depth',
+            ! $this->settings->isActive($enrichment->source) => 'inactive',
+            ! $client->supports($node['label'], $node['kind']) => 'unsupported',
+            default => null,
+        };
 
-        if ($node === null) {
-            $this->skip($enrichment, 'entity_missing');
+        if ($reason !== null) {
+            $this->skip($enrichment, $reason);
 
             return;
         }
 
-        if ($node['created_by_enrichment'] !== null) {
-            $this->skip($enrichment, 'depth');
-
-            return;
-        }
-
-        $result = $this->sources->client($enrichment->source)->lookup($enrichment->realm, $node['label'], $enrichment->external_id, $node['kind']);
+        $result = $client->lookup($enrichment->realm, $node['label'], $enrichment->external_id, $node['kind']);
         $filtered = $this->filter->filter($enrichment->source, $enrichment->external_id, $node['label'], $result);
 
         $enrichment->fill([

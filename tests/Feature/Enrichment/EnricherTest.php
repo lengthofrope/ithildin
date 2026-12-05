@@ -266,3 +266,33 @@ it('skips an entity that was deleted without asking the source', function () {
 
     Http::assertNothingSent();
 });
+
+it('skips an enrichment whose source is switched off without asking it', function () {
+    enricherWork($this->realm->id, 'w-mezz', 'Mezzanine', ['discogs:1234']);
+    $enrichment = enricherRow($this->realm, 'w-mezz', EnrichmentSource::Discogs, '1234');
+    app(EnrichmentSettings::class)->disableSource($this->admin, EnrichmentSource::Discogs);
+
+    app(Enricher::class)->enrich($enrichment);
+
+    expect($enrichment->fresh()->status)->toBe(EnrichmentStatus::Skipped)
+        ->and($enrichment->fresh()->reason)->toBe('inactive');
+
+    Http::assertNothingSent();
+});
+
+it('skips an entity the source does not enrich', function () {
+    app(GraphWriter::class)->write(new GraphWrite(
+        realmId: $this->realm->id,
+        provenance: new Provenance(authorId: 5, visibility: NoteVisibility::Shared, importRowId: 11, importBatchId: 3),
+        nodes: [new NodeWrite('Person', 'ep-1', ['name' => 'Bas']), new NodeWrite('Artist', 'a-1', ['name' => 'Massive Attack', 'external_ids' => ['discogs:4321']])],
+        edges: [new EdgeWrite('LIKES', 'ep-1', 'a-1')],
+    ));
+    $enrichment = enricherRow($this->realm, 'a-1', EnrichmentSource::Discogs, '4321', 'Artist');
+
+    app(Enricher::class)->enrich($enrichment);
+
+    expect($enrichment->fresh()->status)->toBe(EnrichmentStatus::Skipped)
+        ->and($enrichment->fresh()->reason)->toBe('unsupported');
+
+    Http::assertNothingSent();
+});
