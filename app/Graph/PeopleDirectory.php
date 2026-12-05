@@ -40,7 +40,7 @@ class PeopleDirectory
 
         $rows = $this->connection->client()->run(
             "MATCH (p:Person) WHERE {$person->where}
-            MATCH (p)-[m:MENTIONED_IN]->(:Note) WHERE {$mention->where}
+            MATCH (p)-[m:MENTIONED_IN]->() WHERE {$mention->where}
             WITH p, min(m.valid_from) AS since
             OPTIONAL MATCH (p)-[r:PARENT_OF|PARTNER_OF|SIBLING_OF]-(q:Person) WHERE {$relation->where} AND r.valid_to IS NULL
             RETURN p.id AS id, p.name AS name, p.aliases AS aliases, p.birth_year AS birth_year, since,
