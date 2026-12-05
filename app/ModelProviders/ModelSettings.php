@@ -2,6 +2,8 @@
 
 namespace App\ModelProviders;
 
+use App\ModelProviders\Exceptions\ExternalModelRefused;
+use App\ModelProviders\Exceptions\ModelNotConfigured;
 use App\ModelProviders\Exceptions\ModelSettingRefused;
 use App\Models\ModelRoleDefault;
 use App\Models\ProviderModel;
@@ -15,6 +17,13 @@ use Illuminate\Auth\Access\AuthorizationException;
  */
 class ModelSettings
 {
+    /**
+     * Create the settings on top of the factory's model resolution.
+     */
+    public function __construct(private readonly ModelClientFactory $models)
+    {
+    }
+
     /**
      * Make the model the default for the role.
      *
@@ -47,6 +56,10 @@ class ModelSettings
 
         $this->assertSelectable($role, $model);
 
+        if ($this->isExternal($model) && $this->localOnly($realm)) {
+            throw ModelSettingRefused::external($realm, $model);
+        }
+
         RealmModelSetting::query()->updateOrCreate(
             ['realm_id' => $realm->id, 'role' => $role],
             ['provider_model_id' => $model->id],
@@ -57,12 +70,61 @@ class ModelSettings
      * Allow the realm only local models, or lift that restriction.
      *
      * @throws AuthorizationException
+     * @throws ModelSettingRefused while a role of the realm uses an external override or inherits an external default
      */
     public function setLocalOnly(User $actor, Realm $realm, bool $localOnly): void
     {
         $this->authorize($actor);
 
+        if ($localOnly) {
+            $roles = $this->externalRoles($realm);
+
+            if ($roles !== []) {
+                throw ModelSettingRefused::externalRoles($realm, $roles);
+            }
+        }
+
         $realm->forceFill(['local_models_only' => $localOnly])->save();
+    }
+
+    /**
+     * The roles of the realm that have an external override, enabled or not, or resolve to an external model.
+     *
+     * @return list<ModelRole>
+     */
+    private function externalRoles(Realm $realm): array
+    {
+        return array_values(array_filter(ModelRole::cases(), function (ModelRole $role) use ($realm): bool {
+            $override = RealmModelSetting::query()->where('realm_id', $realm->id)->where('role', $role)->first()?->providerModel;
+
+            if ($override !== null && $this->isExternal($override)) {
+                return true;
+            }
+
+            try {
+                return $this->isExternal($this->models->model($role, $realm));
+            } catch (ExternalModelRefused) {
+                return true;
+            } catch (ModelNotConfigured) {
+                return false;
+            }
+        }));
+    }
+
+    /**
+     * Whether the model's provider sends the data off this machine.
+     */
+    private function isExternal(ProviderModel $model): bool
+    {
+        return $model->provider->data_location !== DataLocation::Local;
+    }
+
+    /**
+     * Whether the realm only allows local models, read fresh from the database.
+     */
+    private function localOnly(Realm $realm): bool
+    {
+        return (bool) Realm::query()->whereKey($realm->id)->value('local_models_only');
     }
 
     /**

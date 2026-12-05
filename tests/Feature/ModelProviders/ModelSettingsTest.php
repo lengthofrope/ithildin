@@ -123,3 +123,73 @@ it('refuses a model of a disabled provider', function () {
         ->and(fn () => $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Extraction, $model))
         ->toThrow(ModelSettingRefused::class, 'disabled provider');
 });
+
+it('refuses an eu or us model for a local-only realm', function (string $location) {
+    $this->realm->forceFill(['local_models_only' => true])->save();
+    $model = settingsChatModel("remote-{$location}", $location);
+
+    expect(fn () => $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Query, $model))
+        ->toThrow(ModelSettingRefused::class, "Realm \"Music\" only allows local models, but \"remote-{$location}\" sends data to {$location}.");
+
+    expect(settingsOverrideId($this->realm, ModelRole::Query))->toBeNull();
+})->with(['eu', 'us']);
+
+it('refuses an external model for a realm made local-only straight in the database', function () {
+    Illuminate\Support\Facades\DB::table('realms')->where('id', $this->realm->id)->update(['local_models_only' => true]);
+
+    expect(fn () => $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Query, settingsChatModel('remote', 'eu')))
+        ->toThrow(ModelSettingRefused::class, 'only allows local models');
+});
+
+it('accepts a local model for a local-only realm', function () {
+    $this->realm->forceFill(['local_models_only' => true])->save();
+    $model = settingsChatModel('local-chat');
+
+    $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Extraction, $model);
+
+    expect(settingsOverrideId($this->realm, ModelRole::Extraction))->toBe($model->id);
+});
+
+it('switches local-only on and off for a realm on local models', function () {
+    $this->settings->setLocalOnly($this->admin, $this->realm, true);
+    expect($this->realm->fresh()->local_models_only)->toBeTrue();
+
+    $this->settings->setLocalOnly($this->admin, $this->realm, false);
+    expect($this->realm->fresh()->local_models_only)->toBeFalse();
+});
+
+it('refuses local-only while the realm has external overrides, naming the roles', function () {
+    $remote = settingsChatModel('remote', 'eu');
+    $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Query, $remote);
+    $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Extraction, $remote);
+
+    expect(fn () => $this->settings->setLocalOnly($this->admin, $this->realm, true))
+        ->toThrow(ModelSettingRefused::class, 'Realm "Music" cannot allow only local models while these roles use an external model: query, extraction.');
+
+    expect($this->realm->fresh()->local_models_only)->toBeFalse();
+});
+
+it('refuses local-only while an external override sits on a disabled provider', function () {
+    $remote = settingsChatModel('remote', 'us');
+    $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Query, $remote);
+    $remote->provider->update(['enabled' => false]);
+
+    expect(fn () => $this->settings->setLocalOnly($this->admin, $this->realm, true))
+        ->toThrow(ModelSettingRefused::class, 'external model: query.');
+});
+
+it('refuses local-only while the realm inherits an external default, naming the role', function () {
+    $this->settings->setDefault($this->admin, ModelRole::Extraction, settingsChatModel('remote', 'eu'));
+
+    expect(fn () => $this->settings->setLocalOnly($this->admin, $this->realm, true))
+        ->toThrow(ModelSettingRefused::class, 'external model: extraction.');
+});
+
+it('allows local-only when a local override covers an external default', function () {
+    $this->settings->setDefault($this->admin, ModelRole::Extraction, settingsChatModel('remote', 'eu'));
+    $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Extraction, settingsChatModel('local-chat'));
+
+    $this->settings->setLocalOnly($this->admin, $this->realm, true);
+
+    expect($this->realm->fresh()->local_models_only)->toBeTrue();
+});
