@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Enrichment\EnrichmentSettings;
+use App\Enrichment\EnrichmentSource;
+use App\Enrichment\WhatGoesOut;
 use App\ModelProviders\EmbeddingSwitches;
 use App\ModelProviders\Exceptions\EmbeddingSwitchRefused;
 use App\ModelProviders\Exceptions\ModelNotConfigured;
@@ -12,6 +15,7 @@ use App\ModelProviders\ModelSettings;
 use App\ModelProviders\TokensPerSecond;
 use App\ModelProviders\TokensPerSecondRefused;
 use App\Models\EmbeddingSwitch;
+use App\Models\EnrichmentCall;
 use App\Models\ModelCall;
 use App\Models\ModelProvider;
 use App\Models\ModelRoleDefault;
@@ -22,6 +26,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use InvalidArgumentException;
 
@@ -38,11 +43,15 @@ class ModelSettingsController extends Controller
      * @param ModelSettings $settings the rules for choosing models per role and realm
      * @param EmbeddingSwitches $switches starts and retries embedding switches
      * @param TokensPerSecond $speed measures the local query model's speed
+     * @param EnrichmentSettings $enrichment the enrichment switches and keys shown in the Enrichment panel
+     * @param WhatGoesOut $whatGoesOut the notice of what each enrichment source receives
      */
     public function __construct(
         private readonly ModelSettings $settings,
         private readonly EmbeddingSwitches $switches,
         private readonly TokensPerSecond $speed,
+        private readonly EnrichmentSettings $enrichment,
+        private readonly WhatGoesOut $whatGoesOut,
     ) {
     }
 
@@ -70,8 +79,11 @@ class ModelSettingsController extends Controller
                 ->where('kind', ProviderCheck::KIND_TOKENS_PER_SECOND)
                 ->latest('id')
                 ->first(),
-            'calls' => ModelCall::query()->with(['provider', 'providerModel'])->latest('id')->limit(self::RECENT_CALLS)->get(),
+            'calls' => $this->recentCalls(),
             'realmNames' => Realm::query()->pluck('name', 'id'),
+            'enrichmentEnabled' => $this->enrichment->isEnabled(),
+            'enrichmentSources' => $this->enrichmentSources(),
+            'enrichmentContact' => config('ithildin.enrichment.contact'),
         ]);
     }
 
@@ -180,6 +192,59 @@ class ModelSettingsController extends Controller
         }
 
         $this->settings->setDefault($request->user(), $role, $model);
+    }
+
+    /**
+     * The panel data per enrichment source: the stored record, the masked key and what goes out.
+     *
+     * @return list<array{source: EnrichmentSource, record: \App\Models\EnrichmentSourceRecord, masked: ?string, goesOut: string}>
+     */
+    private function enrichmentSources(): array
+    {
+        return array_map(function (EnrichmentSource $source): array {
+            $record = $this->enrichment->record($source);
+
+            return [
+                'source' => $source,
+                'record' => $record,
+                'masked' => $record->maskedKey(),
+                'goesOut' => $this->whatGoesOut->forSource($source),
+            ];
+        }, EnrichmentSource::cases());
+    }
+
+    /**
+     * The latest model calls and enrichment calls merged by time, newest first, as display rows.
+     *
+     * @return Collection<int, array{at: \Illuminate\Support\Carbon, realm_id: int, role: string, provider: string, model: string, duration_ms: int, succeeded: bool, error_class: ?string}>
+     */
+    private function recentCalls(): Collection
+    {
+        $models = ModelCall::query()->with(['provider', 'providerModel'])->latest('id')->limit(self::RECENT_CALLS)->get()
+            ->map(fn (ModelCall $call): array => [
+                'at' => $call->created_at,
+                'realm_id' => $call->realm_id,
+                'role' => $call->role->value,
+                'provider' => $call->provider->name,
+                'model' => $call->providerModel->name,
+                'duration_ms' => $call->duration_ms,
+                'succeeded' => $call->succeeded,
+                'error_class' => $call->error_class,
+            ]);
+
+        $enrichment = EnrichmentCall::query()->latest('id')->limit(self::RECENT_CALLS)->get()
+            ->map(fn (EnrichmentCall $call): array => [
+                'at' => $call->created_at,
+                'realm_id' => $call->realm_id,
+                'role' => 'Enrichment',
+                'provider' => $call->source->label(),
+                'model' => ucfirst($call->operation).' lookup',
+                'duration_ms' => $call->duration_ms,
+                'succeeded' => $call->succeeded,
+                'error_class' => $call->error_class,
+            ]);
+
+        return $models->concat($enrichment)->sortByDesc('at')->take(self::RECENT_CALLS)->values();
     }
 
     /**

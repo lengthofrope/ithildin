@@ -6,6 +6,7 @@ use App\Http\Controllers\Account\SecurityController;
 use App\Http\Controllers\Account\TotpController;
 use App\Http\Controllers\Account\TrustedDeviceController;
 use App\Http\Controllers\Account\WebAuthnCredentialController;
+use App\Http\Controllers\Admin\EnrichmentSettingsController;
 use App\Http\Controllers\Admin\GraphConsoleController;
 use App\Http\Controllers\Admin\InvitationController as AdminInvitationController;
 use App\Http\Controllers\Admin\MemberController;
@@ -181,6 +182,11 @@ Route::middleware('auth')->prefix('admin/models')->name('admin.models.')->group(
     Route::patch('/realms/{realm}/local-only', [ModelSettingsController::class, 'updateLocalOnly'])->whereNumber('realm')->name('local-only');
     Route::post('/tokens-per-second', [ModelSettingsController::class, 'measure'])->name('measure');
     Route::post('/switches/{switch}/retry', [ModelSettingsController::class, 'retrySwitch'])->whereNumber('switch')->name('retry-switch');
+});
+
+Route::middleware('auth')->prefix('admin/enrichment/settings')->name('admin.enrichment.settings.')->group(function () {
+    Route::patch('/', [EnrichmentSettingsController::class, 'update'])->name('update');
+    Route::patch('/sources/{source}', [EnrichmentSettingsController::class, 'updateSource'])->name('source');
 });
 
 Route::middleware('auth')->prefix('admin/graph')->name('admin.graph.')->group(function () {
