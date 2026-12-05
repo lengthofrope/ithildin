@@ -82,47 +82,84 @@
     }
 
     &__nav {
+        display: none;
+    }
+
+    &__tabbar {
         grid-area: nav;
         position: sticky;
         bottom: 0;
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        min-width: 0;
         border-top: 0.0625rem solid var(--border-default);
         background: var(--surface-card);
         padding: var(--space-1) var(--space-2) var(--space-3);
     }
 
     &__nav-group {
-        display: contents;
+        display: grid;
+        gap: var(--space-1);
+
+        &--account {
+            margin-top: auto;
+            padding-top: var(--space-3);
+            border-top: 0.0625rem solid var(--vine);
+        }
     }
 
-    &__nav-heading,
-    &__nav-signout {
-        display: none;
+    &__nav-heading {
+        margin: var(--space-2) 0 0;
+        padding: 0 var(--space-3);
+        color: var(--text-secondary);
+        font: 600 0.75rem/1.2 var(--font-sans);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
     }
 
-    &__nav-item {
+    &__nav-item,
+    &__tab {
+        position: relative;
         display: flex;
-        flex-direction: column;
         align-items: center;
-        justify-content: center;
-        gap: var(--space-0\.5);
-        min-height: 3.25rem;
+        gap: var(--space-3);
+        min-height: 2.5rem;
+        padding: 0 var(--space-3);
         border-radius: var(--radius-lg);
         color: var(--text-secondary);
-        font: 500 0.6667rem/1.2 var(--font-sans);
+        font: 500 0.9375rem/1.2 var(--font-sans);
         text-decoration: none;
 
         svg {
-            width: 1.3333rem;
-            height: 1.3333rem;
+            width: 1.0556rem;
+            height: 1.0556rem;
         }
 
         &[aria-current='page'] {
             background: var(--accent-soft);
             color: var(--accent-text);
         }
+    }
 
+    &__tab {
+        flex-direction: column;
+        justify-content: center;
+        gap: var(--space-0\.5);
+        min-height: 3.25rem;
+        min-width: 0;
+        padding: 0;
+        font-size: 0.6667rem;
+
+        svg {
+            width: 1.3333rem;
+            height: 1.3333rem;
+        }
+
+        .shell__badge {
+            position: absolute;
+            top: 0;
+            right: 0.5rem;
+        }
     }
 
     &__nav-button {
@@ -173,60 +210,24 @@
             display: none;
         }
 
+        &__tabbar {
+            display: none;
+        }
+
         &__nav {
-            position: static;
             display: flex;
             flex-direction: column;
             gap: var(--space-1);
-            border-top: 0;
             background: var(--surface-sunken);
             box-shadow: inset -0.0625rem 0 0 var(--vine);
             padding: 1.125rem 0.875rem;
-        }
-
-        &__nav-group {
-            display: grid;
-            gap: var(--space-1);
-
-            &--account {
-                margin-top: auto;
-                padding-top: var(--space-3);
-                border-top: 0.0625rem solid var(--vine);
-            }
-        }
-
-        &__nav-heading {
-            display: block;
-            margin: var(--space-2) 0 0;
-            padding: 0 var(--space-3);
-            color: var(--text-secondary);
-            font: 600 0.75rem/1.2 var(--font-sans);
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-        }
-
-        &__nav-signout {
-            display: block;
-        }
-
-        &__nav-item {
-            flex-direction: row;
-            justify-content: flex-start;
-            gap: var(--space-3);
-            min-height: 2.5rem;
-            padding: 0 var(--space-3);
-            font-size: 0.9375rem;
-
-            svg {
-                width: 1.0556rem;
-                height: 1.0556rem;
-            }
         }
     }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    .shell__nav-item {
+    .shell__nav-item,
+    .shell__tab {
         transition: background-color 0.15s ease, color 0.15s ease;
     }
 }

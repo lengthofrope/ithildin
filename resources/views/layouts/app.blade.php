@@ -29,6 +29,7 @@
         </header>
 
         @include('layouts.partials.navigation')
+        @include('layouts.partials.tabbar')
 
         <main class="shell__content">
             @yield('content')
