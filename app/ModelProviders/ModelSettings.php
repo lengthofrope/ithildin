@@ -13,6 +13,7 @@ use App\Models\Realm;
 use App\Models\RealmModelSetting;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Chooses the model per role, as a default and per realm, for global admins: only capable models of enabled providers, only local ones for local-only realms.
@@ -27,7 +28,7 @@ class ModelSettings
     }
 
     /**
-     * Make the model the default for the role.
+     * Make the model the default for the role. A new embeddings default pins the old model on every realm that follows the default and starts a switch per realm, except for local-only realms when the new model is external and realms that are already switching.
      *
      * @throws AuthorizationException
      * @throws ModelSettingRefused
@@ -37,7 +38,56 @@ class ModelSettings
         $this->authorize($actor);
         $this->assertSelectable($role, $model);
 
-        ModelRoleDefault::query()->updateOrCreate(['role' => $role], ['provider_model_id' => $model->id]);
+        $old = ModelRoleDefault::query()->where('role', $role)->first()?->providerModel;
+
+        if ($role !== ModelRole::Embeddings || $old === null || $old->is($model)) {
+            ModelRoleDefault::query()->updateOrCreate(['role' => $role], ['provider_model_id' => $model->id]);
+
+            return;
+        }
+
+        DB::transaction(function () use ($actor, $model, $old): void {
+            $realms = Realm::query()->orderBy('id')->get()->filter(fn (Realm $realm) => $this->followsDefault($realm, ModelRole::Embeddings))->values();
+
+            foreach ($realms as $realm) {
+                RealmModelSetting::query()->updateOrCreate(
+                    ['realm_id' => $realm->id, 'role' => ModelRole::Embeddings],
+                    ['provider_model_id' => $old->id],
+                );
+            }
+
+            ModelRoleDefault::query()->updateOrCreate(['role' => ModelRole::Embeddings], ['provider_model_id' => $model->id]);
+
+            foreach ($realms as $realm) {
+                if ($this->mayStartSwitch($realm, $model)) {
+                    $this->switches->start($actor, $realm, $model);
+                }
+            }
+        });
+    }
+
+    /**
+     * Whether the realm uses the role default: it has no override, or the factory skips its override because the provider is disabled or the realm only allows local models.
+     */
+    private function followsDefault(Realm $realm, ModelRole $role): bool
+    {
+        $override = RealmModelSetting::query()->where('realm_id', $realm->id)->where('role', $role)->first()?->providerModel;
+
+        return $override === null
+            || ! $override->provider->enabled
+            || ($this->isExternal($override) && $this->localOnly($realm));
+    }
+
+    /**
+     * Whether a pinned realm should move to the new embeddings default: not when it only allows local models and the model is external, nor while it is already switching.
+     */
+    private function mayStartSwitch(Realm $realm, ProviderModel $model): bool
+    {
+        if ($this->isExternal($model) && $this->localOnly($realm)) {
+            return false;
+        }
+
+        return ! EmbeddingSwitch::query()->where('realm_id', $realm->id)->open()->exists();
     }
 
     /**
