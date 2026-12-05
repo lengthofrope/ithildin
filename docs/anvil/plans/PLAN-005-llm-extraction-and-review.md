@@ -175,7 +175,7 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
   - [x] `/admin/ontology` lists proposals with example notes for global admins only (403 for others) and offers approve with description and reject
   - [x] `RestoreCommandTest` "a backup restores into…" passes in the full suite again after the Phase 5 merge (it fails only in the full run since then, exit code 1 from `ithildin:restore`); find the cause in the Phase 5 changes or test isolation and fix it without weakening the test
   - [x] `OntologyAdditions::add()` is idempotent for an identical approved type (same kind, relationship endpoints compared as sets): it overwrites the entry instead of refusing; same name with other endpoints, the other kind or a base-ontology name is still refused; a failed approval transaction after `add()` can be retried to completion with one file entry (decision of Oracle 9)
-  - [ ] Reproducing tests (each failing before its fix) pin the governance review fixes: ontology validation on every approval path, extractions closed when dropped items leave nothing open, `queue:restart` after approval, and the additions lock
+  - [x] Reproducing tests (each failing before its fix) pin the governance review fixes: ontology validation on every approval path, extractions closed when dropped items leave nothing open, `queue:restart` after approval, and the additions lock
 - **Files:** `config/ontology.php`, `config/ontology-additions.json`, `app/Graph/OntologyAdditions.php`, `app/Extraction/OntologyGovernance.php`, `app/Http/Controllers/Admin/OntologyController.php`, `resources/views/admin/ontology/`, `routes/web.php`, `tests/Feature/Graph/OntologyAdditionsTest.php`, `tests/Feature/Extraction/OntologyGovernanceTest.php`, `tests/Feature/Admin/OntologyScreenTest.php`, `tests/Fixtures/ontology-additions.json`
 
 ### Phase 6: Word import
@@ -356,3 +356,4 @@ The review path is the gate that keeps LLM output out of the graph, and the poli
 | Date | Phase | Change | Reason | ADR |
 |------|-------|--------|--------|-----|
 | 2026-12-05 | 6 | Undo spec also proves search invisibility; new spec for embedders and prune skipping withdrawn notes | Decision 3 | |
+| 94 | 5 | Proving the governance tests red | each test was run once with its fix undone by hand in the working tree (not committed): the unvalidated approve, the missing reviewed update in `markDropped`, the removed `queue:restart` and the removed lock all failed it | the spec asks for tests that fail before their fix | detail | Builder | |
