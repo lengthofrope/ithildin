@@ -1,5 +1,6 @@
 <?php
 
+use App\Graph\Neo4jConnection;
 use App\Imports\ImportBatches;
 use App\Imports\ImportBatchStatus;
 use App\Imports\ImportDecision;
@@ -18,6 +19,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\RefreshesGraph;
 
@@ -219,6 +221,19 @@ it('takes the batch out of the graph when PostgreSQL fails after the graph write
     expect($batch->fresh()->status)->toBe(ImportBatchStatus::Done)
         ->and(writeJobMade())->toHaveCount(2)
         ->and(writeJobRows('MATCH ()-[r:PART_OF]->() RETURN count(r) AS c'))->toBe([['c' => 2]]);
+});
+
+it('still marks the batch failed and reports the error when taking it out of the graph fails', function () {
+    $batch = writeJobBatch("artist_id,Artist,Title,release_id\n501,Nova,Night Signals,100007\n", $this->realm, $this->admin);
+    $batch->update(['status' => ImportBatchStatus::Writing]);
+    Exceptions::fake();
+    $this->app->instance(Neo4jConnection::class, new Neo4jConnection('bolt://127.0.0.1:1', 'neo4j', 'unreachable', 1.0));
+
+    (new WriteImportBatch($batch->id))->failed(new RuntimeException('The write broke.'));
+
+    expect($batch->fresh()->status)->toBe(ImportBatchStatus::Failed)
+        ->and($batch->fresh()->error)->toBe('The write broke.');
+    Exceptions::assertReportedCount(1);
 });
 
 it('leaves a batch alone that is not being written', function (ImportBatchStatus $status) {
