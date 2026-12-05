@@ -3,10 +3,12 @@
 namespace App\Imports;
 
 use Generator;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Reader\Csv;
 use PhpOffice\PhpSpreadsheet\Reader\IReader;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
@@ -15,6 +17,10 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 class ImportFileReader
 {
     private const PREVIEW_ROWS = 10;
+
+    private const DATE_FORMAT = 'Y-m-d';
+
+    private const DATE_TIME_FORMAT = 'Y-m-d H:i:s';
 
     /**
      * Return the sheet names of the file; a CSV has one sheet.
@@ -82,7 +88,7 @@ class ImportFileReader
     }
 
     /**
-     * Map the column index of every named header to its name.
+     * Map the column index of every named header to its name; a repeated name gets a counter, so no column is lost.
      *
      * @param list<list<mixed>> $grid
      *
@@ -91,13 +97,17 @@ class ImportFileReader
     private function headerMap(array $grid): array
     {
         $headers = [];
+        $seen = [];
 
         foreach ($grid[0] ?? [] as $column => $cell) {
             $name = $this->text($cell);
 
-            if ($name !== '') {
-                $headers[$column] = $name;
+            if ($name === '') {
+                continue;
             }
+
+            $seen[$name] = ($seen[$name] ?? 0) + 1;
+            $headers[$column] = $seen[$name] === 1 ? $name : "{$name} ({$seen[$name]})";
         }
 
         return $headers;
@@ -122,24 +132,52 @@ class ImportFileReader
     }
 
     /**
-     * Read every cell of the worksheet without calculation or formatting.
+     * Read every cell of the worksheet: the stored result of a formula and a date cell as a date, without other formatting.
      *
      * @return list<list<mixed>>
      */
     private function values(Worksheet $worksheet): array
     {
-        return $worksheet->toArray(null, false, false, false);
+        $grid = [];
+
+        foreach ($worksheet->getRowIterator() as $row) {
+            $cells = [];
+
+            foreach ($row->getCellIterator() as $cell) {
+                $cells[] = $this->cellValue($cell);
+            }
+
+            $grid[] = $cells;
+        }
+
+        return $grid;
     }
 
     /**
-     * Create a reader for the file that keeps CSV values as text.
+     * Return the value of one cell: a formula's last calculated result, a date as Y-m-d (with the time when it has one), anything else as stored.
+     */
+    private function cellValue(Cell $cell): mixed
+    {
+        $value = $cell->isFormula() ? $cell->getOldCalculatedValue() ?? $cell->getCalculatedValue() : $cell->getValue();
+
+        if (is_numeric($value) && ! is_string($value) && Date::isDateTime($cell, $value)) {
+            $date = Date::excelToDateTimeObject((float) $value);
+
+            return $date->format($date->format('H:i:s') === '00:00:00' ? self::DATE_FORMAT : self::DATE_TIME_FORMAT);
+        }
+
+        return $value;
+    }
+
+    /**
+     * Create a reader for the file that keeps CSV values as text and reads XLSX number formats, so dates are recognised.
      */
     private function reader(string $path): IReader
     {
         $reader = IOFactory::createReaderForFile($path);
-        $reader->setReadDataOnly(true);
 
         if ($reader instanceof Csv) {
+            $reader->setReadDataOnly(true);
             $reader->setValueBinder(new StringValueBinder());
         }
 

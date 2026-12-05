@@ -75,3 +75,14 @@ it('uses the first sheet when none is given', function () {
 it('reports a single sheet for a CSV', function () {
     expect((new ImportFileReader())->sheetNames(base_path('tests/Fixtures/imports/discogs-collection.csv')))->toHaveCount(1);
 });
+
+it('reads the calculated value of a formula cell and a date cell as a date in an XLSX', function () {
+    expect((new ImportFileReader())->preview(base_path('tests/Fixtures/imports/formulas-and-dates.xlsx'))[0])
+        ->toBe(['Title' => 'Kind of Blue', 'Copies' => '3', 'Added' => '2024-03-15']);
+});
+
+it('keeps both columns when two headers share a name', function () {
+    $path = tempImportFile('dupes.csv', "Artist,Title,Artist\nNova,One,Delta\n");
+
+    expect((new ImportFileReader())->preview($path)[0])->toBe(['Artist' => 'Nova', 'Title' => 'One', 'Artist (2)' => 'Delta']);
+});
