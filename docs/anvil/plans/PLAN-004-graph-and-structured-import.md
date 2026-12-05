@@ -290,9 +290,9 @@ flowchart LR
 - **Depends on:** Phase 7, 9
 - **PRD criteria:** #15
 - **Specs:**
-  - [ ] `evals/fixtures/graph/` holds a Discogs-style CSV with a preset mapping and a manual facts JSON (people, relations, likes) that support the existing collection, path and shared taste questions
-  - [ ] `EvalFixtureLoader` loads the graph fixtures into the Eval realm through `ManualEntry` and the import pipeline (auto-approved, no conflicts), idempotently on a second run
-  - [ ] Questions of those three types gain `expected_nodes` (label and name); `ithildin:eval-report` shows the per-type results next to the baseline run as before
+  - [x] `evals/fixtures/graph/` holds a Discogs-style CSV with a preset mapping and a manual facts JSON (people, relations, likes) that support the existing collection, path and shared taste questions
+  - [x] `EvalFixtureLoader` loads the graph fixtures into the Eval realm through `ManualEntry` and the import pipeline (auto-approved, no conflicts), idempotently on a second run
+  - [x] Questions of those three types gain `expected_nodes` (label and name); `ithildin:eval-report` shows the per-type results next to the baseline run as before
 - **Files:** `evals/`, `app/Eval/`, `tests/Feature/Eval/EvalGraphFixtureTest.php`
 
 ## Parallelization
@@ -476,6 +476,13 @@ The write path and the permission filter are data-integrity and security boundar
 | 146 | 12 | New files outside the planned dirs | `app/Imports/ImportMappingForm.php`, `app/Imports/ImportReviewItems.php` | logic moved out of controllers (tested through the screens test); no existing class changed | detail | Builder | |
 | 147 | 12 | Commits carry no Co-Authored-By trailer | user's global CLAUDE.md forbids AI attribution |  | detail | Builder | |
 | 148 | 12 | Vitest needed `npm ci` inside the lane worktree (`docker compose --profile test run --rm --no-deps test sh -c "npm ci && npm run test"`); `make test-js` was not used because it recreates shared containers |  |  | detail | Builder | |
+| 149 | 13 | Loader API | `EvalFixtureLoader::loadGraph(User $owner, Realm $realm)` delegating to new `App\Eval\EvalGraphFixtures` | keeps the loader small | detail | Builder | |
+| 150 | 13 | Async queue | propose and write run with `dispatchSync`; the batch is moved to Writing directly instead of `ImportReview::approve` | approve queues the write asynchronously and the facts need the imported nodes; a conflict count above 0 throws | detail | Builder | |
+| 151 | 13 | Import idempotency | skipped when a Done batch of discogs.csv exists in the realm | row-level idempotency alone would still create a second batch | detail | Builder | |
+| 152 | 13 | Facts idempotency | nodes looked up by label and naming property; a fact is skipped when a valid edge already exists | manual notes get random ids | detail | Builder | |
+| 153 | 13 | "On the same label" is not expressible in the fixed ontology (no Work to Organization relation), so q15 expects the six Work nodes |  |  | detail | Builder | |
+| 154 | 13 | `expected_nodes` added to q01-q06 and q15-q18 as {label, name} |  |  | detail | Builder | |
+| 155 | 13 | Test caveat: lanes share one `neo4j-test` and `RefreshesGraph` wipes it, so Neo4j tests fail at random while another lane runs; EvalGraphFixtureTest and the neighbouring Eval tests passed repeatedly when not interleaved. |  |  | detail | Builder | |
 
 ## Amendment Log
 
