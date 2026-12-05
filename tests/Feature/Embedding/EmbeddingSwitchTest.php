@@ -3,6 +3,8 @@
 use App\ModelProviders\EmbeddingSwitches;
 use App\ModelProviders\EmbeddingSwitchStatus;
 use App\ModelProviders\Exceptions\EmbeddingSwitchRefused;
+use App\ModelProviders\Exceptions\ExternalModelRefused;
+use App\ModelProviders\ModelClientFactory;
 use App\ModelProviders\SwitchRealmEmbeddings;
 use App\ModelProviders\ModelRole;
 use App\Models\EmbeddingSwitch;
@@ -139,4 +141,44 @@ it('lets another realm switch while one realm is switching', function () {
     app(EmbeddingSwitches::class)->start($actor, Realm::factory()->create(), $target);
 
     expect(EmbeddingSwitch::query()->open()->count())->toBe(2);
+});
+
+/**
+ * Write an open switch for the realm straight into the table, without queueing its job.
+ */
+function switchOpenFor(Realm $realm, ProviderModel $target, EmbeddingSwitchStatus $status = EmbeddingSwitchStatus::Running): EmbeddingSwitch
+{
+    return EmbeddingSwitch::query()->create([
+        'realm_id' => $realm->id,
+        'from_provider_model_id' => switchCurrentModel()->id,
+        'to_provider_model_id' => $target->id,
+        'status' => $status,
+    ]);
+}
+
+it('hands out no pending embeddings client without an open switch', function () {
+    $realm = Realm::factory()->create();
+    switchOpenFor($realm, switchTargetModel('done-target'), EmbeddingSwitchStatus::Done);
+    switchOpenFor($realm, switchTargetModel('failed-target'), EmbeddingSwitchStatus::Failed);
+
+    expect(app(ModelClientFactory::class)->pendingEmbeddings($realm))->toBeNull();
+});
+
+it('hands out the target as pending client during a switch while embeddings keeps the old model', function () {
+    $realm = Realm::factory()->create();
+    $target = switchTargetModel();
+    switchOpenFor($realm, $target, EmbeddingSwitchStatus::Queued);
+    $factory = app(ModelClientFactory::class);
+
+    expect($factory->pendingEmbeddings($realm)->model()->is($target))->toBeTrue()
+        ->and($factory->embeddings($realm)->model()->is(switchCurrentModel()))->toBeTrue()
+        ->and($factory->pendingEmbeddings(Realm::factory()->create()))->toBeNull();
+});
+
+it('refuses an external pending client for a local-only realm even when the switch was written straight into the database', function () {
+    $realm = Realm::factory()->create();
+    DB::table('realms')->where('id', $realm->id)->update(['local_models_only' => true]);
+    switchOpenFor($realm, switchTargetModel('cloud-embed', 'us'));
+
+    expect(fn () => app(ModelClientFactory::class)->pendingEmbeddings($realm))->toThrow(ExternalModelRefused::class);
 });
