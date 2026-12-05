@@ -388,7 +388,8 @@ sequenceDiagram
   - [ ] An embeddings change for a realm starts an `EmbeddingSwitches` switch instead of writing the setting; the query and extraction roles write at once.
   - [ ] Changing the embeddings default pins the old model on every realm that inherits it and starts one switch per realm; a local-only realm keeps its local pin and gets no switch when the new default is external.
   - [ ] `ModelSettings::overview()` returns per scope (defaults, each realm) and role the resolved model, whether it is inherited, the selectable models (capability and enabled filter, local only for local-only realms), the `LeavesThisMachine` notice and any open switch with progress.
-- **Files:** `app/ModelProviders/ModelSettings.php`, `app/ModelProviders/ModelSettingsOverview.php`, `tests/Feature/ModelProviders/ModelSettingsTest.php`, `tests/Feature/ModelProviders/EmbeddingDefaultSwitchTest.php`
+  - [ ] `ProviderUsage::reasons()` also names an open embedding switch (status queued or running, the model as source or target, per realm) as a reason a model or its provider is in use, so neither can be deleted while a switch runs; test: a queued switch to a model blocks deleting that model and its provider, a finished switch does not.
+- **Files:** `app/ModelProviders/ModelSettings.php`, `app/ModelProviders/ModelSettingsOverview.php`, `tests/Feature/ModelProviders/ModelSettingsTest.php`, `tests/Feature/ModelProviders/EmbeddingDefaultSwitchTest.php`, `app/ModelProviders/ProviderUsage.php`, `tests/Feature/ModelProviders/ProviderUsageTest.php`
 
 ### Phase 14: Provider admin screens
 - **Goal:** global admins manage providers and models on screens that use `<x-page>`, reached from the admin navigation group.
@@ -577,6 +578,7 @@ All questions below were settled at planning on 2026-12-05 by the orchestrator o
 | 105 | 8 | .env.example MODEL_PROVIDER_TIMEOUT | not added (file outside the phase list); config default 60 applies | decision 14 left it optional | detail | Builder | |
 | 106 | 8 | Note for the orchestrator | between commits 47ab9e1 and 414afe3 AnthropicDriverTest and OpenAiCompatibleDriverTest fail on the unique provider name; the lane head is green |  | detail | Builder | |
 | 107 | 8 | Test run note | the shared neo4j-test was being written by another lane, so graph tests failed with foreign-node errors; I ran the whole suite against a private throwaway neo4j:5-community container on ithildin_test (NEO4J_URI override, removed afterwards): 2388 passed, 1 failed = TestIsolationTest's expected neo4j-test URI check (caused by the override only) |  | detail | Builder | |
+| 108 | 11, 13 | `maskedKey()` lives on ModelProvider (outside Phase 11 Files); open embedding switches as an in-use reason while `embedding_switches` is built in the same wave | `maskedKey()` on `app/Models/ModelProvider.php` as the spec says (no other wave 4 lane edits it); the open-switch reason moves to a Phase 13 spec once Phase 10 is merged | No guessed column names or dead table guards; rejected: masking in ProviderAdministration, a Schema::hasTable guard | detail | Oracle | |
 
 ## Amendment Log
 
