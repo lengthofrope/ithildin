@@ -16,6 +16,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * The only door to the outside for enrichment: sends id-only GET requests to a source from a fixed path template and whitelisted query values.
@@ -134,22 +135,44 @@ class SourceGateway
     }
 
     /**
-     * Count the request against the source's local budget, refusing it when the budget is spent.
+     * Count the request against the source's local budget and refuse it when that count goes over the budget. Counting
+     * and checking are one atomic increment, so concurrent workers cannot all pass a check before any of them counts;
+     * RateLimiter::attempt() checks first and counts after, which leaves that gap open.
      *
      * @throws SourceRateLimited
+     * @throws RuntimeException when the source has no complete rate config
      */
     private function spendBudget(EnrichmentSource $source): void
     {
-        $rate = config("ithildin.enrichment.rate.{$source->value}");
+        [$attempts, $seconds] = $this->rate($source);
         $key = "enrichment-rate:{$source->value}";
 
-        if ($this->limiter->tooManyAttempts($key, (int) $rate['attempts'])) {
+        if ($this->limiter->hit($key, $seconds) > $attempts) {
             $wait = max(1, $this->limiter->availableIn($key));
 
             throw new SourceRateLimited("The local {$source->label()} budget is spent; wait {$wait} seconds.", $wait);
         }
+    }
 
-        $this->limiter->hit($key, (int) $rate['seconds']);
+    /**
+     * The attempts and window in seconds of the source's local budget.
+     *
+     * @return array{int, int}
+     *
+     * @throws RuntimeException when either is missing or not a positive whole number
+     */
+    private function rate(EnrichmentSource $source): array
+    {
+        $path = "ithildin.enrichment.rate.{$source->value}";
+        $rate = config($path);
+        $attempts = is_array($rate) ? filter_var($rate['attempts'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+        $seconds = is_array($rate) ? filter_var($rate['seconds'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+
+        if ($attempts === false || $seconds === false) {
+            throw new RuntimeException("{$source->label()} has no complete local rate budget: set {$path}.attempts and {$path}.seconds to positive whole numbers.");
+        }
+
+        return [$attempts, $seconds];
     }
 
     /**

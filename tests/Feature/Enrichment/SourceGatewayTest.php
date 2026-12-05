@@ -14,6 +14,7 @@ use App\Enrichment\SourceGateway;
 use App\Models\EnrichmentCall;
 use App\Models\Realm;
 use App\Models\User;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -254,6 +255,43 @@ it('throws SourceRateLimited with the wait once the source budget is spent, with
     Http::assertSentCount(2);
     expect(EnrichmentCall::query()->count())->toBe(2);
 });
+
+it('counts a request in the same step that checks the budget, so a concurrent worker cannot slip past it', function () {
+    config()->set('ithildin.enrichment.rate.discogs', ['attempts' => 1, 'seconds' => 60]);
+    activateSource(EnrichmentSource::Discogs);
+    fakeSources();
+    app()->instance(RateLimiter::class, new class(app('cache')->store()) extends RateLimiter
+    {
+        /**
+         * Let another worker spend one request at the very moment this one counts its own.
+         */
+        public function increment($key, $decaySeconds = 60, $amount = 1)
+        {
+            parent::increment($key, $decaySeconds, $amount);
+
+            return parent::increment($key, $decaySeconds, $amount);
+        }
+    });
+
+    expect(fn () => app(SourceGateway::class)->get(Realm::factory()->create(), EnrichmentSource::Discogs, 'release', '/releases/{id}', '1'))
+        ->toThrow(SourceRateLimited::class);
+    Http::assertNothingSent();
+});
+
+it('refuses to send with a clear exception when the source has no complete rate config', function (?array $rate) {
+    config()->set('ithildin.enrichment.rate.discogs', $rate);
+    activateSource(EnrichmentSource::Discogs);
+    fakeSources();
+
+    expect(fn () => app(SourceGateway::class)->get(Realm::factory()->create(), EnrichmentSource::Discogs, 'release', '/releases/{id}', '1'))
+        ->toThrow(RuntimeException::class, 'ithildin.enrichment.rate.discogs');
+    Http::assertNothingSent();
+})->with([
+    'missing' => [null],
+    'no attempts' => [['seconds' => 60]],
+    'no seconds' => [['attempts' => 5]],
+    'zero attempts' => [['attempts' => 0, 'seconds' => 60]],
+]);
 
 it('still serves cached answers once the budget is spent', function () {
     config()->set('ithildin.enrichment.rate.discogs', ['attempts' => 1, 'seconds' => 60]);
