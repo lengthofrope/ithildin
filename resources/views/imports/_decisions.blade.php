@@ -4,7 +4,7 @@
         <article class="graph__form-card">
             <h3 class="imports__name">{{ $item['name'] }} <span class="graph__meta">({{ $item['label'] }})</span></h3>
             @if ($item['decision'])
-                <p class="imports__meta" role="status">{{ __('Decided: :action', ['action' => str_replace('_', ' ', $item['decision']['action'])]) }}</p>
+                <p class="imports__meta" role="status">{{ __('Decided: :action', ['action' => str_replace('_', ' ', $item['decision']['action'])]) }}@if ($item['picked']), {{ $item['picked'] }}@endif</p>
             @endif
             @foreach ($item['candidates'] as $candidate)
                 <form class="graph__form" method="POST" action="{{ route('imports.decisions.store', $batch) }}">
@@ -12,8 +12,8 @@
                     <input type="hidden" name="item" value="{{ $item['key'] }}">
                     <input type="hidden" name="action" value="pick">
                     <input type="hidden" name="candidate" value="{{ $candidate['id'] }}">
-                    <p class="imports__meta">{{ $candidate['name'] }}@if ($candidate['aliases'] !== []) ({{ implode(', ', $candidate['aliases']) }})@endif @if ($candidate['external_ids'] !== []) · {{ implode(', ', $candidate['external_ids']) }}@endif</p>
-                    <button class="button" type="submit">{{ __('Pick one') }}</button>
+                    <p class="imports__meta">{{ $candidate['description'] }}</p>
+                    <button class="button" type="submit" aria-label="{{ __('Pick :candidate for :item', ['candidate' => $candidate['description'], 'item' => $item['name']]) }}">{{ __('Pick one') }}</button>
                 </form>
             @endforeach
             <form class="graph__form" method="POST" action="{{ route('imports.decisions.store', $batch) }}">
@@ -41,7 +41,7 @@
                     @csrf
                     <input type="hidden" name="item" value="{{ $item['key'] }}">
                     <input type="hidden" name="action" value="{{ $action }}">
-                    <button class="button" type="submit">{{ $text }}</button>
+                    <button class="button" type="submit" aria-label="{{ $text }} {{ $item['name'] }}">{{ $text }}</button>
                 </form>
             @endforeach
         </article>

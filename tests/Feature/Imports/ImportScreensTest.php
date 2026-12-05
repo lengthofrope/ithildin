@@ -159,7 +159,7 @@ function recordMappingFields(): array
 /**
  * A batch of the user's realm from a CSV, uploaded through the screen.
  */
-function importBatchOf(User $user, string $csv = "Artist,Title,release_id\nNova,Night Signals,100007\nDelta Moth,Album 4,100004\n"): ImportBatch
+function importBatchOf(User $user, string $csv = "Artist,Title,release_id\nNova,Night Signals,100007\nDelta Moth,Album 4,100004\n", ?string $secondNovaAlias = null): ImportBatch
 {
     test()->actingAs($user)->post('/imports', ['file' => importCsv($csv), 'visibility' => 'shared']);
 
@@ -316,12 +316,12 @@ it('does not offer the mapping form while the batch is proposing', function () {
 /**
  * Propose the batch with the record mapping (artists checked by hand) and leave it in review; the realm already holds two artists named Nova.
  */
-function reviewableBatch(User $user, string $csv = "Artist,Title,release_id\nNova,Night Signals,100007\nDelta Moth,Album 4,100004\n"): ImportBatch
+function reviewableBatch(User $user, string $csv = "Artist,Title,release_id\nNova,Night Signals,100007\nDelta Moth,Album 4,100004\n", ?string $secondNovaAlias = null): ImportBatch
 {
     $batch = importBatchOf($user, $csv);
     test()->graph()->run(
-        "CREATE (:Artist {id: 'nova-1', realm_id: \$realmId, name: 'Nova'}), (:Artist {id: 'nova-2', realm_id: \$realmId, name: 'Nova'})",
-        ['realmId' => $batch->realm_id],
+        "CREATE (:Artist {id: 'nova-1', realm_id: \$realmId, name: 'Nova'}), (:Artist {id: 'nova-2', realm_id: \$realmId, name: 'Nova', aliases: \$aliases})",
+        ['realmId' => $batch->realm_id, 'aliases' => $secondNovaAlias === null ? [] : [$secondNovaAlias]],
     );
     app(ImportProposer::class)->propose($batch, ImportMapping::fromArray([
         'columns' => ['Artist' => 'Artist.name', 'Title' => 'Work.title', 'release_id' => 'Work.external_ids.discogs'],
@@ -497,4 +497,19 @@ it('shows the upload form next to the sheet question and drops the waiting workb
     expect(ImportBatch::count())->toBe(1)
         ->and(Storage::disk('local')->files('imports/pending'))->toBeEmpty();
     $this->actingAs($user)->get('/imports')->assertDontSee('name="sheet"', false);
+});
+
+it('names every pick, accept and reject button after its candidate or item and shows which candidate was picked', function () {
+    $admin = importMember(RealmRole::RealmAdmin);
+    $batch = reviewableBatch($admin, secondNovaAlias: 'Nova Prime');
+
+    $page = $this->actingAs($admin)->get("/imports/{$batch->id}/review")->assertOk();
+    $page->assertSee('aria-label="Pick Nova (Nova Prime) for Nova"', false)
+        ->assertSee('aria-label="Pick Nova for Nova"', false)
+        ->assertSee('aria-label="Accept Delta Moth"', false)
+        ->assertSee('aria-label="Reject Delta Moth"', false);
+
+    $this->actingAs($admin)->post("/imports/{$batch->id}/decisions", ['item' => 'Artist|name:nova', 'action' => 'pick', 'candidate' => 'nova-2']);
+
+    $this->actingAs($admin)->get("/imports/{$batch->id}/review")->assertSeeText('Decided: pick, Nova (Nova Prime)');
 });
