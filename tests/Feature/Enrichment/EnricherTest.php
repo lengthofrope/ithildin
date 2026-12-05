@@ -1,17 +1,94 @@
 <?php
 
+use App\Enrichment\Enricher;
+use App\Enrichment\EnrichmentSettings;
 use App\Enrichment\EnrichmentSource;
 use App\Enrichment\EnrichmentSources;
 use App\Enrichment\EnrichmentStatus;
 use App\Enrichment\Sources\DiscogsClient;
 use App\Enrichment\Sources\MusicBrainzClient;
 use App\Enrichment\Sources\TmdbClient;
+use App\Graph\EdgeWrite;
+use App\Graph\GraphWrite;
+use App\Graph\GraphWriter;
+use App\Graph\NodeWrite;
+use App\Graph\Provenance;
 use App\Models\Enrichment;
 use App\Models\Realm;
+use App\Models\User;
+use App\Notes\NoteVisibility;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\Support\RefreshesGraph;
 
-uses(RefreshDatabase::class);
+uses(RefreshDatabase::class, RefreshesGraph::class);
+
+beforeEach(function () {
+    Http::preventStrayRequests();
+    Http::fake([
+        'api.discogs.com/releases/1234' => Http::response(enricherFixture('discogs/release-mezzanine')),
+        'api.discogs.com/releases/5678' => Http::response(enricherFixture('discogs/release-blue-lines')),
+    ]);
+
+    $this->admin = User::factory()->globalAdmin()->create();
+    $settings = app(EnrichmentSettings::class);
+    $settings->enable($this->admin);
+    $settings->setKey($this->admin, EnrichmentSource::Discogs, 'discogs-secret-1111');
+    $settings->enableSource($this->admin, EnrichmentSource::Discogs);
+
+    $this->realm = Realm::factory()->create();
+});
+
+/**
+ * The decoded enrichment fixture at that path below tests/Fixtures/enrichment.
+ *
+ * @return array<string, mixed>
+ */
+function enricherFixture(string $path): array
+{
+    return json_decode(file_get_contents(base_path("tests/Fixtures/enrichment/{$path}.json")), true, flags: JSON_THROW_ON_ERROR);
+}
+
+/**
+ * Write a work with the external ids from an import row, owned by person ep-1, together with any extra nodes and edges.
+ *
+ * @param  list<string>  $externalIds  as `source:value`
+ * @param  list<NodeWrite>  $nodes
+ * @param  list<EdgeWrite>  $edges
+ */
+function enricherWork(int $realmId, string $id, string $title, array $externalIds, ?string $kind = null, array $nodes = [], array $edges = []): void
+{
+    app(GraphWriter::class)->write(new GraphWrite(
+        realmId: $realmId,
+        provenance: new Provenance(authorId: 5, visibility: NoteVisibility::Shared, importRowId: 11, importBatchId: 3),
+        nodes: [new NodeWrite('Person', 'ep-1', ['name' => 'Bas']), new NodeWrite('Work', $id, array_filter(['title' => $title, 'kind' => $kind, 'external_ids' => $externalIds])), ...$nodes],
+        edges: [new EdgeWrite('OWNS', 'ep-1', $id), ...$edges],
+    ));
+}
+
+/**
+ * A queued enrichment of the node from the source and external id.
+ */
+function enricherRow(Realm $realm, string $nodeId, EnrichmentSource $source, string $externalId, string $label = 'Work'): Enrichment
+{
+    return Enrichment::create(['realm_id' => $realm->id, 'node_id' => $nodeId, 'label' => $label, 'source' => $source, 'external_id' => $externalId]);
+}
+
+/**
+ * The names of the nodes of the label that have an edge of the type with the work, keyed by nothing, sorted.
+ *
+ * @return list<string>
+ */
+function enricherNeighbours(string $workId, string $type, string $label): array
+{
+    $naming = $label === 'Work' ? 'title' : 'name';
+
+    return test()->graph()->run(
+        "MATCH (w:Work {id: \$id})-[:`{$type}`]-(n:`{$label}`) RETURN n.{$naming} AS name ORDER BY name",
+        ['id' => $workId],
+    )->map(fn ($row) => $row->get('name'))->toArray();
+}
 
 it('stores one enrichment per realm, node, source and external id', function () {
     $realm = Realm::factory()->create();
@@ -39,4 +116,88 @@ it('gives the client of every source from the registry', function () {
         ->and($sources->client(EnrichmentSource::Tmdb))->toBeInstanceOf(TmdbClient::class)
         ->and($sources->client(EnrichmentSource::MusicBrainz))->toBeInstanceOf(MusicBrainzClient::class)
         ->and(app(EnrichmentSources::class))->toBe($sources);
+});
+
+it('writes the label, artists and genres of a release with enrichment provenance', function () {
+    enricherWork($this->realm->id, 'w-mezz', 'Mezzanine', ['discogs:1234'], 'album');
+    $enrichment = enricherRow($this->realm, 'w-mezz', EnrichmentSource::Discogs, '1234');
+
+    app(Enricher::class)->enrich($enrichment);
+
+    $enrichment->refresh();
+
+    expect($enrichment->status)->toBe(EnrichmentStatus::Done)
+        ->and($enrichment->written_at)->not->toBeNull()
+        ->and(collect($enrichment->result)->pluck('name')->all())->toEqualCanonicalizing(['Massive Attack', 'Virgin', 'Electronic', 'Trip-Hop'])
+        ->and($enrichment->dropped)->toHaveCount(1)
+        ->and($enrichment->dropped[0])->toContain('Neil Davidge')
+        ->and(enricherNeighbours('w-mezz', 'RELEASED', 'Organization'))->toBe(['Virgin'])
+        ->and(enricherNeighbours('w-mezz', 'MADE', 'Artist'))->toBe(['Massive Attack'])
+        ->and(enricherNeighbours('w-mezz', 'HAS_GENRE', 'Genre'))->toBe(['Electronic', 'Trip-Hop']);
+
+    $label = test()->graph()->run("MATCH (o:Organization) RETURN o.kind AS kind, o.external_ids AS ids")->first();
+    expect($label->get('kind'))->toBe('label')
+        ->and($label->get('ids')->toArray())->toBe(['discogs:1003']);
+
+    $edges = test()->graph()->run(
+        "MATCH (:Work {id: 'w-mezz'})-[r]-(n) WHERE NOT n:Person RETURN r.origin AS origin, r.enrichment_source AS source, r.external_id AS external_id, r.enrichment_id AS enrichment_id, r.realm_id AS realm_id, r.valid_from AS valid_from, r.enriched_node_id AS enriched",
+    );
+
+    expect($edges)->toHaveCount(4);
+
+    foreach ($edges as $edge) {
+        expect($edge->get('origin'))->toBe('enrichment')
+            ->and($edge->get('source'))->toBe('discogs')
+            ->and($edge->get('external_id'))->toBe('1234')
+            ->and($edge->get('enrichment_id'))->toBe($enrichment->id)
+            ->and($edge->get('realm_id'))->toBe($this->realm->id)
+            ->and($edge->get('valid_from'))->not->toBeNull()
+            ->and($edge->get('enriched'))->toBe('w-mezz');
+    }
+});
+
+it('reuses the label node when a second release on the same label is enriched', function () {
+    enricherWork($this->realm->id, 'w-mezz', 'Mezzanine', ['discogs:1234']);
+    enricherWork($this->realm->id, 'w-blue', 'Blue Lines', ['discogs:5678']);
+
+    app(Enricher::class)->enrich(enricherRow($this->realm, 'w-mezz', EnrichmentSource::Discogs, '1234'));
+    app(Enricher::class)->enrich(enricherRow($this->realm, 'w-blue', EnrichmentSource::Discogs, '5678'));
+
+    expect(test()->graph()->run('MATCH (o:Organization) RETURN count(o) AS n')->first()->get('n'))->toBe(1)
+        ->and(test()->graph()->run('MATCH (a:Artist) RETURN count(a) AS n')->first()->get('n'))->toBe(1)
+        ->and(test()->graph()->run('MATCH (g:Genre {name: "Electronic"}) RETURN count(g) AS n')->first()->get('n'))->toBe(1)
+        ->and(test()->graph()->run('MATCH (:Organization)-[r:RELEASED]->(:Work) RETURN count(r) AS n')->first()->get('n'))->toBe(2);
+});
+
+it('reuses an import-created label with the Discogs id and keeps its properties', function () {
+    enricherWork(
+        $this->realm->id, 'w-mezz', 'Mezzanine', ['discogs:1234'],
+        nodes: [new NodeWrite('Organization', 'o-import', ['name' => 'Virgin Records Ltd', 'aliases' => ['Virgin UK'], 'external_ids' => ['discogs:1003']])],
+        edges: [new EdgeWrite('LIKES', 'ep-1', 'o-import')],
+    );
+
+    app(Enricher::class)->enrich(enricherRow($this->realm, 'w-mezz', EnrichmentSource::Discogs, '1234'));
+
+    $label = test()->graph()->run("MATCH (o:Organization) RETURN o.id AS id, o.name AS name, o.aliases AS aliases, o.kind AS kind, o.created_by_enrichment AS created")->first();
+
+    expect(test()->graph()->run('MATCH (o:Organization) RETURN count(o) AS n')->first()->get('n'))->toBe(1)
+        ->and($label->get('id'))->toBe('o-import')
+        ->and($label->get('name'))->toBe('Virgin Records Ltd')
+        ->and($label->get('aliases')->toArray())->toBe(['Virgin UK'])
+        ->and($label->get('kind'))->toBeNull()
+        ->and($label->get('created'))->toBeNull()
+        ->and(enricherNeighbours('w-mezz', 'RELEASED', 'Organization'))->toBe(['Virgin Records Ltd']);
+});
+
+it('reuses an existing genre from a note by its name', function () {
+    enricherWork($this->realm->id, 'w-mezz', 'Mezzanine', ['discogs:1234']);
+    test()->graph()->run(
+        "CREATE (g:Genre {id: 'g-note', realm_id: \$realmId, name: 'Trip-hop'})-[:MENTIONED_IN {realm_id: \$realmId, source_note_id: 'n-1', visibility: 'shared', author_id: 5, origin: 'user'}]->(:Note {id: 'n-1', realm_id: \$realmId})",
+        ['realmId' => $this->realm->id],
+    );
+
+    app(Enricher::class)->enrich(enricherRow($this->realm, 'w-mezz', EnrichmentSource::Discogs, '1234'));
+
+    expect(test()->graph()->run('MATCH (g:Genre) WHERE toLower(g.name) = "trip-hop" RETURN collect(g.id) AS ids')->first()->get('ids')->toArray())->toBe(['g-note'])
+        ->and(enricherNeighbours('w-mezz', 'HAS_GENRE', 'Genre'))->toBe(['Electronic', 'Trip-hop']);
 });
