@@ -9,4 +9,5 @@ enum NoteOrigin: string
 {
     case Capture = 'capture';
     case Manual = 'manual';
+    case Import = 'import';
 }

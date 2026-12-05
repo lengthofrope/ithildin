@@ -163,3 +163,29 @@ it('stores the given origin and defaults to capture', function () {
 
     expect($manual->origin)->toBe(NoteOrigin::Manual)->and($plain->origin)->toBe(NoteOrigin::Capture);
 });
+
+it('stores the import origin, batch id and metadata of an imported note', function () {
+    [$user, $realm] = memberWithRealm();
+    $batch = App\Models\ImportBatch::factory()->create(['realm_id' => $realm->id]);
+
+    $note = app(NoteCapture::class)->capture(
+        $user,
+        $realm,
+        'A paragraph from the Word file.',
+        origin: NoteOrigin::Import,
+        importBatchId: $batch->id,
+        metadata: ['section' => 'Intro', 'page' => 2],
+    )->note->fresh();
+
+    expect($note->origin)->toBe(NoteOrigin::Import)
+        ->and($note->import_batch_id)->toBe($batch->id)
+        ->and($note->metadata)->toBe(['section' => 'Intro', 'page' => 2]);
+});
+
+it('leaves the import batch id and metadata empty for a plain capture', function () {
+    [$user, $realm] = memberWithRealm();
+
+    $note = app(NoteCapture::class)->capture($user, $realm, 'Plain note.')->note->fresh();
+
+    expect($note->import_batch_id)->toBeNull()->and($note->metadata)->toBeNull();
+});

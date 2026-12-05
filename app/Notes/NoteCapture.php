@@ -30,6 +30,8 @@ class NoteCapture
     /**
      * Create a note in the realm, or return the author's existing note for a known client id.
      *
+     * @param array<string, mixed>|null $metadata
+     *
      * @throws AuthorizationException when the user may not write notes in the realm
      * @throws ValidationException when the text is empty or too long
      */
@@ -40,6 +42,8 @@ class NoteCapture
         NoteVisibility $visibility = NoteVisibility::Shared,
         ?string $clientId = null,
         NoteOrigin $origin = NoteOrigin::Capture,
+        ?int $importBatchId = null,
+        ?array $metadata = null,
     ): CaptureResult {
         if (! $this->access->mayWrite($author, $realm)) {
             throw new AuthorizationException('You may not write notes in this realm.');
@@ -63,6 +67,8 @@ class NoteCapture
                 'visibility' => $visibility,
                 'origin' => $origin,
                 'client_id' => $clientId,
+                'import_batch_id' => $importBatchId,
+                'metadata' => $metadata,
             ]));
         } catch (UniqueConstraintViolationException $exception) {
             $replayed = $this->existing($author, $clientId) ?? throw $exception;
