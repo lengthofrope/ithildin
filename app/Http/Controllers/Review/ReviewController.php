@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Review;
 
+use App\Extraction\ExtractionItemStatus;
 use App\Extraction\ExtractionRequeue;
 use App\Extraction\ReviewDecisionRefused;
 use App\Extraction\ReviewQueue;
@@ -40,7 +41,7 @@ class ReviewController extends Controller
 
         return view('review.index', [
             'realm' => $realm,
-            'open' => $realm === null ? collect() : $this->queue->extractions($user, $realm)->with('note.author')->withCount(['items as open_items_count' => fn ($items) => $items->where('status', 'proposed')])->latest('id')->get(),
+            'open' => $realm === null ? collect() : $this->queue->extractions($user, $realm)->with('note.author')->withCount(['items as open_items_count' => fn ($items) => $items->whereIn('status', [ExtractionItemStatus::Proposed->value, ExtractionItemStatus::WaitingType->value])])->latest('id')->get(),
             'failed' => $realm === null ? collect() : $this->queue->failed($user, $realm)->with('note.author')->latest('id')->get(),
         ]);
     }

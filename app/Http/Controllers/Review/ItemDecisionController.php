@@ -44,7 +44,7 @@ class ItemDecisionController extends Controller
         ]);
 
         if (isset($data['properties'])) {
-            $data['properties'] = array_filter(array_map('trim', $data['properties']), fn (string $value) => $value !== '');
+            $data['properties'] = array_filter(array_map(fn (?string $value) => trim((string) $value), $data['properties']), fn (string $value) => $value !== '');
         }
 
         if (array_key_exists('valid_from', $data)) {

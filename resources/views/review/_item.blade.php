@@ -6,7 +6,7 @@
 <article class="review__item review__item--{{ $item->status->value }}" id="item-{{ $item->id }}">
     <h3 class="review__item-title">
         @if ($item->kind === 'node')
-            {{ $version['label'] }}: {{ $names[$item->key] ?? $item->key }}
+            {{ $names[$item->key] ?? $item->key }}
         @else
             {{ $names[$version['from']] ?? $version['from'] }} {{ $version['type'] }} {{ $names[$version['to']] ?? $version['to'] }}
         @endif
