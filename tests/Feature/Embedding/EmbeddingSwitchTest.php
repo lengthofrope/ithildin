@@ -146,6 +146,16 @@ it('refuses an external model for a local-only realm', function () {
     Queue::assertNothingPushed();
 });
 
+it('refuses a model on a disabled provider', function () {
+    Queue::fake();
+    $target = switchTargetModel('disabled-embed');
+    $target->provider->update(['enabled' => false]);
+
+    expect(fn () => app(EmbeddingSwitches::class)->start(User::factory()->create(), Realm::factory()->create(), $target->fresh()))
+        ->toThrow(EmbeddingSwitchRefused::class, 'disabled provider');
+    Queue::assertNothingPushed();
+});
+
 it('refuses a second open switch for the realm and allows one after a failed switch', function () {
     Queue::fake();
     $realm = Realm::factory()->create();
@@ -209,6 +219,16 @@ it('refuses an external pending client for a local-only realm even when the swit
     switchOpenFor($realm, switchTargetModel('cloud-embed', 'us'));
 
     expect(fn () => app(ModelClientFactory::class)->pendingEmbeddings($realm))->toThrow(ExternalModelRefused::class);
+});
+
+it('refuses a pending client whose provider was disabled during the switch', function () {
+    $realm = Realm::factory()->create();
+    $target = switchTargetModel('disabled-later');
+    switchOpenFor($realm, $target);
+    $target->provider->update(['enabled' => false]);
+
+    expect(fn () => app(ModelClientFactory::class)->pendingEmbeddings($realm))
+        ->toThrow(App\ModelProviders\Exceptions\ModelNotConfigured::class, 'disabled provider');
 });
 
 /**

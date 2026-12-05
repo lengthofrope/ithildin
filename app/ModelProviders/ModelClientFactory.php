@@ -38,6 +38,7 @@ class ModelClientFactory
     /**
      * The embeddings client for the target of the realm's open embedding switch, null without one; new notes are embedded with it too, while search keeps the model embeddings() hands out until the switch is done (ADR-024).
      *
+     * @throws ModelNotConfigured when the target's provider is disabled
      * @throws ExternalModelRefused when the realm only allows local models and the target is not local
      * @throws ModelCapabilityMissing
      */
@@ -47,6 +48,10 @@ class ModelClientFactory
 
         if ($model === null) {
             return null;
+        }
+
+        if ($this->enabled($model) === null) {
+            throw ModelNotConfigured::disabledSwitchTarget($model->name);
         }
 
         if ($this->localOnly($realm) && ! $this->isLocal($model)) {

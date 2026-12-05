@@ -20,6 +20,14 @@ class EmbeddingSwitchRefused extends RuntimeException
     }
 
     /**
+     * The chosen model's provider is disabled.
+     */
+    public static function disabled(ProviderModel $model): self
+    {
+        return new self("Model \"{$model->name}\" is on a disabled provider; enable \"{$model->provider->name}\" first.");
+    }
+
+    /**
      * The realm already searches with the chosen model.
      */
     public static function alreadyCurrent(Realm $realm, ProviderModel $model): self

@@ -19,6 +19,14 @@ class ModelNotConfigured extends RuntimeException
     }
 
     /**
+     * The target of a realm's embedding switch sits on a disabled provider.
+     */
+    public static function disabledSwitchTarget(string $model): self
+    {
+        return new self("The embedding switch target \"{$model}\" is on a disabled provider.");
+    }
+
+    /**
      * A provider names a driver the application does not ship.
      */
     public static function unknownDriver(string $driver): self

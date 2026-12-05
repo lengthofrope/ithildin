@@ -25,12 +25,16 @@ class EmbeddingSwitches
     /**
      * Start moving the realm to the model and queue the job that re-embeds its notes; the realm keeps its current model until the job is done.
      *
-     * @throws EmbeddingSwitchRefused for a model without embeddings, the realm's current model, an external model for a local-only realm or a realm that is already switching
+     * @throws EmbeddingSwitchRefused for a model without embeddings, a model on a disabled provider, the realm's current model, an external model for a local-only realm or a realm that is already switching
      */
     public function start(User $actor, Realm $realm, ProviderModel $model): EmbeddingSwitch
     {
         if (! $model->hasCapability(ModelCapability::Embeddings)) {
             throw EmbeddingSwitchRefused::noEmbeddings($model);
+        }
+
+        if (! $model->provider->enabled) {
+            throw EmbeddingSwitchRefused::disabled($model);
         }
 
         $current = $this->currentModel($realm);
