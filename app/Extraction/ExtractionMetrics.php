@@ -25,33 +25,47 @@ class ExtractionMetrics
     }
 
     /**
-     * The figures over the reviewed extractions of the notes of a Word batch.
+     * The figures over the newest reviewed extraction of each note of a Word batch.
      */
     public function forBatch(ImportBatch $batch): MetricsResult
     {
-        $ids = Extraction::query()
-            ->where('realm_id', $batch->realm_id)
-            ->where('status', ExtractionStatus::Reviewed->value)
-            ->whereHas('note', fn (Builder $notes) => $notes->where('import_batch_id', $batch->id))
+        $ids = $this->newestPerNote(
+            Extraction::query()
+                ->where('realm_id', $batch->realm_id)
+                ->where('status', ExtractionStatus::Reviewed->value)
+                ->whereHas('note', fn (Builder $notes) => $notes->where('import_batch_id', $batch->id)),
+        )->pluck('id');
+
+        return $this->measure($ids->all());
+    }
+
+    /**
+     * The figures over the newest reviewed extraction of each of the last reviewed notes of the realm the user may see.
+     */
+    public function forRealm(User $user, Realm $realm): MetricsResult
+    {
+        $ids = $this->newestPerNote(
+            Extraction::query()
+                ->where('realm_id', $realm->id)
+                ->where('status', ExtractionStatus::Reviewed->value)
+                ->whereHas('note', fn (Builder $notes) => $this->permissions->apply($notes, $user, $realm)),
+        )
+            ->orderByRaw('max(id) desc')
+            ->limit(self::RECENT_NOTES)
             ->pluck('id');
 
         return $this->measure($ids->all());
     }
 
     /**
-     * The figures over the last reviewed extractions of the realm for notes the user may see.
+     * The id of the newest extraction per note among the given ones, so a re-extracted note counts once.
+     *
+     * @param Builder<Extraction> $extractions
+     * @return Builder<Extraction>
      */
-    public function forRealm(User $user, Realm $realm): MetricsResult
+    private function newestPerNote(Builder $extractions): Builder
     {
-        $ids = Extraction::query()
-            ->where('realm_id', $realm->id)
-            ->where('status', ExtractionStatus::Reviewed->value)
-            ->whereHas('note', fn (Builder $notes) => $this->permissions->apply($notes, $user, $realm))
-            ->latest('id')
-            ->limit(self::RECENT_NOTES)
-            ->pluck('id');
-
-        return $this->measure($ids->all());
+        return $extractions->selectRaw('max(id) as id')->groupBy('note_id');
     }
 
     /**

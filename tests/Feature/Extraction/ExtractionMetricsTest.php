@@ -79,6 +79,26 @@ it('looks only at the last 50 reviewed notes and ignores open or superseded extr
         ->and($metrics->duplicates)->toBe(1);
 });
 
+it('counts a re-extracted note once, by its newest reviewed extraction', function () {
+    $batch = ImportBatch::factory()->create(['realm_id' => $this->realm->id, 'kind' => 'word']);
+    $first = metricsExtraction($this->realm, $this->user, [[ExtractionItemStatus::Rejected, null, true]], $batch->id);
+    $again = Extraction::create(['note_id' => $first->note_id, 'realm_id' => $this->realm->id, 'status' => ExtractionStatus::Reviewed]);
+    $again->items()->create([
+        'realm_id' => $this->realm->id, 'kind' => 'node', 'key' => 'k0', 'proposal' => ['label' => 'Person', 'properties' => ['name' => 'N']],
+        'status' => ExtractionItemStatus::Approved, 'edited' => null, 'duplicate_of_existing' => false,
+    ]);
+
+    $realm = app(ExtractionMetrics::class)->forRealm($this->user, $this->realm);
+    $perBatch = app(ExtractionMetrics::class)->forBatch($batch);
+
+    foreach ([$realm, $perBatch] as $metrics) {
+        expect($metrics->reviewedNotes)->toBe(1)
+            ->and($metrics->decidedItems)->toBe(1)
+            ->and($metrics->approvedWithoutEdits)->toBe(1)
+            ->and($metrics->duplicates)->toBe(0);
+    }
+});
+
 it('keeps other realms and notes the user may not see out of the realm figures', function () {
     $other = User::factory()->create();
     app(MembershipManager::class)->add($other, $this->realm, RealmRole::Contributor);
