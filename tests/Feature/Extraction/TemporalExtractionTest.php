@@ -1,14 +1,29 @@
 <?php
 
+use App\Extraction\ExtractionItemStatus;
 use App\Extraction\ExtractionParser;
 use App\Extraction\ExtractionPrompt;
 use App\Extraction\ExtractionSchema;
+use App\Extraction\ExtractionReview;
+use App\Extraction\ExtractionStatus;
 use App\Extraction\ParsedExtraction;
+use App\Extraction\ReviewDecisionRefused;
+use App\Graph\GraphAmendmentKind;
+use App\Graph\GraphRebuilder;
+use App\Models\Extraction;
+use App\Models\ExtractionItem;
+use App\Models\GraphAmendment;
 use App\Models\Note;
+use App\Models\NoteFact;
+use App\Models\Realm;
 use App\Models\User;
+use App\Notes\NoteOrigin;
+use App\Realms\MembershipManager;
+use App\Realms\RealmRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\RefreshesGraph;
 
-uses(RefreshDatabase::class);
+uses(RefreshDatabase::class, RefreshesGraph::class);
 
 /**
  * Parse a response of Bas and Utrecht with the one given edge between them.
@@ -103,4 +118,274 @@ it('explains ended, valid_to and the single types in the prompt', function () {
         ->toContain('- LIVES_IN: Person -> Place (one at a time)')
         ->toContain('- PARTNER_OF: Person -> Person (one at a time)')
         ->not->toContain('- LIKES: Person -> Work | Artist | Activity | Place | Organization | Genre | Collection | Event (one at a time)');
+});
+
+/**
+ * A proposed extraction of a note by the author written at the moment, with the given node and edge items (each with kind, key and proposal).
+ *
+ * @param list<array<string, mixed>> $items
+ */
+function temporalExtraction(User $author, Realm $realm, string $text, string $writtenAt, array $items): Extraction
+{
+    $note = Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $author->id, 'origin' => NoteOrigin::Capture, 'text' => $text, 'created_at' => $writtenAt]);
+    $extraction = Extraction::create(['note_id' => $note->id, 'realm_id' => $realm->id, 'status' => ExtractionStatus::Proposed]);
+
+    foreach ($items as $item) {
+        $extraction->items()->create(['realm_id' => $realm->id, 'status' => ExtractionItemStatus::Proposed, 'confidence' => 0.9, ...$item]);
+    }
+
+    return $extraction;
+}
+
+/**
+ * The item of the extraction with the key, fresh from the database.
+ */
+function temporalItem(Extraction $extraction, string $key): ExtractionItem
+{
+    return $extraction->items()->where('key', $key)->firstOrFail();
+}
+
+/**
+ * Every LIVES_IN edge of the realm as target name, valid_from date and valid_to date (null when open), ordered by start.
+ *
+ * @return list<array{to: string, from: string, until: string|null}>
+ */
+function livesInEdges(Realm $realm): array
+{
+    $rows = test()->graph()->run(
+        'MATCH (:Person)-[r:LIVES_IN {realm_id: $realm}]->(p:Place) RETURN p.name AS to, toString(date(r.valid_from)) AS from, toString(date(r.valid_to)) AS until, r.source_note_id AS note ORDER BY r.valid_from',
+        ['realm' => $realm->id],
+    );
+
+    return array_map(fn ($row) => ['to' => $row->get('to'), 'from' => $row->get('from'), 'until' => $row->get('until')], iterator_to_array($rows));
+}
+
+/**
+ * A node item of an extraction.
+ *
+ * @return array<string, mixed>
+ */
+function temporalNode(string $key, string $label, string $name): array
+{
+    return ['kind' => 'node', 'key' => $key, 'proposal' => ['label' => $label, 'properties' => ['name' => $name]]];
+}
+
+/**
+ * An edge item of an extraction.
+ *
+ * @param array<string, mixed> $extra ended or valid_to
+ * @return array<string, mixed>
+ */
+function temporalEdgeItem(string $from, string $type, string $to, ?string $validFrom, array $extra = []): array
+{
+    return ['kind' => 'edge', 'key' => "{$from}-{$type}->{$to}", 'proposal' => ['from' => $from, 'type' => $type, 'to' => $to, 'valid_from' => $validFrom, ...$extra]];
+}
+
+describe('review of temporal facts', function () {
+    beforeEach(function () {
+        $this->withoutVite();
+        $this->realm = Realm::factory()->create();
+        $this->author = User::factory()->create();
+        app(MembershipManager::class)->add($this->author, $this->realm, RealmRole::Contributor);
+        $this->review = app(ExtractionReview::class);
+
+        $first = temporalExtraction($this->author, $this->realm, 'I live in Utrecht since 2019.', '2019-03-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('c', 'Place', 'Utrecht'),
+            temporalEdgeItem('me', 'LIVES_IN', 'c', '2019'),
+        ]);
+        $this->review->approveAll($this->author, $first);
+        $this->bas = $this->review->nodeId(temporalItem($first, 'me'));
+        $this->utrecht = $this->review->nodeId(temporalItem($first, 'c'));
+        $this->oldEdge = $this->graph()->run('MATCH ()-[r:LIVES_IN]->() RETURN r.id AS id')->first()->get('id');
+    });
+
+    it('stores what an edge closes once both its ends are decided', function () {
+        $move = temporalExtraction($this->author, $this->realm, 'I moved to Amsterdam in 2024.', '2024-05-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('a', 'Place', 'Amsterdam'),
+            temporalEdgeItem('me', 'LIVES_IN', 'a', '2024'),
+        ]);
+
+        $this->review->link($this->author, temporalItem($move, 'me'), $this->bas);
+        expect(temporalItem($move, 'me-LIVES_IN->a')->closes)->toBeNull();
+
+        $this->review->approve($this->author, temporalItem($move, 'a'));
+
+        expect(temporalItem($move, 'me-LIVES_IN->a')->closes)->toBe([['id' => $this->oldEdge, 'description' => 'Bas LIVES_IN Utrecht (since 2019-01-01)']]);
+    });
+
+    it('shows what a proposed edge closes on the review screen', function () {
+        $move = temporalExtraction($this->author, $this->realm, 'I moved to Amsterdam in 2024.', '2024-05-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('a', 'Place', 'Amsterdam'),
+            temporalEdgeItem('me', 'LIVES_IN', 'a', '2024'),
+        ]);
+        $this->review->link($this->author, temporalItem($move, 'me'), $this->bas);
+        $this->review->approve($this->author, temporalItem($move, 'a'));
+
+        $this->actingAs($this->author)->get(route('review.show', $move))
+            ->assertOk()
+            ->assertSee('Closes')
+            ->assertSee('Bas LIVES_IN Utrecht (since 2019-01-01)');
+    });
+
+    it('closes the replaced fact at the start of the new one and keeps both edges', function () {
+        $move = temporalExtraction($this->author, $this->realm, 'I moved to Amsterdam in 2024.', '2024-05-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('a', 'Place', 'Amsterdam'),
+            temporalEdgeItem('me', 'LIVES_IN', 'a', '2024'),
+        ]);
+        $this->review->link($this->author, temporalItem($move, 'me'), $this->bas);
+        $this->review->approve($this->author, temporalItem($move, 'a'));
+
+        $this->review->approve($this->author, temporalItem($move, 'me-LIVES_IN->a'));
+
+        $amendment = GraphAmendment::query()->where('kind', GraphAmendmentKind::Close->value)->sole();
+        $old = $this->graph()->run('MATCH ()-[r {id: $id}]->() RETURN r.source_note_id AS note, r.confidence AS confidence', ['id' => $this->oldEdge])->first();
+
+        expect(livesInEdges($this->realm))->toBe([
+            ['to' => 'Utrecht', 'from' => '2019-01-01', 'until' => '2024-01-01'],
+            ['to' => 'Amsterdam', 'from' => '2024-01-01', 'until' => null],
+        ])
+            ->and($amendment->edge_id)->toBe($this->oldEdge)
+            ->and($amendment->source_note_id)->toBe($move->note_id)
+            ->and($amendment->actor_id)->toBe($this->author->id)
+            ->and($old->get('note'))->not->toBe($move->note_id)
+            ->and($old->get('note'))->not->toBeNull()
+            ->and(temporalItem($move, 'me-LIVES_IN->a')->status)->toBe(ExtractionItemStatus::Approved);
+    });
+
+    it('closes the replaced fact at the time the note was written when the new fact has no start', function () {
+        $move = temporalExtraction($this->author, $this->realm, 'I live in Amsterdam now.', '2024-05-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('a', 'Place', 'Amsterdam'),
+            temporalEdgeItem('me', 'LIVES_IN', 'a', null),
+        ]);
+        $this->review->link($this->author, temporalItem($move, 'me'), $this->bas);
+        $this->review->approve($this->author, temporalItem($move, 'a'));
+
+        $this->review->approve($this->author, temporalItem($move, 'me-LIVES_IN->a'));
+
+        expect(GraphAmendment::query()->where('kind', GraphAmendmentKind::Close->value)->sole()->payload['valid_to'])->toStartWith('2024-05-01T10:00:00')
+            ->and(livesInEdges($this->realm))->toBe([
+                ['to' => 'Utrecht', 'from' => '2019-01-01', 'until' => '2024-05-01'],
+                ['to' => 'Amsterdam', 'from' => '2024-05-01', 'until' => null],
+            ]);
+    });
+
+    it('closes the fact an ended edge names and writes no new edge', function () {
+        $end = temporalExtraction($this->author, $this->realm, 'I no longer live in Utrecht since mid 2023.', '2024-05-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('c', 'Place', 'Utrecht'),
+            temporalEdgeItem('me', 'LIVES_IN', 'c', null, ['ended' => true, 'valid_to' => '2023-06']),
+        ]);
+        $this->review->link($this->author, temporalItem($end, 'me'), $this->bas);
+        $this->review->link($this->author, temporalItem($end, 'c'), $this->utrecht);
+
+        $this->review->approve($this->author, temporalItem($end, 'me-LIVES_IN->c'));
+
+        expect(livesInEdges($this->realm))->toBe([['to' => 'Utrecht', 'from' => '2019-01-01', 'until' => '2023-06-01']])
+            ->and(GraphAmendment::query()->where('kind', GraphAmendmentKind::Close->value)->sole()->source_note_id)->toBe($end->note_id)
+            ->and(NoteFact::query()->where('note_id', $end->note_id)->get()->filter(fn (NoteFact $fact) => $fact->payload['edges'] !== []))->toHaveCount(0)
+            ->and(temporalItem($end, 'me-LIVES_IN->c')->status)->toBe(ExtractionItemStatus::Approved);
+    });
+
+    it('runs the check again at approval with the final ends', function () {
+        $move = temporalExtraction($this->author, $this->realm, 'I moved to Amsterdam in 2024.', '2024-05-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('a', 'Place', 'Amsterdam'),
+            temporalEdgeItem('me', 'LIVES_IN', 'a', '2024'),
+        ]);
+        $this->review->link($this->author, temporalItem($move, 'me'), $this->bas);
+        $this->review->approve($this->author, temporalItem($move, 'a'));
+        app(\App\Graph\GraphAmendments::class)->close($this->author, $this->realm, $this->oldEdge, \Carbon\CarbonImmutable::parse('2022-01-01'));
+
+        $this->review->approve($this->author, temporalItem($move, 'me-LIVES_IN->a'));
+
+        expect(temporalItem($move, 'me-LIVES_IN->a')->closes)->toBe([])
+            ->and(GraphAmendment::query()->where('kind', GraphAmendmentKind::Close->value)->count())->toBe(1)
+            ->and(livesInEdges($this->realm))->toBe([
+                ['to' => 'Utrecht', 'from' => '2019-01-01', 'until' => '2022-01-01'],
+                ['to' => 'Amsterdam', 'from' => '2024-01-01', 'until' => null],
+            ]);
+    });
+
+    it('leaves no fact, note fact or amendment behind and keeps the edge proposed when a closure is refused', function () {
+        $move = temporalExtraction($this->author, $this->realm, 'I moved to Amsterdam in 2024.', '2024-05-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('a', 'Place', 'Amsterdam'),
+            temporalEdgeItem('me', 'LIVES_IN', 'a', '2024'),
+        ]);
+        $this->review->link($this->author, temporalItem($move, 'me'), $this->bas);
+        $this->review->approve($this->author, temporalItem($move, 'a'));
+        $facts = NoteFact::query()->count();
+        GraphAmendment::creating(function () {
+            test()->graph()->run('MATCH ()-[r {id: $id}]->() SET r.valid_to = datetime("2023-01-01T00:00:00Z")', ['id' => test()->oldEdge]);
+        });
+
+        expect(fn () => $this->review->approve($this->author, temporalItem($move, 'me-LIVES_IN->a')))->toThrow(ReviewDecisionRefused::class);
+
+        expect(temporalItem($move, 'me-LIVES_IN->a')->status)->toBe(ExtractionItemStatus::Proposed)
+            ->and(NoteFact::query()->count())->toBe($facts)
+            ->and(GraphAmendment::query()->count())->toBe(0)
+            ->and($this->graph()->run('MATCH ()-[r:LIVES_IN]->(:Place {name: "Amsterdam"}) RETURN count(r) AS c')->first()->get('c'))->toBe(0);
+    });
+
+    it('writes a fact with an end as a fact closed at that end, and closes nothing else', function () {
+        $past = temporalExtraction($this->author, $this->realm, 'I lived in Paris from 2010 to 2015.', '2024-05-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('p', 'Place', 'Paris'),
+            temporalEdgeItem('me', 'LIVES_IN', 'p', '2010', ['valid_to' => '2015']),
+        ]);
+        $this->review->link($this->author, temporalItem($past, 'me'), $this->bas);
+        $this->review->approve($this->author, temporalItem($past, 'p'));
+
+        $this->review->approve($this->author, temporalItem($past, 'me-LIVES_IN->p'));
+
+        expect(livesInEdges($this->realm))->toBe([
+            ['to' => 'Paris', 'from' => '2010-01-01', 'until' => '2015-01-01'],
+            ['to' => 'Utrecht', 'from' => '2019-01-01', 'until' => null],
+        ]);
+    });
+
+    it('refuses a fact whose end does not lie after its start', function () {
+        $past = temporalExtraction($this->author, $this->realm, 'I lived in Paris until 2015.', '2024-05-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('p', 'Place', 'Paris'),
+            temporalEdgeItem('me', 'LIVES_IN', 'p', null, ['valid_to' => '2015']),
+        ]);
+        $this->review->link($this->author, temporalItem($past, 'me'), $this->bas);
+        $this->review->approve($this->author, temporalItem($past, 'p'));
+
+        expect(fn () => $this->review->approve($this->author, temporalItem($past, 'me-LIVES_IN->p')))->toThrow(ReviewDecisionRefused::class, 'valid_to');
+        expect(temporalItem($past, 'me-LIVES_IN->p')->status)->toBe(ExtractionItemStatus::Proposed);
+    });
+
+    it('reproduces the closed and the new edge in a rebuild', function () {
+        $move = temporalExtraction($this->author, $this->realm, 'I moved to Amsterdam in 2024.', '2024-05-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('a', 'Place', 'Amsterdam'),
+            temporalEdgeItem('me', 'LIVES_IN', 'a', '2024'),
+        ]);
+        $this->review->link($this->author, temporalItem($move, 'me'), $this->bas);
+        $this->review->approve($this->author, temporalItem($move, 'a'));
+        $this->review->approve($this->author, temporalItem($move, 'me-LIVES_IN->a'));
+        $past = temporalExtraction($this->author, $this->realm, 'I lived in Paris from 2010 to 2015.', '2024-06-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('p', 'Place', 'Paris'),
+            temporalEdgeItem('me', 'LIVES_IN', 'p', '2010', ['valid_to' => '2015']),
+        ]);
+        $this->review->link($this->author, temporalItem($past, 'me'), $this->bas);
+        $this->review->approve($this->author, temporalItem($past, 'p'));
+        $this->review->approve($this->author, temporalItem($past, 'me-LIVES_IN->p'));
+        $before = livesInEdges($this->realm);
+        $ids = $this->graph()->run('MATCH ()-[r:LIVES_IN]->() RETURN r.id AS id ORDER BY id')->map(fn ($row) => $row->get('id'))->toArray();
+
+        app(GraphRebuilder::class)->rebuild($this->realm);
+
+        expect(livesInEdges($this->realm))->toBe($before)
+            ->and($before)->toHaveCount(3)
+            ->and($this->graph()->run('MATCH ()-[r:LIVES_IN]->() RETURN r.id AS id ORDER BY id')->map(fn ($row) => $row->get('id'))->toArray())->toBe($ids);
+    });
 });

@@ -24,6 +24,7 @@
     @if ($item->kind === 'node' && $item->suggested_match)
         <p class="review__meta">{{ __('Suggested match: :name', ['name' => $item->suggested_match['name']]) }}</p>
     @endif
+    @include('review._closes', ['item' => $item])
     @if ($item->status === \App\Extraction\ExtractionItemStatus::WaitingType)
         <p class="review__meta">{{ __('Waiting for the proposed ontology type to be approved.') }}</p>
     @endif
