@@ -163,12 +163,13 @@ flowchart LR
 - **Depends on:** Phase 1
 - **PRD criteria:** #7, #8, constraint on existing data
 - **Specs:**
-  - [ ] `phpoffice/phpspreadsheet` is required; `ImportFileReader` returns the sheet names, headers and the first 10 rows of a CSV (BOM, comma or semicolon delimiter, quoted newlines) and of an XLSX sheet, and iterates all rows of one sheet
-  - [ ] Migrations create `import_presets` (realm, name unique per realm, mapping JSON, creator), `import_batches` (realm, uploader, preset, original file name, stored path, sheet, visibility, status, counts JSON, processed and total rows, error) and `import_rows` (batch, row number, `row_hash`, nullable `external_id`, data JSON, nullable proposal and decision JSON, status) with models; existing tables are unchanged
-  - [ ] `ImportBatches::upload(User, Realm, UploadedFile, visibility, ?sheet)` checks `RealmAccess::mayWrite`, refuses empty, header-only, unsupported or over-20 MB files, stores the file on the `local` disk and creates the batch in status `uploaded` with its rows and their hashes; only the picked sheet's rows are stored
-  - [ ] `ImportMapping` maps columns to `label.property` or `label.external_ids.<source>`, row edges between mapped labels, constant edges to fixed named nodes, and check-by-hand labels; it validates against `Ontology` (synonyms canonicalised, unknown types rejected naming them, every mapped label connected by an edge)
-  - [ ] `ImportPresets::save(User, Realm, name, ImportMapping)` stores a preset; applying it to a second upload of the same columns gives the same mapping; a preset whose columns are missing from the file is refused naming the columns
-  - [ ] The Discogs fixture `tests/Fixtures/imports/discogs-collection.csv` (Discogs export columns, 40 rows, two different artists named "Nova", one row without a title) and a two-sheet XLSX fixture exist
+  - [x] `phpoffice/phpspreadsheet` is required; `ImportFileReader` returns the sheet names, headers and the first 10 rows of a CSV (BOM, comma or semicolon delimiter, quoted newlines) and of an XLSX sheet, and iterates all rows of one sheet
+  - [x] Migrations create `import_presets` (realm, name unique per realm, mapping JSON, creator), `import_batches` (realm, uploader, preset, original file name, stored path, sheet, visibility, status, counts JSON, processed and total rows, error) and `import_rows` (batch, row number, `row_hash`, nullable `external_id`, data JSON, nullable proposal and decision JSON, status) with models; existing tables are unchanged
+  - [x] `ImportBatches::upload(User, Realm, UploadedFile, visibility, ?sheet)` checks `RealmAccess::mayWrite`, refuses empty, header-only, unsupported or over-20 MB files, stores the file on the `local` disk and creates the batch in status `uploaded` with its rows and their hashes; only the picked sheet's rows are stored
+  - [x] `ImportMapping` maps columns to `label.property` or `label.external_ids.<source>`, row edges between mapped labels, constant edges to fixed named nodes, and check-by-hand labels; it validates against `Ontology` (synonyms canonicalised, unknown types rejected naming them, every mapped label connected by an edge)
+  - [x] `ImportPresets::save(User, Realm, name, ImportMapping)` stores a preset; applying it to a second upload of the same columns gives the same mapping; a preset whose columns are missing from the file is refused naming the columns
+  - [x] The Discogs fixture `tests/Fixtures/imports/discogs-collection.csv` (Discogs export columns, 40 rows, two different artists named "Nova", one row without a title) and a two-sheet XLSX fixture exist
+  - [ ] Make the full suite green after merging Phase 5: `import_rows` gets a non-null `realm_id` foreign key (cascade on realm delete, filled from its batch) so `SchemaRealmColumnTest`, `NoteModelTest`, `ProviderSchemaTest` and `EvalStorageTest` pass; the unreleased import tables migration may be changed since it exists only on this feature branch
 - **Files:** `composer.json`, `composer.lock`, `database/migrations/2026_12_05_700000_create_import_tables.php`, `database/factories/`, `app/Models/ImportBatch.php`, `app/Models/ImportRow.php`, `app/Models/ImportPreset.php`, `app/Imports/ImportFileReader.php`, `app/Imports/ImportBatches.php`, `app/Imports/ImportMapping.php`, `app/Imports/ImportPresets.php`, `app/Imports/ImportBatchStatus.php`, `app/Imports/ImportRowStatus.php`, `tests/Feature/Imports/ImportFileReaderTest.php`, `tests/Feature/Imports/ImportUploadTest.php`, `tests/Feature/Imports/ImportMappingTest.php`, `tests/Feature/Imports/ImportPresetTest.php`, `tests/Fixtures/imports/`, `docker/app/Dockerfile`
 
 ### Phase 6: Graph permission filter
@@ -329,6 +330,15 @@ The write path and the permission filter are data-integrity and security boundar
 | 16 | 3 | apply() return | list of created names, empty when nothing changed | lets the command print it | detail | Builder | |
 | 17 | 3 | test isolation | the test drops all constraints and indexes of the shared neo4j-test before and after each test | needed for a clean schema; may interfere with other lanes running schema-dependent tests at the same time | detail | Builder | |
 | 18 | 3 | commit trailers | none added | the user's global CLAUDE.md forbids AI attribution | detail | Builder | |
+| 19 | 5 | ext-gd missing | Oracle answer-1: added gd to docker/app/Dockerfile (own commit), built the image with make build, composer require without override | image is the deployment artifact | detail | Builder | |
+| 20 | 5 | Mapping array shape | {columns: {Column: "Label.property" | "Label.external_ids.source"}, edges: [{type, from, to}], constants: [{type, from, to}] where an end is a mapped label or {label, name}, check_labels: [label]} / plan is silent | detail | Builder | |
+| 21 | 5 | Every mapped label must map its naming property | validation error otherwise | rows are matched and skipped by it | detail | Builder | |
+| 22 | 5 | ImportPresets::save replaces a preset of the same name in the realm (updateOrCreate); apply(ImportPreset, ImportBatch) links the preset and returns the mapping, refuses another realm's preset |  |  | detail | Builder | |
+| 23 | 5 | Row hash = sha256 of the JSON of the row values in column order; row_number = sheet row number (header is row 1) |  |  | detail | Builder | |
+| 24 | 5 | CSV cells are read as strings (StringValueBinder) so leading zeros survive; XLSX numbers are cast to strings |  |  | detail | Builder | |
+| 25 | 5 | Statuses: batch uploaded/proposing/review/writing/done/failed/undone; row pending/proposed/duplicate/skipped/written/undone |  |  | detail | Builder | |
+| 26 | 5 | Extra files: ImportFileReader tests use temp files for BOM/semicolon cases; InvalidImportMapping exception class added |  |  | detail | Builder | |
+| 27 | 5 | Full suite red after merging Phase 5: the realm-column audit flags `import_rows` without `realm_id` | Add a non-null `realm_id` FK to `import_rows` | Every realm-scoped table carries realm_id (architecture invariant); rejected: putting import_rows on the global tables list | detail | Oracle | |
 
 ## Amendment Log
 
