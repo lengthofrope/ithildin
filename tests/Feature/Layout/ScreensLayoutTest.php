@@ -68,6 +68,15 @@ test('an empty review queue explains that notes appear after extraction', functi
     expect($html)->toContain('class="empty"')->toContain('after extraction');
 });
 
+test('the empty review page shows a number in every stat tile', function () {
+    $html = $this->actingAs($this->user)->get('/review')->assertOk()->getContent();
+
+    expect($html)->toMatch('/data-stat="share"><span class="stat__value">0<\/span> <span class="stat__label">reviewed items<\/span>/')
+        ->toMatch('/data-stat="duplicates"><span class="stat__value">0</')
+        ->toMatch('/data-stat="reviewed"><span class="stat__value">0</')
+        ->not->toContain('–')->not->toContain('No reviewed items yet');
+});
+
 test('the extraction review page puts the source note in the aside', function () {
     $extraction = ReviewScreens::likes(ReviewScreens::extraction($this->user, $this->realm, ExtractionStatus::Proposed, 'Bas likes Björk'));
 

@@ -181,7 +181,7 @@ No data changes. The Home counters reuse existing queries:
   - [x] Notes and Data use `<x-page>` with the notes table on desktop and cards on a phone. Status is a badge; long note text truncates in one line on desktop.
   - [x] Review uses `<x-page>` with the metrics line as stat tiles and an `<x-empty>` that explains that notes appear here after extraction. The extraction review page uses the aside for the source note.
   - [x] Ask uses `<x-page>` with the question form in the main column and suggested questions or the last answer below. Security uses `<x-page narrow>` with each section as a card.
-  - [ ] The Review stat tiles show a number in every tile: "0" reviewed items with the label "reviewed items" when there are none, instead of a dash and a sentence in the label; test: the empty Review page shows the three tiles with numbers.
+  - [x] The Review stat tiles show a number in every tile: "0" reviewed items with the label "reviewed items" when there are none, instead of a dash and a sentence in the label; test: the empty Review page shows the three tiles with numbers.
 - **Files:** `resources/views/notes/`, `resources/views/account/`, `resources/views/review/`, `resources/views/ask/`, `resources/scss/_notes.scss`, `resources/scss/_account-data.scss`, `resources/scss/_review.scss`, `resources/scss/_ask.scss`, `tests/Feature/Layout/ScreensLayoutTest.php`
 
 ## Parallelization
