@@ -11,6 +11,8 @@ use App\Http\Controllers\Admin\InvitationController as AdminInvitationController
 use App\Http\Controllers\Admin\MemberController;
 use App\Http\Controllers\Admin\OntologyController;
 use App\Http\Controllers\Admin\MergeCandidateController;
+use App\Http\Controllers\Admin\ProviderController;
+use App\Http\Controllers\Admin\ProviderModelController;
 use App\Http\Controllers\Admin\RealmController;
 use App\Http\Controllers\Admin\RealmLinkController;
 use App\Http\Controllers\Admin\UserController;
@@ -155,6 +157,21 @@ Route::middleware('auth')->prefix('admin/realm-links')->name('admin.realm-links.
     Route::delete('/{link}', [RealmLinkController::class, 'destroy'])->whereNumber('link')->name('destroy');
     Route::post('/proposals/{proposal}/approve', [RealmLinkController::class, 'approve'])->whereNumber('proposal')->name('approve');
     Route::post('/proposals/{proposal}/reject', [RealmLinkController::class, 'reject'])->whereNumber('proposal')->name('reject');
+});
+
+Route::middleware('auth')->prefix('admin/providers')->name('admin.providers.')->group(function () {
+    Route::get('/', [ProviderController::class, 'index'])->name('index');
+    Route::get('/create', [ProviderController::class, 'create'])->name('create');
+    Route::post('/', [ProviderController::class, 'store'])->name('store');
+    Route::get('/{provider}/edit', [ProviderController::class, 'edit'])->whereNumber('provider')->name('edit');
+    Route::patch('/{provider}', [ProviderController::class, 'update'])->whereNumber('provider')->name('update');
+    Route::delete('/{provider}', [ProviderController::class, 'destroy'])->whereNumber('provider')->name('destroy');
+    Route::post('/{provider}/enable', [ProviderController::class, 'enable'])->whereNumber('provider')->name('enable');
+    Route::post('/{provider}/disable', [ProviderController::class, 'disable'])->whereNumber('provider')->name('disable');
+    Route::post('/{provider}/test', [ProviderController::class, 'test'])->whereNumber('provider')->name('test');
+    Route::post('/{provider}/models', [ProviderModelController::class, 'store'])->whereNumber('provider')->name('models.store');
+    Route::patch('/{provider}/models/{model}', [ProviderModelController::class, 'update'])->whereNumber(['provider', 'model'])->scopeBindings()->name('models.update');
+    Route::delete('/{provider}/models/{model}', [ProviderModelController::class, 'destroy'])->whereNumber(['provider', 'model'])->scopeBindings()->name('models.destroy');
 });
 
 Route::middleware('auth')->prefix('admin/graph')->name('admin.graph.')->group(function () {
