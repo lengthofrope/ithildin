@@ -13,6 +13,7 @@ use App\Models\Note;
 use App\Models\OntologyTypeProposal;
 use Illuminate\Support\Facades\DB;
 use JsonException;
+use Throwable;
 
 /**
  * Runs one extraction of a note: candidates, prompt and schema-constrained chat call, one retry with the validation errors, then the parsed items stored for review. Never writes to the graph.
@@ -35,6 +36,26 @@ class Extractor
         private readonly ExtractionSchema $schema,
         private readonly ExtractionParser $parser,
     ) {
+    }
+
+    /**
+     * Create a queued extraction of the note and dispatch the job that runs it once the surrounding transaction commits.
+     *
+     * @throws Throwable when the dispatch fails; the extraction is then marked failed with the reason, so it can be re-queued
+     */
+    public function queue(Note $note): Extraction
+    {
+        $extraction = Extraction::create(['note_id' => $note->id, 'realm_id' => $note->realm_id, 'status' => ExtractionStatus::Queued]);
+
+        try {
+            ExtractNote::dispatch($extraction->id);
+        } catch (Throwable $failure) {
+            $this->fail($extraction->refresh(), $failure->getMessage());
+
+            throw $failure;
+        }
+
+        return $extraction;
     }
 
     /**
