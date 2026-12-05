@@ -214,3 +214,9 @@ it('canonicalises the names of proposed new types and the items that use them', 
         ->and($parsed->items[2]['key'])->toBe('n1-RIDES_A->n3')
         ->and(array_column($parsed->items, 'status'))->toBe([ExtractionItemStatus::Proposed, ExtractionItemStatus::WaitingType, ExtractionItemStatus::WaitingType]);
 });
+
+it('reports only the reason a dropped node was dropped, not its properties', function () {
+    $parsed = parseExtraction([proposedNode('n1', 'Person', ['name' => 'Anna', 'mood' => 'happy'], 'person-from-elsewhere')]);
+
+    expect($parsed->dropped)->toHaveCount(1)->and($parsed->dropped[0]['kind'])->toBe('node');
+});

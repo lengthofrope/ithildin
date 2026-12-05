@@ -113,11 +113,10 @@ class ExtractionParser
             default => null,
         };
 
-        $properties = $waiting ? $node['properties'] : $this->allowedProperties($run, $key, $label, $node['properties']);
-
         if ($reason === null && ! $waiting) {
             $naming = $this->ontology->namingProperty($label);
-            $reason = is_string($properties[$naming] ?? null) && trim($properties[$naming]) !== '' ? null : "Missing the naming property \"{$naming}\" of {$label}.";
+            $name = $node['properties'][$naming] ?? null;
+            $reason = is_string($name) && trim($name) !== '' ? null : "Missing the naming property \"{$naming}\" of {$label}.";
         }
 
         if ($reason !== null) {
@@ -126,6 +125,7 @@ class ExtractionParser
             return;
         }
 
+        $properties = $waiting ? $node['properties'] : $this->allowedProperties($run, $key, $label, $node['properties']);
         $run->nodeLabels[$key] = ['label' => $label, 'waiting' => $waiting];
         $run->keep('node', $key, ['label' => $label, 'properties' => $properties], $id === null ? null : $candidates[$id], isset($node['confidence']) ? (float) $node['confidence'] : null, $waiting);
     }
