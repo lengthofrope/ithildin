@@ -231,7 +231,8 @@ flowchart LR
   - [x] `ImportUndo::undo(User, ImportBatch)` deletes the batch's edges and then the nodes with `created_by_batch` = this batch that have no edges left, marks the batch `undone` (refused unless the batch is `done`); a node the batch created that later gained an edge from another batch or a manual note stays, and nothing of other batches changes
   - [x] A 5,000-row generated fixture is proposed and written through the queued jobs with processed rows reaching the total
   - [ ] Make the full suite green after merging Phase 9: `make test` no longer dies with memory exhaustion in `LargeImportTest` (PhpSpreadsheet holds the whole 5,000-row sheet in memory); `ImportFileReader` streams CSV rows with native `fgetcsv` (BOM, comma or semicolon, quoted newlines, repeated headers as before) and reads XLSX rows in chunks with a read filter, releasing each chunk; the existing reader tests stay green and `LargeImportTest` passes within the default 128 MB test memory limit
-- **Files:** `app/Imports/ImportReview.php`, `app/Imports/WriteImportBatch.php`, `app/Imports/ImportUndo.php`, `tests/Feature/Imports/ImportReviewTest.php`, `tests/Feature/Imports/WriteImportBatchTest.php`, `tests/Feature/Imports/ImportUndoTest.php`, `tests/Feature/Imports/ImportIdempotencyTest.php`, `tests/Feature/Imports/LargeImportTest.php`, `app/Graph/GraphWriter.php`, `tests/Feature/Graph/GraphWriterTest.php`
+  - [ ] The order-dependent `NoteListTest` failure ("it shows Embedding for a note...", the status order on `/notes` and `/`) gets a reproducing test and a fix at its cause, so it passes in every suite order
+- **Files:** `app/Imports/ImportReview.php`, `app/Imports/WriteImportBatch.php`, `app/Imports/ImportUndo.php`, `tests/Feature/Imports/ImportReviewTest.php`, `tests/Feature/Imports/WriteImportBatchTest.php`, `tests/Feature/Imports/ImportUndoTest.php`, `tests/Feature/Imports/ImportIdempotencyTest.php`, `tests/Feature/Imports/LargeImportTest.php`, `app/Graph/GraphWriter.php`, `tests/Feature/Graph/GraphWriterTest.php`, `compose.yaml`, `docker/app/php-test.ini`
 
 ### Phase 10: People and facts screen
 - **Goal:** Contributors add people and facts by hand in the active realm.
@@ -437,6 +438,8 @@ The write path and the permission filter are data-integrity and security boundar
 | 116 | 9 | Shared neo4j-test interference | ManualEntryTest failed with varying counts (2, 3, 6) while another test container ran on the shared neo4j-test; green (54/54) once idle | same as decision 40; not caused by this lane | detail | Builder | |
 | 117 | 9 | Large test runtime | the 5,000-row test takes ~20 s (propose + one 5,000-write transaction) | acceptable; no optimisation of writeAll needed now | detail | Builder | |
 | 118 | 9 | Full suite dies with memory exhaustion in `LargeImportTest` after merging Phase 9 | Stream CSV natively, read XLSX in chunks | Large real exports would hit the same limit in the queue worker; rejected: raising memory_limit | detail | Oracle | |
+| 119 | 9 | The suite's 111 MB baseline (uncached compiled code) leaves no room for the 5,000-row proposer peak within 128 MB | Test-only `docker/app/php-test.ini` with `opcache.enable_cli=1`, mounted read-only into the test service's `conf.d` (after the opcache ini); no change to app, queue or production config; resolves the follow-up of decision 82 | Removes the cause, keeps 128 MB and 5,000 rows; rejected: shrinking proposer state (reopens decisions 71/83/84), raising the limit, fewer rows | scope | Oracle | |
+| 120 | 9 | `NoteListTest` fails depending on suite order (seen four times tonight) | Reproduce and fix at the cause as its own spec | Flaky suites hide real failures; rejected: retrying | scope | Oracle | |
 
 ## Amendment Log
 
