@@ -2,10 +2,152 @@
     &__batches {
         display: grid;
         gap: var(--space-3);
-        max-width: 40rem;
         padding: 0;
         margin: 0;
         list-style: none;
+    }
+
+    &__sr {
+        position: absolute;
+        width: 0.0625rem;
+        height: 0.0625rem;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    &__batch-table,
+    &__columns {
+        width: 100%;
+        margin-block: var(--space-4);
+        border-collapse: collapse;
+
+        th,
+        td {
+            padding: var(--space-2) var(--space-3);
+            text-align: left;
+            vertical-align: middle;
+            border-bottom: 0.0625rem solid var(--border-default);
+        }
+
+        thead th {
+            font-size: 0.8125rem;
+            color: var(--text-secondary);
+        }
+    }
+
+    &__batch-table {
+        td {
+            overflow-wrap: anywhere;
+        }
+
+        .imports__meta {
+            display: block;
+        }
+
+        @media (max-width: 47.9375rem) {
+            &,
+            thead,
+            tbody,
+            tr,
+            td {
+                display: block;
+            }
+
+            thead {
+                position: absolute;
+                width: 0.0625rem;
+                height: 0.0625rem;
+                overflow: hidden;
+                clip-path: inset(50%);
+            }
+
+            tr {
+                padding: var(--space-3);
+                margin-bottom: var(--space-3);
+                border: 0.0625rem solid var(--border-default);
+                border-radius: var(--radius-2xl);
+                background: var(--surface-card);
+            }
+
+            td {
+                padding: var(--space-1) 0;
+                border: 0;
+
+                &::before {
+                    content: attr(data-label);
+                    display: block;
+                    font-size: 0.8125rem;
+                    color: var(--text-secondary);
+                }
+            }
+        }
+    }
+
+    &__columns {
+        @media (max-width: 47.9375rem) {
+            &,
+            tbody,
+            tr,
+            th,
+            td {
+                display: block;
+            }
+
+            thead {
+                position: absolute;
+                width: 0.0625rem;
+                height: 0.0625rem;
+                overflow: hidden;
+                clip-path: inset(50%);
+            }
+
+            tr {
+                padding: var(--space-3);
+                margin-bottom: var(--space-3);
+                border: 0.0625rem solid var(--border-default);
+                border-radius: var(--radius-2xl);
+            }
+
+            th,
+            td {
+                padding: var(--space-1) 0;
+                border: 0;
+            }
+        }
+    }
+
+    &__stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+        gap: var(--space-3);
+        margin: var(--space-4) 0;
+    }
+
+    &__stat {
+        padding: var(--space-3) var(--space-4);
+        border: 0.0625rem solid var(--border-default);
+        border-radius: var(--radius-2xl);
+        background: var(--surface-card);
+
+        dt {
+            font-size: 0.8125rem;
+            color: var(--text-secondary);
+        }
+
+        dd {
+            margin: 0;
+            font-family: var(--font-heading);
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--text-strong);
+        }
+    }
+
+    &__checks {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+        gap: var(--space-2) var(--space-4);
     }
 
     &__batch,
@@ -49,6 +191,7 @@
         display: grid;
         gap: var(--space-3);
         padding: 0;
+        margin-block: var(--space-4);
         border: 0;
     }
 
@@ -60,8 +203,38 @@
 
     &__row {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-        gap: var(--space-2, 0.5rem);
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-3);
+        align-items: end;
+
+        &--edge,
+        &--constant,
+        &--owner {
+            @media (max-width: 63.9375rem) {
+                padding: var(--space-3);
+                border: 0.0625rem solid var(--border-default);
+                border-radius: var(--radius-2xl);
+            }
+        }
+
+        @media (min-width: 64rem) {
+            &--edge {
+                grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+            }
+
+            &--constant {
+                grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+            }
+
+            &--owner {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+    }
+
+    &__row-error {
+        grid-column: 1 / -1;
+        margin: 0;
     }
 
     &__check {
