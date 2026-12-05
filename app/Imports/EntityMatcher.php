@@ -29,6 +29,14 @@ class EntityMatcher
     }
 
     /**
+     * Drop the nodes read so far, so the next match reads the graph again.
+     */
+    public function forget(): void
+    {
+        $this->indexes = [];
+    }
+
+    /**
      * Match the entity; the realm's nodes of the label are read once per matcher.
      *
      * @param array<string, string> $externalIds external ids keyed by source
