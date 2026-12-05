@@ -1,0 +1,533 @@
+# PLAN-009: Enrichment and discovery
+
+**Created:** 2026-12-05
+**Status:** Approved
+**Author:** Bas de Kort
+**PRDs:** PRD-008
+
+## PRD References
+
+| PRD | Title | Status |
+|-----|-------|--------|
+| [PRD-008](../prds/PRD-008-enrichment-and-discovery.md) | Enrichment and discovery | Approved |
+
+## Problem Statement
+
+Many connections worth finding are in no note: two records on the same label, a film that shares a director with one we liked. Discogs, TMDB and MusicBrainz know them, but nothing personal may leave the machine and pulling in everything would flood the graph (PRD-008). Separately, some connections are worth showing unasked: "you might both like" suggestions and interest clusters per realm. This plan adds id-only enrichment clients per source with rate limiting, caching and a call log, an enrichment pipeline that writes depth-1 results through the single write path with `origin` enrichment and stays rebuildable, a visibility rule for enrichment edges, settings with encrypted keys and "what goes out", permission-filtered common-neighbour suggestions and plain-Cypher interest clusters, the screens for both, and eval coverage for the Enriched link, Gift ideas and Discovery questions.
+
+## Acceptance Criteria
+
+1. PRD-008 #1: for every source client, a test inspects the faked outgoing requests and finds only the external id of the entity (plus fixed, whitelisted query parameters): GET without a body, no note text, person names or other properties in URL, query string, headers or body.
+2. PRD-008 #2: enriching a fixture Discogs release adds its label, artists and genres (and styles as genres) as nodes linked by `RELEASED`, `MADE` and `HAS_GENRE`, with `origin` enrichment.
+3. PRD-008 #3: entities added by enrichment never trigger enrichment; a test counts exactly one level of new nodes.
+4. PRD-008 #4: enriching two releases on the same label creates one `Organization` node matched on its Discogs id; an existing label node with that Discogs id from an import is reused.
+5. PRD-008 #5: every enrichment edge has `origin` enrichment, `enrichment_source`, `external_id`, `enrichment_id`, `realm_id` and `valid_from`; Ask answers mark those facts as coming from the named external database.
+6. PRD-008 #6: with enrichment switched off globally or for one source, approving entities queues nothing for that source, a job already queued makes no request, and no request leaves the machine.
+7. PRD-008 #7: a timeout, 5xx or 429 is retried with backoff (429 honours `Retry-After`); after the last attempt the enrichment is `failed` with the reason, and the graph is unchanged.
+8. PRD-008 #8: a result entity whose label or relationship type is not in the ontology (or not allowed between those labels) is dropped and logged, never written.
+9. PRD-008 #9: films and series get director (creators for series), main cast and genres from TMDB; recordings get artists, label and genres from MusicBrainz; each tested against faked HTTP.
+10. PRD-008 #10: on a fixture realm where two people share 3 liked series, the job suggests the fourth series one of them likes to the other; a suggestion is never shown to a member who cannot see every edge it is based on.
+11. PRD-008 #11: the cluster job on a fixture realm with two clearly separated interest groups returns two clusters, each with its members and shared interests; members only see what the underlying edges allow.
+12. PRD-008 #12: the Enriched link, Gift ideas and Discovery questions run in the eval (enrichment of the Eval realm from recorded responses, no network), and the report shows that every question type has at least one run on record.
+13. In scope: enrichment can be switched off globally and per source, keys are stored encrypted and never shown again, the admin shows what goes out per source, and every outbound request appears in the recent calls.
+14. Constraints: enrichment is the only outbound traffic besides opted-in model providers and is off by default; each API's rate limit is respected and responses are cached; no graph framework for discovery (GDS only after a licence ADR, which decides not to add it now); facts are never overwritten; the graph stays rebuildable from notes, import rows, amendments and stored enrichment results; existing installs upgrade by running the new migrations.
+
+## Technical Design
+
+### Approach
+
+**What PLAN-008 adds and this plan builds on (must be merged into develop first)**
+
+- `app/ModelProviders/`: encrypted `api_key` cast with `ModelProvider::maskedKey()` and the blank-key-keeps-stored-key rule in `ProviderAdministration` (pattern reused for enrichment source keys), `LeavesThisMachine` (pattern for "what goes out"), `provider_checks` (not used here).
+- Admin-Models screen (PLAN-008 Phase 15): `app/Http/Controllers/Admin/ModelSettingsController.php`, `resources/views/admin/models/`, the "Model providers" item in the `admin` navigation group and the recent calls table over `model_calls`. The Enrichment panel and enrichment rows in recent calls were left out of PLAN-008 for this plan.
+- `app/Querying/`: the six tools, `ToolResult` edge items (`origin`, `source_note_id`, validity), `CitationLedger`, `Citation` (kind, label, origin), `AgentPrompt`, `AgentAnswerer`, `FallbackPipeline`; Ask (`AskController`, `resources/views/ask/`) already marks enrichment facts by `origin`.
+- `app/Eval/`: `EvalRunner` in agent mode with the tool log per answer, `EvalReport` comparisons, `eval_runs.mode`.
+
+**What already exists (reuse, do not rebuild)**
+
+- `app/Graph/GraphWriter` (the single write path; `writeAll` with a `$prepare` callback; dispatches `EmbedEntityNames` after commit), `GraphWrite`, `NodeWrite` (`createOnly`, `fillMissing`), `EdgeWrite` (uuid5 ids, ADR-018), `Provenance` (exactly one source reference, origins `user` and `enrichment` already allowed), `NodeRedirects`, `GraphRebuilder` (facts, rows, amendments sorted by time), `Ontology`, `GraphSchema`.
+- `app/Permissions/PermissionFilter` (`cypher()`, `visibleNode()`, `Validity`).
+- `app/Imports/EntityMatcher` (external id keys `source:value`, then normalised name and aliases), `NameNormaliser`, `DiscogsNames` (strips Discogs' ` (n)` suffix), `ImportGraphRemoval` (edges by source, then sweep of edgeless nodes created by that source), `ImportProposer::nodeId` style deterministic node ids.
+- `app/ModelProviders/ModelCallLog` (own transaction per log row, never throws): pattern for `EnrichmentCallLog`.
+- `app/Eval/EvalGraphFixtures` (Discogs CSV with `release_id`, `facts.json`), `evals/questions.json` (q07 to q09 enriched_link, q24 to q27 gift_ideas, q28 to q30 discovery), `QuestionType`.
+- `app/Notes/HomeOverview`, `resources/views/home.blade.php` (aside with counters), `<x-page>`, `<x-empty>`, `_page.scss`, `NavigationComposer` groups `realm`, `admin`, `account` (PLAN-007).
+- Scheduler in `routes/console.php` (backup 03:00, duplicate check 03:30); the `queue` service in `compose.yaml` runs `--queue=default`.
+- Tests: `tests/Support/RefreshesGraph.php`, `tests/Datasets/RoleMatrix.php`, `Http::fake`.
+
+**Ontology (Phase 1, ADR-025)**
+
+- `Organization` gains `external_ids` (so labels can carry a Discogs or MusicBrainz id, from enrichment and from an import mapping `Organization.external_ids.discogs`).
+- New core relationship `RELEASED` (`Organization` to `Work`) for record labels. Directors map to `MADE`, cast to `APPEARS_IN`, genres and Discogs styles to `HAS_GENRE`. The briefing's Data model is updated in the same phase. No other type is added: anything else a source offers (producers, members, writers) is dropped by the ontology filter.
+
+**Provenance and write path (Phase 2)**
+
+- `Provenance` gains a fourth source reference `enrichmentId` (source kind `enrichment`) with `enrichmentSource`, `externalId` and `enrichedNodeId`; origin `enrichment` if and only if the source is an enrichment. `edgeProperties()` adds `enrichment_id`, `enrichment_source`, `external_id`, `enriched_node_id`.
+- `GraphWriter`: nodes an enrichment write creates get `created_by_enrichment` (like `created_by_batch`); an enrichment write may not contain `Person` nodes or touch a `Person` (nothing about people comes from outside); a `GraphWrite` may name `skipWhenMissing` node ids, and is skipped (not refused) when one of them is not in the graph, so an enrichment whose entity has gone is dropped quietly, live and in a rebuild.
+- After commit `GraphWriter::writeAll()` dispatches `EntitiesWritten(realmId, authorId, nodeIds)` for writes with origin `user`, unless called with `replay: true` (the rebuild). Enrichment writes never raise it, which is the structural half of depth 1.
+
+**Visibility of enrichment edges (Phase 3, ADR-026)**
+
+- An enrichment fact has no note, so it cannot inherit a note's visibility. Rule: an edge with `origin` enrichment passes `PermissionFilter::cypher()` for a user when it is in the realm, not withdrawn or closed at the asked moment, not cross-realm, and its `enriched_node_id` node has at least one non-enrichment edge that passes the normal role rule for that user at that moment. So enrichment about a film only mentioned in someone's private note is visible only to who can see that note, and disappears when the note is withdrawn. Non-enrichment edges keep today's rule. `visibleNode()` needs no change (it already asks for one visible edge).
+
+**Settings (Phase 4)**
+
+- Global tables `enrichment_settings` (one row: `enabled`, default false) and `enrichment_sources` (`source` unique: `discogs`, `tmdb`, `musicbrainz`; `enabled` default false; encrypted, hidden `api_key`), seeded by the migration, both in `ithildin.global_tables`.
+- `EnrichmentSource` enum knows per source: whether a key is required (Discogs personal access token, TMDB read access token; MusicBrainz none but a contact in the user agent), the host, and what it pulls. `EnrichmentSettings` (global admins only): `enable()`/`disable()` globally, per source, `setKey()` (blank keeps), `removeKey()`; enabling a source that needs a key without one is refused, as is enabling MusicBrainz without `ithildin.enrichment.contact`. `isActive(source)` = global and source enabled and usable.
+- `WhatGoesOut::forSource(source)`: host, the request shapes (for example "GET api.discogs.com/releases/{Discogs release id}"), the user agent string, "never note text, names of people or other facts", and "off" when inactive.
+- Config `ithildin.enrichment`: `user_agent` (`Ithildin/{version}`), `contact` (env `ENRICHMENT_CONTACT`, appended to the user agent), `timeout` (10 s), `cache_days` (30), `max_cast` (5), `max_related` (25), `backoff` ([30, 120, 600]), and per source `rate` (attempts and seconds: Discogs 55 per 60, TMDB 40 per 10, MusicBrainz 1 per 1; the builder checks each API's current published limit and keeps the stricter value).
+
+**One outbound gateway per source (Phase 5)**
+
+- `SourceGateway::get(Realm, source, operation, pathTemplate, externalId, query)`: the only class in `app/` that sends enrichment HTTP. It builds the URL from a fixed path template with the url-encoded external id, accepts only whitelisted query keys with fixed values per source (`inc`, `fmt`, `append_to_response`), sends GET without a body, adds the source's auth header (`Authorization: Discogs token=…`, `Authorization: Bearer …`; never a key in the URL) and the user agent.
+- Order per call: cache (`EnrichmentCache`, keyed by source and URL, shared across realms because a response holds no personal data), then the local rate limiter (`RateLimiter` per source; when exhausted it throws `SourceRateLimited` with the seconds to wait and sends nothing), then the request, logged in `enrichment_calls` by `EnrichmentCallLog` (realm, source, operation, external id, status code, duration, succeeded, error; never the key or headers).
+- Typed exceptions: `SourceRateLimited` (local limit or HTTP 429 with `Retry-After`), `SourceUnavailable` (timeout, connection error, 5xx), `ExternalIdUnknown` (404), `SourceRefused` (401, 403), `SourceResponseInvalid` (not JSON or missing required keys), `SourceInactive` (switched off or no key). A cache-only mode (used by the eval) serves only from the cache and throws on a miss without sending.
+- An architecture test asserts no other class in `app/` uses the `Http` facade with a source host.
+
+**Source clients (Phases 6 to 8)**
+
+- Each implements `EnrichmentSourceClient::lookup(Realm, label, externalId, ?kind): SourceResult`, a list of `RelatedEntity` (label, name, kind, external ids, relationship type, direction) and the dropped items. They map only; the ontology filter and resolution come later.
+- Discogs: Work with a `discogs` release id: `GET /releases/{id}`: `artists` (Artist, Discogs artist id, name through `DiscogsNames::stripNumber`) `MADE`, `labels` (Organization kind `label`, Discogs label id) `RELEASED`, `genres` and `styles` (Genre) `HAS_GENRE`, `extraartists` with their role as a type (for example `PRODUCED`), which the filter drops. Artists with only a Discogs id are not enriched in v1 (`unsupported`).
+- TMDB: Work with a `tmdb` id `movie/{id}` or `tv/{id}`: `GET /3/movie/{id}?append_to_response=credits` or `/3/tv/{id}?append_to_response=credits`: crew `Director` (movie) or `created_by` (tv) as Artist kind `director` `MADE`; the first `max_cast` cast members by `order` as Artist kind `actor` `APPEARS_IN`; `genres` `HAS_GENRE`. People get a `tmdb` id `person/{id}`. Artists with a TMDB id are not enriched (a filmography would flood the graph).
+- MusicBrainz: Work with a `musicbrainz` id: kind `album` is a release (`GET /ws/2/release/{mbid}?inc=artist-credits+labels+genres&fmt=json`), anything else a recording (`GET /ws/2/recording/{mbid}?inc=artist-credits+releases+genres&fmt=json`, then the first release `GET /ws/2/release/{mbid}?inc=labels&fmt=json` for the label). Artist with a `musicbrainz` id: `GET /ws/2/artist/{mbid}?inc=genres&fmt=json` for `HAS_GENRE`.
+
+**Pipeline and storage (Phase 9, ADR-028)**
+
+- Table `enrichments` (realm-scoped): realm, `node_id`, `label`, `source`, `external_id`, `status` (`queued`, `running`, `done`, `failed`, `not_found`, `skipped`, `removed`), `reason`, `attempts`, `requested_by`, `result` JSON (the filtered related entities with their resolved node ids and whether they were new), `dropped` JSON, `written_at`, `removed_at`, `removed_by`, timestamps; unique (realm, node, source, external id). This row is the stored source of the enrichment facts, like an import row.
+- `Enricher::enrich(Enrichment)`: resolves the node through `NodeRedirects`; skips (`entity_missing`) when it is gone, (`depth`) when it was created by enrichment, (`inactive`) when the source is off or lacks its key; calls the client; `EnrichmentOntologyFilter` drops and logs unknown labels, types and endpoint combinations and anything touching `Person`; `EnrichmentResolver` resolves each related entity inside the realm only, by external id first, then by unique normalised name of the same label without a conflicting id of that source (`EntityMatcher::matchInRealm`, a realm-wide index without a user, since resolution is a system step), else a new node with a deterministic id (uuid5 of realm, label and `source:id`, or normalised name for genres); stores `result`; writes `EnrichmentWrites::forEnrichment()` through `GraphWriter`; marks `done`.
+- `EnrichmentWrites::forEnrichment(Enrichment): GraphWrite` is deterministic from the stored row: a create-only `NodeWrite` with the source's own data (name, kind, external ids) for every related node (an existing node is never changed; a missing one is recreated from enrichment data), one edge per related entity, `skipWhenMissing` = the enriched node, and enrichment provenance with `valid_from` = `written_at`.
+
+**Trigger, job and retries (Phase 10)**
+
+- `QueueEnrichment` listens to `EntitiesWritten`: when enrichment is on, it reads the written `Work` and `Artist` nodes without `created_by_enrichment`, and for each active source whose external id the node carries (and a lookup the source supports) creates the `enrichments` row (first write wins on the unique key) and dispatches `EnrichEntity` on queue `enrichment` only for a new row. A later write that adds an external id creates a new row for it ("adding one later").
+- `EnrichEntity`: claims the row (`queued` to `running`, otherwise exits), runs `Enricher`; `SourceRateLimited` releases the job after the wait; `SourceUnavailable` and HTTP 429 retry with `ithildin.enrichment.backoff`; after the last attempt `failed` with the reason; `ExternalIdUnknown` gives `not_found`, `SourceRefused` and `SourceResponseInvalid` `failed`, both without retry; `SourceInactive` gives `skipped`. A failed job never writes.
+- `ithildin:enrich {realm} {--retry}` queues every eligible entity of a realm (after enabling enrichment on an existing install) and, with `--retry`, re-queues `failed` and `skipped` rows. The `queue` service listens on `default,enrichment`.
+
+**Rebuild and removal (Phase 11)**
+
+- `GraphRebuilder` replays `done` enrichments of the realm, timed by `written_at`, after the facts and rows of the same second and before amendments; `removed` rows are skipped, and an enrichment whose entity is not rebuilt is skipped by `skipWhenMissing`.
+- `EnrichmentRemoval::remove(user, enrichment)` (realm admin of the realm or global admin): deletes the edges with that `enrichment_id`, then the realm's edgeless nodes created by a removed enrichment, marks it `removed`; a removed enrichment is never re-queued automatically. `reenrich` turns a removed, failed, not found or skipped row back into `queued` and dispatches the job.
+
+**Discovery (Phases 13 to 15, ADR-027)**
+
+- `CommonNeighbourSuggestions::compute(realm)` (plain Cypher over open, non-withdrawn, non-cross-realm edges of `origin` user): for each ordered pair of people (A, B) with at least 3 shared taste neighbours (`LIKES`, `WATCHED`, `LISTENS_TO`, `OWNS` into `Work`, `Artist` or `Genre`), every item A `LIKES` that B has no edge to becomes a suggestion for B via A, scored by the shared count, at most 5 per person. Stored in `discovery_suggestions` (realm, for person, via person, item, score, `basis_edge_ids`, computed_at).
+- `InterestClusters::compute(realm)`: Cypher projects a weighted person-to-person graph (weight = shared interests over the same types plus `DOES` into `Activity`); own deterministic label propagation in PHP (ties by smallest id, fixed iteration cap) groups people; a cluster keeps at least 2 people and its shared interests (items linked to at least 2 members). Stored in `interest_clusters` with members, interests and `basis_edge_ids`. ADR-027 records the GDS licence check and keeps plain Cypher.
+- `VisibleDiscovery::suggestions(user, realm)` and `clusters(user, realm)`: one Cypher read counts the basis edges that pass `PermissionFilter::cypher()` for the user now; a suggestion shows only when all pass; a cluster shows only the members and interests whose edges pass, and only while at least 2 members and 1 interest remain.
+- `ithildin:discover {--realm=}` recomputes both per realm, replacing the realm's rows in one transaction; scheduled daily at 04:00.
+
+**Screens (Phases 17 to 19)**
+
+- Admin-Models: the Enrichment panel (global switch, per source a checkbox, the description, the key field with "Key saved, ends in ••••abcd" and remove, the "What goes out" text) and enrichment rows in recent calls (role "Enrichment", source as provider, operation as model, duration).
+- Admin > Enrichment (realm admins of the active realm and global admins): per status counts, a list with entity, source, external id, status and reason, and retry, remove and re-enrich actions. Ask names the source on enrichment citations ("from Discogs").
+- Home aside "Hidden connections" (design Desktop-Home) with visible suggestions and clusters and "Found overnight"; a Discovery page per realm with every visible cluster and suggestion.
+
+### Affected Components
+
+| Component | Action | Description |
+|-----------|--------|-------------|
+| `config/ontology.php`, `docs/briefing/ithildin-project-briefing.md` | Modify | `Organization.external_ids`, `RELEASED` |
+| `app/Graph/Provenance.php`, `GraphWrite.php`, `GraphWriter.php`, `GraphRebuilder.php`, `EntitiesWritten.php` | Modify / Create | Enrichment source, skip-when-missing, event, replay |
+| `app/Permissions/PermissionFilter.php` | Modify | Enrichment edge rule |
+| `app/Enrichment/` | Create | Settings, gateway, cache, call log, clients, filter, resolver, writes, enricher, job, listener, removal |
+| `app/Imports/EntityMatcher.php`, `app/Imports/DiscogsNames.php` | Modify | Realm-wide match, `stripNumber()` |
+| `app/Discovery/` | Create | Suggestions, clusters, visibility filter |
+| `app/Querying/Citation.php`, `CitationLedger.php`, `ToolResult.php`, `AgentPrompt.php`, `app/Querying/Tools/` | Modify | Source on enrichment citations |
+| `app/Eval/`, `evals/fixtures/` | Modify / Create | Recorded enrichment, type coverage |
+| `app/Console/Commands/EnrichCommand.php`, `DiscoverCommand.php`, `routes/console.php` | Create / Modify | Commands, schedule |
+| `app/Models/EnrichmentSetting.php`, `EnrichmentSourceRecord.php`, `Enrichment.php`, `EnrichmentCall.php`, `DiscoverySuggestion.php`, `InterestCluster.php` | Create | Eloquent models |
+| `database/migrations/` | Create | Forward migrations from `2026_12_06_900000` |
+| `app/Http/Controllers/Admin/EnrichmentSettingsController.php`, `Admin/EnrichmentController.php`, `DiscoveryController.php`, `Admin/ModelSettingsController.php`, `HomeController.php` | Create / Modify | Screens |
+| `routes/web.php`, `app/View/Composers/NavigationComposer.php` | Modify | Routes, admin item |
+| `resources/views/admin/models/`, `resources/views/admin/enrichment/`, `resources/views/discovery/`, `resources/views/home.blade.php`, `resources/views/home/`, `resources/views/ask/`, `resources/scss/_admin.scss`, `resources/scss/_discovery.scss` | Modify / Create | Views and styles |
+| `config/ithildin.php`, `app/Providers/AppServiceProvider.php`, `compose.yaml`, `Makefile`, `CLAUDE.md`, `docs/operations/enrichment-and-discovery.md` | Modify / Create | Config, wiring, worker, commands, docs |
+
+### Data Flow
+
+```mermaid
+flowchart LR
+  A[Review, import or manual entry] --> W[GraphWriter origin user]
+  W -->|after commit, not replay| E[EntitiesWritten]
+  E --> Q[QueueEnrichment: switch on, Work/Artist, external id, not created by enrichment]
+  Q --> R[(enrichments row: queued)]
+  Q --> J[EnrichEntity job, queue enrichment]
+  J --> X[Enricher]
+  X --> C[Source client: Discogs, TMDB, MusicBrainz]
+  C --> G[SourceGateway: id-only GET, cache, rate limit]
+  G -->|miss| API[(External API)]
+  G --> L[(enrichment_calls)]
+  X --> F[EnrichmentOntologyFilter: drop and log]
+  F --> S[EnrichmentResolver: external id, then name, realm only]
+  S --> R
+  R --> EW[EnrichmentWrites: deterministic GraphWrite, origin enrichment]
+  EW --> W2[GraphWriter: no event]
+  RB[GraphRebuilder] -->|facts, rows, done enrichments, amendments| W2
+```
+
+```mermaid
+sequenceDiagram
+  participant Sch as Scheduler 04:00
+  participant D as ithildin:discover
+  participant N as Neo4j
+  participant T as discovery tables
+  participant H as Home / Discovery page
+  Sch->>D: run per realm
+  D->>N: common neighbours, cluster projection (origin user edges)
+  D->>T: replace realm rows with basis edge ids
+  H->>T: read realm rows
+  H->>N: count basis edges passing PermissionFilter for the viewer
+  H->>H: show only fully visible suggestions, trimmed clusters
+```
+
+### Edge Cases & Error Handling
+
+- Source down (timeout, connection error, 5xx): `SourceUnavailable`, retried with backoff; after the last attempt `failed` with the reason; graph unchanged; each attempt in the call log.
+- HTTP 429: retried after `Retry-After` (or the backoff when absent); local rate limit reached: the job is released without a request.
+- Unknown external id (404): `not_found`, no retry, graph unchanged.
+- Wrong key (401, 403): `failed` with "the source refused the key", no retry.
+- Malformed response (not JSON, missing keys): `failed`, no retry, graph unchanged.
+- Enrichment switched off (globally or per source) after queueing: the job marks `skipped` (`inactive`) and sends nothing.
+- Key missing for a source that needs one: enabling it is refused; a job finds it inactive and skips.
+- Entity already present: matched by external id (or unique name without a conflicting id) and reused; its properties are never changed.
+- Entity in another realm with the same external id: never reused; the realm gets its own node.
+- Name clash (two nodes of the label with that name, or one with another id of the same source): a new node is created; the nightly duplicate check can propose a merge.
+- Duplicate runs: the unique key keeps one row per entity, source and id; a second job for a running or done row exits; replaying a stored result writes the same edge ids (`ON CREATE` only).
+- Enriched entity merged before the job runs: resolved through `NodeRedirects`; deleted or no longer rebuilt: `skipped` (`entity_missing`) live, skipped by `skipWhenMissing` in a rebuild.
+- Depth: nodes created by enrichment are never enriched (no event, and the listener and `Enricher` both refuse `created_by_enrichment`).
+- Result types outside the ontology, a `Person` label, or endpoints the ontology does not allow: dropped, logged and stored in `dropped`.
+- Undo: removal per entity deletes its edges and the orphaned nodes it created; a node another enrichment, a note or an import also holds stays.
+- Visibility: enrichment on an entity known only from a private note is visible only to its author and admins; withdrawing that note hides it.
+- Discovery: a suggestion based on another member's private note or a hidden or withdrawn fact is not shown to members who cannot see it; a cluster shrinks to what the viewer may see and disappears below 2 people.
+- Cache: a second lookup of the same id, also from another realm, sends nothing until `cache_days` pass.
+
+## Implementation Phases
+
+### Phase 1: Ontology for labels from enrichment
+- **Goal:** record labels can carry external ids and be linked to works, in the version-controlled ontology.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** none
+- **PRD criteria:** #2, #4 (ontology), #8 (types stay fixed)
+- **Specs:**
+  - [ ] `Organization` has property `external_ids`; `Ontology::assertProperties('Organization', ['external_ids' => …])` passes.
+  - [ ] `RELEASED` from `Organization` to `Work` is a core type; `assertRelationship('RELEASED', 'Organization', 'Work')` returns it and `('RELEASED', 'Work', 'Organization')` is refused.
+  - [ ] An import mapping with `Organization.external_ids.discogs` and an edge `RELEASED` from Organization to Work is valid, and a written row stores `discogs:{id}` on the label node (test through `ImportMapping` and `WriteImportBatch`).
+  - [ ] The briefing's Data model lists `external_ids` on Organization and `RELEASED` (record label to work).
+  - [ ] ADR-025 (record labels as Organization with external ids and RELEASED) and its line in the ADR index.
+- **Files:** `config/ontology.php`, `docs/briefing/ithildin-project-briefing.md`, `tests/Feature/Graph/OntologyEnrichmentTypesTest.php`, `tests/Feature/Imports/ImportLabelMappingTest.php`, `docs/anvil/adrs/ADR-025-record-labels-as-organizations-with-released.md`, `docs/anvil/adrs/README.md`
+
+### Phase 2: Enrichment provenance in the write path
+- **Goal:** the single write path accepts enrichment writes with their own provenance, marks the nodes they create, never lets them touch people, skips them when their entity is gone, and announces user writes for the trigger.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** none
+- **PRD criteria:** #3, #5
+- **Specs:**
+  - [ ] `Provenance` accepts `enrichmentId` with `enrichmentSource`, `externalId` and `enrichedNodeId` as the one source reference; `sourceKind()` is `enrichment`; origin `enrichment` without an enrichment source and an enrichment source with origin `user` are refused with `GraphWriteRefused`.
+  - [ ] An enrichment edge carries `origin` enrichment, `enrichment_id`, `enrichment_source`, `external_id`, `enriched_node_id`, `realm_id` and `valid_from`, and its id follows ADR-018 with source kind `enrichment` (writing it twice leaves one edge).
+  - [ ] Nodes created by an enrichment write get `created_by_enrichment`; an existing node written create-only keeps its properties and gets no marker.
+  - [ ] An enrichment write with a `Person` node or an edge to an existing `Person` is refused.
+  - [ ] A `GraphWrite` with `skipWhenMissing` ids is skipped without error when one id is not in the realm's graph and written normally otherwise; in `writeAll` the other writes still apply.
+  - [ ] After commit `writeAll()` dispatches one `EntitiesWritten` per realm with the author and the touched node ids of its origin-user `GraphWrite`s; none for enrichment writes, for a rolled-back write, or with `replay: true`; `GraphRebuilder` passes `replay: true` (test with `Event::fake`).
+- **Files:** `app/Graph/Provenance.php`, `app/Graph/GraphWrite.php`, `app/Graph/GraphWriter.php`, `app/Graph/EntitiesWritten.php`, `app/Graph/GraphRebuilder.php`, `tests/Feature/Graph/EnrichmentProvenanceTest.php`, `tests/Feature/Graph/EntitiesWrittenTest.php`
+
+### Phase 3: Visibility of enrichment edges
+- **Goal:** enrichment facts are visible exactly to the members who may see the entity they enrich.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 2
+- **PRD criteria:** #5, #10 (filter used by discovery)
+- **Specs:**
+  - [ ] Role-matrix test: a film known from another member's shared note shows its enrichment edges to every role that sees that note; known only from another member's private note, only to its author, realm admins and global admins; a `reader_own` sees enrichment on entities with an own fact.
+  - [ ] Withdrawing the only note about the entity hides its enrichment edges and the nodes reachable only through them (`visibleNode`).
+  - [ ] An enrichment edge of another realm, a closed one (`valid_to` in the past) and one whose entity has only enrichment edges never pass; a `Validity::at()` before the user fact existed hides it.
+  - [ ] Non-enrichment edges and note chunks behave as before (existing permission tests stay green).
+  - [ ] PLAN-008's `GraphToolsPermissionTest` gains a case: `get_neighbors` from a film shows its enrichment edges only to members who see a user edge of that film.
+  - [ ] ADR-026 (enrichment edges visible through the enriched entity) and its line in the ADR index.
+- **Files:** `app/Permissions/PermissionFilter.php`, `tests/Feature/Permissions/EnrichmentEdgeVisibilityTest.php`, `tests/Feature/Querying/GraphToolsPermissionTest.php`, `docs/anvil/adrs/ADR-026-enrichment-edges-visible-through-the-enriched-entity.md`, `docs/anvil/adrs/README.md`
+
+### Phase 4: Enrichment settings
+- **Goal:** a global and per-source switch, encrypted keys and the "what goes out" description, off by default.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** none
+- **PRD criteria:** #6, in-scope settings, constraints
+- **Specs:**
+  - [ ] Migration `2026_12_06_900000_create_enrichment_settings_tables.php`: `enrichment_settings` (one row, `enabled` false) and `enrichment_sources` (rows `discogs`, `tmdb`, `musicbrainz`, disabled, no key); both in `ithildin.global_tables`; `SchemaRealmColumnTest` stays green.
+  - [ ] `EnrichmentSource` enum: per source whether it needs a key, its host and its label, `RELEASED`/`MADE`/`APPEARS_IN`/`HAS_GENRE` description for the panel.
+  - [ ] `EnrichmentSettings` is global-admin only (others get `AuthorizationException`); `enable`/`disable` globally and per source; enabling Discogs or TMDB without a key and MusicBrainz without `ithildin.enrichment.contact` is refused with a clear message; `isActive(source)` is true only when global and source are on and usable.
+  - [ ] `setKey` stores the key encrypted (raw column differs and decrypts to it), a blank key keeps the stored one, `removeKey` clears it and disables the source; `maskedKey()` shows at most the last four characters; `toArray()` never contains the key.
+  - [ ] `WhatGoesOut::forSource()` names the host, the request shapes with placeholders, the user agent string and the "never note text, names of people or facts" sentence; an inactive source reads "Nothing: switched off".
+  - [ ] `config/ithildin.php` gains `enrichment` (`user_agent`, `contact` from `ENRICHMENT_CONTACT`, `timeout` 10, `cache_days` 30, `max_cast` 5, `max_related` 25, `backoff` [30, 120, 600], per source `rate`); `.env.example` documents `ENRICHMENT_CONTACT`.
+- **Files:** `database/migrations/2026_12_06_900000_create_enrichment_settings_tables.php`, `app/Models/EnrichmentSetting.php`, `app/Models/EnrichmentSourceRecord.php`, `app/Enrichment/EnrichmentSource.php`, `app/Enrichment/EnrichmentSettings.php`, `app/Enrichment/WhatGoesOut.php`, `config/ithildin.php`, `.env.example`, `tests/Feature/Enrichment/EnrichmentSettingsTest.php`, `tests/Feature/Enrichment/WhatGoesOutTest.php`
+
+### Phase 5: Outbound gateway with rate limiting, caching and the call log
+- **Goal:** the only door to the outside for enrichment: id-only GET requests, per-source rate limits, a shared response cache, typed errors and a row per request.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 4
+- **PRD criteria:** #1, #6, #7, in-scope call log, constraints
+- **Specs:**
+  - [ ] Migration `2026_12_06_900100_create_enrichment_calls_table.php` (realm-scoped: source, operation, external id, status code, duration_ms, succeeded, error class and message, created_at) and `EnrichmentCall` model; `EnrichmentCallLog` writes one row per sent request in its own transaction and never throws (like `ModelCallLog`).
+  - [ ] `SourceGateway::get()` builds the URL from the path template and the url-encoded external id, sends GET without a body with the user agent and the source's auth header; a query key outside the source's whitelist, or a path template with anything but the `{id}` placeholder, throws `InvalidArgumentException` before sending.
+  - [ ] Privacy guard test: with a fixture graph holding note text "Mara wants the Juno-60 for her birthday", person names and private facts, every faked request (URL, query, headers, body) contains none of them and no key in the URL.
+  - [ ] A second identical call within `cache_days` (also for another realm) sends nothing and logs nothing; after expiry it sends again.
+  - [ ] The local rate limiter throws `SourceRateLimited` with the wait once the source's budget is spent, without sending; budgets are per source.
+  - [ ] HTTP 429 throws `SourceRateLimited` with `Retry-After`; timeouts, connection errors and 5xx throw `SourceUnavailable`; 404 `ExternalIdUnknown`; 401 and 403 `SourceRefused`; a non-JSON body `SourceResponseInvalid`; each failure is logged as a failed call.
+  - [ ] An inactive source throws `SourceInactive` and sends nothing; cache-only mode serves cached responses and throws on a miss without sending, whatever the settings.
+  - [ ] Architecture test: no class in `app/` other than `SourceGateway` calls the `Http` facade with a Discogs, TMDB or MusicBrainz host.
+- **Files:** `database/migrations/2026_12_06_900100_create_enrichment_calls_table.php`, `app/Models/EnrichmentCall.php`, `app/Enrichment/SourceGateway.php`, `app/Enrichment/EnrichmentCache.php`, `app/Enrichment/EnrichmentCallLog.php`, `app/Enrichment/Exceptions/`, `tests/Feature/Enrichment/SourceGatewayTest.php`, `tests/Feature/Enrichment/SourceGatewayPrivacyTest.php`, `tests/Feature/Enrichment/EnrichmentCallLogTest.php`, `tests/Unit/Architecture/OutboundHttpTest.php`
+
+### Phase 6: Discogs client
+- **Goal:** a Discogs release becomes its artists, labels and genres as related entities.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 5
+- **PRD criteria:** #1, #2
+- **Specs:**
+  - [ ] `RelatedEntity`, `SourceResult` (related, dropped) and the `EnrichmentSourceClient` interface (`lookup(Realm, label, externalId, ?kind)`, `supports(label, ?kind)`).
+  - [ ] `DiscogsClient` asks `GET /releases/{id}` through the gateway with `Authorization: Discogs token=…`; against the fixture release it returns the artists (Discogs artist ids, names without ` (2)` through the new `DiscogsNames::stripNumber()`) as `MADE`, the labels (Organization kind `label`, Discogs label ids) as `RELEASED`, genres and styles as Genre `HAS_GENRE` (deduplicated), and extra artists with their role as type (for example `PRODUCED`).
+  - [ ] Privacy test: the only request is `GET https://api.discogs.com/releases/{id}` with no query and no body, and nothing else of the Work (title, aliases, kind) or the realm appears.
+  - [ ] `supports()` is true for Work only; a release without labels or genres returns what it has; a body without `id` throws `SourceResponseInvalid`.
+- **Files:** `app/Enrichment/RelatedEntity.php`, `app/Enrichment/SourceResult.php`, `app/Enrichment/EnrichmentSourceClient.php`, `app/Enrichment/Sources/DiscogsClient.php`, `app/Imports/DiscogsNames.php`, `tests/Feature/Enrichment/DiscogsClientTest.php`, `tests/Fixtures/enrichment/discogs/`
+
+### Phase 7: TMDB client
+- **Goal:** films and series become their director or creators, main cast and genres.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 6
+- **PRD criteria:** #1, #9
+- **Specs:**
+  - [ ] `TmdbClient` maps external id `movie/{id}` to `GET /3/movie/{id}?append_to_response=credits` and `tv/{id}` to `GET /3/tv/{id}?append_to_response=credits` with `Authorization: Bearer …`; any other form throws `ExternalIdUnknown` without a request.
+  - [ ] For the fixture film: crew members with job `Director` as Artist kind `director` `MADE`, the first `max_cast` cast by `order` as Artist kind `actor` `APPEARS_IN`, genres as `HAS_GENRE`; people carry `tmdb:person/{id}`.
+  - [ ] For the fixture series: `created_by` as `MADE`, cast and genres as for films.
+  - [ ] Privacy test: requests carry no `api_key` or other query key besides `append_to_response=credits`, no body, and nothing of the Work but the id.
+  - [ ] `supports()` is true for Work only.
+- **Files:** `app/Enrichment/Sources/TmdbClient.php`, `tests/Feature/Enrichment/TmdbClientTest.php`, `tests/Fixtures/enrichment/tmdb/`
+
+### Phase 8: MusicBrainz client
+- **Goal:** recordings, releases and artists from MusicBrainz become their artists, label and genres.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 6
+- **PRD criteria:** #1, #9
+- **Specs:**
+  - [ ] A recording (Work of any kind but `album`) asks `GET /ws/2/recording/{mbid}?inc=artist-credits+releases+genres&fmt=json`, then `GET /ws/2/release/{first release mbid}?inc=labels&fmt=json`; it returns the credited artists `MADE`, the label (Organization kind `label`, `musicbrainz` id) `RELEASED` and the genres `HAS_GENRE`.
+  - [ ] A Work of kind `album` asks one `GET /ws/2/release/{mbid}?inc=artist-credits+labels+genres&fmt=json`.
+  - [ ] An Artist asks `GET /ws/2/artist/{mbid}?inc=genres&fmt=json` and returns its genres as `HAS_GENRE`.
+  - [ ] Privacy test: every request has only `inc` and `fmt` as query keys, the user agent with the configured contact, no body, and no data of the Work or Artist but the MBID; a recording without releases returns no label and makes one request.
+  - [ ] An id that is not a UUID throws `ExternalIdUnknown` without a request.
+- **Files:** `app/Enrichment/Sources/MusicBrainzClient.php`, `tests/Feature/Enrichment/MusicBrainzClientTest.php`, `tests/Fixtures/enrichment/musicbrainz/`
+
+### Phase 9: Enrichment pipeline and stored results
+- **Goal:** one enrichment run: filter by the ontology, resolve in the realm, store the result and write it through the single write path.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 1, 2, 3, 6, 7, 8
+- **PRD criteria:** #2, #3, #4, #5, #8, #9
+- **Specs:**
+  - [ ] Migration `2026_12_06_900400_create_enrichments_table.php` (realm-scoped, unique realm, node, source, external id) with `Enrichment` model and `EnrichmentStatus` (`queued`, `running`, `done`, `failed`, `not_found`, `skipped`, `removed`).
+  - [ ] `EnrichmentOntologyFilter` drops an unknown type (`PRODUCED`), an unknown label, a type the ontology does not allow between the labels and any `Person`, logs each (`Log::info` with source, external id and reason) and stores them in `dropped`; synonyms map to their canonical type.
+  - [ ] `EntityMatcher::matchInRealm(realm, label, name, externalIds)` matches over every node of the label in the realm without a user filter; `EnrichmentResolver` picks external id first, then a unique name without a conflicting id of that source, else a new deterministic id; nodes of other realms are never matched.
+  - [ ] Fixture release: label, artists and genres are written with `origin` enrichment and the provenance of AC #5; enriching a second release on the same label reuses the label node; an import-created label with `discogs:{id}` is reused and keeps its properties; an existing Genre "Trip-hop" from a note is reused by name.
+  - [ ] Depth test: after enriching a release, the graph has exactly one level of new nodes, every new node has `created_by_enrichment`, no `enrichments` row exists for them, and `Enricher` refuses (`skipped`, `depth`) a row naming such a node.
+  - [ ] `EnrichmentWrites::forEnrichment()` builds the same `GraphWrite` from the stored row every time; running `Enricher` twice on a done row sends nothing and changes nothing; an entity merged meanwhile is enriched under its survivor; a deleted entity gives `skipped` (`entity_missing`).
+  - [ ] TMDB film and MusicBrainz recording fixtures end in the expected nodes and edges through the same pipeline.
+  - [ ] `AppServiceProvider` binds the three clients in an `EnrichmentSources` registry keyed by source.
+  - [ ] ADR-028 (id-only gateway per source and stored enrichment results replayed by the rebuild) and its line in the ADR index.
+- **Files:** `database/migrations/2026_12_06_900400_create_enrichments_table.php`, `app/Models/Enrichment.php`, `app/Enrichment/EnrichmentStatus.php`, `app/Enrichment/EnrichmentOntologyFilter.php`, `app/Enrichment/EnrichmentResolver.php`, `app/Enrichment/EnrichmentWrites.php`, `app/Enrichment/Enricher.php`, `app/Enrichment/EnrichmentSources.php`, `app/Imports/EntityMatcher.php`, `app/Providers/AppServiceProvider.php`, `tests/Feature/Enrichment/EnricherTest.php`, `tests/Feature/Enrichment/EnrichmentOntologyFilterTest.php`, `tests/Feature/Enrichment/EnrichmentResolverTest.php`, `tests/Feature/Enrichment/EnrichmentDepthTest.php`, `docs/anvil/adrs/ADR-028-id-only-gateway-and-stored-enrichment-results.md`, `docs/anvil/adrs/README.md`
+
+### Phase 10: Trigger, queued job and retries
+- **Goal:** approving a work or artist with an external id queues its enrichment, which retries, fails and skips as the PRD asks.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 9
+- **PRD criteria:** #3, #6, #7
+- **Specs:**
+  - [ ] Approving an extraction item, writing an import batch and a manual entry of a Work with `discogs:{id}` each create one `queued` row and dispatch one `EnrichEntity` on queue `enrichment` (`Queue::fake`); a Work without external id, a Genre, or a node with `created_by_enrichment` queue nothing.
+  - [ ] A later write that adds a `tmdb` id to an enriched Work queues a row for TMDB only; writing the same entity again queues nothing new.
+  - [ ] Off switch: globally off, or the source off, queues nothing and `Http::assertNothingSent()`; switching off after queueing makes the job mark `skipped` (`inactive`) and send nothing; a source whose key was removed is skipped the same way.
+  - [ ] A timeout and a 429 are retried (`Retry-After` used as release delay); after the last attempt the row is `failed` with the reason, the graph is unchanged and every attempt is in `enrichment_calls`.
+  - [ ] 404 gives `not_found`, 401 and malformed JSON give `failed`, all without retry; a local rate limit releases the job without a request or an attempt counted as failure.
+  - [ ] Two jobs for one row: the second exits without a request.
+  - [ ] `ithildin:enrich {realm} {--retry}` queues every eligible entity of the realm, and with `--retry` re-queues `failed` and `skipped` rows; `make enrich REALM=3` (`RETRY=1`) runs it; the `queue` service in `compose.yaml` listens on `default,enrichment`.
+  - [ ] CLAUDE.md gains the `make enrich` row; `docs/operations/enrichment-and-discovery.md` describes keys, the contact, the switches, the worker and `make enrich`.
+- **Files:** `app/Enrichment/QueueEnrichment.php`, `app/Enrichment/EnrichEntity.php`, `app/Console/Commands/EnrichCommand.php`, `compose.yaml`, `Makefile`, `CLAUDE.md`, `docs/operations/enrichment-and-discovery.md`, `tests/Feature/Enrichment/QueueEnrichmentTest.php`, `tests/Feature/Enrichment/EnrichEntityJobTest.php`, `tests/Feature/Enrichment/EnrichCommandTest.php`
+
+### Phase 11: Rebuild replays enrichment; removal per entity
+- **Goal:** the graph stays rebuildable with enrichment, and enrichment can be taken off one entity.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 9
+- **PRD criteria:** #5, constraints (rebuildable, never overwritten)
+- **Specs:**
+  - [ ] After a rebuild the realm has the same enrichment nodes, edges, edge ids and properties as before (`make rebuild-graph`), with no request sent and no `EntitiesWritten` raised.
+  - [ ] Enrichments replay after the facts and rows of their second and before amendments; an amendment that closed an enrichment edge is reapplied.
+  - [ ] An enrichment whose entity's import batch was undone or whose note was withdrawn is skipped in the rebuild; a related node whose user source is gone is recreated from the enrichment's own data, without the user's aliases.
+  - [ ] `EnrichmentRemoval::remove()` (realm admin or global admin; others `AuthorizationException`) deletes the edges of that enrichment and the realm's edgeless nodes created by removed enrichments, keeps a node another enrichment, a note or an import holds, and marks the row `removed`; a rebuild leaves it out and a new write of the entity does not re-queue it.
+  - [ ] `reenrich()` turns a `removed`, `failed`, `not_found` or `skipped` row back into `queued` and dispatches the job; a `done` or `running` row is refused.
+- **Files:** `app/Graph/GraphRebuilder.php`, `app/Enrichment/EnrichmentRemoval.php`, `tests/Feature/Enrichment/EnrichmentRebuildTest.php`, `tests/Feature/Enrichment/EnrichmentRemovalTest.php`
+
+### Phase 12: Citations name the external source
+- **Goal:** answers show enrichment facts as coming from a named external database.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 9
+- **PRD criteria:** #5
+- **Specs:**
+  - [ ] Edge items of the graph tools carry `enrichment_source` and `external_id` when the edge has them; `Citation` exposes `source` (`Discogs`, `TMDB`, `MusicBrainz`) for enrichment edges and null otherwise.
+  - [ ] `AgentPrompt` states that edges with `origin` enrichment come from an external database and must be named as such; the prompt test checks the sentence and still finds no permission rules.
+  - [ ] Scripted agent test: a question answered from a `RELEASED` enrichment edge returns a citation with origin enrichment and source Discogs; the `FallbackPipeline` keeps the same fields.
+- **Files:** `app/Querying/ToolResult.php`, `app/Querying/Citation.php`, `app/Querying/CitationLedger.php`, `app/Querying/AgentPrompt.php`, `app/Querying/Tools/GetNeighbors.php`, `app/Querying/Tools/CommonNeighbors.php`, `app/Querying/Tools/ShortestPath.php`, `tests/Feature/Querying/EnrichmentCitationTest.php`
+
+### Phase 13: Common-neighbour suggestions
+- **Goal:** "you might both like" suggestions computed per realm and shown only when every underlying edge is visible to the viewer.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 3
+- **PRD criteria:** #10
+- **Specs:**
+  - [ ] Migration `2026_12_06_900200_create_discovery_suggestions_table.php` (realm-scoped: for person, via person, item node, score, basis edge ids JSON, computed_at) and `DiscoverySuggestion` model.
+  - [ ] Fixture: Alex and Sam both like series 1 to 3, Alex also likes series 4: `compute()` stores one suggestion of series 4 for Sam via Alex with score 3 and seven basis edges; with only 2 shared series there is none.
+  - [ ] Items the target already has any taste edge to (or `DISLIKES`) are not suggested; enrichment edges, closed, withdrawn and cross-realm edges are not counted; at most 5 suggestions per person, highest score first.
+  - [ ] `VisibleDiscovery::suggestions(user, realm)` shows the suggestion to a member who sees all seven edges, hides it from a reader when one basis edge comes from another member's private note or is hidden for them, and from everyone once a basis note is withdrawn (without recomputing).
+  - [ ] A user without access to the realm gets nothing; recomputing replaces the realm's rows and leaves other realms alone.
+- **Files:** `database/migrations/2026_12_06_900200_create_discovery_suggestions_table.php`, `app/Models/DiscoverySuggestion.php`, `app/Discovery/CommonNeighbourSuggestions.php`, `app/Discovery/VisibleDiscovery.php`, `tests/Feature/Discovery/CommonNeighbourSuggestionsTest.php`, `tests/Feature/Discovery/VisibleSuggestionsTest.php`, `tests/Fixtures/discovery/`
+
+### Phase 14: Interest clusters
+- **Goal:** clusters of people and their shared interests per realm, in plain Cypher plus own code, after a recorded GDS licence check.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 3
+- **PRD criteria:** #11, constraints (no graph framework, GDS ADR)
+- **Specs:**
+  - [ ] Migration `2026_12_06_900300_create_interest_clusters_table.php` (realm-scoped: members JSON, interests JSON, basis edge ids JSON, computed_at) and `InterestCluster` model.
+  - [ ] Fixture with two separated groups (three people around making music and records, three around films and series, no shared interest across): `InterestClusters::compute()` returns two clusters, each with its three members and its shared interests (items linked to at least 2 members).
+  - [ ] The result is deterministic (same input, same clusters and order); a person with no shared interest is in no cluster; a group of one is dropped; enrichment, closed and withdrawn edges are not used.
+  - [ ] `VisibleDiscovery::clusters(user, realm)` shows only members and interests whose basis edges the viewer may see, and drops a cluster below 2 members or 0 interests (role-matrix test with one private-note edge).
+  - [ ] ADR-027 records the GDS licence check (licence of the GDS version matching the Neo4j image, its terms for Community edition, link and date) and decides not to add the plugin now: label propagation in own code over a Cypher projection.
+- **Files:** `database/migrations/2026_12_06_900300_create_interest_clusters_table.php`, `app/Models/InterestCluster.php`, `app/Discovery/InterestClusters.php`, `app/Discovery/LabelPropagation.php`, `app/Discovery/VisibleClusters.php`, `tests/Feature/Discovery/InterestClustersTest.php`, `tests/Unit/Discovery/LabelPropagationTest.php`, `tests/Feature/Discovery/VisibleClustersTest.php`, `tests/Fixtures/discovery/clusters/`, `docs/anvil/adrs/ADR-027-interest-clusters-in-plain-cypher-without-gds.md`, `docs/anvil/adrs/README.md`
+
+### Phase 15: Discovery command and schedule
+- **Goal:** suggestions and clusters are recomputed nightly and on demand.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 10, 13, 14
+- **PRD criteria:** #10, #11
+- **Specs:**
+  - [ ] `ithildin:discover {--realm=}` computes suggestions and clusters per realm and replaces the realm's rows in one transaction; a failure in one realm leaves its old rows and the other realms run.
+  - [ ] `routes/console.php` schedules it daily at 04:00 (schedule test lists the event).
+  - [ ] `make discover` (`REALM=3`) runs it; CLAUDE.md gains the row; `docs/operations/enrichment-and-discovery.md` gains the discovery section.
+- **Files:** `app/Console/Commands/DiscoverCommand.php`, `app/Discovery/Discovery.php`, `routes/console.php`, `Makefile`, `CLAUDE.md`, `docs/operations/enrichment-and-discovery.md`, `tests/Feature/Discovery/DiscoverCommandTest.php`
+
+### Phase 16: Eval for enrichment and discovery
+- **Goal:** the Eval realm is enriched from recorded responses without network, and the report shows that every question type has run.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 10, 12
+- **PRD criteria:** #12
+- **Specs:**
+  - [ ] `evals/fixtures/enrichment/` holds recorded Discogs responses for the releases in `discogs.csv` (with the Warp, Ninja Tune and Blue Note labels of q09 and q15) and TMDB responses for the films of q07; `facts.json` gives those films `tmdb` ids.
+  - [ ] `EvalGraphFixtures` seeds `EnrichmentCache` from the recordings and enriches the Eval realm's works through `Enricher` in cache-only mode; `Http::preventStrayRequests()` proves nothing is sent, also with enrichment switched off globally; a second load adds nothing.
+  - [ ] After loading, the graph answers q09's expectation by Cypher: the owned Warp records share one `Organization` node.
+  - [ ] `EvalReport::typeCoverage()` lists per question type the number of recorded answers over all runs and names types without any; `ithildin:eval-report` prints it. Test: a scripted run over all 30 questions leaves no type uncovered.
+  - [ ] `docs/operations/models-and-eval.md` describes the recorded enrichment and type coverage.
+- **Files:** `evals/fixtures/enrichment/`, `evals/fixtures/graph/facts.json`, `app/Eval/EvalGraphFixtures.php`, `app/Eval/EvalReport.php`, `app/Console/Commands/EvalReportCommand.php`, `tests/Feature/Eval/EvalEnrichmentFixtureTest.php`, `tests/Feature/Eval/EvalTypeCoverageTest.php`, `docs/operations/models-and-eval.md`
+
+### Phase 17: Enrichment panel and calls on Admin-Models
+- **Goal:** global admins switch enrichment and sources, manage keys and see what goes out and every request, on the Admin-Models screen.
+- **Model:** sonnet
+- **Ralph:** no
+- **Depends on:** Phase 4, 5
+- **PRD criteria:** #6, #13 (screens)
+- **Specs:**
+  - [ ] Routes `admin/enrichment/settings` (update global switch, update source, remove key), global admins only (realm admin gets 403).
+  - [ ] The Enrichment panel (design Admin-Models) shows "Only titles and external IDs go out. Never notes or personal facts.", the global switch, per source a checkbox with its description, the key field empty with "Key saved, ends in ••••abcd" and a remove-key checkbox (MusicBrainz shows the contact instead), and the `WhatGoesOut` text. Test: the page never contains a full key; enabling Discogs without a key shows the refusal.
+  - [ ] Recent calls merge the last 50 of `model_calls` and `enrichment_calls` by time; enrichment rows show role "Enrichment", the source as provider, the operation as model (for example "Release lookup"), duration and failure.
+- **Files:** `app/Http/Controllers/Admin/EnrichmentSettingsController.php`, `app/Http/Controllers/Admin/ModelSettingsController.php`, `routes/web.php`, `resources/views/admin/models/`, `resources/scss/_admin.scss`, `tests/Feature/Admin/EnrichmentPanelTest.php`
+
+### Phase 18: Enrichment status screen and the source on Ask
+- **Goal:** admins see and act on enrichment per entity; Ask names the source of enrichment facts.
+- **Model:** sonnet
+- **Ralph:** no
+- **Depends on:** Phase 11, 12, 17
+- **PRD criteria:** #5, #7 (failed mark visible)
+- **Specs:**
+  - [ ] Routes under `admin/enrichment` (index for the active realm, retry, remove with a confirmation page, re-enrich), for realm admins of that realm and global admins; others get 403.
+  - [ ] NavigationComposer adds "Enrichment" to the `admin` group for realm admins and global admins; contributors and readers do not see it.
+  - [ ] The page uses `<x-page>`: counts per status, a list (entity name, source, external id, status, reason, when) with failed rows marked "Enrichment failed", actions per status, and `<x-empty>` when nothing was enriched.
+  - [ ] Ask answer citations from enrichment show "from Discogs" (TMDB, MusicBrainz) next to the enrichment mark. Test with a scripted agent answer.
+- **Files:** `app/Http/Controllers/Admin/EnrichmentController.php`, `routes/web.php`, `app/View/Composers/NavigationComposer.php`, `resources/views/admin/enrichment/`, `resources/views/ask/`, `resources/scss/_admin.scss`, `tests/Feature/Admin/EnrichmentScreenTest.php`, `tests/Feature/Ask/EnrichmentSourceTest.php`
+
+### Phase 19: Hidden connections and the Discovery page
+- **Goal:** members see their visible suggestions and clusters on Home and on a page per realm.
+- **Model:** sonnet
+- **Ralph:** no
+- **Depends on:** Phase 15, 18
+- **PRD criteria:** #10, #11 (screens)
+- **Specs:**
+  - [ ] Home's aside gains "Hidden connections" (design Desktop-Home): up to three visible suggestions ("Sam might like Severance: Alex, who shares 3 series with Sam, likes it") and clusters ("A cluster of 3 people around making music"), with "Found overnight" or the computed date and a link to the Discovery page; hidden when there is nothing to show.
+  - [ ] `GET /discovery` (`discovery`, auth, active realm) lists every visible cluster with members and shared interests and every visible suggestion, with `<x-empty>` when the job has not run; people link to their person page.
+  - [ ] Test: a reader who may not see one basis edge does not see that suggestion on Home or the page; a user without the realm sees nothing.
+- **Files:** `app/Http/Controllers/DiscoveryController.php`, `app/Http/Controllers/HomeController.php`, `routes/web.php`, `resources/views/home.blade.php`, `resources/views/home/`, `resources/views/discovery/`, `resources/scss/_discovery.scss`, `resources/scss/app.scss`, `tests/Feature/Discovery/DiscoveryScreensTest.php`
+
+## Parallelization
+
+**Strategy:** Parallel waves
+**Execution method:** Subagents
+**Ralph mode:** true
+
+- Wave 1: Phases 1, 2 and 4. Ontology config and the briefing (the only ADR of the wave), the graph write path (`Provenance`, `GraphWriter`, `GraphRebuilder`), and enrichment settings (`config/ithildin.php`, the only migration) touch disjoint files.
+- Wave 2: Phases 3 and 5. `PermissionFilter` (the only ADR) and the outbound gateway (`app/Enrichment/` gateway files, its own migration).
+- Wave 3: Phases 6, 13 and 14. Discogs client (`DiscogsNames`, own fixture folder), suggestions and clusters (own `app/Discovery/` files and own migrations); only Phase 14 writes an ADR.
+- Wave 4: Phases 7 and 8. Two client files with own fixture folders (they depend on Phase 6's interface).
+- Wave 5: Phase 9 (migration, `EntityMatcher`, `AppServiceProvider`, ADR).
+- Wave 6: Phases 10, 11 and 12. Job and trigger (`compose.yaml`, `Makefile`, `CLAUDE.md`, operations doc), `GraphRebuilder` and removal, and `app/Querying/`; no ADR, no migration, no shared file.
+- Wave 7: Phases 15, 16 and 17. Discovery command (`routes/console.php`, `Makefile`, `CLAUDE.md`, operations doc), the eval (`app/Eval/`, `evals/`, `models-and-eval.md`) and the Enrichment panel (the only phase of the wave with `routes/web.php`, Admin-Models views and `_admin.scss`).
+- Wave 8: Phase 18 (routes, navigation, Ask view).
+- Wave 9: Phase 19 (routes, Home).
+
+Migrations get distinct, ascending prefixes in build order: `2026_12_06_900000` (Phase 4), `900100` (Phase 5), `900200` (Phase 13), `900300` (Phase 14), `900400` (Phase 9). Phases that share `routes/web.php`, `NavigationComposer`, `config/ithildin.php`, `GraphWriter`, `GraphRebuilder`, `AppServiceProvider`, `Makefile`, `CLAUDE.md` or the ADR index never share a wave.
+
+## Review
+
+**Review strategy:** per-phase
+
+The outbound gateway and source clients are the privacy boundary, the enrichment visibility rule and the discovery filter are permission boundaries, and the provenance, rebuild and removal phases change the single write path; wave 1 to 2 contracts (provenance, event, gateway) are built on by every later phase, so mistakes compound.
+
+## Out of Scope
+
+- Live account syncs (Spotify, Letterboxd, Trakt, the Discogs collection API) and any source other than Discogs, TMDB and MusicBrainz.
+- Enrichment deeper than one hop, enriching entities enrichment added, and enriching Artists from Discogs or TMDB (filmographies and discographies would flood the graph).
+- Lookups by title search; only entities with an external id are enriched.
+- Updating existing nodes from enrichment (no properties or external ids added to a matched node).
+- The Neo4j Graph Data Science plugin; a seventh agent tool for discovery results.
+- Per-source bulk removal of enrichment (per entity only; switching a source off stops new requests and keeps existing facts).
+- The VRAM bar and other Admin-Models parts that PLAN-008 left out.
+
+## Open Questions
+
+Settled at planning (defaults chosen; change them before the build if you disagree):
+
+- The ontology gets `Organization.external_ids` and a new core type `RELEASED` (Organization to Work), because PRD #2 and #4 need a label node matched on its Discogs id and the core ontology has no label relationship. Approving this plan approves that ontology change (ADR-025).
+- Enrichment sends only external ids, never titles: every lookup in scope is by id, which is stricter than "titles and external IDs".
+- Enrichment edges have no note, so their visibility follows the enriched entity (ADR-026) instead of a stored `visibility`; this changes the one permission filter and is reviewed as a security boundary.
+- Enrichment results are stored per entity in `enrichments` and replayed by `GraphRebuilder` like import rows (ADR-028); the rebuild never calls an API.
+- Enrichment is off by default, globally and per source. MusicBrainz needs a contact in the user agent (`ENRICHMENT_CONTACT`), which is shown under "what goes out" because it leaves the machine.
+- Removal is per entity, by realm admins and global admins; a removed enrichment is not re-queued until someone re-enriches it.
+- Discovery results are not exposed to the agent as a new tool (the six tools stay); Discovery eval questions run through the existing tools and are expected to score low until a later plan decides otherwise.
+
+Still open:
+
+- Rate limits per source (Discogs 60 per minute authenticated, TMDB, MusicBrainz 1 per second) and API terms must be checked against the current documentation when Phase 4 is built; the config holds conservative defaults.
+- The recorded eval responses (Phase 16) must be captured once from the real APIs with a key or written by hand from the documented formats; the builder records which in the decisions table.
+- Whether a label matched by name only (no Discogs id) should get the id added later through a reviewed step; out of scope here, possibly a backlog item.
+
+## Decisions during execution
+
+| # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
+|---|-------|----------|----------|---------------------------|-------|----|-----|
+| 1 | Planning | Open questions at planning | Defaults in Open Questions accepted on the user's behalf (back-to-back run): RELEASED type and Organization.external_ids (ADR-025), ids only, enrichment edge visibility follows the entity (ADR-026), no GDS (ADR-027), stored enrichments replayed on rebuild (ADR-028), off by default | User asked to plan and build PRD-008 back-to-back without questions | planning | Orchestrator | ADR-025..028 |
+
+## Amendment Log
+
+| Date | Phase | Change | Reason | ADR |
+|------|-------|--------|--------|-----|
