@@ -30,6 +30,7 @@ use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -208,3 +209,13 @@ it('queues nothing while enrichment is switched off globally or for the source, 
     'the source' => [fn (EnrichmentSettings $settings, User $admin) => $settings->disableSource($admin, EnrichmentSource::Discogs)],
     'the key removed' => [fn (EnrichmentSettings $settings, User $admin) => $settings->removeKey($admin, EnrichmentSource::Discogs)],
 ]);
+
+it('queues the enrichment only once the surrounding database transaction has committed', function () {
+    DB::transaction(function () {
+        queueWrite([new NodeWrite('Work', 'w-mezz', ['title' => 'Mezzanine', 'external_ids' => ['discogs:1234']])]);
+
+        expect(queuedRows())->toBe([]);
+    });
+
+    expect(queuedRows())->toBe(['w-mezz discogs:1234 queued']);
+});

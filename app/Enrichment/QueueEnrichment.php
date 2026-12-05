@@ -6,11 +6,13 @@ use App\Graph\EntitiesWritten;
 use App\Graph\Neo4jConnection;
 use App\Graph\NodeRedirects;
 use App\Models\Enrichment;
+use Illuminate\Contracts\Events\ShouldHandleEventsAfterCommit;
 
 /**
  * Queues the enrichment of written works and artists: one row per entity, active source and external id, and one job for every row that did not exist yet.
+ * As a listener it runs once the surrounding database transaction has committed, so a failure here can never roll back the note, fact or review whose graph write already committed.
  */
-class QueueEnrichment
+class QueueEnrichment implements ShouldHandleEventsAfterCommit
 {
     /**
      * @param EnrichmentSettings $settings whether enrichment and each source are switched on
