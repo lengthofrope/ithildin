@@ -321,11 +321,11 @@ sequenceDiagram
 - **Depends on:** Phase 7
 - **PRD criteria:** #5, #6, #7 (screens)
 - **Specs:**
-  - [ ] `AskHistory` keeps the last `agent.history_turns` turns per realm in the session (question, answer text, citations, mode, fallback reason); switching realm shows that realm's history; a clear action empties it. Test: two questions show both turns in order; another realm shows none.
-  - [ ] `AskController::store` uses `AgentAnswerer` with the history; the page uses `<x-page>` and shows per answer the cited nodes, facts and notes (notes link to `/notes/{id}`, people to the person page), with enrichment facts marked, and "How Ithildin knows" listing the tools used and counts.
-  - [ ] A fallback answer shows "Answered by the fixed search pipeline" with the reason; `CouldNotAnswer` shows the existing could-not-answer message and stores no uncited answer.
-  - [ ] `GET /search?q=` (`search`, auth) renders `PlainSearch` results (entities linking into the graph, notes linking to the note) in the active realm; a test with a failing query client still shows results.
-  - [ ] `AskForm.ts` keeps working with the history list (busy state, scroll to the newest answer); its Vitest is updated.
+  - [x] `AskHistory` keeps the last `agent.history_turns` turns per realm in the session (question, answer text, citations, mode, fallback reason); switching realm shows that realm's history; a clear action empties it. Test: two questions show both turns in order; another realm shows none.
+  - [x] `AskController::store` uses `AgentAnswerer` with the history; the page uses `<x-page>` and shows per answer the cited nodes, facts and notes (notes link to `/notes/{id}`, people to the person page), with enrichment facts marked, and "How Ithildin knows" listing the tools used and counts.
+  - [x] A fallback answer shows "Answered by the fixed search pipeline" with the reason; `CouldNotAnswer` shows the existing could-not-answer message and stores no uncited answer.
+  - [x] `GET /search?q=` (`search`, auth) renders `PlainSearch` results (entities linking into the graph, notes linking to the note) in the active realm; a test with a failing query client still shows results.
+  - [x] `AskForm.ts` keeps working with the history list (busy state, scroll to the newest answer); its Vitest is updated.
 - **Files:** `app/Querying/AskHistory.php`, `app/Http/Controllers/AskController.php`, `app/Http/Controllers/SearchController.php`, `routes/web.php`, `resources/views/ask/`, `resources/views/search/`, `resources/scss/_ask.scss`, `resources/ts/ask/`, `tests/js/AskForm.test.ts`, `tests/Feature/Ask/`
 
 ### Phase 10: Embedding switch
@@ -579,6 +579,13 @@ All questions below were settled at planning on 2026-12-05 by the orchestrator o
 | 106 | 8 | Note for the orchestrator | between commits 47ab9e1 and 414afe3 AnthropicDriverTest and OpenAiCompatibleDriverTest fail on the unique provider name; the lane head is green |  | detail | Builder | |
 | 107 | 8 | Test run note | the shared neo4j-test was being written by another lane, so graph tests failed with foreign-node errors; I ran the whole suite against a private throwaway neo4j:5-community container on ithildin_test (NEO4J_URI override, removed afterwards): 2388 passed, 1 failed = TestIsolationTest's expected neo4j-test URI check (caused by the override only) |  | detail | Builder | |
 | 108 | 11, 13 | `maskedKey()` lives on ModelProvider (outside Phase 11 Files); open embedding switches as an in-use reason while `embedding_switches` is built in the same wave | `maskedKey()` on `app/Models/ModelProvider.php` as the spec says (no other wave 4 lane edits it); the open-switch reason moves to a Phase 13 spec once Phase 10 is merged | No guessed column names or dead table guards; rejected: masking in ProviderAdministration, a Schema::hasTable guard | detail | Oracle | |
+| 109 | 9 | Citation node type | added optional `type` to Citation, set by CitationLedger for nodes | needed to link only Person citations to the person page; other nodes have no page (edited Citation.php, CitationLedger.php, CitationLedgerTest outside the listed Files) | detail | Builder | |
+| 110 | 9 | Clear route | DELETE /ask named ask.clear, redirect to ask.show | spec says "a clear action" | detail | Builder | |
+| 111 | 9 | Note citations | shown by excerpt label only, no date | Citation carries no date | detail | Builder | |
+| 112 | 9 | Non-Person entities | shown as plain text, not linked | no entity page exists | detail | Builder | |
+| 113 | 9 | History kept at min 1 turn | max(1, history_turns) | newest answer must always show | detail | Builder | |
+| 114 | 9 | Search query max length 500 | validation | detail | detail | Builder | |
+| 115 | 9 | Test infra: `make test-js` recreated the shared postgres container (it recovered); I ran Vitest with `docker compose --profile test run --rm --no-deps test` instead. The shared neo4j-test gives intermittent DeadlockDetected failures when lanes run in parallel; "Ask/Search" passed fully in 2 of 5 runs, failures were Neo4j deadlocks. |  |  | detail | Builder | |
 
 ## Amendment Log
 
