@@ -83,6 +83,7 @@ Route::get('/notes/{note}', [NoteShowController::class, 'show'])->whereUuid('not
 
 Route::get('/ask', [AskController::class, 'show'])->middleware('auth')->name('ask.show');
 Route::post('/ask', [AskController::class, 'store'])->middleware('auth')->name('ask.store');
+Route::delete('/ask', [AskController::class, 'clear'])->middleware('auth')->name('ask.clear');
 
 Route::middleware('auth')->prefix('graph')->name('graph.')->group(function () {
     Route::get('/people', [PeopleController::class, 'index'])->name('people');

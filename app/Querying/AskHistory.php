@@ -32,6 +32,7 @@ class AskHistory
                 'id' => $citation->id,
                 'label' => $citation->label,
                 'origin' => $citation->origin,
+                'type' => $citation->type,
             ], $answer->citations),
             'mode' => $answer->mode,
             'fallback_reason' => $answer->fallbackReason?->value,
@@ -44,7 +45,7 @@ class AskHistory
     /**
      * The turns of the realm, oldest first.
      *
-     * @return list<array{question: string, answer: string, citations: list<array{kind: string, id: string, label: string, origin: string}>, mode: string, fallback_reason: string|null, tool_log: list<array<string, mixed>>}>
+     * @return list<array{question: string, answer: string, citations: list<array{kind: string, id: string, label: string, origin: string, type: string|null}>, mode: string, fallback_reason: string|null, tool_log: list<array<string, mixed>>}>
      */
     public function turns(Realm $realm): array
     {

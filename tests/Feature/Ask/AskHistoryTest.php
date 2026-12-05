@@ -37,7 +37,7 @@ it('keeps the turns of a realm in order with their citations, mode, fallback rea
     expect(array_column($turns, 'question'))->toBe(['Q1', 'Q2'])
         ->and($turns[1]['mode'])->toBe('fallback')
         ->and($turns[1]['fallback_reason'])->toBe('step_limit')
-        ->and($turns[0]['citations'][0])->toBe(['kind' => 'note', 'id' => 'n1', 'label' => 'A note', 'origin' => 'user'])
+        ->and($turns[0]['citations'][0])->toBe(['kind' => 'note', 'id' => 'n1', 'label' => 'A note', 'origin' => 'user', 'type' => null])
         ->and($turns[0]['tool_log'][0]['name'])->toBe('search_notes');
 });
 

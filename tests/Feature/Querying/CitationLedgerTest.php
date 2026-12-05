@@ -37,7 +37,7 @@ it('gives each citation its kind, a label and its origin', function () {
     [$person, $artist, $edge, $note] = $ledger->cite(['person-1', 'artist-1'], ['edge-1'], ['note-1']);
 
     expect([$person->kind, $person->label, $person->origin])->toBe(['node', 'Anna', 'user'])
-        ->and([$artist->kind, $artist->label, $artist->origin])->toBe(['node', 'Portishead', 'enrichment'])
+        ->and([$artist->kind, $artist->label, $artist->origin, $artist->type, $person->type, $note->type])->toBe(['node', 'Portishead', 'enrichment', 'Artist', 'Person', null])
         ->and([$edge->kind, $edge->label, $edge->origin])->toBe(['edge', 'Anna LIKES Portishead', 'user'])
         ->and([$note->kind, $note->label, $note->origin])->toBe(['note', 'Anna loves Portishead.', 'user']);
 });
