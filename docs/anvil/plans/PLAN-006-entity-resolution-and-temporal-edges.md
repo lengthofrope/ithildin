@@ -135,6 +135,8 @@ flowchart LR
   - [x] `PersonLinks::personOf(user, realm)` and `memberOf(realm, nodeId)` return the link or null; removing a membership keeps the node and its facts.
   - [x] Users and roles: each member row shows the linked person and a picker (realm people, "new person with this name", "none") submitted through the existing member update route; errors show on that row.
   - [x] People and facts marks people who are members (and the member's name).
+  - [ ] People and facts names the member next to the Member mark: PeopleController passes a map of person node id to member name built through PersonLinks (no ad-hoc membership query in the controller), people.blade.php renders "Member: {name}" in the graph__member span; PeopleScreenTest asserts the name for the linked person and its absence for an unlinked one.
+  - [ ] MemberAdministration::createAndLinkPerson keeps relinking an already linked member to the new person; correct its docblock, and a MemberPersonLinkTest case shows choosing new for a linked member creates a new Person, keeps the old node and logs exactly one person_linked event with old and new node ids.
 - **Files:** `database/migrations/2026_12_05_900100_add_person_links_to_memberships.php`, `app/Realms/MemberAdministration.php`, `app/Realms/MembershipAction.php`, `app/Realms/MembershipLog.php`, `app/Realms/PersonLinks.php`, `app/Realms/MemberDirectory.php`, `app/Realms/MemberRow.php`, `app/Models/RealmMembership.php`, `app/Models/MembershipEvent.php`, `app/Http/Controllers/Admin/MemberController.php`, `app/Http/Controllers/Admin/UserController.php`, `resources/views/admin/users/`, `app/Http/Controllers/Graph/PeopleController.php`, `resources/views/graph/people.blade.php`, `tests/Feature/Realms/PersonLinkTest.php`, `tests/Feature/Admin/MemberPersonScreenTest.php`
 
 ### Phase 3: Import mapping screen
@@ -151,6 +153,9 @@ flowchart LR
   - [x] The view renders edge and fixed-node rows from `<template>` elements, with a `data-endpoints` JSON attribute of allowed relationship endpoints and the source field marked for `external_ids` targets only.
   - [x] `ImportMappingRows` (Vitest): add and remove rows with unique indexes, show the source field only for `external_ids`, filter relation options by the chosen kinds, keep a chosen value when it stays allowed.
   - [x] `NodePicker` (Vitest): searches the nodes endpoint as the user types and fills hidden id and name inputs; registered in `app.ts`.
+  - [ ] ImportMappingRows binds a NodePicker on every fixed-node row it adds from its template (a per-row callback that app.ts uses); Vitest: after addRow on the constants group, typing in the new row calls the nodes endpoint and picking a result fills that row hidden id.
+  - [ ] A mapping sent back with errors rebuilds edge and fixed-node rows from the old input as submitted, keeping each row index and every half-filled value instead of passing them through ImportMappingForm::toMapping(); feature test: post edges[3] = {from: Artist, to: Work, type: empty} and constants[2] = {label: Work, type: OWNS}, follow the redirect, both rows render with their indexes and values and each error appears in its own row.
+  - [ ] Changing the fixed kind select of a row clears its hidden fixed id and result list, so a node picked under one kind is never submitted under another; Vitest: pick a Person, change the kind to Artist, the hidden id is empty.
 - **Files:** `app/Imports/ImportMappingForm.php`, `app/Imports/ImportMapping.php`, `app/Imports/ImportProposer.php`, `app/Imports/DiscogsNames.php`, `app/Http/Controllers/Imports/ImportBatchController.php`, `app/Http/Controllers/Graph/NodeSearchController.php`, `resources/views/imports/_mapping.blade.php`, `resources/ts/imports/ImportMappingRows.ts`, `resources/ts/graph/NodePicker.ts`, `resources/ts/app.ts`, `resources/scss/`, `routes/web.php`, `tests/Feature/Imports/ImportMappingFormTest.php`, `tests/Feature/Imports/FixedNodeByIdTest.php`, `tests/Feature/Imports/DiscogsNamesTest.php`, `tests/Feature/Graph/NodeSearchTest.php`, `tests/js/imports/`, `tests/js/graph/`
 
 ### Phase 4: Validity and hidden edges in the permission filter
@@ -356,6 +361,8 @@ The write path, the permission filter and the amendments are data-integrity and 
 | 27 | 3 | Extra new files | app/Graph/NodeSearch.php, app/Imports/FixedNodes.php, views _edge-row and _constant-row | keep logic out of controllers, avoid duplicating rows and templates | detail | Builder | |
 | 28 | 3 | Picked fixed node snapshot | name read from the graph, counted as "matched" in the summary | uses current name; no summary change | detail | Builder | |
 | 29 | 3 | Test infra | neo4j-test is shared between lanes; Neo4j-backed tests fail intermittently while other lanes run, passing on rerun | note for the orchestrator; `make test-js` recreates shared containers, vitest was run with `docker compose --profile test run --rm --no-deps test npx vitest run` | detail | Builder | |
+| 30 | 2 | Phase check of Phase 2 | Two fix specs: member name on People and facts, createAndLinkPerson docblock and relink test | Spec 6 asks for the member name; the docblock contradicted the behaviour; rejected: leave as is | detail | Oracle | |
+| 31 | 3 | Phase check of Phase 3 | Three fix specs: pickers on added rows, half-filled rows survive the redirect with their errors, clear the pick on a kind change | PRD-006 #19-#21 are not met on added rows and on error redirects; rejected: leave for a later plan | detail | Oracle | |
 
 ## Amendment Log
 
