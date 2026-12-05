@@ -67,7 +67,7 @@ it('loads people, relations and likes by hand, reusing the nodes the import made
 
     $this->loader->loadGraph($this->owner, $realm);
 
-    expect(evalGraphNames('Person', $realm->id))->toBe(['Daan', 'Ilse', 'Joris', 'Mara', 'Me', 'Pieter', 'Wout'])
+    expect(evalGraphNames('Person', $realm->id))->toBe(['Daan', 'Ilse', 'Jan', 'Joris', 'Mara', 'Me', 'Pieter', 'Wout'])
         ->and(evalGraphNames('Artist', $realm->id))->toContain('Bonobo', 'Bicep')
         ->and(array_count_values(evalGraphNames('Artist', $realm->id))['Bonobo'])->toBe(1)
         ->and(evalGraphNames('Collection', $realm->id))->toBe(['Vinyl collection'])

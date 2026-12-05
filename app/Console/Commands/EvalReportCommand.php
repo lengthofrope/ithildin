@@ -3,12 +3,13 @@
 namespace App\Console\Commands;
 
 use App\Eval\EvalJudgement;
+use App\Eval\EvalReport;
 use App\Eval\EvalRunSummary;
 use App\Models\EvalRun;
 use Illuminate\Console\Command;
 
 /**
- * Prints recall@k and the judgements per question type of an eval run, side by side with another run.
+ * Prints recall@k, the judgements per question type and the extraction duplicates of an eval run, side by side with another run.
  */
 class EvalReportCommand extends Command
 {
@@ -21,7 +22,7 @@ class EvalReportCommand extends Command
     /**
      * Print each run's header and one table with a recall and a judgements column per run; without another run the realm's baseline is the comparison, unless the run is the baseline itself; fails for an unknown run.
      */
-    public function handle(): int
+    public function handle(EvalReport $report): int
     {
         $run = $this->findRun($this->argument('run'));
         if ($run === null) {
@@ -40,10 +41,15 @@ class EvalReportCommand extends Command
         foreach ($summaries as $summary) {
             array_map($this->line(...), $summary->header());
             $this->line("unjudged {$summary->unjudged}");
+            $this->line('extraction duplicates '.($report->duplicates($summary->run) ?? '-'));
             $this->newLine();
         }
 
         $this->table($this->headers($summaries), $this->rows($summaries));
+
+        if ($other !== null && ($comparison = $report->comparison($run, $other)) !== null) {
+            $this->line($comparison);
+        }
 
         return self::SUCCESS;
     }

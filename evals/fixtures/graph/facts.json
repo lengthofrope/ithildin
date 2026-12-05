@@ -20,6 +20,9 @@
         },
         {
             "name": "Wout"
+        },
+        {
+            "name": "Jan"
         }
     ],
     "relations": [
@@ -164,6 +167,17 @@
             "object": {
                 "label": "Collection",
                 "name": "Vinyl collection"
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Jan"
+            },
+            "type": "PARENT_OF",
+            "object": {
+                "label": "Person",
+                "name": "Me"
             }
         }
     ],

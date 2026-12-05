@@ -2,6 +2,7 @@
 
 namespace App\Eval;
 
+use App\Extraction\ExtractionItemStatus;
 use App\Extraction\ExtractionReview;
 use App\Extraction\ExtractionStatus;
 use App\Extraction\Extractor;
@@ -13,6 +14,7 @@ use App\Models\Realm;
 use App\Models\RealmMembership;
 use App\Models\User;
 use App\Notes\NoteOrigin;
+use App\Realms\MemberAdministration;
 use App\Realms\MembershipManager;
 use App\Realms\RealmManager;
 use App\Realms\RealmRole;
@@ -44,6 +46,7 @@ class EvalFixtureLoader
      * @param  ModelClientFactory  $models  checks that an extraction model is available
      * @param  Extractor  $extractor  proposes the facts of a fixture note
      * @param  ExtractionReview  $review  approves the proposals
+     * @param  MemberAdministration  $administration  links the owner to their person node
      */
     public function __construct(
         private readonly RealmManager $realms,
@@ -52,6 +55,7 @@ class EvalFixtureLoader
         private readonly ModelClientFactory $models,
         private readonly Extractor $extractor,
         private readonly ExtractionReview $review,
+        private readonly MemberAdministration $administration,
     ) {}
 
     /**
@@ -124,7 +128,7 @@ class EvalFixtureLoader
     /**
      * Run the extraction fixture notes of the realm through the extractor and approve every proposal as the owner; notes with a reviewed extraction are skipped, so a second run changes nothing, an open one is approved and a note whose extraction failed is extracted again and its failed extraction superseded.
      *
-     * @return int the number of approved items
+     * @return int the number of approved items; a proposed node that matched an existing node is linked to it first, as a reviewer would, so only unmatched nodes are created
      *
      * @throws AuthorizationException when the owner is not a global admin
      * @throws \App\ModelProviders\Exceptions\ModelNotConfigured when the realm has no extraction model, before any note is inserted
@@ -141,6 +145,8 @@ class EvalFixtureLoader
 
         $fixtures = $this->fixtures($path);
         $this->models->chat(ModelRole::Extraction, $realm);
+
+        $this->linkOwner($owner, $realm);
 
         $notes = DB::transaction(fn (): array => $this->insertNotes($owner, $realm, $fixtures));
         $approved = 0;
@@ -159,10 +165,52 @@ class EvalFixtureLoader
                 throw new RuntimeException("Extraction of fixture note {$note->id} ended as {$extraction->status->value}: {$extraction->error}");
             }
 
+            $approved += $this->linkSuggested($owner, $extraction);
             $approved += $this->review->approveAll($owner, $extraction);
         }
 
         return $approved;
+    }
+
+    /**
+     * Link the owner's membership to the person "Me" so that "I", "dad" and "my sister" resolve during extraction; a membership that is already linked keeps its link, and the person is entered by hand when the realm has none.
+     *
+     * @throws AuthorizationException when the owner is not a global admin
+     */
+    public function linkOwner(User $owner, Realm $realm): void
+    {
+        if (! $owner->is_global_admin) {
+            throw new AuthorizationException('Only a global admin can load the eval fixture.');
+        }
+
+        $membership = RealmMembership::where('realm_id', $realm->id)->where('user_id', $owner->id)->firstOrFail();
+
+        if ($membership->person_node_id !== null) {
+            return;
+        }
+
+        $this->administration->linkPerson($owner, $membership, $this->graph->ownerPersonId($owner, $realm));
+    }
+
+    /**
+     * Link every open node proposal that has a suggested existing node and no ambiguous options to that node.
+     *
+     * @return int the number of linked items
+     */
+    private function linkSuggested(User $owner, Extraction $extraction): int
+    {
+        $linked = 0;
+
+        foreach ($extraction->items()->where('kind', 'node')->where('status', ExtractionItemStatus::Proposed->value)->orderBy('id')->get() as $item) {
+            if ($item->suggested_match === null || $item->options) {
+                continue;
+            }
+
+            $this->review->link($owner, $item);
+            $linked++;
+        }
+
+        return $linked;
     }
 
     /**
