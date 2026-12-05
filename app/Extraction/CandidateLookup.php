@@ -47,10 +47,11 @@ class CandidateLookup
 
     /**
      * The candidates for the note, at most twenty, each once: the author's person (role `author`), then relational matches (role `relation`,
-     * with the phrase and whether it matched more than one person), then name matches (role `name`) best first. Author and relational
-     * candidates come from the graph and score 1; name candidates carry their fused rank score.
+     * with the phrase, whether it matched more than one person and, when it did, the people of that phrase as options), then name matches
+     * (role `name`) best first. Author and relational candidates come from the graph and score 1; name candidates carry their fused rank score.
+     * Options are built per phrase before the dedup, so a person reached by two phrases still appears in the options of both.
      *
-     * @return list<array{id: string, label: string, name: string, score: float, role: string, phrase: string|null, ambiguous: bool}>
+     * @return list<array{id: string, label: string, name: string, score: float, role: string, phrase: string|null, ambiguous: bool, options: list<array{id: string, label: string, name: string}>|null}>
      *
      * @throws ModelCallFailed when the note cannot be embedded, so the extraction can be retried
      */
@@ -97,9 +98,9 @@ class CandidateLookup
 
     /**
      * The people each relational term of the note reaches from the author's person through a family edge the author may see now;
-     * the candidates of a term that reaches several people are marked ambiguous.
+     * the candidates of a term that reaches several people are marked ambiguous and carry all of that term's people as options.
      *
-     * @return list<array{id: string, label: string, name: string, score: float, role: string, phrase: string|null, ambiguous: bool}>
+     * @return list<array{id: string, label: string, name: string, score: float, role: string, phrase: string|null, ambiguous: bool, options: list<array{id: string, label: string, name: string}>|null}>
      */
     private function relational(Note $note, string $personId): array
     {
@@ -117,16 +118,11 @@ class CandidateLookup
                 .'RETURN DISTINCT x.id AS id, labels(x)[0] AS label, coalesce(x.name, x.title) AS name ORDER BY name, id',
                 [...$edge->parameters, 'personId' => $personId, 'realmId' => $note->realm_id],
             );
-            $ambiguous = $rows->count() > 1;
+            $matches = $this->nodes($rows);
+            $options = count($matches) > 1 ? $matches : null;
 
-            foreach ($rows as $row) {
-                $candidates[] = $this->candidate(
-                    ['id' => $row->get('id'), 'label' => $row->get('label'), 'name' => (string) $row->get('name')],
-                    self::GRAPH_SCORE,
-                    'relation',
-                    $term['phrase'],
-                    $ambiguous,
-                );
+            foreach ($matches as $match) {
+                $candidates[] = $this->candidate($match, self::GRAPH_SCORE, 'relation', $term['phrase'], $options);
             }
         }
 
@@ -136,7 +132,7 @@ class CandidateLookup
     /**
      * The fulltext and exact-cosine name matches merged by reciprocal rank fusion, best first, ties by id.
      *
-     * @return list<array{id: string, label: string, name: string, score: float, role: string, phrase: string|null, ambiguous: bool}>
+     * @return list<array{id: string, label: string, name: string, score: float, role: string, phrase: string|null, ambiguous: bool, options: list<array{id: string, label: string, name: string}>|null}>
      *
      * @throws ModelCallFailed
      */
@@ -226,14 +222,15 @@ class CandidateLookup
     }
 
     /**
-     * A candidate from a node with its score, role and, for a relational match, its phrase and ambiguity.
+     * A candidate from a node with its score, role and, for a relational match, its phrase and the options of an ambiguous phrase.
      *
      * @param array{id: string, label: string, name: string} $node
-     * @return array{id: string, label: string, name: string, score: float, role: string, phrase: string|null, ambiguous: bool}
+     * @param list<array{id: string, label: string, name: string}>|null $options
+     * @return array{id: string, label: string, name: string, score: float, role: string, phrase: string|null, ambiguous: bool, options: list<array{id: string, label: string, name: string}>|null}
      */
-    private function candidate(array $node, float $score, string $role, ?string $phrase = null, bool $ambiguous = false): array
+    private function candidate(array $node, float $score, string $role, ?string $phrase = null, ?array $options = null): array
     {
-        return [...$node, 'score' => $score, 'role' => $role, 'phrase' => $phrase, 'ambiguous' => $ambiguous];
+        return [...$node, 'score' => $score, 'role' => $role, 'phrase' => $phrase, 'ambiguous' => $options !== null, 'options' => $options];
     }
 
     /**

@@ -49,8 +49,8 @@ beforeEach(function () {
 function ambiguousCandidates(array $relations, bool $ambiguous): array
 {
     return [
-        ...array_map(fn (array $node) => [...$node, 'score' => 1.0, 'role' => 'relation', 'phrase' => 'my sister', 'ambiguous' => $ambiguous], $relations),
-        ['id' => 'genre-jazz', 'label' => 'Genre', 'name' => 'jazz', 'score' => 0.016, 'role' => 'name', 'phrase' => null, 'ambiguous' => false],
+        ...array_map(fn (array $node) => [...$node, 'score' => 1.0, 'role' => 'relation', 'phrase' => 'my sister', 'ambiguous' => $ambiguous, 'options' => $ambiguous ? $relations : null], $relations),
+        ['id' => 'genre-jazz', 'label' => 'Genre', 'name' => 'jazz', 'score' => 0.016, 'role' => 'name', 'phrase' => null, 'ambiguous' => false, 'options' => null],
     ];
 }
 
@@ -199,4 +199,39 @@ it('shows the options as a choice that links the node', function () {
     $this->actingAs($this->author)->post(route('review.items.link', [$this->extraction, $item]), ['node_id' => $this->eva]);
 
     expect(ambiguousItem($this->extraction, 's')->linked_node_id)->toBe($this->eva);
+});
+
+it('gives each ambiguous phrase its own options when a person matches two phrases', function () {
+    $entry = app(ManualEntry::class);
+    $bas = $entry->addPerson($this->author, $this->realm, 'Bas')->payload['nodes'][0]['id'];
+    $jan = $entry->addPerson($this->author, $this->realm, 'Jan')->payload['nodes'][0]['id'];
+    $ria = $entry->addPerson($this->author, $this->realm, 'Ria')->payload['nodes'][0]['id'];
+    $entry->addFact($this->author, $this->realm, $jan, 'PARENT_OF', $bas);
+    $entry->addFact($this->author, $this->realm, $ria, 'PARENT_OF', $bas);
+    $entry->addFact($this->author, $this->realm, $bas, 'SIBLING_OF', $this->eva);
+    $entry->addFact($this->author, $this->realm, $jan, 'SIBLING_OF', $bas);
+    RealmMembership::query()->where('user_id', $this->author->id)->update(['person_node_id' => $bas]);
+    $note = Note::factory()->create(['realm_id' => $this->realm->id, 'author_id' => $this->author->id, 'text' => 'my dad and my sister like jazz']);
+    $this->fakeModels()->replyWith(json_encode([
+        'nodes' => [
+            ['key' => 'd', 'id' => $ria, 'label' => 'Person', 'properties' => ['name' => 'Ria']],
+            ['key' => 's', 'id' => $this->eva, 'label' => 'Person', 'properties' => ['name' => 'Eva']],
+            ['key' => 'j', 'id' => null, 'label' => 'Genre', 'properties' => ['name' => 'jazz']],
+        ],
+        'edges' => [
+            ['from' => 'd', 'type' => 'LIKES', 'to' => 'j', 'valid_from' => null, 'confidence' => 0.8],
+            ['from' => 's', 'type' => 'LIKES', 'to' => 'j', 'valid_from' => null, 'confidence' => 0.8],
+        ],
+        'new_types' => [],
+    ]));
+
+    $extraction = app(Extractor::class)->extract($note);
+
+    expect(ambiguousItem($extraction, 's')->options)->toEqualCanonicalizing([
+        ['id' => $this->eva, 'label' => 'Person', 'name' => 'Eva'],
+        ['id' => $jan, 'label' => 'Person', 'name' => 'Jan'],
+    ])->and(ambiguousItem($extraction, 'd')->options)->toEqualCanonicalizing([
+        ['id' => $jan, 'label' => 'Person', 'name' => 'Jan'],
+        ['id' => $ria, 'label' => 'Person', 'name' => 'Ria'],
+    ]);
 });
