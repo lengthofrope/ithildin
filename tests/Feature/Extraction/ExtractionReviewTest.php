@@ -285,6 +285,17 @@ it('refuses an edit outside the ontology and leaves the item proposed', function
         ->and(reviewRows('MATCH ({realm_id: $realm})-[r]->() WHERE type(r) <> "MENTIONED_IN" RETURN r'))->toBe([]);
 })->with('refused edits');
 
+it('refuses an edge whose endpoint was edited to a label the relationship type does not allow', function () {
+    $extraction = reviewExtraction($this->author, $this->realm, likesItems());
+    approveKeys($this->author, $extraction, 'me');
+    app(ExtractionReview::class)->edit($this->author, reviewItem($extraction, 'bjork'), ['label' => 'Person']);
+
+    expect(fn () => approveKeys($this->author, $extraction, 'me-LIKES->bjork'))->toThrow(ReviewDecisionRefused::class);
+
+    expect(reviewItem($extraction, 'me-LIKES->bjork')->status)->toBe(ExtractionItemStatus::Proposed)
+        ->and(reviewRows('MATCH ({realm_id: $realm})-[r:LIKES]->() RETURN r'))->toBe([]);
+});
+
 /**
  * An Artist "Björk" with an alias already in the realm's graph, written from an earlier note of the author; returns its id, unique because parallel lanes share the test graph.
  */
