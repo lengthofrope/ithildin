@@ -169,7 +169,7 @@ flowchart LR
   - [ ] `ImportMapping` maps columns to `label.property` or `label.external_ids.<source>`, row edges between mapped labels, constant edges to fixed named nodes, and check-by-hand labels; it validates against `Ontology` (synonyms canonicalised, unknown types rejected naming them, every mapped label connected by an edge)
   - [ ] `ImportPresets::save(User, Realm, name, ImportMapping)` stores a preset; applying it to a second upload of the same columns gives the same mapping; a preset whose columns are missing from the file is refused naming the columns
   - [ ] The Discogs fixture `tests/Fixtures/imports/discogs-collection.csv` (Discogs export columns, 40 rows, two different artists named "Nova", one row without a title) and a two-sheet XLSX fixture exist
-- **Files:** `composer.json`, `composer.lock`, `database/migrations/2026_12_05_700000_create_import_tables.php`, `database/factories/`, `app/Models/ImportBatch.php`, `app/Models/ImportRow.php`, `app/Models/ImportPreset.php`, `app/Imports/ImportFileReader.php`, `app/Imports/ImportBatches.php`, `app/Imports/ImportMapping.php`, `app/Imports/ImportPresets.php`, `app/Imports/ImportBatchStatus.php`, `app/Imports/ImportRowStatus.php`, `tests/Feature/Imports/ImportFileReaderTest.php`, `tests/Feature/Imports/ImportUploadTest.php`, `tests/Feature/Imports/ImportMappingTest.php`, `tests/Feature/Imports/ImportPresetTest.php`, `tests/Fixtures/imports/`
+- **Files:** `composer.json`, `composer.lock`, `database/migrations/2026_12_05_700000_create_import_tables.php`, `database/factories/`, `app/Models/ImportBatch.php`, `app/Models/ImportRow.php`, `app/Models/ImportPreset.php`, `app/Imports/ImportFileReader.php`, `app/Imports/ImportBatches.php`, `app/Imports/ImportMapping.php`, `app/Imports/ImportPresets.php`, `app/Imports/ImportBatchStatus.php`, `app/Imports/ImportRowStatus.php`, `tests/Feature/Imports/ImportFileReaderTest.php`, `tests/Feature/Imports/ImportUploadTest.php`, `tests/Feature/Imports/ImportMappingTest.php`, `tests/Feature/Imports/ImportPresetTest.php`, `tests/Fixtures/imports/`, `docker/app/Dockerfile`
 
 ### Phase 6: Graph permission filter
 - **Goal:** Graph reads apply realm, role and edge visibility in Cypher.
@@ -324,6 +324,7 @@ The write path and the permission filter are data-integrity and security boundar
 | 11 | 2 | Result type | CypherResult value object (columns, rows, truncated) | carries the truncation flag | detail | Builder | |
 | 12 | 2 | Extra tests | allow-listed procedure (db.labels) passes; LOAD CSV refused | cover the gate both ways | detail | Builder | |
 | 13 | 2 | Phase check: booleans and null are unreadable in the console table | One cell formatter printing true, false and null | Blade echoes true as 1 and false/null as empty; rejected: leaving it | detail | Oracle | |
+| 14 | 5 | PhpSpreadsheet requires `ext-gd`, which the app image lacks | Add `gd` to `install-php-extensions` in `docker/app/Dockerfile` (added to Phase 5 Files), build with `make build` only (no recreate), then require the package without platform overrides | The image is the deployment artifact; rejected: a `config.platform` override or `--ignore-platform-req` (platform lie, fatal on drawings) | scope | Oracle | |
 
 ## Amendment Log
 
