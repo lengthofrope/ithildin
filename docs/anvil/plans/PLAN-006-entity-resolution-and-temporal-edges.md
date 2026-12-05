@@ -165,10 +165,10 @@ flowchart LR
 - **Depends on:** Phase 1
 - **PRD criteria:** #8, #10 (filter part)
 - **Specs:**
-  - [ ] `Validity::now()`, `at(date)` and `between(from, to)` render a Cypher condition on an alias that holds for nodes and for edges valid in that moment or period.
-  - [ ] `PermissionFilter::cypher()` and `visibleNode()` take an optional `Validity` (default now); a closed edge is invisible now and visible at a date before its `valid_to`.
-  - [ ] An edge with `hidden_for` is visible only to that user and to realm and global admins, for every role of the matrix (role-matrix test).
-  - [ ] `PeopleDirectory`, `ManualEntry::existing`, `CandidateLookup` and `EntityMatcher` read through the filter with validity now; `EntityMatcher` gains the realm filter for the uploader.
+  - [x] `Validity::now()`, `at(date)` and `between(from, to)` render a Cypher condition on an alias that holds for nodes and for edges valid in that moment or period.
+  - [x] `PermissionFilter::cypher()` and `visibleNode()` take an optional `Validity` (default now); a closed edge is invisible now and visible at a date before its `valid_to`.
+  - [x] An edge with `hidden_for` is visible only to that user and to realm and global admins, for every role of the matrix (role-matrix test).
+  - [x] `PeopleDirectory`, `ManualEntry::existing`, `CandidateLookup` and `EntityMatcher` read through the filter with validity now; `EntityMatcher` gains the realm filter for the uploader.
 - **Files:** `app/Permissions/PermissionFilter.php`, `app/Permissions/Validity.php`, `app/Graph/PeopleDirectory.php`, `app/Graph/ManualEntry.php`, `app/Extraction/CandidateLookup.php`, `app/Imports/EntityMatcher.php`, `tests/Feature/Permissions/ValidityTest.php`, `tests/Feature/Permissions/HiddenEdgeMatrixTest.php`
 
 ### Phase 5: Node merges and links in review
@@ -178,12 +178,12 @@ flowchart LR
 - **Depends on:** Phase 1
 - **PRD criteria:** #5, #6, #17 (merge part)
 - **Specs:**
-  - [ ] Migration `node_redirects` (realm, from_id unique per realm, to_id, amendment id); `GraphWriter` resolves every node id through the realm's redirects (chains followed) before writing.
-  - [ ] `GraphAmendments::alias(actor, realm, nodeId, names)` adds names to `aliases` without duplicates (normalised) and is replayed by the rebuild.
-  - [ ] `NodeMerge::merge(actor, realm, survivorId, removedId)`: realm admin or global admin; moves every edge of the removed node onto the survivor with the same id and provenance, records the redirect and an alias amendment with the removed node's name and aliases, deletes the removed node, moves a member link; refuses self, cross-realm, cross-label and two linked persons.
-  - [ ] A rebuild after a merge gives the same graph (edges on the survivor, aliases, no removed node), also for facts written after the merge that name the removed id.
-  - [ ] `ExtractionReview::link(item, nodeId)` accepts any visible node of the item's label in the realm; a different proposed name is added as alias through an amendment; the node id is checked at approval.
-  - [ ] Review screen: "Link to another node" with the node picker beside the suggested link; admin merge action (`POST /graph/nodes/{id}/merge`) used by later screens, with 403 for others.
+  - [x] Migration `node_redirects` (realm, from_id unique per realm, to_id, amendment id); `GraphWriter` resolves every node id through the realm's redirects (chains followed) before writing.
+  - [x] `GraphAmendments::alias(actor, realm, nodeId, names)` adds names to `aliases` without duplicates (normalised) and is replayed by the rebuild.
+  - [x] `NodeMerge::merge(actor, realm, survivorId, removedId)`: realm admin or global admin; moves every edge of the removed node onto the survivor with the same id and provenance, records the redirect and an alias amendment with the removed node's name and aliases, deletes the removed node, moves a member link; refuses self, cross-realm, cross-label and two linked persons.
+  - [x] A rebuild after a merge gives the same graph (edges on the survivor, aliases, no removed node), also for facts written after the merge that name the removed id.
+  - [x] `ExtractionReview::link(item, nodeId)` accepts any visible node of the item's label in the realm; a different proposed name is added as alias through an amendment; the node id is checked at approval.
+  - [x] Review screen: "Link to another node" with the node picker beside the suggested link; admin merge action (`POST /graph/nodes/{id}/merge`) used by later screens, with 403 for others.
 - **Files:** `database/migrations/2026_12_05_900200_create_node_redirects_table.php`, `app/Models/NodeRedirect.php`, `app/Graph/GraphWriter.php`, `app/Graph/NodeWrite.php`, `app/Graph/GraphAmendments.php`, `app/Graph/GraphAmendmentKind.php`, `app/Graph/GraphRebuilder.php`, `app/Graph/NodeMerge.php`, `app/Extraction/ExtractionReview.php`, `app/Http/Controllers/Review/`, `app/Http/Controllers/Graph/NodeMergeController.php`, `resources/views/review/`, `routes/web.php`, `tests/Feature/Graph/NodeMergeTest.php`, `tests/Feature/Graph/NodeRedirectTest.php`, `tests/Feature/Extraction/ReviewLinkAnyNodeTest.php`
 
 ### Phase 6: Import owner
@@ -193,10 +193,10 @@ flowchart LR
 - **Depends on:** Phase 2, 3
 - **PRD criteria:** #18
 - **Specs:**
-  - [ ] Migration: `import_batches` gains nullable `owner_node_id`, `owner_relation`, `owner_label`.
-  - [ ] The mapping form saves the owner on the batch (not in presets); the person defaults to the uploader's linked person; the relation must start at `Person` and allow the chosen mapped kind, else a validation error.
-  - [ ] The proposer adds the owner edge for every row from the existing node (create-only), never creating a new person; without an owner no such edge is proposed; undo removes the edges.
-  - [ ] The mapping view shows "Whose data is this?" with the person picker, relation and kind, filtered like the other rows.
+  - [x] Migration: `import_batches` gains nullable `owner_node_id`, `owner_relation`, `owner_label`.
+  - [x] The mapping form saves the owner on the batch (not in presets); the person defaults to the uploader's linked person; the relation must start at `Person` and allow the chosen mapped kind, else a validation error.
+  - [x] The proposer adds the owner edge for every row from the existing node (create-only), never creating a new person; without an owner no such edge is proposed; undo removes the edges.
+  - [x] The mapping view shows "Whose data is this?" with the person picker, relation and kind, filtered like the other rows.
 - **Files:** `database/migrations/2026_12_05_900300_add_owner_to_import_batches.php`, `app/Models/ImportBatch.php`, `app/Imports/ImportBatchOwner.php`, `app/Imports/ImportProposer.php`, `app/Imports/ImportMappingForm.php`, `app/Http/Controllers/Imports/ImportProposalController.php`, `resources/views/imports/_owner.blade.php`, `resources/views/imports/show.blade.php`, `tests/Feature/Imports/ImportOwnerTest.php`
 
 ### Phase 7: Resolution-aware candidates
@@ -364,6 +364,43 @@ The write path, the permission filter and the amendments are data-integrity and 
 | 30 | 2 | Phase check of Phase 2 | Two fix specs: member name on People and facts, createAndLinkPerson docblock and relink test | Spec 6 asks for the member name; the docblock contradicted the behaviour; rejected: leave as is | detail | Oracle | |
 | 31 | 3 | Phase check of Phase 3 | Three fix specs: pickers on added rows, half-filled rows survive the redirect with their errors, clear the pick on a kind change | PRD-006 #19-#21 are not met on added rows and on error redirects; rejected: leave for a later plan | detail | Oracle | |
 | 32 | 4 | EntityMatcher needs a user for the filter; may the lane edit its callers in ImportProposer and ExtractionReview (outside Phase 4) | `match(User, Realm, label, name, externalIds)` through PermissionFilter with validity now, cache key user, realm, label; the lane edits both callers (uploader, reviewer) and EntityMatcherTest, with cases for an invisible and a closed node | Every read goes through the one filter; rejected: optional user with an unfiltered fallback (permission leak window), signature only (lane cannot run) | scope | Oracle | |
+| 33 | 4 | Validity span semantics | start inclusive, end exclusive, absent valid_from/valid_to are open; a period passes on overlap (valid_from < to AND valid_to > from) | a fact closed at T is no longer valid at T, matching GraphAmendments closing at the new fact's valid_from | detail | Builder | |
+| 34 | 4 | Validity "now" | a PHP `CarbonImmutable::now()` parameter (`validity_at`), not Cypher `datetime()` | writes stamp valid_from with PHP time, and tests that travel in time stay consistent; parameters are named per kind (`validity_at`, `validity_from`, `validity_to`), not per alias, so conditions of one Validity merge cleanly | detail | Builder | |
+| 35 | 4 | Validity on the node in visibleNode | the node alias also gets the validity condition (harmless on nodes without validity) and the inner edge check uses the same Validity | plan: "applies to every alias" | detail | Builder | |
+| 36 | 4 | Closed fact and node visibility | a node whose only fact is closed stays visible now through its open MENTIONED_IN edge to a visible note | the note still mentions it; tested explicitly. Consequence for Phase 11: hiding a fact does not hide a node a note mentions | detail | Builder | |
+| 37 | 4 | Hidden condition placement | `coalesce(x.hidden_for, $permission_user_id) = $permission_user_id` added for every non-admin role (reader_own, reader_all, contributor); admins get none | plan wording | detail | Builder | |
+| 38 | 4 | Readers pass `Validity::now()` explicitly | one Validity per read shared by all its conditions; PeopleDirectory's redundant `r.valid_to IS NULL` removed (the filter covers it) |  | detail | Builder | |
+| 39 | 4 | EntityMatcher signature (Oracle answer-1, scope) | `match(User, Realm, label, name, externalIds)`, index through `visibleNode` with validity now, cache key `userId/realmId/label`; ImportProposer passes `$batch->uploader, $batch->realm`, ExtractionReview `duplicatesExisting(User, Realm, node)` gets the reviewer and `$item->realm` |  | detail | Builder | |
+| 40 | 4 | Hand-seeded nodes in tests | new `RefreshesGraph::mentionBareNodes()` gives edgeless nodes a shared open MENTIONED_IN in their realm; used in DiscogsNamesTest, ProposeImportBatchTest, WriteImportBatchTest, ImportReviewTest (plus DELETE -> DETACH DELETE once), ImportProposerTest, ImportScreensTest | bare nodes without edges are invisible through the filter, which is correct; the fixtures now look like real graph data | detail | Builder | |
+| 41 | 4 | Extra test file | tests/Feature/Permissions/ValidityReadersTest.php for the readers (import-row facts, so no note mention keeps nodes visible) | readers' behaviour under closed and hidden edges; verified red against the base PermissionFilter | detail | Builder | |
+| 42 | 4 | Test infra | other lanes wiping the shared neo4j-test (and lane databases reusing realm ids 1, 2, ...) made graph tests flaky; I verified on a private throwaway container `ithildin-neo4j-lane-p4` on the ithildin_test network via `-e NEO4J_URI=...` (removed at the end). Full suite there: 1727 passed, 1 failed = TestIsolationTest, which only fails because NEO4J_URI pointed at the private container | suggestion for the orchestrator: one Neo4j container per lane slot | detail | Builder | |
+| 43 | 5 | Redirect lookup | new class `app/Graph/NodeRedirects` (Postgres, chains followed, loop guard of 50 hops refuses) used by `GraphWriter` | keeps the writer free of Eloquent queries and is reused by alias changes | detail | Builder | |
+| 44 | 5 | Edge and mention ids under a redirect | computed from the ids the source named, not the survivor | a merge keeps edge ids, so a rebuild that redirects must give the same ids (amendments reference them) | detail | Builder | |
+| 45 | 5 | A node written under a merged id | new `NodeWrite::fillMissing` flag: only sets properties the survivor lacks (create-only still wins) | a replayed fact of the removed node must not overwrite the survivor's name; live merge fills missing properties the same way, so live and rebuild agree | detail | Builder | |
+| 46 | 5 | Merge as a write-path operation | new value objects `app/Graph/NodeMergeChange.php` and `app/Graph/AliasAddition.php`, handled by `GraphWriter::writeAll` like `EdgeClosure` | keeps the one write path and one transaction | detail | Builder | |
+| 47 | 5 | Merge record | `GraphAmendments::merge()` records one `alias` amendment with node_ids [survivor, removed] and payload names, plus the redirect row pointing at it; replay of it is the alias addition only (the redirect makes the removed node never exist in a rebuild) | plan names only the alias amendment and redirect; no separate `merge` kind needed | detail | Builder | |
+| 48 | 5 | Mentions on merge | a MENTIONED_IN of a note the survivor is already mentioned in is dropped, others move | a rebuild merges mentions on (node, source_note_id), so keeping both would diverge | detail | Builder | |
+| 49 | 5 | Edge between the two merged nodes | becomes a self-loop on the survivor, live and in a rebuild | consistent either way; dropping it would need extra writer logic | detail | Builder | |
+| 50 | 5 | Moving a member link on merge | logged as a `person_linked` membership event (old removed, new survivor, actor) | PRD #17 makes every link change a membership event | detail | Builder | |
+| 51 | 5 | Merge refusals | `GraphWriteRefused` (self, unknown or other-realm node, other label, both linked); authorisation is `AuthorizationException` | same refusal type as the rest of the write path; the controller sends it back as an error on `removed` | detail | Builder | |
+| 52 | 5 | Merge route | `POST /graph/nodes/{node}/merge` with `{node}` as the survivor and form field `removed` as the node folded into it, active realm, back() with status | later screens post a pair; reads as "merge into this node" | detail | Builder | |
+| 53 | 5 | `NodeMerge::authorize()` made public | the controller checks it before validation so non-admins get 403 first | same order as ResolvesWritableRealm | detail | Builder | |
+| 54 | 5 | Review link signature | `link(User, ExtractionItem, ?string $nodeId = null)`; null takes the suggested match; the label check uses the item's edit when it has one | keeps the existing suggested-link behaviour and route | detail | Builder | |
+| 55 | 5 | Linked node snapshot | name read from the graph at link time, not from the stored suggestion | uses the current name | detail | Builder | |
+| 56 | 5 | Alias amendment on link | recorded after the note fact is written, inside the same database transaction (new optional `$after` callback on `decide`) | a refused decision leaves no amendment behind | detail | Builder | |
+| 57 | 5 | Suggested link to a node no longer in the graph | now refused | "the node id is checked at approval"; `tests/Feature/Review/ReviewDecisionsTest.php` fixture now writes `artist-1` into the graph first | detail | Builder | |
+| 58 | 5 | Picker on the review screen | uses the existing `graph.nodes` search (active realm, contributors and admins) | readers cannot decide anyway; a review of an extraction outside the active realm searches the active realm, and the server still refuses a node outside the item's realm | detail | Builder | |
+| 59 | 5 | Live decision 1 (EntityMatcher signature) | `ExtractionReview::duplicatesExisting()` and its call were left untouched in this lane | the Phase 4 lane changes that line; my edits are elsewhere in the file (constructor, link, decide), so the merge should be clean, but the constructor grew four dependencies (GraphAmendments, PermissionFilter, Neo4jConnection, NameNormaliser) | detail | Builder | |
+| 60 | 5 | Test infra | neo4j-test is shared and realm ids collide between lane databases; Neo4j tests failed intermittently while other lanes ran, so each run counted only when one full run was green (final run: 831 tests over Graph, Extraction, Review, Imports, Permissions and NoteQueryAudit, green) | as noted in decisions 7 and 29 | detail | Builder | |
+| 61 | 5 | Spec 4 test | it passed on first run, because cycles 1 to 3 already made writes redirect-aware and alias replays work; it pins the behaviour | noted for honesty about TDD order | detail | Builder | |
+| 62 | 6 | Owner validation home | new ImportBatchOwner (fromBatch/fromInput/columns) called by ImportProposalController; ImportMappingForm unchanged | keeps the form class dependency-free (tests construct it with new) | detail | Builder | |
+| 63 | 6 | Errors key | shown under the existing `mapping` error | same place as other mapping refusals | detail | Builder | |
+| 64 | 6 | Person only (preselected linked person, no relation and kind) | treated as no owner, no error | otherwise every linked member would hit an error unless they cleared the person | detail | Builder | |
+| 65 | 6 | Owner kind must be a label the mapping reads | refused at submit (and in the proposer) | the edge needs a per-row target | detail | Builder | |
+| 66 | 6 | Owner person is checked at submit through FixedNodes (visible Person of the realm) | error on unknown or invisible person | friendly early failure; the proposer checks again | detail | Builder | |
+| 67 | 6 | The partial is included from _mapping.blade.php instead of show.blade.php | _owner.blade.php added, show.blade.php untouched | the mapping form lives in _mapping | detail | Builder | |
+| 68 | 6 | Test mapping uses Artist+Work with a MADE edge | ImportMapping requires every mapped label to be connected by an edge, so a one-label mapping is invalid; unchanged |  | detail | Builder | |
+| 69 | 6 | Relation filtering of the owner row reuses ImportMappingRows via a hidden [data-from]=Person and a [data-to] kind select; no TS change |  |  | detail | Builder | |
 
 ## Amendment Log
 
