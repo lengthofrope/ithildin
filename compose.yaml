@@ -43,7 +43,7 @@ services:
 
   queue:
     <<: *app
-    command: ["php", "artisan", "queue:work", "--tries=3", "--max-time=3600"]
+    command: ["php", "artisan", "queue:work", "--queue=default,extraction", "--tries=3", "--max-time=3600"]
     healthcheck:
       test: ["CMD", "php", "artisan", "about", "--only=environment"]
       interval: 30s
