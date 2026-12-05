@@ -220,3 +220,22 @@ it('reports only the reason a dropped node was dropped, not its properties', fun
 
     expect($parsed->dropped)->toHaveCount(1)->and($parsed->dropped[0]['kind'])->toBe('node');
 });
+
+it('drops an edge whose valid_from is not a real date', function (string $validFrom) {
+    $parsed = parseExtraction([$this->anna, $this->bjork], [proposedEdge('n1', 'LIKES', 'n2', $validFrom)]);
+
+    expect(array_column($parsed->items, 'kind'))->toBe(['node', 'node'])
+        ->and(droppedReasons($parsed))->toBe(['n1-LIKES->n2' => "Invalid valid_from \"{$validFrom}\"."]);
+})->with(['month 13' => '2019-13', 'day 31 of April' => '2019-04-31', 'trailing newline' => "2019\n"]);
+
+it('keeps an edge whose valid_from is a year, a month or a day', function (string $validFrom) {
+    $parsed = parseExtraction([$this->anna, $this->bjork], [proposedEdge('n1', 'LIKES', 'n2', $validFrom)]);
+
+    expect($parsed->items[2]['proposal']['valid_from'])->toBe($validFrom)->and($parsed->dropped)->toBe([]);
+})->with(['2019', '2019-02', '2020-02-29']);
+
+it('maps a label written in another case or spacing to its ontology label', function () {
+    $parsed = parseExtraction([proposedNode('n1', 'person', ['name' => 'Anna'])]);
+
+    expect($parsed->items[0]['proposal']['label'])->toBe('Person')->and($parsed->dropped)->toBe([]);
+});

@@ -100,7 +100,7 @@ class ExtractionParser
     private function node(ParserRun $run, array $node, array $candidates): void
     {
         $key = $node['key'];
-        $label = $node['label'];
+        $label = $this->existingLabel($this->canonicalLabel($node['label'])) ?? $node['label'];
         $waiting = ! $this->types->allowsLabel($label) && isset($run->newTypes['label:'.$this->canonicalLabel($label)]);
         $label = $waiting ? $this->canonicalLabel($label) : $label;
         $id = $node['id'] ?? null;
@@ -150,6 +150,7 @@ class ExtractionParser
             $to === null => "Endpoint \"{$edge['to']}\" was dropped or does not exist.",
             ! $known && ! $newType => "Unknown relationship type \"{$edge['type']}\".",
             $known && ! $this->types->allowsRelationship($type) => "Relationship type {$type} cannot be proposed by extraction.",
+            ! $this->validDate($edge['valid_from'] ?? null) => "Invalid valid_from \"{$edge['valid_from']}\".",
             $run->hasKey($key) => "Repeated key \"{$key}\".",
             default => null,
         };
@@ -201,6 +202,22 @@ class ExtractionParser
         } catch (UnknownOntologyType) {
             return false;
         }
+    }
+
+    /**
+     * Whether a valid_from is absent or a real year, year and month, or calendar date.
+     */
+    private function validDate(?string $value): bool
+    {
+        if ($value === null) {
+            return true;
+        }
+
+        if (preg_match('/^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/D', $value, $parts) !== 1) {
+            return false;
+        }
+
+        return checkdate((int) ($parts[2] ?? 1), (int) ($parts[3] ?? 1), (int) $parts[1]);
     }
 
     /**
