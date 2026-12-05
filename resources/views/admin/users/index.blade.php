@@ -42,13 +42,13 @@
                                     <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.update', $member->id) }}">
                                         @csrf
                                         @method('PATCH')
-                                        <label class="admin-users__sr" for="role-{{ $member->id }}">{{ __('Role') }}</label>
+                                        <label class="admin-users__sr" for="role-{{ $member->id }}">{{ __('Role for :name', ['name' => $member->name]) }}</label>
                                         <select id="role-{{ $member->id }}" name="role">
                                             @foreach ($roles as $role)
                                                 <option value="{{ $role->value }}" @selected($role === $member->role)>{{ $role->label() }}</option>
                                             @endforeach
                                         </select>
-                                        <button class="button" type="submit">{{ __('Change role') }}</button>
+                                        <button class="button" type="submit">{{ __('Change role') }}<span class="admin-users__sr"> {{ $member->name }}</span></button>
                                     </form>
                                 @else
                                     {{ $member->role->label() }}
@@ -63,10 +63,10 @@
                                     @if ($member->canBeInvited)
                                         <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.invite', $member->id) }}">
                                             @csrf
-                                            <button class="button" type="submit">{{ __('Invite to sign in') }}</button>
+                                            <button class="button" type="submit">{{ __('Invite to sign in') }}<span class="admin-users__sr"> {{ $member->name }}</span></button>
                                         </form>
                                     @endif
-                                    <a class="button" href="{{ route('admin.users.members.confirm-removal', $member->id) }}">{{ __('Remove') }}</a>
+                                    <a class="button" href="{{ route('admin.users.members.confirm-removal', $member->id) }}">{{ __('Remove') }}<span class="admin-users__sr"> {{ $member->name }}</span></a>
                                 @endif
                             </td>
                         </tr>
@@ -141,7 +141,7 @@
                 <form method="POST" action="{{ route('admin.users.invitations.destroy', $invitation->id) }}">
                     @csrf
                     @method('DELETE')
-                    <button class="button" type="submit">{{ __('Revoke') }}</button>
+                    <button class="button" type="submit">{{ __('Revoke') }}<span class="admin-users__sr"> {{ $invitation->name }}</span></button>
                 </form>
             </div>
         @empty
