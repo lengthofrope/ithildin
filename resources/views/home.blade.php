@@ -6,32 +6,36 @@
 
     @auth
         @if ($realm)
-            <section class="capture" aria-labelledby="capture-title">
-                <h2 class="capture__title" id="capture-title">{{ __('New note') }}</h2>
-                @if (session('status'))
-                    <p class="capture__notice" role="status">{{ session('status') }}</p>
-                @endif
-                @error('text')
-                    <p class="capture__error" role="alert">{{ $message }}</p>
-                @enderror
-                <form class="capture__form" method="POST" action="{{ route('notes.store') }}" data-capture-form data-realm-id="{{ $realm->id }}" data-user-id="{{ auth()->id() }}">
-                    @csrf
-                    <label class="capture__label" for="capture-text">{{ __('Note text') }}</label>
-                    <textarea class="capture__text" id="capture-text" name="text" rows="5" maxlength="{{ $maxLength }}" required placeholder="{{ __('Type it plainly. The structure is Ithildin\'s job.') }}" data-capture-text>{{ old('text') }}</textarea>
-                    <p class="capture__realm">{{ __('Saving to the :realm realm', ['realm' => $realm->name]) }}</p>
-                    <div class="capture__actions">
-                        <fieldset class="capture__visibility">
-                            <legend class="capture__label">{{ __('Visibility') }}</legend>
-                            <label class="capture__choice"><input type="radio" name="visibility" value="shared" checked> {{ __('Shared') }}</label>
-                            <label class="capture__choice"><input type="radio" name="visibility" value="private"> {{ __('Private') }}</label>
-                        </fieldset>
-                        <button class="button button--primary" type="submit">{{ __('Save note') }}</button>
-                    </div>
-                    <p class="capture__feedback" role="status" data-capture-feedback></p>
-                    <h3 class="capture__rejected-title" data-capture-rejected-heading hidden>{{ __('Not saved') }}</h3>
-                    <ul class="capture__rejected" data-capture-rejected></ul>
-                </form>
-            </section>
+            @if ($canCapture)
+                <section class="capture" aria-labelledby="capture-title">
+                    <h2 class="capture__title" id="capture-title">{{ __('New note') }}</h2>
+                    @if (session('status'))
+                        <p class="capture__notice" role="status">{{ session('status') }}</p>
+                    @endif
+                    @error('text')
+                        <p class="capture__error" role="alert">{{ $message }}</p>
+                    @enderror
+                    <form class="capture__form" method="POST" action="{{ route('notes.store') }}" data-capture-form data-realm-id="{{ $realm->id }}" data-user-id="{{ auth()->id() }}">
+                        @csrf
+                        <label class="capture__label" for="capture-text">{{ __('Note text') }}</label>
+                        <textarea class="capture__text" id="capture-text" name="text" rows="5" maxlength="{{ $maxLength }}" required placeholder="{{ __('Type it plainly. The structure is Ithildin\'s job.') }}" data-capture-text>{{ old('text') }}</textarea>
+                        <p class="capture__realm">{{ __('Saving to the :realm realm', ['realm' => $realm->name]) }}</p>
+                        <div class="capture__actions">
+                            <fieldset class="capture__visibility">
+                                <legend class="capture__label">{{ __('Visibility') }}</legend>
+                                <label class="capture__choice"><input type="radio" name="visibility" value="shared" checked> {{ __('Shared') }}</label>
+                                <label class="capture__choice"><input type="radio" name="visibility" value="private"> {{ __('Private') }}</label>
+                            </fieldset>
+                            <button class="button button--primary" type="submit">{{ __('Save note') }}</button>
+                        </div>
+                        <p class="capture__feedback" role="status" data-capture-feedback></p>
+                        <h3 class="capture__rejected-title" data-capture-rejected-heading hidden>{{ __('Not saved') }}</h3>
+                        <ul class="capture__rejected" data-capture-rejected></ul>
+                    </form>
+                </section>
+            @else
+                <p class="shell__lede" role="status">{{ __('Your role in this realm is read-only.') }}</p>
+            @endif
 
             <section class="ask ask--card" aria-labelledby="home-ask-title">
                 <h2 class="capture__title" id="home-ask-title">{{ __('Ask the :realm realm', ['realm' => $realm->name]) }}</h2>
