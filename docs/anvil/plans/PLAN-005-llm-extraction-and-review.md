@@ -165,10 +165,10 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
 - **Depends on:** Phase 2
 - **PRD criteria:** #11
 - **Specs:**
-  - [ ] `config/ontology.php` merges `config/ontology-additions.json`; a test with an addition in a fixture file shows `Ontology` accepts the added label and relationship type
-  - [ ] `OntologyAdditions::add()` writes a type with description (and endpoints for a relationship) atomically, refuses names that already exist or are not uppercase snake case (relationships) or PascalCase (labels)
-  - [ ] Approving a proposal adds it, moves its `waiting_type` items to `proposed` and re-applies the graph schema for a new label; rejecting moves them to `dropped`
-  - [ ] `/admin/ontology` lists proposals with example notes for global admins only (403 for others) and offers approve with description and reject
+  - [x] `config/ontology.php` merges `config/ontology-additions.json`; a test with an addition in a fixture file shows `Ontology` accepts the added label and relationship type
+  - [x] `OntologyAdditions::add()` writes a type with description (and endpoints for a relationship) atomically, refuses names that already exist or are not uppercase snake case (relationships) or PascalCase (labels)
+  - [x] Approving a proposal adds it, moves its `waiting_type` items to `proposed` and re-applies the graph schema for a new label; rejecting moves them to `dropped`
+  - [x] `/admin/ontology` lists proposals with example notes for global admins only (403 for others) and offers approve with description and reject
   - [ ] `RestoreCommandTest` "a backup restores into…" passes in the full suite again after the Phase 5 merge (it fails only in the full run since then, exit code 1 from `ithildin:restore`); find the cause in the Phase 5 changes or test isolation and fix it without weakening the test
 - **Files:** `config/ontology.php`, `config/ontology-additions.json`, `app/Graph/OntologyAdditions.php`, `app/Extraction/OntologyGovernance.php`, `app/Http/Controllers/Admin/OntologyController.php`, `resources/views/admin/ontology/`, `routes/web.php`, `tests/Feature/Graph/OntologyAdditionsTest.php`, `tests/Feature/Extraction/OntologyGovernanceTest.php`, `tests/Feature/Admin/OntologyScreenTest.php`, `tests/Fixtures/ontology-additions.json`
 
@@ -290,6 +290,16 @@ The review path is the gate that keeps LLM output out of the graph, and the poli
 | 38 | 6 | Phase 6 review: embed racing undo, same-named rejections, max_chars re-chunking, shared test node id | Fix specs: share-lock re-read in NoteEmbedder (no cleanup job); rejections as list; document re-chunking; separate helper node ids | Only a lock closes the race; rejected re-check plus cleanup job and position-independent hashes | detail | Oracle | |
 | 39 | 2 | ExtractNote timeout versus worker timeout and retry_after | Dedicated `redis-extraction` connection and `queue-extraction` worker; no ShouldBeUnique; follow-up: EmbedNote has the same mismatch on the default worker | Laravel rule timeout < retry_after per connection; rejected raising global retry_after and ShouldBeUnique | deviation | Oracle | [ADR-016](../adrs/ADR-016-dedicated-queue-connection-and-worker-for-extraction.md) |
 | 40 | 5 | Full suite red after merging Phase 5 (RestoreCommandTest) | Fix spec in Phase 5 before checking it off | Lane tests were green; suite must be green before check-off | detail | Orchestrator | |
+| 41 | 5 | Additions path | OntologyAdditions(?string $path = null) defaults to base_path('config/ontology-additions.json'); static merge($base, $path) is called from config/ontology.php; no new config key | tests pass a temp path through a container instance | detail | Builder | |
+| 42 | 5 | Name checks | existing names include synonyms (case-insensitive); relationship endpoints must be non-empty known labels; description required; new labels get naming_property name and properties [name, aliases] | plan silent | detail | Builder | |
+| 43 | 5 | Running config | add() also sets config('ontology.*') so the same request sees the type | GraphSchema::apply() reads it right after | detail | Builder | |
+| 44 | 5 | New file | app/Graph/OntologyAdditionRefused.php (RuntimeException) | one class per file | detail | Builder | |
+| 45 | 5 | Waiting items | after an approval every waiting item of non-superseded extractions (all realms) is re-evaluated: node released when its label is known, edge released when its type is known, no endpoint node still waits and the ontology allows the endpoints; edge with a known type but forbidden endpoints becomes dropped | an approved label does not extend existing relationship endpoints, so e.g. LIKES to a new Pet label is dropped; the approve form lets the admin pick endpoints only for a new relationship type | detail | Builder | |
+| 46 | 5 | Rejection | drops items using the type plus edges touching dropped nodes of that label | plan says dropped | detail | Builder | |
+| 47 | 5 | Extraction status | governance does not touch extraction status; an extraction left with no proposed/waiting items is not marked reviewed here | Phase 3 ExtractionReview owns that rule; it should also treat a queue entry with only dropped items as reviewed | detail | Builder | |
+| 48 | 5 | Privacy | the screen shows the example note text only for shared notes; private notes show the proposed items only | a global admin is not a member of every realm | detail | Builder | |
+| 49 | 5 | Routes | GET /admin/ontology, POST /admin/ontology/{proposal}/approve and /reject (admin.ontology.*) | plan silent | detail | Builder | |
+| 50 | 5 | Navigation | no link added to the main navigation (file outside Phase 5 Files, Phase 4 also edits it); /admin/ontology is reachable by URL only | orchestrator to add a nav item for global admins when merging | detail | Builder | |
 
 ## Amendment Log
 
