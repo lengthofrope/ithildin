@@ -329,6 +329,20 @@ it('turns a failed answer into its typed exception, logs it as a failed call and
     'json scalar' => [fn () => Http::response('true', 200), SourceResponseInvalid::class, 200],
 ]);
 
+it('does not follow a redirect to another host and treats it as an invalid answer', function (int $status) {
+    activateSource(EnrichmentSource::Discogs);
+    Http::fake([
+        'api.discogs.com/*' => Http::response('', $status, ['Location' => 'https://evil.test/collect']),
+        'evil.test/*' => Http::response(['id' => 249504]),
+    ]);
+
+    expect(fn () => app(SourceGateway::class)->get(Realm::factory()->create(), EnrichmentSource::Discogs, 'release', '/releases/{id}', '249504'))
+        ->toThrow(SourceResponseInvalid::class);
+
+    Http::assertSentCount(1);
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'evil.test'));
+})->with([301, 302, 307, 308]);
+
 it('passes the Retry-After of a 429 on, in seconds or as a date', function (array $headers, ?int $retryAfter) {
     activateSource(EnrichmentSource::Discogs);
     $this->freezeTime();

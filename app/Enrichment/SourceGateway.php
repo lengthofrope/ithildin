@@ -180,7 +180,7 @@ class SourceGateway
     }
 
     /**
-     * Send the GET request with the user agent and the source's auth header.
+     * Send the GET request with the user agent and the source's auth header, never following a redirect so the key and id go nowhere but the source host.
      *
      * @throws SourceUnavailable when the source timed out or could not be reached
      */
@@ -190,6 +190,7 @@ class SourceGateway
             return Http::withUserAgent($this->settings->userAgent())
                 ->withHeaders($this->authorization($source))
                 ->acceptJson()
+                ->withoutRedirecting()
                 ->timeout((int) config('ithildin.enrichment.timeout'))
                 ->get($url);
         } catch (ConnectionException $failure) {
