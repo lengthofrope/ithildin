@@ -275,12 +275,12 @@ flowchart LR
 - **Depends on:** Phase 9
 - **PRD criteria:** #7, #8, #10, #13
 - **Specs:**
-  - [ ] `/imports` lists the active realm's batches (file, preset, status, counts, date) and offers the upload form (file, visibility); an XLSX with several sheets asks for the sheet before the batch is created; readers see no form and get 403
-  - [ ] The batch page shows headers and the first rows, the mapping form (column → label.property or external id, row edges, constant edges, check-by-hand labels, all choices from the ontology) and a preset picker; saving a preset and applying it to a second upload fills the mapping without remapping
-  - [ ] Starting proposals queues the job; while it runs the page shows processed and total rows, refreshed by a TypeScript module polling `GET /imports/{batch}/progress` (JSON) until the status leaves `proposing` or `writing`
-  - [ ] The review page shows the summary counts, the conflicts with their candidates ("pick one" / "keep both") and the new entities of check-by-hand labels ("accept" / "reject"), and an Approve button that is disabled until every conflict is decided; realm admins and global admins approve and undo, others see the summary only
-  - [ ] A done batch offers Undo through a confirmation page; status flashes after every action
-  - [ ] The navigation shows "Import" to contributors and up
+  - [x] `/imports` lists the active realm's batches (file, preset, status, counts, date) and offers the upload form (file, visibility); an XLSX with several sheets asks for the sheet before the batch is created; readers see no form and get 403
+  - [x] The batch page shows headers and the first rows, the mapping form (column → label.property or external id, row edges, constant edges, check-by-hand labels, all choices from the ontology) and a preset picker; saving a preset and applying it to a second upload fills the mapping without remapping
+  - [x] Starting proposals queues the job; while it runs the page shows processed and total rows, refreshed by a TypeScript module polling `GET /imports/{batch}/progress` (JSON) until the status leaves `proposing` or `writing`
+  - [x] The review page shows the summary counts, the conflicts with their candidates ("pick one" / "keep both") and the new entities of check-by-hand labels ("accept" / "reject"), and an Approve button that is disabled until every conflict is decided; realm admins and global admins approve and undo, others see the summary only
+  - [x] A done batch offers Undo through a confirmation page; status flashes after every action
+  - [x] The navigation shows "Import" to contributors and up
 - **Files:** `app/Http/Controllers/Imports/`, `resources/views/imports/`, `resources/ts/imports/`, `resources/ts/app.ts`, `resources/scss/_imports.scss`, `resources/scss/app.scss`, `routes/web.php`, `app/View/Composers/NavigationComposer.php`, `tests/Feature/Imports/ImportScreensTest.php`, `tests/js/imports/`
 
 ### Phase 13: Eval fixtures for the graph
@@ -465,6 +465,17 @@ The write path and the permission filter are data-integrity and security boundar
 | 135 | 11 | Return value | rebuild() returns {facts, rows} counts of replays | printed by the command | detail | Builder | |
 | 136 | 11 | Docs | new section "Rebuild the ontology graph" in docs/operations/models-and-eval.md | next to rebuild-notes | detail | Builder | |
 | 137 | 11 | Full suite red after merging Phase 11: the audit flags `GraphRebuilder` | Allowlist it as a write path | The rebuild replays approved facts; it serves no reader; rejected: none | detail | Oracle | |
+| 138 | 12 | Where the sheet question keeps the file | pending upload stored under `imports/pending/` on the local disk, referenced from the session (`imports.pending`), removed when the batch is created or replaced | the form cannot re-post a file | detail | Builder | |
+| 139 | 12 | CSV vs XLSX sheet | the sheet is only passed for XLSX uploads (CSV batches keep sheet null; a single-sheet workbook stores its sheet name) | matches ImportBatches | detail | Builder | |
+| 140 | 12 | Batch visibility on screens | a batch is visible in the active realm when shared or uploaded by the viewer; anything else is a 404 (also other realms) | batches carry visibility; avoids leaking private file names | detail | Builder | |
+| 141 | 12 | Readers | may open the list, batch page and review summary (no forms); POSTs answer 403 | spec: "readers see no form and get 403" | detail | Builder | |
+| 142 | 12 | Mapping form shape | `columns[position]`, `sources[position]`, `edges[i][type/from/to]`, `constants[i][type/label/direction/fixed_label/fixed_name]`, `check_labels[]`; converted by new `App\Imports\ImportMappingForm` | header names may contain dots/brackets | detail | Builder | |
+| 143 | 12 | Routes | presets saved by `POST /imports/{batch}/presets`, applied by `POST /imports/{batch}/preset`, proposals `POST .../proposals`, review `GET .../review`, decisions `POST .../decisions`, approval `POST .../approval`, undo `GET/DELETE .../undo` | no spec constraint | detail | Builder | |
+| 144 | 12 | Re-propose guard | proposals refused (error on the page) unless status is uploaded, review or failed; mapping form hidden while proposing/writing | live decision 83 note | detail | Builder | |
+| 145 | 12 | Queue start | after dispatch the page shows the progress block (flash `queued`) and the TS module keeps polling while the status is still the initial one | job claims the batch asynchronously | detail | Builder | |
+| 146 | 12 | New files outside the planned dirs | `app/Imports/ImportMappingForm.php`, `app/Imports/ImportReviewItems.php` | logic moved out of controllers (tested through the screens test); no existing class changed | detail | Builder | |
+| 147 | 12 | Commits carry no Co-Authored-By trailer | user's global CLAUDE.md forbids AI attribution |  | detail | Builder | |
+| 148 | 12 | Vitest needed `npm ci` inside the lane worktree (`docker compose --profile test run --rm --no-deps test sh -c "npm ci && npm run test"`); `make test-js` was not used because it recreates shared containers |  |  | detail | Builder | |
 
 ## Amendment Log
 
