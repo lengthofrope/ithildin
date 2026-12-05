@@ -7,7 +7,7 @@ use App\Models\ProviderModel;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Tells why a provider or model is in use: role defaults, realm settings and history in model_calls, note_embeddings and eval_runs.
+ * Tells why a provider or model is in use: role defaults, realm settings and history in model_calls, note_embeddings, eval_runs and embedding_switches.
  */
 class ProviderUsage
 {
@@ -107,6 +107,9 @@ class ProviderUsage
             ['note embedded with its models', 'notes embedded with its models', DB::table('note_embeddings')->whereIn('provider_model_id', $modelIds)->count()],
             ['eval run', 'eval runs', DB::table('eval_runs')
                 ->where(fn ($query) => $query->whereIn('embedding_model_id', $modelIds)->orWhereIn('query_model_id', $modelIds))
+                ->count()],
+            ['embedding switch', 'embedding switches', DB::table('embedding_switches')
+                ->where(fn ($query) => $query->whereIn('from_provider_model_id', $modelIds)->orWhereIn('to_provider_model_id', $modelIds))
                 ->count()],
         ];
 

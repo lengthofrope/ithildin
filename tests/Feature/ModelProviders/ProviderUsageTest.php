@@ -109,6 +109,19 @@ it('counts eval runs that used one of its models', function () {
     expect($this->usage->reasons($this->provider))->toBe(['1 eval run.']);
 });
 
+it('counts embedding switches to or from one of its models', function () {
+    DB::table('embedding_switches')->insert([
+        'realm_id' => $this->realm->id,
+        'from_provider_model_id' => ProviderModel::query()->where('embeddings', true)->value('id'),
+        'to_provider_model_id' => $this->model->id,
+        'status' => 'running',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    expect($this->usage->reasons($this->provider))->toBe(['1 embedding switch.']);
+});
+
 it('lists the reasons of one model only for that model', function () {
     $other = ProviderModel::query()->create(['model_provider_id' => $this->provider->id, 'name' => 'other-chat']);
     DB::table('model_role_defaults')->where('role', 'query')->update(['provider_model_id' => $this->model->id]);
