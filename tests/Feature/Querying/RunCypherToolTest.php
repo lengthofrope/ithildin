@@ -185,3 +185,14 @@ it('does not cite withdrawn or cross-realm relationships, which the permission f
 
     expect($result->error)->toBeFalse()->and($result->edges)->toBe([]);
 });
+
+it('refuses a global admin without running a query when the realm query model is on an external provider', function () {
+    require_once __DIR__.'/../../Fixtures/querying/agent.php';
+    $context = adminToolContext();
+    agentQueryModel($context->realm, 'eu');
+
+    $result = app(RunCypher::class)->run($context, ['query' => 'THIS IS NOT CYPHER']);
+
+    expect($result->error)->toBeTrue()
+        ->and(runCypherPayload($result->payload)['error'])->toContain('local');
+});
