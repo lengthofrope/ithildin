@@ -208,7 +208,7 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
   - [x] `ithildin:reextract {realm}` (and `make reextract REALM=`) queues a new extraction for every not withdrawn capture and import note
   - [x] When the new output hash equals the last reviewed extraction's, decisions are copied and the extraction is `reviewed` without a graph write; otherwise it waits in review and the old facts stay
   - [x] `ExtractionMetrics` gives the share approved without edits and the duplicate count for a Word batch and for the last 50 reviewed notes of the realm; shown on the review list and the Word batch page
-  - [ ] `CLAUDE.md` and `docs/operations/` document `make reextract` and the extraction queue worker
+  - [x] `CLAUDE.md` and `docs/operations/` document `make reextract` and the extraction queue worker
 - **Files:** `app/Console/Commands/ReextractCommand.php`, `app/Extraction/Reextraction.php`, `app/Extraction/ExtractionMetrics.php`, `resources/views/review/_metrics.blade.php`, `resources/views/review/index.blade.php`, `resources/views/imports/word/show.blade.php`, `Makefile`, `CLAUDE.md`, `docs/operations/`, `tests/Feature/Extraction/ReextractionTest.php`, `tests/Feature/Extraction/ExtractionMetricsTest.php`
 
 ### Phase 8: Eval through extraction

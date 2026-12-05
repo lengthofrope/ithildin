@@ -34,6 +34,18 @@ make rebuild-graph REALM=3
 
 The graph is rebuildable from its sources. `make rebuild-graph` (`ithildin:rebuild-graph`) deletes the ontology nodes and edges of the realm (never `Note` or `NoteChunk` nodes, nothing of other realms) and replays the stored note facts of manual entries and the approved, not undone import rows with their decisions through the graph write path, in creation order. All writes are built before anything is deleted, so a broken source stops the run with the graph untouched. The command prints the facts and import rows replayed per realm; an unknown realm fails.
 
+## Extraction queue worker
+
+Extraction runs on its own worker, the `queue-extraction` service in `compose.yaml` (`php artisan queue:work redis-extraction --queue=extraction --timeout=270 --tries=3`), apart from the `queue` worker that handles embeddings and everything else (ADR-016). A model call can outlast the default worker timeout, so extraction has a dedicated Redis connection whose `retry_after` is above the job timeout. The job timeout comes from `ithildin.extraction.timeout` (default `2 x OLLAMA_TIMEOUT + 30`); keep the worker `--timeout` equal to it, and raise both when you raise `OLLAMA_TIMEOUT`. `make up` starts the worker and `make restart` restarts it; `make logs S=queue-extraction` shows its output. Without a running worker, queued extractions simply wait.
+
+## Re-extract a realm
+
+```sh
+make reextract REALM=3
+```
+
+`make reextract` (`ithildin:reextract`) queues a new extraction for every capture and import note of the realm that is not withdrawn, and prints how many were queued and how many failed to queue (the command then exits non-zero); an unknown realm fails. The `queue-extraction` worker processes them one by one. When a new extraction produces the same output as the last reviewed one, the earlier decisions are copied and the extraction is marked reviewed without a graph write; otherwise it waits on the review list and the existing facts stay in place until you approve it. The review list and the Word batch page show how many extractions were approved without edits and how many duplicates there were, so a prompt or model change can be judged before reviewing.
+
 ## Change the embedding model
 
 ```sh
