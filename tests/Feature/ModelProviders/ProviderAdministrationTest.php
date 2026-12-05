@@ -1,13 +1,18 @@
 <?php
 
 use App\ModelProviders\DataLocation;
+use App\ModelProviders\ModelClientFactory;
+use App\ModelProviders\ModelRole;
 use App\ModelProviders\DriverRegistry;
 use App\ModelProviders\Drivers\AnthropicDriver;
 use App\ModelProviders\Drivers\OpenAiCompatibleDriver;
 use App\ModelProviders\ProviderAdministration;
 use App\ModelProviders\ProviderChangeRefused;
 use App\Models\ModelProvider;
+use App\Models\ModelRoleDefault;
 use App\Models\ProviderModel;
+use App\Models\Realm;
+use App\Models\RealmModelSetting;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -209,4 +214,44 @@ it('refuses model changes for a user who is not a global admin', function () {
     $model = ProviderModel::query()->where('embeddings', true)->sole();
 
     $this->administration->updateModel(User::factory()->create(), $model, ['name' => 'other']);
+})->throws(AuthorizationException::class);
+
+it('enables and disables a provider', function () {
+    $provider = $this->administration->create($this->admin, providerAttributes());
+
+    $this->administration->enable($this->admin, $provider);
+    expect($provider->fresh()->enabled)->toBeTrue();
+
+    $this->administration->disable($this->admin, $provider);
+    expect($provider->fresh()->enabled)->toBeFalse();
+});
+
+it('refuses to disable a provider that holds a role default', function () {
+    $provider = ModelProvider::query()->where('name', 'Ollama local')->sole();
+
+    expect(fn () => $this->administration->disable($this->admin, $provider))
+        ->toThrow(ProviderChangeRefused::class, 'Default model for the embeddings role.');
+
+    expect($provider->fresh()->enabled)->toBeTrue();
+});
+
+it('disables a provider used only by realm overrides, after which those realms use the defaults', function () {
+    $provider = $this->administration->create($this->admin, providerAttributes());
+    $model = $this->administration->addModel($this->admin, $provider, ['name' => 'mistral-small', 'structured_output' => true, 'tool_calling' => true]);
+    $this->administration->enable($this->admin, $provider);
+    $realm = Realm::factory()->create();
+    RealmModelSetting::query()->create(['realm_id' => $realm->id, 'role' => ModelRole::Query, 'provider_model_id' => $model->id]);
+    $factory = app(ModelClientFactory::class);
+    expect($factory->model(ModelRole::Query, $realm)->is($model))->toBeTrue();
+
+    $this->administration->disable($this->admin, $provider);
+
+    expect($provider->fresh()->enabled)->toBeFalse()
+        ->and($factory->model(ModelRole::Query, $realm)->is(ModelRoleDefault::query()->where('role', ModelRole::Query)->sole()->providerModel))->toBeTrue();
+});
+
+it('refuses enable and disable for a user who is not a global admin', function () {
+    $provider = ModelProvider::query()->where('name', 'Anthropic')->sole();
+
+    $this->administration->enable(User::factory()->create(), $provider);
 })->throws(AuthorizationException::class);

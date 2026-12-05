@@ -44,34 +44,54 @@ class ProviderUsage
         }
 
         return [
-            ...$this->settingReasons($modelIds),
+            ...$this->roleDefaults($modelIds),
+            ...$this->realmSettings($modelIds),
             ...$this->historyReasons($modelIds),
         ];
     }
 
     /**
-     * The role defaults and realm settings that point at the models.
+     * The role defaults the provider's models hold, which keep it from being disabled.
+     *
+     * @return list<string>
+     */
+    public function defaultReasons(ModelProvider $provider): array
+    {
+        return $this->roleDefaults($provider->models()->pluck('id')->all());
+    }
+
+    /**
+     * The role defaults that point at the models.
      *
      * @param  list<int>  $modelIds
      * @return list<string>
      */
-    private function settingReasons(array $modelIds): array
+    private function roleDefaults(array $modelIds): array
     {
-        $defaults = DB::table('model_role_defaults')
+        return DB::table('model_role_defaults')
             ->whereIn('provider_model_id', $modelIds)
             ->orderBy('role')
             ->pluck('role')
-            ->map(fn (string $role) => "Default model for the {$role} role.");
+            ->map(fn (string $role) => "Default model for the {$role} role.")
+            ->all();
+    }
 
-        $settings = DB::table('realm_model_settings')
+    /**
+     * The realm settings that point at the models.
+     *
+     * @param  list<int>  $modelIds
+     * @return list<string>
+     */
+    private function realmSettings(array $modelIds): array
+    {
+        return DB::table('realm_model_settings')
             ->join('realms', 'realms.id', '=', 'realm_model_settings.realm_id')
             ->whereIn('realm_model_settings.provider_model_id', $modelIds)
             ->orderBy('realms.name')
             ->orderBy('realm_model_settings.role')
             ->get(['realms.name', 'realm_model_settings.role'])
-            ->map(fn (object $row) => "Model for the {$row->role} role in realm \"{$row->name}\".");
-
-        return [...$defaults->all(), ...$settings->all()];
+            ->map(fn (object $row) => "Model for the {$row->role} role in realm \"{$row->name}\".")
+            ->all();
     }
 
     /**

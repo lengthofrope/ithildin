@@ -69,6 +69,35 @@ class ProviderAdministration
     }
 
     /**
+     * Enable the provider so its models can serve roles.
+     *
+     * @throws AuthorizationException
+     */
+    public function enable(User $actor, ModelProvider $provider): void
+    {
+        $this->authorize($actor);
+        $provider->update(['enabled' => true]);
+    }
+
+    /**
+     * Disable the provider; realms with an override on it then resolve to the defaults.
+     *
+     * @throws AuthorizationException
+     * @throws ProviderChangeRefused when one of its models is a role default
+     */
+    public function disable(User $actor, ModelProvider $provider): void
+    {
+        $this->authorize($actor);
+        $reasons = $this->usage->defaultReasons($provider);
+
+        if ($reasons !== []) {
+            throw ProviderChangeRefused::because("\"{$provider->name}\" cannot be disabled while it holds a role default:", $reasons);
+        }
+
+        $provider->update(['enabled' => false]);
+    }
+
+    /**
      * Delete a provider that was never used, with its models and checks.
      *
      * @throws AuthorizationException
