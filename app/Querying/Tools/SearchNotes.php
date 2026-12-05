@@ -87,9 +87,8 @@ final class SearchNotes implements AgentTool
             array_keys($hits ?? []),
             $this->fulltext->search($context->user, $context->realm, $arguments['query'], $k),
         ]);
-        $ids = array_slice(array_column($ranked, 'id'), 0, $k);
-
-        $notes = $this->visibleNotes($context, $ids)
+        $notes = $this->visibleNotes($context, array_column($ranked, 'id'))
+            ->take($k)
             ->map(fn (Note $note): array => $this->item($note, $hits[$note->id] ?? null))
             ->values()
             ->all();
@@ -122,7 +121,8 @@ final class SearchNotes implements AgentTool
     }
 
     /**
-     * The notes with the ids that the caller may see, in the order of the ids.
+     * The notes with the ids that the caller may see, in the order of the ids; stale ids (a vector chunk of a withdrawn note
+     * or of a note no longer visible) are dropped here, before the ranking is cut at top_k.
      *
      * @param list<string> $ids
      * @return Collection<int, Note>

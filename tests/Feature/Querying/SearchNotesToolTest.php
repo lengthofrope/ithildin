@@ -158,3 +158,16 @@ it('returns only notes the caller may see, never withdrawn ones or other realms'
     expect(roleMatrixKinds($notes, $ids))->toBe(collect($visible)->sort()->values()->all())
         ->and(array_column($result->notes, 'id'))->toBe($ids);
 })->with('role matrix');
+
+it('fills top_k with visible notes when the best vector hit is a stale chunk of a withdrawn note', function () {
+    config()->set('ithildin.retrieval.top_k', 3);
+    [$withdrawn, $first, $second, $third] = searchToolNotes('Anna Utrecht', 'Anna Utrecht Utrecht', 'Anna lives in Utrecht', 'Utrecht Anna today');
+    DB::table('notes')->where('id', $withdrawn->id)->update(['withdrawn_at' => now()]);
+    $vector = array_map(fn (NoteHit $hit): string => $hit->noteId, app(NoteSearch::class)->search($this->member, $this->realm, 'anna utrecht', 3));
+
+    $ids = array_column(searchToolPayload(app(SearchNotes::class)->run($this->context, ['query' => 'anna utrecht'])->payload)['notes'], 'id');
+
+    expect($vector[0])->toBe($withdrawn->id)
+        ->and($ids)->toHaveCount(3)
+        ->and($ids)->toEqualCanonicalizing([$first->id, $second->id, $third->id]);
+});
