@@ -2,7 +2,9 @@
 
 namespace App\Enrichment;
 
+use App\Enrichment\Exceptions\SourceRateLimited;
 use App\Models\Realm;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 
@@ -39,6 +41,7 @@ class SourceGateway
         private readonly EnrichmentSettings $settings,
         private readonly EnrichmentCache $cache,
         private readonly EnrichmentCallLog $log,
+        private readonly RateLimiter $limiter,
     ) {
     }
 
@@ -59,10 +62,30 @@ class SourceGateway
             return $cached;
         }
 
+        $this->spendBudget($source);
         $answer = $this->send($realm, $source, $operation, $externalId, $url);
         $this->cache->put($source, $url, $answer);
 
         return $answer;
+    }
+
+    /**
+     * Count the request against the source's local budget, refusing it when the budget is spent.
+     *
+     * @throws SourceRateLimited
+     */
+    private function spendBudget(EnrichmentSource $source): void
+    {
+        $rate = config("ithildin.enrichment.rate.{$source->value}");
+        $key = "enrichment-rate:{$source->value}";
+
+        if ($this->limiter->tooManyAttempts($key, (int) $rate['attempts'])) {
+            $wait = max(1, $this->limiter->availableIn($key));
+
+            throw new SourceRateLimited("The local {$source->label()} budget is spent; wait {$wait} seconds.", $wait);
+        }
+
+        $this->limiter->hit($key, (int) $rate['seconds']);
     }
 
     /**

@@ -2,6 +2,7 @@
 
 use App\Enrichment\EnrichmentSettings;
 use App\Enrichment\EnrichmentSource;
+use App\Enrichment\Exceptions\SourceRateLimited;
 use App\Enrichment\SourceGateway;
 use App\Models\EnrichmentCall;
 use App\Models\Realm;
@@ -194,4 +195,68 @@ it('logs every sent request with its realm, lookup and status', function () {
         ->and($call->external_id)->toBe('249504')
         ->and($call->status_code)->toBe(200)
         ->and($call->succeeded)->toBeTrue();
+});
+
+it('throws SourceRateLimited with the wait once the source budget is spent, without sending', function () {
+    config()->set('ithildin.enrichment.rate.discogs', ['attempts' => 2, 'seconds' => 60]);
+    activateSource(EnrichmentSource::Discogs);
+    fakeSources();
+    $gateway = app(SourceGateway::class);
+    $realm = Realm::factory()->create();
+
+    $gateway->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '1');
+    $gateway->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '2');
+
+    try {
+        $gateway->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '3');
+        $this->fail('The third request was allowed.');
+    } catch (SourceRateLimited $limited) {
+        expect($limited->retryAfter)->toBeGreaterThan(0)->toBeLessThanOrEqual(60);
+    }
+
+    Http::assertSentCount(2);
+    expect(EnrichmentCall::query()->count())->toBe(2);
+});
+
+it('still serves cached answers once the budget is spent', function () {
+    config()->set('ithildin.enrichment.rate.discogs', ['attempts' => 1, 'seconds' => 60]);
+    activateSource(EnrichmentSource::Discogs);
+    fakeSources();
+    $gateway = app(SourceGateway::class);
+    $realm = Realm::factory()->create();
+
+    $gateway->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '1');
+
+    expect($gateway->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '1'))->toBe(['id' => 249504]);
+    Http::assertSentCount(1);
+});
+
+it('keeps a budget per source', function () {
+    config()->set('ithildin.enrichment.rate.discogs', ['attempts' => 1, 'seconds' => 60]);
+    activateSource(EnrichmentSource::Discogs);
+    activateSource(EnrichmentSource::Tmdb);
+    fakeSources();
+    $gateway = app(SourceGateway::class);
+    $realm = Realm::factory()->create();
+
+    $gateway->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '1');
+    $gateway->get($realm, EnrichmentSource::Tmdb, 'movie', '/3/movie/{id}', '1');
+
+    expect(fn () => $gateway->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '2'))->toThrow(SourceRateLimited::class);
+    Http::assertSentCount(2);
+});
+
+it('allows a new request once the window has passed', function () {
+    activateSource(EnrichmentSource::MusicBrainz);
+    fakeSources();
+    $gateway = app(SourceGateway::class);
+    $realm = Realm::factory()->create();
+
+    $gateway->get($realm, EnrichmentSource::MusicBrainz, 'artist', '/ws/2/artist/{id}', 'a');
+    expect(fn () => $gateway->get($realm, EnrichmentSource::MusicBrainz, 'artist', '/ws/2/artist/{id}', 'b'))->toThrow(SourceRateLimited::class);
+
+    $this->travel(2)->seconds();
+    $gateway->get($realm, EnrichmentSource::MusicBrainz, 'artist', '/ws/2/artist/{id}', 'b');
+
+    Http::assertSentCount(2);
 });

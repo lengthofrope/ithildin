@@ -16,6 +16,7 @@ uses(RefreshDatabase::class, RefreshesGraph::class);
 beforeEach(function () {
     Http::preventStrayRequests();
     config()->set('ithildin.enrichment.contact', 'admin@example.test');
+    config()->set('ithildin.enrichment.rate.musicbrainz', ['attempts' => 100, 'seconds' => 1]);
 
     $admin = User::factory()->globalAdmin()->create();
     $settings = app(EnrichmentSettings::class);
