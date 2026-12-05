@@ -49,10 +49,14 @@ document.querySelectorAll<HTMLElement>('[data-import-progress]').forEach((root) 
     new ImportProgress(root, (input, init) => window.fetch(input, init), window).bind();
 });
 
+const bindNodePickers = (scope: ParentNode): void => {
+    scope.querySelectorAll<HTMLElement>('[data-node-picker]').forEach((root) => {
+        new NodePicker(root, (input, init) => window.fetch(input, init), window).bind();
+    });
+};
+
 document.querySelectorAll<HTMLElement>('[data-mapping-rows]').forEach((root) => {
-    new ImportMappingRows(root).bind();
+    new ImportMappingRows(root, (row) => bindNodePickers(row)).bind();
 });
 
-document.querySelectorAll<HTMLElement>('[data-node-picker]').forEach((root) => {
-    new NodePicker(root, (input, init) => window.fetch(input, init), window).bind();
-});
+bindNodePickers(document);

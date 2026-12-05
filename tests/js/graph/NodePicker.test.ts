@@ -85,4 +85,28 @@ describe('NodePicker', () => {
 
         expect(results()).toHaveLength(0);
     });
+
+    it('forgets the picked id when the kind changes', async () => {
+        await type('vin');
+        results()[0].click();
+
+        const kind = document.querySelector('#kind') as HTMLSelectElement;
+        kind.value = 'Person';
+        kind.dispatchEvent(new Event('change', { bubbles: true }));
+
+        expect(id().value).toBe('');
+    });
+
+    it('ignores the answer of an older search that arrives after a newer one', async () => {
+        let answerFirst: (value: Response) => void = () => undefined;
+        fetcher.mockImplementationOnce(() => new Promise<Response>((resolve) => { answerFirst = resolve; }));
+        await type('vi');
+        nodes = [{ id: 'n2', label: 'Collection', name: 'Vinyl singles' }];
+        await type('vinyl s');
+
+        answerFirst({ ok: true, json: async () => ({ nodes: [{ id: 'n1', label: 'Collection', name: 'Vinyl collection' }] }) } as Response);
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(results().map((result) => result.textContent)).toEqual(['Vinyl singles']);
+    });
 });

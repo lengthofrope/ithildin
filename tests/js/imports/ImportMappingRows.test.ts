@@ -129,4 +129,16 @@ describe('ImportMappingRows', () => {
         choose(select(row, 'data-direction'), 'in');
         expect(visibleRelations(row)).toEqual(['', 'PART_OF']);
     });
+
+    it('hands every added row to the row callback, so its node picker can be bound', () => {
+        const added: HTMLElement[] = [];
+        const form = root.cloneNode(true) as HTMLElement;
+        root.replaceWith(form);
+        root = form;
+        new ImportMappingRows(root, (row) => added.push(row)).bind();
+
+        (root.querySelector('[data-add-row="edges"]') as HTMLElement).click();
+
+        expect(added).toEqual([rows('edges')[1]]);
+    });
 });

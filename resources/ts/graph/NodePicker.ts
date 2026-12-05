@@ -7,6 +7,8 @@ type PickerNode = { id: string; label: string; name: string };
 export class NodePicker {
     private timer: number | null = null;
 
+    private searchCount = 0;
+
     /**
      * @param root The element carrying `data-url` and either `data-label` or `data-label-source` (a selector of the element holding the label); it holds
      * `[data-picker-name]`, `[data-picker-id]` and `[data-picker-results]`.
@@ -22,11 +24,25 @@ export class NodePicker {
     ) {}
 
     /**
-     * Listen to the typing and to the choice from the list.
+     * Listen to the typing, to the choice from the list and to a change of the kind, which makes a picked node of the old kind meaningless.
      */
     bind(): void {
         this.input('name')?.addEventListener('input', () => this.onInput());
         this.list()?.addEventListener('click', (event) => this.onPick(event));
+        this.labelSource()?.addEventListener('change', () => this.forgetPick());
+    }
+
+    /**
+     * Forget the picked node and its results.
+     */
+    private forgetPick(): void {
+        const id = this.input('id');
+
+        if (id !== null) {
+            id.value = '';
+        }
+
+        this.show([]);
     }
 
     /**
@@ -47,10 +63,11 @@ export class NodePicker {
     }
 
     /**
-     * Fetch the nodes matching the typed text; an empty text or a failed request leaves the list empty.
+     * Fetch the nodes matching the typed text; an empty text or a failed request leaves the list empty, and the answer of a search that a newer one replaced is dropped.
      */
     private async search(): Promise<void> {
         const text = (this.input('name')?.value ?? '').trim();
+        const current = ++this.searchCount;
         this.show([]);
 
         if (text === '') {
@@ -62,11 +79,19 @@ export class NodePicker {
         try {
             const response = await this.fetcher(`${this.root.dataset.url ?? ''}?${query.toString()}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
 
-            if (response.ok) {
-                this.show(((await response.json()) as { nodes: PickerNode[] }).nodes);
+            if (!response.ok) {
+                return;
+            }
+
+            const nodes = ((await response.json()) as { nodes: PickerNode[] }).nodes;
+
+            if (current === this.searchCount) {
+                this.show(nodes);
             }
         } catch {
-            this.show([]);
+            if (current === this.searchCount) {
+                this.show([]);
+            }
         }
     }
 
@@ -74,9 +99,18 @@ export class NodePicker {
      * The kind to search: the fixed label, or the current value of the element the label source selector points to.
      */
     private label(): string {
+        const source = this.labelSource();
+
+        return source !== null ? source.value : (this.root.dataset.label ?? '');
+    }
+
+    /**
+     * The element the label source selector points to, or null when the picker has a fixed label.
+     */
+    private labelSource(): HTMLSelectElement | null {
         const source = this.root.dataset.labelSource;
 
-        return source !== undefined ? (document.querySelector<HTMLSelectElement>(source)?.value ?? '') : (this.root.dataset.label ?? '');
+        return source !== undefined ? document.querySelector<HTMLSelectElement>(source) : null;
     }
 
     /**

@@ -12,8 +12,12 @@ export class ImportMappingRows {
 
     /**
      * @param root The form element carrying `data-endpoints`, a JSON object of relationship type to its allowed `[from, to]` kind pairs.
+     * @param onRowAdded Called with every row added from a template, to bind the behaviour its elements need such as node pickers.
      */
-    constructor(private readonly root: HTMLElement) {
+    constructor(
+        private readonly root: HTMLElement,
+        private readonly onRowAdded: (row: HTMLElement) => void = () => undefined,
+    ) {
         this.endpoints = JSON.parse(root.dataset.endpoints ?? '{}') as Endpoints;
     }
 
@@ -76,6 +80,7 @@ export class ImportMappingRows {
         const row = holder.firstElementChild as HTMLElement;
         group.appendChild(row);
         this.filterRelations(row);
+        this.onRowAdded(row);
     }
 
     /**
