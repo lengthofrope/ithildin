@@ -21,6 +21,8 @@ return [
         'provider_checks',
         'realm_links',
         'same_as_proposals',
+        'enrichment_settings',
+        'enrichment_sources',
     ],
 
     'login_lockout_seconds' => 300,
