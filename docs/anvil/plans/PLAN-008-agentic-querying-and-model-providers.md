@@ -265,13 +265,13 @@ sequenceDiagram
 - **Depends on:** Phase 2
 - **PRD criteria:** #1 (search_notes), #2 (search_notes), #4
 - **Specs:**
-  - [ ] Migration `2026_12_05_902000_add_fulltext_index_to_notes.php` creates a GIN index on `to_tsvector('simple', text)` without altering the notes columns; down drops it.
-  - [ ] `NoteFulltextSearch::search(user, realm, text, k)` ranks visible notes by `ts_rank` with `websearch_to_tsquery('simple', …)`, only through `PermissionFilter::notes()`; `NoteQueryAuditTest` stays green.
-  - [ ] `ReciprocalRankFusion::merge(list of rankings, k = 60)` returns ids by summed `1 / (k + rank)`, ties by id; `CandidateLookup` uses it instead of its inline loop with unchanged results (its tests stay green).
-  - [ ] `SearchNotes` returns the RRF order for a fixture where vector and fulltext rank different notes first, includes a note found by only one method, and returns note id, excerpt (best chunk or the start) and date.
-  - [ ] Role-matrix test: `search_notes` never returns other realms' notes, others' private notes for non-admins or withdrawn notes.
-  - [ ] When the embeddings call fails, `SearchNotes` returns the fulltext ranking alone and says so in the payload.
-  - [ ] ADR-022 (hybrid note search with a PostgreSQL fulltext expression index and RRF) and its line in the ADR index.
+  - [x] Migration `2026_12_05_902000_add_fulltext_index_to_notes.php` creates a GIN index on `to_tsvector('simple', text)` without altering the notes columns; down drops it.
+  - [x] `NoteFulltextSearch::search(user, realm, text, k)` ranks visible notes by `ts_rank` with `websearch_to_tsquery('simple', …)`, only through `PermissionFilter::notes()`; `NoteQueryAuditTest` stays green.
+  - [x] `ReciprocalRankFusion::merge(list of rankings, k = 60)` returns ids by summed `1 / (k + rank)`, ties by id; `CandidateLookup` uses it instead of its inline loop with unchanged results (its tests stay green).
+  - [x] `SearchNotes` returns the RRF order for a fixture where vector and fulltext rank different notes first, includes a note found by only one method, and returns note id, excerpt (best chunk or the start) and date.
+  - [x] Role-matrix test: `search_notes` never returns other realms' notes, others' private notes for non-admins or withdrawn notes.
+  - [x] When the embeddings call fails, `SearchNotes` returns the fulltext ranking alone and says so in the payload.
+  - [x] ADR-022 (hybrid note search with a PostgreSQL fulltext expression index and RRF) and its line in the ADR index.
 - **Files:** `database/migrations/2026_12_05_902000_add_fulltext_index_to_notes.php`, `app/Retrieval/NoteFulltextSearch.php`, `app/Retrieval/ReciprocalRankFusion.php`, `app/Extraction/CandidateLookup.php`, `app/Querying/Tools/SearchNotes.php`, `tests/Feature/Retrieval/NoteFulltextSearchTest.php`, `tests/Feature/Retrieval/ReciprocalRankFusionTest.php`, `tests/Feature/Querying/SearchNotesToolTest.php`, `docs/anvil/adrs/ADR-022-hybrid-note-search-with-postgres-fulltext-and-rrf.md`, `docs/anvil/adrs/README.md`
 
 ### Phase 7: Agent loop, citations, fallback and plain search
@@ -523,6 +523,18 @@ All questions below were settled at planning on 2026-12-05 by the orchestrator o
 | 54 | 5 | `NodeSearch::anyLabel` return shape | `{id, label, name, aliases, origin}`, label = first ontology label of the node | FindEntity needs aliases for the payload and origin for the citation | detail | Builder | |
 | 55 | 5 | Fixture helpers | `tests/Fixtures/querying/graph.php` (write facts through `GraphWriter`, raw Cypher, payload decoding), loaded with `require_once` from both test files | the planned fixtures directory; Pest does not autoload it | detail | Builder | |
 | 56 | 5 | Test isolation note | the shared `neo4j-test` container was wiped and re-indexed by another lane during my runs (missing `entity_names` index, deadlocks, `EquivalentSchemaRuleAlreadyExists`); I ran my tests against a private throwaway `neo4j:5-community` container on the `ithildin_test` network (same image, APOC plugins volume, `NEO4J_URI` override via `docker compose run -e`), removed afterwards | lanes share one Neo4j test database, so concurrent graph tests are flaky; worth a per-slot Neo4j in `make test-lane` later (not changed, outside this phase's files) | detail | Builder | |
+| 57 | 6 | Index name | `notes_text_fulltext_index`, created and dropped with raw `DB::statement` | Laravel's schema builder has no expression GIN index; the name is used by the migration test | detail | Builder | |
+| 58 | 6 | NoteFulltextSearch return type | `list<string>` note ids, best `ts_rank` first, ties by note id; k defaults to `ithildin.retrieval.top_k` | callers only need the order; same default as NoteSearch | detail | Builder | |
+| 59 | 6 | ts_rank normalisation | default (0, no length normalisation) | simplest; ranking quality belongs to the eval | detail | Builder | |
+| 60 | 6 | Text without words | `websearch_to_tsquery` yields an empty query that matches nothing, so the result is `[]` without special-casing | Postgres handles it | detail | Builder | |
+| 61 | 6 | ReciprocalRankFusion API | static `merge(list<list<string>> $rankings, int $k = ReciprocalRankFusion::K): list<array{id: string, score: float}>`, rank counted from 1, ties by id as strings; ids are prefixed internally so numeric ids stay strings | CandidateLookup needs the fused scores, so ids alone would not do; PHP turns numeric string keys into ints | detail | Builder | |
+| 62 | 6 | search_notes arguments | only `query` (string, required, `additionalProperties: false`); the number of notes is `ithildin.retrieval.top_k` for both rankings and the merged list | keep the tool simple; no new config key | detail | Builder | |
+| 63 | 6 | search_notes excerpt | the vector hit's best chunk, else the start of the text, cut at `SearchNotes::EXCERPT_CHARS` (300) multibyte characters with "…" appended | keeps 5 notes well under the 6000-character payload limit (chunks are up to 1500 characters) | detail | Builder | |
+| 64 | 6 | search_notes date | `created_at` as ISO 8601 (`toIso8601String()`) | same string in payload and citation | detail | Builder | |
+| 65 | 6 | search_notes payload | `{"notes": [{id, excerpt, created_at}]}`; with failed embeddings `{"note": "Vector search was unavailable; these are fulltext matches only.", "notes": [...]}` with the note first so it survives truncation (as RunCypher's row note); the citable notes are exactly the returned notes | matches ToolResult's citable note shape | detail | Builder | |
+| 66 | 6 | search_notes embeddings failure | `ModelCallFailed`, `ModelNotConfigured` and `ModelCapabilityMissing` from the vector search all fall back to fulltext only | a realm without a usable embeddings model should still find notes by words | detail | Builder | |
+| 67 | 6 | search_notes permission defence in depth | the merged ids are loaded through `PermissionFilter::notes()` and ids it does not return are dropped, so a stale vector chunk of a withdrawn note (chunk without `withdrawn_at`) never surfaces | tested in the role-matrix test with a withdrawn note whose chunk is still in Neo4j | detail | Builder | |
+| 68 | 6 | Test helpers | the role-matrix tests sort the dataset's expected kinds before comparing, since `roleMatrixKinds()` returns sorted kinds and the dataset lists are not sorted | dataset left untouched | detail | Builder | |
 
 ## Amendment Log
 
