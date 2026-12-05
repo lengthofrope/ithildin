@@ -1,0 +1,104 @@
+.page {
+    width: 100%;
+    max-width: 75rem;
+    margin-inline: auto;
+
+    &--narrow {
+        max-width: 40rem;
+    }
+
+    &__header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--space-3);
+        margin-bottom: var(--space-5);
+    }
+
+    &__heading {
+        min-width: 0;
+    }
+
+    &__title {
+        margin: 0;
+        font-family: var(--font-heading);
+        font-weight: 700;
+        font-size: 1.875rem;
+        line-height: 1.2;
+        letter-spacing: 0.02em;
+        color: var(--text-strong);
+        overflow-wrap: anywhere;
+    }
+
+    &__lede {
+        margin: var(--space-1) 0 0;
+        font-size: 0.9063rem;
+        color: var(--text-secondary);
+    }
+
+    &__actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+    }
+
+    &__body {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-5);
+    }
+
+    &__main,
+    &__aside {
+        min-width: 0;
+    }
+
+    @media (min-width: 64rem) {
+        &__body:has(> .page__aside) {
+            grid-template-columns: minmax(0, 1fr) 20rem;
+            align-items: start;
+        }
+    }
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: var(--space-4);
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1\.5);
+    min-width: 0;
+
+    > label {
+        color: var(--text-secondary);
+        font-size: 0.8125rem;
+    }
+}
+
+fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+
+    > legend {
+        float: left;
+        width: 100%;
+        margin: 0 0 var(--space-2);
+        padding: 0;
+        font-family: var(--font-heading);
+        font-weight: 700;
+        font-size: 1.125rem;
+        color: var(--text-strong);
+
+        + * {
+            clear: both;
+        }
+    }
+}

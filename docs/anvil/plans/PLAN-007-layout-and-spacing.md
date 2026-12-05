@@ -92,7 +92,7 @@ No data changes. The Home counters reuse existing queries:
 - **PRD criteria:** #1, #4, #9, #11
 - **Specs:**
   - [x] `<x-page>` renders a header with title, optional lede and actions slot, a main column and an optional aside slot. The `narrow` attribute adds `page--narrow`. Test: render with and without aside and narrow; the aside markup is absent without the slot.
-  - [ ] `_page.scss`:
+  - [x] `_page.scss`:
     - main column max 75rem, aside 20rem beside it from 64rem up, stacked below;
     - `.form-grid` with auto-fit columns (min 14rem) and `.field` with the label above the control;
     - a fieldset reset (no border, legend as heading).
@@ -214,6 +214,7 @@ None.
 
 | # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
 |---|-------|----------|----------|---------------------------|-------|----|-----|
+| 1 | 1 | Width of `page--narrow` | 40rem, the width of the former single column | Plan only names 75rem and 20rem; no new token needed | detail | Builder | |
 
 ## Amendment Log
 
