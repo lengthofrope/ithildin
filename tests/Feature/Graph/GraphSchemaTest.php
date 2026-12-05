@@ -91,3 +91,23 @@ it('prints what the graph-schema command created', function () {
         ->expectsOutputToContain('Nothing to change')
         ->assertSuccessful();
 });
+
+it('creates a range index on the edge id of every relationship type, once', function () {
+    app(GraphSchema::class)->apply();
+    $state = schemaState();
+
+    foreach (app(App\Graph\Ontology::class)->relationshipTypes() as $type) {
+        expect($state['indexes'])->toHaveKey("rel_{$type}_id")
+            ->and($state['indexes']["rel_{$type}_id"])->toBe(['RANGE', $type, 'id']);
+    }
+
+    expect(app(GraphSchema::class)->apply())->toBe([]);
+});
+
+it('gives a relationship type added to the ontology its id index on the next apply', function () {
+    app(GraphSchema::class)->apply();
+
+    config(['ontology.relationships.TINKERS_WITH' => ['from' => ['Person'], 'to' => ['Work']]]);
+
+    expect(app(GraphSchema::class)->apply())->toBe(['rel_TINKERS_WITH_id']);
+});

@@ -3,7 +3,7 @@
 namespace App\Graph;
 
 /**
- * Applies the Neo4j constraints and indexes the ontology implies; safe to run any number of times.
+ * Applies the Neo4j constraints and indexes the ontology implies (node ids, realms, edge ids, entity names); safe to run any number of times.
  */
 class GraphSchema
 {
@@ -44,6 +44,15 @@ class GraphSchema
 
             if (! isset($existing[$index])) {
                 $this->run("CREATE INDEX {$this->quote($index)} IF NOT EXISTS FOR (n:{$this->quote($label)}) ON (n.realm_id)");
+                $created[] = $index;
+            }
+        }
+
+        foreach ($this->ontology->relationshipTypes() as $type) {
+            $index = "rel_{$type}_id";
+
+            if (! isset($existing[$index])) {
+                $this->run("CREATE INDEX {$this->quote($index)} IF NOT EXISTS FOR ()-[r:{$this->quote($type)}]-() ON (r.id)");
                 $created[] = $index;
             }
         }
