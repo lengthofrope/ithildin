@@ -55,7 +55,7 @@ class EnrichmentRemoval
     }
 
     /**
-     * Turn a removed, failed, not found or skipped enrichment back into a queued one with a fresh count of attempts and no stored result, so the source is asked again, and dispatch its job.
+     * Turn a removed, failed, not found or skipped enrichment back into a queued one with a fresh count of attempts, no stored result and no first written time, so the source is asked again and its facts are valid from when they are written anew, and dispatch its job.
      *
      * @throws AuthorizationException when the user is neither a realm admin of the enrichment's realm nor a global admin
      * @throws EnrichmentChangeRefused when the enrichment is queued, running or done
@@ -67,7 +67,7 @@ class EnrichmentRemoval
         $queued = Enrichment::query()
             ->whereKey($enrichment->id)
             ->whereIn('status', array_map(fn (EnrichmentStatus $status) => $status->value, self::REENRICHABLE))
-            ->update(['status' => EnrichmentStatus::Queued->value, 'reason' => null, 'attempts' => 0, 'removed_at' => null, 'removed_by' => null, 'result' => null, 'dropped' => null]);
+            ->update(['status' => EnrichmentStatus::Queued->value, 'reason' => null, 'attempts' => 0, 'removed_at' => null, 'removed_by' => null, 'result' => null, 'dropped' => null, 'written_at' => null]);
 
         if ($queued === 0) {
             throw new EnrichmentChangeRefused("Enrichment {$enrichment->id} is {$enrichment->fresh()->status->value}; only a removed, failed, not found or skipped enrichment can be enriched again.");

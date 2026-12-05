@@ -198,7 +198,7 @@ it('refuses to remove an enrichment that is running', function () {
 
 it('queues a removed, failed, not found or skipped enrichment again and dispatches its job', function (EnrichmentStatus $status) {
     Queue::fake();
-    $enrichment = Enrichment::create(['realm_id' => $this->realm->id, 'node_id' => 'rw-1', 'label' => 'Work', 'source' => EnrichmentSource::Discogs, 'external_id' => '1234', 'status' => $status, 'reason' => 'timeout', 'attempts' => 3, 'removed_at' => now(), 'removed_by' => $this->realmAdmin->id]);
+    $enrichment = Enrichment::create(['realm_id' => $this->realm->id, 'node_id' => 'rw-1', 'label' => 'Work', 'source' => EnrichmentSource::Discogs, 'external_id' => '1234', 'status' => $status, 'reason' => 'timeout', 'attempts' => 3, 'removed_at' => now(), 'removed_by' => $this->realmAdmin->id, 'written_at' => '2026-11-01 10:00:00']);
 
     app(EnrichmentRemoval::class)->reenrich($this->realmAdmin, $enrichment);
 
@@ -206,7 +206,8 @@ it('queues a removed, failed, not found or skipped enrichment again and dispatch
         ->and($enrichment->fresh()->reason)->toBeNull()
         ->and($enrichment->fresh()->attempts)->toBe(0)
         ->and($enrichment->fresh()->removed_at)->toBeNull()
-        ->and($enrichment->fresh()->removed_by)->toBeNull();
+        ->and($enrichment->fresh()->removed_by)->toBeNull()
+        ->and($enrichment->fresh()->written_at)->toBeNull();
 
     Queue::assertPushedOn('enrichment', EnrichEntity::class, fn (EnrichEntity $job) => $job->enrichmentId === $enrichment->id);
     Queue::assertPushed(EnrichEntity::class, 1);
