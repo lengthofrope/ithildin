@@ -84,10 +84,26 @@ class GraphWriter
         foreach ($write->nodes as $node) {
             $this->ontology->assertLabel($node->label);
             $this->ontology->assertProperties($node->label, $node->properties);
+            $this->assertStorableValues($node);
             $labels[$node->id] = $node->label;
         }
 
         return $labels;
+    }
+
+    /**
+     * Refuse property values Neo4j cannot store: anything but a scalar, null or a list of scalars.
+     */
+    private function assertStorableValues(NodeWrite $node): void
+    {
+        foreach ($node->properties as $property => $value) {
+            $storable = is_scalar($value) || $value === null
+                || (is_array($value) && array_is_list($value) && array_filter($value, fn (mixed $item) => ! is_scalar($item)) === []);
+
+            if (! $storable) {
+                throw new GraphWriteRefused("Property {$property} of {$node->label} {$node->id} must be a scalar or a list of scalars.");
+            }
+        }
     }
 
     /**

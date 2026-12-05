@@ -3,8 +3,10 @@
 use App\Graph\EdgeWrite;
 use App\Graph\GraphWrite;
 use App\Graph\GraphWriter;
+use App\Graph\GraphWriteRefused;
 use App\Graph\NodeWrite;
 use App\Graph\Provenance;
+use App\Graph\UnknownOntologyType;
 use App\Notes\NoteVisibility;
 use Carbon\CarbonImmutable;
 use Tests\Support\RefreshesGraph;
@@ -101,4 +103,53 @@ it('links a new node to an existing node of the same realm', function () {
 
     expect($this->graph()->run('MATCH (:Artist {id: "a-1"})-[r:HAS_GENRE]->(:Genre {id: "g-1"}) RETURN r.import_row_id AS row')->first()->get('row'))
         ->toBe(12);
+});
+
+it('refuses an unknown label, property or relationship type and stores nothing', function (GraphWrite $write, string $named) {
+    expect(fn () => app(GraphWriter::class)->write($write))
+        ->toThrow(UnknownOntologyType::class, $named);
+
+    expect(graphCounts())->toBe(['nodes' => 0, 'edges' => 0]);
+})->with([
+    'label' => fn () => [new GraphWrite(7, importProvenance(), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Spaceship', 's-1', ['name' => 'Rocinante']),
+    ], [new EdgeWrite('LIKES', 'p-1', 's-1')]), 'Spaceship'],
+    'property' => fn () => [new GraphWrite(7, importProvenance(), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas', 'shoe_size' => 44]),
+        new NodeWrite('Artist', 'a-1', ['name' => 'Miles Davis']),
+    ], [new EdgeWrite('LIKES', 'p-1', 'a-1')]), 'shoe_size'],
+    'relationship type' => fn () => [new GraphWrite(7, importProvenance(), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Artist', 'a-1', ['name' => 'Miles Davis']),
+    ], [new EdgeWrite('ADMIRES', 'p-1', 'a-1')]), 'ADMIRES'],
+    'endpoints' => fn () => [new GraphWrite(7, importProvenance(), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Artist', 'a-1', ['name' => 'Miles Davis']),
+    ], [new EdgeWrite('PARENT_OF', 'p-1', 'a-1')]), 'PARENT_OF'],
+]);
+
+it('follows a replaced ontology', function () {
+    config()->set('ontology', require base_path('tests/Fixtures/ontology.php'));
+    $writer = app(GraphWriter::class);
+
+    $writer->write(new GraphWrite(7, importProvenance(), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Pet', 'pet-1', ['name' => 'Tijger', 'species' => 'cat']),
+    ], [new EdgeWrite('OWNS', 'p-1', 'pet-1')]));
+
+    expect(fn () => $writer->write(new GraphWrite(7, importProvenance(), [
+        new NodeWrite('Artist', 'a-1', ['name' => 'Miles Davis']),
+    ], [new EdgeWrite('LIKES', 'p-1', 'a-1')])))->toThrow(UnknownOntologyType::class, 'Artist');
+
+    expect(graphCounts())->toBe(['nodes' => 2, 'edges' => 1]);
+});
+
+it('refuses a property value that is a map', function () {
+    expect(fn () => app(GraphWriter::class)->write(new GraphWrite(7, importProvenance(), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Artist', 'a-1', ['name' => 'Miles Davis', 'external_ids' => ['discogs' => '23755']]),
+    ], [new EdgeWrite('LIKES', 'p-1', 'a-1')])))->toThrow(GraphWriteRefused::class, 'external_ids');
+
+    expect(graphCounts())->toBe(['nodes' => 0, 'edges' => 0]);
 });
