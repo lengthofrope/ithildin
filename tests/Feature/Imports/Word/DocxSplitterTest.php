@@ -2,6 +2,8 @@
 
 use App\Imports\Word\DocxSplitter;
 use App\Imports\Word\InvalidDocxFile;
+use PhpOffice\PhpWord\IOFactory;
+use PhpOffice\PhpWord\PhpWord;
 
 require_once __DIR__.'/../../../Fixtures/word/docx-fixture.php';
 
@@ -63,3 +65,17 @@ it('throws a named error for a file that is not a docx', function () {
 it('throws a named error for a docx without text', function () {
     (new DocxSplitter(2000))->split(docxFixture([['paragraph', '  ']]));
 })->throws(InvalidDocxFile::class);
+
+it('keeps a space between the paragraphs of a table cell', function () {
+    $word = new PhpWord();
+    $section = $word->addSection();
+    $cell = $section->addTable()->addRow()->addCell();
+    $cell->addText('Anna');
+    $cell->addText('Bob');
+    $path = tempnam(sys_get_temp_dir(), 'docx').'.docx';
+    IOFactory::createWriter($word, 'Word2007')->save($path);
+
+    $chunks = (new DocxSplitter(2000))->split($path);
+
+    expect(array_map(fn ($c) => $c->text, $chunks))->toBe(['Anna Bob']);
+});

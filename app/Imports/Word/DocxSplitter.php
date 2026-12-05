@@ -4,6 +4,8 @@ namespace App\Imports\Word;
 
 use Illuminate\Container\Attributes\Config;
 use PhpOffice\PhpWord\Element\AbstractElement;
+use PhpOffice\PhpWord\Element\Cell;
+use PhpOffice\PhpWord\Element\TextBreak;
 use PhpOffice\PhpWord\Element\Title;
 use PhpOffice\PhpWord\IOFactory;
 use Throwable;
@@ -74,7 +76,7 @@ class DocxSplitter
     }
 
     /**
-     * The plain text of an element, reaching into text runs, table cells and list items.
+     * The plain text of an element, reaching into text runs, table cells and list items; line breaks and the paragraphs of a cell become spaces.
      */
     private function textOf(mixed $element): string
     {
@@ -88,6 +90,14 @@ class DocxSplitter
 
         if (method_exists($element, 'getCells')) {
             return implode(' ', array_map(fn ($cell) => $this->textOf($cell), $element->getCells()));
+        }
+
+        if ($element instanceof TextBreak) {
+            return ' ';
+        }
+
+        if ($element instanceof Cell) {
+            return implode(' ', array_map(fn ($child) => $this->textOf($child), $element->getElements()));
         }
 
         if (method_exists($element, 'getElements')) {
