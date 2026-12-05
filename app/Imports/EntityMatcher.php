@@ -6,6 +6,7 @@ use App\Graph\Neo4jConnection;
 use App\Graph\Ontology;
 use App\Models\Realm;
 use App\Models\User;
+use App\Permissions\CypherCondition;
 use App\Permissions\PermissionFilter;
 use App\Permissions\Validity;
 use Laudis\Neo4j\Types\CypherList;
@@ -50,9 +51,7 @@ class EntityMatcher
      */
     public function match(User $user, Realm $realm, string $label, string $name, array $externalIds): EntityMatch
     {
-        $visible = $this->permissions->visibleNode($user, $realm, 'n', Validity::now());
-
-        return $this->matchIn($this->index($user->id.'|'.$realm->id.'|'.$label, $label, $visible->where, $visible->parameters), $name, $externalIds);
+        return $this->matchIn($this->index($user->id.'|'.$realm->id.'|'.$label, $label, fn (): CypherCondition => $this->permissions->visibleNode($user, $realm, 'n', Validity::now())), $name, $externalIds);
     }
 
     /**
@@ -62,7 +61,7 @@ class EntityMatcher
      */
     public function matchInRealm(Realm $realm, string $label, string $name, array $externalIds): EntityMatch
     {
-        return $this->matchIn($this->index('realm|'.$realm->id.'|'.$label, $label, 'n.realm_id = $matchRealmId', ['matchRealmId' => $realm->id]), $name, $externalIds);
+        return $this->matchIn($this->index('realm|'.$realm->id.'|'.$label, $label, fn (): CypherCondition => new CypherCondition('n.realm_id = $matchRealmId', ['matchRealmId' => $realm->id])), $name, $externalIds);
     }
 
     /**
@@ -146,23 +145,23 @@ class EntityMatcher
     }
 
     /**
-     * Read the nodes of the label that pass the condition once per cache key and index them by normalised name, alias and external id.
+     * Read the nodes of the label that pass the condition once per cache key and index them by normalised name, alias and external id; the condition is only built when the index is read.
      *
      * @param string $cacheKey what the index is kept under in this matcher
-     * @param string $where the Cypher condition on `n`
-     * @param array<string, mixed> $parameters the parameters of the condition
+     * @param callable(): CypherCondition $condition builds the Cypher condition on `n`
      * @return array{byName: array<string, list<array{id: string, name: string, aliases: list<string>, external_ids: list<string>}>>, byExternalId: array<string, list<array{id: string, name: string, aliases: list<string>, external_ids: list<string>}>>}
      */
-    private function index(string $cacheKey, string $label, string $where, array $parameters): array
+    private function index(string $cacheKey, string $label, callable $condition): array
     {
         if (isset($this->indexes[$cacheKey])) {
             return $this->indexes[$cacheKey];
         }
 
         $index = ['byName' => [], 'byExternalId' => []];
+        $where = $condition();
         $rows = $this->connection->client()->run(
-            sprintf('MATCH (n:`%s`) WHERE %s RETURN n.id AS id, n[$naming] AS name, n.aliases AS aliases, n.external_ids AS external_ids ORDER BY n.id', str_replace('`', '``', $label), $where),
-            [...$parameters, 'naming' => $this->ontology->namingProperty($label)],
+            sprintf('MATCH (n:`%s`) WHERE %s RETURN n.id AS id, n[$naming] AS name, n.aliases AS aliases, n.external_ids AS external_ids ORDER BY n.id', str_replace('`', '``', $label), $where->where),
+            [...$where->parameters, 'naming' => $this->ontology->namingProperty($label)],
         );
 
         foreach ($rows as $row) {
