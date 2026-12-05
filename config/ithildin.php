@@ -18,6 +18,8 @@ return [
         'model_providers',
         'provider_models',
         'model_role_defaults',
+        'realm_links',
+        'same_as_proposals',
     ],
 
     'login_lockout_seconds' => 300,

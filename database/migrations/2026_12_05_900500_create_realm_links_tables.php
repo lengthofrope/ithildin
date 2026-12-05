@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * Create the links between two realms (in id order, at most one active per pair) and the SAME_AS proposals a link raises, one per node pair.
+     * Create the links between two realms (in id order, at most one active per pair) and the SAME_AS proposals a link raises, one per node pair; both tables span two realms by design (no single `realm_id`, so they are global tables) and are managed by global admins only.
      */
     public function up(): void
     {
