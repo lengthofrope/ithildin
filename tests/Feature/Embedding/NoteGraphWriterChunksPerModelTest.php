@@ -105,3 +105,16 @@ it('deletes the chunks of other models in the realm only', function () {
         ->and(perModelChunkIds($elsewhere->id))->toBe(["{$elsewhere->id}:1:0"])
         ->and($this->graph()->run('MATCH (n:Note {id: $id}) RETURN count(n) AS c', ['id' => $note->id])->first()->get('c'))->toBe(1);
 });
+
+it('deletes the chunks of other models of one note only', function () {
+    [$note, $other] = Note::factory()->count(2)->create();
+    $writer = app(NoteGraphWriter::class);
+    $writer->write($note, perModelChunks(0), 1);
+    $writer->write($note, perModelChunks(0), 2);
+    $writer->write($other, perModelChunks(0), 1);
+
+    $writer->deleteNoteChunksExcept($note->id, 2);
+
+    expect(perModelChunkIds($note->id))->toBe(["{$note->id}:2:0"])
+        ->and(perModelChunkIds($other->id))->toBe(["{$other->id}:1:0"]);
+});

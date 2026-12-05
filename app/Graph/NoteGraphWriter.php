@@ -77,6 +77,17 @@ class NoteGraphWriter
     }
 
     /**
+     * Delete the note's chunks of every model but the given one, once the note is embedded with the realm's only model.
+     */
+    public function deleteNoteChunksExcept(string $noteId, int $embeddingModelId): void
+    {
+        $this->connection->client()->run(
+            'MATCH (k:NoteChunk {note_id: $noteId}) WHERE k.embedding_model_id IS NULL OR k.embedding_model_id <> $modelId DETACH DELETE k',
+            ['noteId' => $noteId, 'modelId' => $embeddingModelId],
+        );
+    }
+
+    /**
      * Delete the realm's chunks of every model but the given one, once the realm has moved to it.
      */
     public function deleteChunksExcept(int $realmId, int $embeddingModelId): void

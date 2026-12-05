@@ -7,15 +7,25 @@ use App\ModelProviders\Exceptions\ExternalModelRefused;
 use App\ModelProviders\ModelClientFactory;
 use App\ModelProviders\SwitchRealmEmbeddings;
 use App\ModelProviders\ModelRole;
+use App\Graph\NoteGraphWriter;
 use App\Models\EmbeddingSwitch;
+use App\Models\Note;
 use App\Models\ModelProvider;
 use App\Models\ModelRoleDefault;
 use App\Models\ProviderModel;
 use App\Models\Realm;
 use App\Models\User;
+use App\Notes\EmbeddingStatus;
+use App\Notes\NoteEmbedder;
+use App\Realms\MembershipManager;
+use App\Realms\RealmRole;
+use App\Retrieval\NoteSearch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use App\ModelProviders\DriverRegistry;
+use Tests\Support\FakeModelDriver;
+use Tests\Support\MarkerFailingEmbeddingsDriver;
 use Tests\Support\RefreshesGraph;
 
 uses(RefreshDatabase::class, RefreshesGraph::class);
@@ -47,6 +57,22 @@ function switchTargetModel(string $name = 'bge-m3', string $location = 'local', 
         'embeddings' => $embeddings,
         'dimensions' => $embeddings ? 16 : null,
     ]);
+}
+
+/**
+ * Register the marker-failing driver next to the fake drivers and create a local target model on it.
+ */
+function switchFailingTargetModel(): ProviderModel
+{
+    $names = app(DriverRegistry::class)->names();
+    app()->instance(DriverRegistry::class, new DriverRegistry(app(), [
+        ...array_fill_keys($names, FakeModelDriver::class),
+        MarkerFailingEmbeddingsDriver::NAME => MarkerFailingEmbeddingsDriver::class,
+    ]));
+    $model = switchTargetModel('fragile-embed');
+    $model->provider->update(['driver' => MarkerFailingEmbeddingsDriver::NAME]);
+
+    return $model->fresh();
 }
 
 it('stores a switch per realm with its models, actor, status and counters', function () {
@@ -181,4 +207,68 @@ it('refuses an external pending client for a local-only realm even when the swit
     switchOpenFor($realm, switchTargetModel('cloud-embed', 'us'));
 
     expect(fn () => app(ModelClientFactory::class)->pendingEmbeddings($realm))->toThrow(ExternalModelRefused::class);
+});
+
+/**
+ * The ids of the embeddings models whose chunks the note has, sorted.
+ *
+ * @return list<int>
+ */
+function switchChunkModels(Note $note): array
+{
+    return collect(test()->graph()->run(
+        'MATCH (k:NoteChunk {note_id: $id}) RETURN DISTINCT k.embedding_model_id AS model ORDER BY model',
+        ['id' => $note->id],
+    ))->map(fn ($row) => $row->get('model'))->all();
+}
+
+it('embeds a note captured during a switch with both models and records the old one', function () {
+    $realm = Realm::factory()->create();
+    $target = switchTargetModel();
+    switchOpenFor($realm, $target);
+    $note = Note::factory()->create(['realm_id' => $realm->id]);
+
+    app(NoteEmbedder::class)->embed($note);
+
+    expect(switchChunkModels($note))->toBe(collect([switchCurrentModel()->id, $target->id])->sort()->values()->all())
+        ->and($note->fresh()->embedding->provider_model_id)->toBe(switchCurrentModel()->id)
+        ->and($note->fresh()->embedding->status)->toBe(EmbeddingStatus::Embedded);
+});
+
+it('keeps a capture embedded with the old model when the target fails during a switch', function () {
+    $realm = Realm::factory()->create();
+    switchOpenFor($realm, switchFailingTargetModel());
+    $note = Note::factory()->create(['realm_id' => $realm->id, 'text' => 'An '.MarkerFailingEmbeddingsDriver::MARKER.' note']);
+
+    app(NoteEmbedder::class)->embed($note);
+
+    expect(switchChunkModels($note))->toBe([switchCurrentModel()->id])
+        ->and($note->fresh()->embedding->status)->toBe(EmbeddingStatus::Embedded);
+});
+
+it('removes a note\'s chunks of other models when it embeds without an open switch', function () {
+    $realm = Realm::factory()->create();
+    $note = Note::factory()->create(['realm_id' => $realm->id]);
+    app(NoteGraphWriter::class)->write($note, [['position' => 0, 'start' => 0, 'length' => 4, 'embedding' => [0.1, 0.2]]], 999);
+
+    app(NoteEmbedder::class)->embed($note);
+
+    expect(switchChunkModels($note))->toBe([switchCurrentModel()->id]);
+});
+
+it('searches only the old model chunks during a switch', function () {
+    config()->set('ithildin.retrieval', ['top_k' => 5, 'min_similarity' => 0.2]);
+    $realm = Realm::factory()->create();
+    $member = User::factory()->create();
+    app(MembershipManager::class)->add($member, $realm, RealmRole::Contributor);
+    $target = switchTargetModel();
+    $old = Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $member->id, 'text' => 'Anna plays the cello']);
+    app(NoteEmbedder::class)->embed($old);
+    switchOpenFor($realm, $target);
+    $onlyNew = Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $member->id, 'text' => 'Anna plays the cello too']);
+    app(NoteGraphWriter::class)->write($onlyNew, [['position' => 0, 'start' => 0, 'length' => 10, 'embedding' => array_fill(0, 16, 0.25)]], $target->id);
+
+    $hits = app(NoteSearch::class)->search($member, $realm, 'Anna cello');
+
+    expect(array_map(fn ($hit) => $hit->noteId, $hits))->toBe([$old->id]);
 });
