@@ -84,14 +84,14 @@ class EnrichmentSettings
     }
 
     /**
-     * Clear the stored key and disable the source, which cannot send a request without it.
+     * Clear the stored key; a source that needs a key is disabled too, since it cannot send a request without it.
      *
      * @throws AuthorizationException
      */
     public function removeKey(User $actor, EnrichmentSource $source): void
     {
         $this->authorize($actor);
-        $this->record($source)->update(['api_key' => null, 'enabled' => false]);
+        $this->record($source)->update($source->needsKey() ? ['api_key' => null, 'enabled' => false] : ['api_key' => null]);
     }
 
     /**

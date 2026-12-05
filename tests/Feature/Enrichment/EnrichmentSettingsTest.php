@@ -161,3 +161,13 @@ it('never puts the key in the array or JSON form of a source', function () {
     expect($record->toArray())->not->toHaveKey('api_key')
         ->and($record->toJson())->not->toContain('1234');
 });
+
+it('keeps a source that needs no key enabled when its key is removed', function () {
+    config(['ithildin.enrichment.contact' => 'ithildin@example.org']);
+    $settings = app(EnrichmentSettings::class);
+    $settings->enableSource(enrichmentAdmin(), EnrichmentSource::MusicBrainz);
+
+    $settings->removeKey(enrichmentAdmin(), EnrichmentSource::MusicBrainz);
+
+    expect($settings->record(EnrichmentSource::MusicBrainz)->enabled)->toBeTrue();
+});
