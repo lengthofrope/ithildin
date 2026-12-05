@@ -243,7 +243,7 @@ flowchart LR
   - [x] The add-person form (name, aliases, birth year, visibility) and the add-relation form (person, `PARENT_OF` / `PARTNER_OF` / `SIBLING_OF`, person or new name, visibility) post through `ManualEntry`, flash a status and show validation errors with kept values; readers see no forms and get 403 on posting
   - [x] A generic add-fact form offers the ontology's labels and relationship types (allowed pairs only) for other core facts
   - [x] The navigation shows "People and facts" to every member
-  - [ ] Make the full suite green after merging Phase 10: `PeopleDirectory` no longer trips `NoteQueryAudit`: either its Cypher stops naming `Note` nodes (people and relations are read through ontology labels and `visibleNode()` only), or, if it must match `Note`, it is allowlisted with `NoteSearch.php` as a read that applies `PermissionFilter`; the audit still flags other new files
+  - [x] Make the full suite green after merging Phase 10: `PeopleDirectory` no longer trips `NoteQueryAudit`: either its Cypher stops naming `Note` nodes (people and relations are read through ontology labels and `visibleNode()` only), or, if it must match `Note`, it is allowlisted with `NoteSearch.php` as a read that applies `PermissionFilter`; the audit still flags other new files
 - **Files:** `app/Http/Controllers/Graph/`, `app/Graph/PeopleDirectory.php`, `resources/views/graph/`, `resources/scss/_graph.scss`, `resources/scss/app.scss`, `routes/web.php`, `app/View/Composers/NavigationComposer.php`, `tests/Feature/Graph/PeopleScreenTest.php`
 
 ### Phase 11: Rebuild the graph
