@@ -1,0 +1,11 @@
+<?php
+
+namespace App\Graph;
+
+/**
+ * What a graph amendment changes in the graph.
+ */
+enum GraphAmendmentKind: string
+{
+    case Close = 'close';
+}

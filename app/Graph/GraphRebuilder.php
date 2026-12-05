@@ -5,6 +5,7 @@ namespace App\Graph;
 use App\Imports\ImportBatchStatus;
 use App\Imports\ImportRowStatus;
 use App\Imports\ImportRowWrites;
+use App\Models\GraphAmendment;
 use App\Models\ImportRow;
 use App\Models\NoteFact;
 use App\Models\Realm;
@@ -13,24 +14,26 @@ use DateTimeInterface;
 use Laudis\Neo4j\Contracts\TransactionInterface;
 
 /**
- * Rebuilds the ontology part of a realm's graph from its sources: stored facts of notes that were not withdrawn and approved, not undone structured import rows, replayed through the single graph write path.
+ * Rebuilds the ontology part of a realm's graph from its sources: stored facts of notes that were not withdrawn and approved, not undone structured import rows and the recorded graph amendments, replayed by time through the single graph write path.
  */
 class GraphRebuilder
 {
     /**
      * @param GraphWriter $writer the single write path of the graph
      * @param ImportRowWrites $rowWrites turns an import row with its decisions into a graph write
+     * @param GraphAmendments $amendments turns a recorded amendment into its graph change
      */
     public function __construct(
         private readonly GraphWriter $writer,
         private readonly ImportRowWrites $rowWrites,
+        private readonly GraphAmendments $amendments,
     ) {
     }
 
     /**
-     * Build every write first so a broken source stops the rebuild before anything is deleted, then delete the realm's ontology nodes and edges (never Note or NoteChunk nodes) and replay the writes in creation order, in one transaction so a refused write leaves the graph as it was; an import row is timed by when it was written.
+     * Build every write first so a broken source stops the rebuild before anything is deleted, then delete the realm's ontology nodes and edges (never Note or NoteChunk nodes) and replay the writes in creation order, in one transaction so a refused write leaves the graph as it was; an import row is timed by when it was written, and an amendment follows the facts and rows of its second, skipped when its edge is no longer written.
      *
-     * @return array{facts: int, rows: int}
+     * @return array{facts: int, rows: int, amendments: int}
      */
     public function rebuild(Realm $realm): array
     {
@@ -62,11 +65,17 @@ class GraphRebuilder
             }
         }
 
+        $amendments = GraphAmendment::query()->where('realm_id', $realm->id)->orderBy('id')->get();
+
+        foreach ($amendments as $amendment) {
+            $timed[] = [$amendment->created_at->getTimestamp(), 2, $amendment->id, $this->amendments->change($amendment, replay: true)];
+        }
+
         usort($timed, fn (array $a, array $b) => [$a[0], $a[1], $a[2]] <=> [$b[0], $b[1], $b[2]]);
 
         $this->writer->writeAll(array_map(fn (array $item) => $item[3], $timed), fn (TransactionInterface $tx) => $this->deleteOntologyGraph($tx, $realm));
 
-        return ['facts' => $facts, 'rows' => $rows];
+        return ['facts' => $facts, 'rows' => $rows, 'amendments' => $amendments->count()];
     }
 
     /**
