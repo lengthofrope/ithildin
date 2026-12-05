@@ -109,7 +109,7 @@ class Invitations
 
     /**
      * Accept an invitation with the chosen username and password: a new person gets a user named after the invitation and a membership
-     * with the invited role and relation; a subject-only member gets the credentials on their own user and the invited role on their membership.
+     * with the invited role and relation; a subject-only member gets the credentials on their own user and keeps the role their membership has now.
      * The invitation is marked accepted and the change logged, all with the invitation row locked.
      *
      * @throws InvitationUnavailable when the token is unknown, expired, revoked or already accepted, or its subject has credentials by now
@@ -131,10 +131,11 @@ class Invitations
                 $user = $this->withUniqueUsername(fn (): User => User::create(['name' => $invitation->name, ...$credentials]));
                 $this->memberships->add($user, $invitation->realm, $invitation->role, $invitation->relation);
                 $oldRole = null;
+                $role = $invitation->role;
             } else {
                 $user = $subject;
+                $oldRole = $role = $this->subjectMembership($user, $invitation->realm)->role;
                 $this->withUniqueUsername(fn (): bool => $user->update($credentials));
-                $oldRole = $this->memberships->changeRole($user, $invitation->realm, $invitation->role);
             }
 
             $invitation->update(['accepted_at' => now(), 'accepted_by_id' => $user->id]);
@@ -145,7 +146,7 @@ class Invitations
                 MembershipAction::Joined,
                 $user,
                 $oldRole,
-                $invitation->role,
+                $role,
                 $invitation,
             );
 

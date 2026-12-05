@@ -180,3 +180,18 @@ it('turns a username taken while giving a subject credentials into a validation 
         ->and(RealmMembership::where('user_id', $subject->id)->sole()->role)->toBe(RealmRole::ReaderOwn)
         ->and(Invitation::sole()->isUsable())->toBeTrue();
 });
+
+it('keeps the role the subject has when accepting, even when it changed after the invitation was issued', function () {
+    $realm = Realm::factory()->create();
+    $subject = subjectOnlyMember($realm);
+    app(MembershipManager::class)->changeRole($subject, $realm, RealmRole::RealmAdmin);
+    $token = subjectInvitationToken($subject, $realm);
+    app(MembershipManager::class)->changeRole($subject, $realm, RealmRole::ReaderOwn);
+
+    app(Invitations::class)->accept($token, 'mila', 'correct horse battery');
+
+    $event = MembershipEvent::sole();
+    expect(RealmMembership::where('user_id', $subject->id)->sole()->role)->toBe(RealmRole::ReaderOwn)
+        ->and($event->old_role)->toBe(RealmRole::ReaderOwn)
+        ->and($event->new_role)->toBe(RealmRole::ReaderOwn);
+});
