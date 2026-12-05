@@ -125,7 +125,7 @@ class OpenAiCompatibleDriver implements EmbeddingsDriver, ChatDriver, ToolChatDr
             ...($message->toolCalls === [] ? [] : ['tool_calls' => array_map(fn (ToolCall $call) => [
                 'id' => $call->id,
                 'type' => 'function',
-                'function' => ['name' => $call->name, 'arguments' => json_encode($call->arguments === [] ? new stdClass() : $call->arguments)],
+                'function' => ['name' => $call->name, 'arguments' => json_encode($call->arguments === [] ? new stdClass() : $call->arguments, JSON_THROW_ON_ERROR)],
             ], $message->toolCalls)]),
         ];
     }
