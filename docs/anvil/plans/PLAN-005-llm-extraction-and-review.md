@@ -241,6 +241,7 @@ The review path is the gate that keeps LLM output out of the graph, and the poli
 
 | # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
 |---|-------|----------|----------|---------------------------|-------|----|-----|
+| 1 | 1 | May relation-only `Models/Extraction.php` (`belongsTo(Note::class)`) be allowlisted in `NoteQueryAudit::WRITE_PATHS`, outside Phase 1 Files? | Yes: add it after `Models/NoteFact.php` and extend the docblock line on relation-only models; `Extraction.php` stays free of note queries. The earlier attempt is stashed as "anvil: Phase 1 spec 2" and may be popped and finished. Also: enums in `app/Extraction/`, `kind` columns plain strings, `$guarded = []`, `decider()` relation | Precedent NoteFact/NoteEmbedding, visible allowlist keeps the audit honest; rejected dodging the `Note::` pattern or dropping the relation | scope | Oracle | |
 | 1 | 1 | Exact columns beyond the plan's list | `extractions.model` holds the provider model id, `ontology_type_proposals.extraction_id` is the nullable first extraction (null on delete), `extraction_items.linked_node_id` is a string node id, `confidence` is decimal(4,3), item `key` is unique per extraction; `import_batches.kind` and `notes.import_batch_id` are plain additive columns | Plan is silent; additive and unchanged in behaviour | detail | Builder | |
 
 ## Amendment Log
