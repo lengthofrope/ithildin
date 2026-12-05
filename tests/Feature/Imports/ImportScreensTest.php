@@ -287,19 +287,20 @@ it('keeps readers from starting proposals', function () {
 it('reports the status and the processed and total rows as JSON', function () {
     $user = importMember();
     $batch = importBatchOf($user);
-    $batch->update(['status' => 'proposing', 'processed_rows' => 1]);
+    $batch->update(['status' => 'proposing', 'processed_rows' => 1, 'proposal_run' => 2]);
 
-    $this->actingAs($user)->getJson("/imports/{$batch->id}/progress")->assertOk()->assertExactJson(['status' => 'proposing', 'processed_rows' => 1, 'total_rows' => 2]);
+    $this->actingAs($user)->getJson("/imports/{$batch->id}/progress")->assertOk()->assertExactJson(['status' => 'proposing', 'processed_rows' => 1, 'total_rows' => 2, 'proposal_run' => 2]);
     $this->actingAs(importMember())->getJson("/imports/{$batch->id}/progress")->assertNotFound();
 });
 
 it('shows the progress of a running batch with the URL the page polls', function () {
     $user = importMember();
     $batch = importBatchOf($user);
-    $batch->update(['status' => 'proposing', 'processed_rows' => 1]);
+    $batch->update(['status' => 'proposing', 'processed_rows' => 1, 'proposal_run' => 4]);
 
     $this->actingAs($user)->get("/imports/{$batch->id}")
         ->assertSee('data-import-progress', false)
+        ->assertSee('data-run="4"', false)
         ->assertSee("data-url=\"".url("/imports/{$batch->id}/progress")."\"", false)
         ->assertSeeText('1 of 2 rows');
 });

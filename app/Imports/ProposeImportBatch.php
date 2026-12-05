@@ -5,6 +5,7 @@ namespace App\Imports;
 use App\Models\ImportBatch;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -44,14 +45,14 @@ class ProposeImportBatch implements ShouldQueue
     }
 
     /**
-     * Move the batch to proposing in one conditional update, resetting its error, counts and processed rows; false when it was not proposable.
+     * Move the batch to proposing in one conditional update, resetting its error, counts and processed rows and counting the run; false when it was not proposable.
      */
     private function claim(): bool
     {
         return ImportBatch::query()
             ->whereKey($this->batchId)
             ->whereIn('status', array_map(fn (ImportBatchStatus $status) => $status->value, self::PROPOSABLE))
-            ->update(['status' => ImportBatchStatus::Proposing->value, 'error' => null, 'counts' => null, 'processed_rows' => 0]) === 1;
+            ->update(['status' => ImportBatchStatus::Proposing->value, 'error' => null, 'counts' => null, 'processed_rows' => 0, 'proposal_run' => DB::raw('proposal_run + 1')]) === 1;
     }
 
     /**

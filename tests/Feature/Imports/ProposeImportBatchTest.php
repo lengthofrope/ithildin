@@ -146,3 +146,22 @@ it('gives the Discogs summary with the two Nova artists of the realm as one conf
         ->and(array_column($novas->first()['candidates'], 'id'))->toBe(['nova-jazz', 'nova-synth'])
         ->and($albumOne)->toMatchArray(['id' => 'album-one', 'match' => 'matched']);
 });
+
+it('counts a claim in the proposal run of the batch', function () {
+    $batch = jobBatch('discogs-collection.csv', $this->realm, $this->user);
+
+    ProposeImportBatch::dispatch($batch->id, jobMapping());
+    expect($batch->fresh()->proposal_run)->toBe(1);
+
+    ProposeImportBatch::dispatch($batch->id, jobMapping());
+    expect($batch->fresh()->proposal_run)->toBe(2);
+});
+
+it('does not count a refused claim in the proposal run', function () {
+    $batch = jobBatch('discogs-collection.csv', $this->realm, $this->user);
+    $batch->update(['status' => ImportBatchStatus::Proposing, 'proposal_run' => 3]);
+
+    ProposeImportBatch::dispatch($batch->id, jobMapping());
+
+    expect($batch->fresh()->proposal_run)->toBe(3);
+});
