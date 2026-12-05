@@ -348,3 +348,62 @@ it('leaves withdrawn notes out of the switch', function () {
     expect($switch->status)->toBe(EmbeddingSwitchStatus::Done)
         ->and([$switch->total, $switch->embedded])->toBe([1, 1]);
 });
+
+it('fails the switch when a note fails and keeps the old model active with the new chunks in place', function () {
+    Queue::fake([EmbedEntityNames::class]);
+    [$realm, , $notes] = switchRealmWithNotes('A good note', 'An '.MarkerFailingEmbeddingsDriver::MARKER.' note');
+    $target = switchFailingTargetModel();
+
+    $switch = app(EmbeddingSwitches::class)->start(User::factory()->create(), $realm, $target)->fresh();
+
+    expect($switch->status)->toBe(EmbeddingSwitchStatus::Failed)
+        ->and([$switch->total, $switch->embedded, $switch->failed])->toBe([2, 1, 1])
+        ->and($switch->error)->toContain('cannot embed')
+        ->and($switch->finished_at)->not->toBeNull()
+        ->and(RealmModelSetting::query()->where('realm_id', $realm->id)->exists())->toBeFalse()
+        ->and(app(ModelClientFactory::class)->embeddings($realm)->model()->is(switchCurrentModel()))->toBeTrue()
+        ->and(app(ModelClientFactory::class)->pendingEmbeddings($realm))->toBeNull()
+        ->and(switchChunkModels($notes[0]))->toBe([switchCurrentModel()->id, $target->id])
+        ->and(switchChunkModels($notes[1]))->toBe([switchCurrentModel()->id])
+        ->and($notes[0]->fresh()->embedding->provider_model_id)->toBe(switchCurrentModel()->id);
+    Queue::assertNotPushed(EmbedEntityNames::class);
+});
+
+it('retries a failed switch with only the notes that are still missing', function () {
+    Queue::fake([EmbedEntityNames::class]);
+    [$realm, , $notes] = switchRealmWithNotes('A good note', 'An '.MarkerFailingEmbeddingsDriver::MARKER.' note');
+    $target = switchFailingTargetModel();
+    $switch = app(EmbeddingSwitches::class)->start(User::factory()->create(), $realm, $target);
+    app()->instance(DriverRegistry::class, new DriverRegistry(app(), [
+        ...array_fill_keys(app(DriverRegistry::class)->names(), FakeModelDriver::class),
+    ]));
+    $before = count($this->fakeModels()->embedRequests());
+
+    $retried = app(EmbeddingSwitches::class)->retry($switch->fresh())->fresh();
+
+    $requests = array_slice($this->fakeModels()->embedRequests(), $before);
+    expect($requests)->toHaveCount(1)
+        ->and($requests[0]['model'])->toBe($target->name)
+        ->and($requests[0]['inputs'][0])->toContain(MarkerFailingEmbeddingsDriver::MARKER)
+        ->and($retried->status)->toBe(EmbeddingSwitchStatus::Done)
+        ->and([$retried->total, $retried->embedded, $retried->failed])->toBe([2, 2, 0])
+        ->and($retried->error)->toBeNull()
+        ->and(app(ModelClientFactory::class)->embeddings($realm)->model()->is($target))->toBeTrue()
+        ->and(switchChunkModels($notes[1]))->toBe([$target->id]);
+});
+
+it('refuses to retry a switch that did not fail or that a newer switch replaced', function () {
+    Queue::fake();
+    $realm = Realm::factory()->create();
+    $actor = User::factory()->create();
+    $switches = app(EmbeddingSwitches::class);
+    $first = $switches->start($actor, $realm, switchTargetModel('first'));
+
+    expect(fn () => $switches->retry($first))->toThrow(EmbeddingSwitchRefused::class, 'Only a failed switch');
+
+    $first->update(['status' => EmbeddingSwitchStatus::Failed]);
+    $switches->start($actor, $realm, switchTargetModel('second'));
+
+    expect(fn () => $switches->retry($first->fresh()))->toThrow(EmbeddingSwitchRefused::class, 'newer switch');
+    Queue::assertPushed(SwitchRealmEmbeddings::class, 2);
+});

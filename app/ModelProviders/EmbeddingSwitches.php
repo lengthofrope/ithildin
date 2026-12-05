@@ -65,6 +65,43 @@ class EmbeddingSwitches
     }
 
     /**
+     * Queue a failed switch again; the job embeds only the notes that still have no chunks of the target, and the realm keeps its current model until it is done.
+     *
+     * @throws EmbeddingSwitchRefused for a switch that did not fail, one a newer switch of the realm replaced, or an external target for a realm that became local-only
+     */
+    public function retry(EmbeddingSwitch $switch): EmbeddingSwitch
+    {
+        return DB::transaction(function () use ($switch): EmbeddingSwitch {
+            $realm = $switch->realm;
+            Realm::query()->whereKey($realm->id)->lockForUpdate()->value('id');
+            $switch->refresh();
+
+            if ($switch->status !== EmbeddingSwitchStatus::Failed) {
+                throw EmbeddingSwitchRefused::notFailed();
+            }
+
+            if (EmbeddingSwitch::query()->where('realm_id', $realm->id)->where('id', '>', $switch->id)->exists()) {
+                throw EmbeddingSwitchRefused::superseded($realm);
+            }
+
+            if ($switch->toModel->provider->data_location !== DataLocation::Local && $this->localOnly($realm)) {
+                throw EmbeddingSwitchRefused::external($realm, $switch->toModel);
+            }
+
+            $switch->update([
+                'status' => EmbeddingSwitchStatus::Queued,
+                'failed' => 0,
+                'error' => null,
+                'finished_at' => null,
+            ]);
+
+            SwitchRealmEmbeddings::dispatch($switch->id);
+
+            return $switch;
+        });
+    }
+
+    /**
      * The model the realm searches with now, or null when none resolves.
      */
     private function currentModel(Realm $realm): ?ProviderModel

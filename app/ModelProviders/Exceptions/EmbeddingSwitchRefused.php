@@ -42,4 +42,20 @@ class EmbeddingSwitchRefused extends RuntimeException
     {
         return new self("Realm \"{$realm->name}\" is already switching embeddings models; wait until that switch is done or has failed.");
     }
+
+    /**
+     * Only a failed switch can be queued again.
+     */
+    public static function notFailed(): self
+    {
+        return new self('Only a failed switch can be retried.');
+    }
+
+    /**
+     * A newer switch of the realm replaced the one to retry.
+     */
+    public static function superseded(Realm $realm): self
+    {
+        return new self("A newer switch for realm \"{$realm->name}\" replaced this one; start a new switch instead.");
+    }
 }
