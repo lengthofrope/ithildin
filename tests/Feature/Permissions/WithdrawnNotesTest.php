@@ -12,7 +12,7 @@ uses(RefreshDatabase::class, RefreshesGraph::class);
 /**
  * Withdraw one note the way an import undo does, past the immutability of the model.
  */
-function withdraw(Note $note): void
+function withdrawRoleMatrixNote(Note $note): void
 {
     Note::query()->whereKey($note->id)->update(['withdrawn_at' => now()]);
 }
@@ -22,23 +22,23 @@ function withdraw(Note $note): void
  *
  * @param array<string, Note> $notes
  */
-function withdrawAll(array $notes): void
+function withdrawRoleMatrixNotes(array $notes): void
 {
     foreach ($notes as $note) {
-        withdraw($note);
+        withdrawRoleMatrixNote($note);
     }
 }
 
 it('hides withdrawn notes from the Eloquent filter for every role', function (?App\Realms\RealmRole $role, bool $globalAdmin) {
     $scene = roleMatrixScene($role, $globalAdmin);
-    withdrawAll($scene['notes']);
+    withdrawRoleMatrixNotes($scene['notes']);
 
     expect(app(PermissionFilter::class)->notes($scene['user'], $scene['realm'])->count())->toBe(0);
 })->with('role matrix');
 
 it('keeps the visible notes listed while a withdrawn one is hidden', function (?App\Realms\RealmRole $role, bool $globalAdmin, array $visible) {
     $scene = roleMatrixScene($role, $globalAdmin);
-    withdraw($scene['notes']['own shared']);
+    withdrawRoleMatrixNote($scene['notes']['own shared']);
 
     $ids = app(PermissionFilter::class)->notes($scene['user'], $scene['realm'])->pluck('id')->all();
 
@@ -49,7 +49,7 @@ it('keeps the visible notes listed while a withdrawn one is hidden', function (?
 it('does not list withdrawn notes on the notes page', function (?App\Realms\RealmRole $role, bool $globalAdmin) {
     $scene = roleMatrixScene($role, $globalAdmin);
     $scene['user']->forceFill(['active_realm_id' => $scene['realm']->id])->save();
-    withdrawAll($scene['notes']);
+    withdrawRoleMatrixNotes($scene['notes']);
 
     $response = $this->actingAs($scene['user']->refresh())->get('/notes');
 
