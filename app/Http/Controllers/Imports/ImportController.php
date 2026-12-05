@@ -52,7 +52,7 @@ class ImportController extends Controller
         return view('imports.index', [
             'realm' => $realm,
             'mayWrite' => $realm !== null && $this->access->mayWrite($user, $realm),
-            'pending' => $request->session()->get(self::PENDING_KEY),
+            'pending' => $realm === null ? null : $this->pendingFor($request, $realm),
             'batches' => $realm === null ? collect() : ImportBatch::query()
                 ->where('realm_id', $realm->id)
                 ->where(fn ($query) => $query->where('visibility', NoteVisibility::Shared->value)->orWhere('uploader_id', $user->id))
@@ -76,7 +76,7 @@ class ImportController extends Controller
             throw new AuthorizationException('You may not import into this realm.');
         }
 
-        $pending = $request->session()->get(self::PENDING_KEY);
+        $pending = $this->pendingFor($request, $realm);
 
         if (! $request->hasFile('file') && $pending !== null) {
             return $this->finishPending($request, $realm, $pending);
@@ -91,7 +91,7 @@ class ImportController extends Controller
         $sheets = $this->sheetsOf($file);
 
         if (count($sheets) > 1) {
-            return $this->askForSheet($request, $file, $visibility, $sheets);
+            return $this->askForSheet($request, $realm, $file, $visibility, $sheets);
         }
 
         $batch = $this->batches->upload($user, $realm, $file, $visibility, $sheets[0] ?? null);
@@ -122,11 +122,12 @@ class ImportController extends Controller
      *
      * @param list<string> $sheets
      */
-    private function askForSheet(Request $request, UploadedFile $file, NoteVisibility $visibility, array $sheets): RedirectResponse
+    private function askForSheet(Request $request, Realm $realm, UploadedFile $file, NoteVisibility $visibility, array $sheets): RedirectResponse
     {
         $path = $file->storeAs('imports/pending', Str::uuid().'.xlsx', 'local');
         $this->forgetPending($request);
         $request->session()->put(self::PENDING_KEY, [
+            'realm_id' => $realm->id,
             'path' => $path,
             'name' => $file->getClientOriginalName(),
             'visibility' => $visibility->value,
@@ -139,7 +140,7 @@ class ImportController extends Controller
     /**
      * Create the batch from the waiting file and the picked sheet.
      *
-     * @param array{path: string, name: string, visibility: string, sheets: list<string>} $pending
+     * @param array{realm_id: int, path: string, name: string, visibility: string, sheets: list<string>} $pending
      */
     private function finishPending(Request $request, Realm $realm, array $pending): RedirectResponse
     {
@@ -150,6 +151,28 @@ class ImportController extends Controller
         $this->forgetPending($request);
 
         return redirect()->route('imports.show', $batch)->with('status', __('File uploaded.'));
+    }
+
+    /**
+     * The file waiting for its sheet when it was uploaded into this realm and is still stored; anything else is dropped.
+     *
+     * @return array{realm_id: int, path: string, name: string, visibility: string, sheets: list<string>}|null
+     */
+    private function pendingFor(Request $request, Realm $realm): ?array
+    {
+        $pending = $request->session()->get(self::PENDING_KEY);
+
+        if ($pending === null) {
+            return null;
+        }
+
+        if (($pending['realm_id'] ?? null) !== $realm->id || ! Storage::disk('local')->exists($pending['path'])) {
+            $this->forgetPending($request);
+
+            return null;
+        }
+
+        return $pending;
     }
 
     /**

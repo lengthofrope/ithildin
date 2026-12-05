@@ -458,3 +458,28 @@ it('shows Import in the navigation to contributors and up, not to readers', func
     $this->actingAs($reader)->get('/')->assertDontSee('href="'.url('/imports').'"', false);
     $this->actingAs($contributor)->get('/')->assertSee('href="'.url('/imports').'"', false);
 });
+
+it('refuses to apply a preset to a batch that is not waiting for a mapping', function () {
+    $admin = importMember(RealmRole::RealmAdmin);
+    $batch = writtenBatch($admin);
+    $preset = ImportPreset::create(['realm_id' => $batch->realm_id, 'name' => 'Late', 'mapping' => ['columns' => ['Artist' => 'Artist.name', 'Title' => 'Work.title'], 'edges' => [['type' => 'MADE', 'from' => 'Artist', 'to' => 'Work']]], 'creator_id' => $admin->id]);
+    $updatedAt = $batch->updated_at;
+
+    $this->travel(1)->minutes();
+    $this->actingAs($admin)->post("/imports/{$batch->id}/preset", ['preset_id' => $preset->id])->assertSessionHasErrors('preset_id');
+
+    expect($batch->fresh()->import_preset_id)->not->toBe($preset->id)->and($batch->fresh()->updated_at->equalTo($updatedAt))->toBeTrue();
+});
+
+it('drops a workbook waiting for its sheet once the user works in another realm', function () {
+    $user = importMember();
+    $this->actingAs($user)->post('/imports', ['file' => importWorkbook(['Records', 'Books']), 'visibility' => 'shared']);
+    $other = Realm::factory()->create();
+    app(MembershipManager::class)->add($user, $other, RealmRole::Contributor);
+    app(ActiveRealmSwitcher::class)->switch($user, $other);
+
+    $this->actingAs($user->refresh())->get('/imports')->assertDontSee('name="sheet"', false)->assertSee('name="file"', false);
+    $this->actingAs($user)->post('/imports', ['sheet' => 'Books'])->assertSessionHasErrors('file');
+
+    expect(ImportBatch::count())->toBe(0);
+});

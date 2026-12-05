@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Imports;
 
 use App\Graph\UnknownOntologyType;
 use App\Http\Controllers\Controller;
+use App\Imports\ImportBatchStatus;
 use App\Imports\ImportFileReader;
 use App\Imports\ImportMapping;
 use App\Imports\ImportMappingForm;
@@ -23,6 +24,8 @@ use Illuminate\Support\Facades\Storage;
 class ImportPresetController extends Controller
 {
     use ResolvesImportBatch;
+
+    private const APPLICABLE = [ImportBatchStatus::Uploaded, ImportBatchStatus::Review, ImportBatchStatus::Failed];
 
     /**
      * @param ActiveRealmResolver $resolver resolves the realm the user is working in
@@ -63,13 +66,17 @@ class ImportPresetController extends Controller
     }
 
     /**
-     * Apply a preset of the realm to the batch.
+     * Apply a preset of the realm to the batch; a batch that is not waiting for a mapping is refused.
      *
      * @throws AuthorizationException when the user may not write in the batch's realm
      */
     public function apply(Request $request, int $batch): RedirectResponse
     {
         $batch = $this->writableBatch($request, $this->resolver, $this->access, $batch);
+
+        if (! in_array($batch->status, self::APPLICABLE, true)) {
+            return redirect()->route('imports.show', $batch)->withErrors(['preset_id' => __('The batch is :status; a preset cannot be applied now.', ['status' => $batch->status->value])]);
+        }
         $data = $request->validate(['preset_id' => ['required', 'integer']]);
         $preset = ImportPreset::query()->where('realm_id', $batch->realm_id)->find($data['preset_id']);
 
