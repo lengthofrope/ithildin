@@ -235,11 +235,11 @@ sequenceDiagram
 - **Depends on:** Phase 1
 - **PRD criteria:** #8
 - **Specs:**
-  - [ ] `check()` calls `GET /v1/models`; every request sends `x-api-key` and `anthropic-version`.
-  - [ ] `chat()` posts to `/v1/messages`, moves system messages into `system`, sends `max_tokens`, and returns the text blocks; with a format it forces one tool (`tool_choice` of type `tool`) whose `input_schema` is the format and returns that tool's `input` as JSON.
-  - [ ] `chatWithTools()` maps tools to `{name, description, input_schema}`, parses `tool_use` blocks into `ToolCall`s, and maps assistant tool calls back as `tool_use` blocks and tool results as `tool_result` blocks in a user message.
-  - [ ] The driver does not implement `EmbeddingsDriver`; the factory refuses an embeddings model on it (test through the factory with a provider record).
-  - [ ] 401 raises `ModelAuthenticationFailed`, 429, 529 and 5xx raise `ModelHttpError`, a timeout raises `ModelTimeout`, a reply without content blocks raises `ModelResponseInvalid`.
+  - [x] `check()` calls `GET /v1/models`; every request sends `x-api-key` and `anthropic-version`.
+  - [x] `chat()` posts to `/v1/messages`, moves system messages into `system`, sends `max_tokens`, and returns the text blocks; with a format it forces one tool (`tool_choice` of type `tool`) whose `input_schema` is the format and returns that tool's `input` as JSON.
+  - [x] `chatWithTools()` maps tools to `{name, description, input_schema}`, parses `tool_use` blocks into `ToolCall`s, and maps assistant tool calls back as `tool_use` blocks and tool results as `tool_result` blocks in a user message.
+  - [x] The driver does not implement `EmbeddingsDriver`; the factory refuses an embeddings model on it (test through the factory with a provider record).
+  - [x] 401 raises `ModelAuthenticationFailed`, 429, 529 and 5xx raise `ModelHttpError`, a timeout raises `ModelTimeout`, a reply without content blocks raises `ModelResponseInvalid`.
 - **Files:** `app/ModelProviders/Drivers/AnthropicDriver.php`, `tests/Feature/ModelProviders/AnthropicDriverTest.php`
 
 ### Phase 5: Graph tools
@@ -500,6 +500,15 @@ All questions below were settled at planning on 2026-12-05 by the orchestrator o
 | 31 | 3 | Driver construction | constructor (HttpFactory, int $timeoutSeconds) like OllamaDriver; registration and the providers.timeout binding are Phase 8 | per plan | detail | Builder | |
 | 32 | 3 | Tool result name | ChatMessage tool name is not sent (OpenAI matches by tool_call_id) | API has no field for it | detail | Builder | |
 | 33 | 3 | Test setup | tests build their own openai_compatible provider and model records, not seeded ones | seeded records are Ollama only | detail | Builder | |
+| 34 | 4 | Forced tool name | structured chat uses a tool named "respond" | any fixed name works; one constant | detail | Builder | |
+| 35 | 4 | Max tokens | public const AnthropicDriver::MAX_TOKENS = 4096 | the API requires max_tokens; no config key in this phase's files | detail | Builder | |
+| 36 | 4 | Multiple system messages | joined with a blank line into one system string | the API takes a single system field | detail | Builder | |
+| 37 | 4 | Consecutive tool results | merged into one user message with several tool_result blocks | the API wants all results of one assistant turn together | detail | Builder | |
+| 38 | 4 | Empty tool input | sent as {} (stdClass) | same as Ollama | detail | Builder | |
+| 39 | 4 | Malformed tool_use (no id/name, input not an object) | ModelResponseInvalid | consistent with the Ollama driver | detail | Builder | |
+| 40 | 4 | Reply content | missing, non-list or empty content raises ModelResponseInvalid; a reply with only tool_use blocks gives empty text | tool-only replies are valid | detail | Builder | |
+| 41 | 4 | Constructor | (HttpFactory, int timeoutSeconds) like OllamaDriver; Phase 8 must bind $timeoutSeconds to ithildin.providers.timeout and register 'anthropic' in AppServiceProvider |  | detail | Builder | |
+| 42 | 4 | Test location of the factory check | in AnthropicDriverTest.php with a DriverRegistry built in the test (files list has no factory test) |  | detail | Builder | |
 
 ## Amendment Log
 
