@@ -1,0 +1,29 @@
+{
+  "id": 100001,
+  "title": "Selected Ambient Works Volume II",
+  "artists": [
+    {
+      "id": 45,
+      "name": "Aphex Twin",
+      "anv": "",
+      "join": "",
+      "role": ""
+    }
+  ],
+  "labels": [
+    {
+      "id": 23528,
+      "name": "Warp",
+      "catno": "",
+      "entity_type": "1"
+    }
+  ],
+  "extraartists": [],
+  "genres": [
+    "Electronic"
+  ],
+  "styles": [
+    "Ambient",
+    "Abstract"
+  ]
+}

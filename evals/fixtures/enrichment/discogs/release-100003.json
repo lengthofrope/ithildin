@@ -1,0 +1,28 @@
+{
+  "id": 100003,
+  "title": "Black Sands",
+  "artists": [
+    {
+      "id": 10242,
+      "name": "Bonobo",
+      "anv": "",
+      "join": "",
+      "role": ""
+    }
+  ],
+  "labels": [
+    {
+      "id": 1012,
+      "name": "Ninja Tune",
+      "catno": "",
+      "entity_type": "1"
+    }
+  ],
+  "extraartists": [],
+  "genres": [
+    "Electronic"
+  ],
+  "styles": [
+    "Downtempo"
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": 496243,
+  "title": "Parasite",
+  "genres": [
+    {
+      "id": 1,
+      "name": "Comedy"
+    },
+    {
+      "id": 2,
+      "name": "Thriller"
+    },
+    {
+      "id": 3,
+      "name": "Drama"
+    }
+  ],
+  "credits": {
+    "cast": [
+      {
+        "id": 20738,
+        "name": "Song Kang-ho",
+        "order": 0
+      },
+      {
+        "id": 1275,
+        "name": "Lee Sun-kyun",
+        "order": 1
+      }
+    ],
+    "crew": [
+      {
+        "id": 21684,
+        "name": "Bong Joon-ho",
+        "job": "Director"
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": 100005,
+  "title": "The Sidewinder",
+  "artists": [
+    {
+      "id": 95133,
+      "name": "Lee Morgan",
+      "anv": "",
+      "join": "",
+      "role": ""
+    }
+  ],
+  "labels": [
+    {
+      "id": 3,
+      "name": "Blue Note",
+      "catno": "",
+      "entity_type": "1"
+    }
+  ],
+  "extraartists": [],
+  "genres": [
+    "Jazz"
+  ],
+  "styles": [
+    "Hard Bop"
+  ]
+}

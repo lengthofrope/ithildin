@@ -1,0 +1,35 @@
+{
+  "id": 329865,
+  "title": "Arrival",
+  "genres": [
+    {
+      "id": 1,
+      "name": "Drama"
+    },
+    {
+      "id": 2,
+      "name": "Science Fiction"
+    }
+  ],
+  "credits": {
+    "cast": [
+      {
+        "id": 9273,
+        "name": "Amy Adams",
+        "order": 0
+      },
+      {
+        "id": 569,
+        "name": "Jeremy Renner",
+        "order": 1
+      }
+    ],
+    "crew": [
+      {
+        "id": 137427,
+        "name": "Denis Villeneuve",
+        "job": "Director"
+      }
+    ]
+  }
+}

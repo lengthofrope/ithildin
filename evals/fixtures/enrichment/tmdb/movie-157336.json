@@ -1,0 +1,39 @@
+{
+  "id": 157336,
+  "title": "Interstellar",
+  "genres": [
+    {
+      "id": 1,
+      "name": "Adventure"
+    },
+    {
+      "id": 2,
+      "name": "Drama"
+    },
+    {
+      "id": 3,
+      "name": "Science Fiction"
+    }
+  ],
+  "credits": {
+    "cast": [
+      {
+        "id": 10297,
+        "name": "Matthew McConaughey",
+        "order": 0
+      },
+      {
+        "id": 1813,
+        "name": "Anne Hathaway",
+        "order": 1
+      }
+    ],
+    "crew": [
+      {
+        "id": 525,
+        "name": "Christopher Nolan",
+        "job": "Director"
+      }
+    ]
+  }
+}
