@@ -54,7 +54,7 @@ test('a reader gets no Import item', function () {
 test('a realm admin gets Users and roles and Merge candidates only', function () {
     $navigation = navigationFor(ReviewScreens::member($this->realm, RealmRole::RealmAdmin));
 
-    expect(labels($navigation['admin']))->toBe(['Users and roles', 'Merge candidates']);
+    expect(labels($navigation['admin']))->toBe(['Users and roles', 'Merge candidates', 'Enrichment']);
 });
 
 test('a global admin gets every admin item', function () {
@@ -62,7 +62,7 @@ test('a global admin gets every admin item', function () {
     app(ActiveRealmSwitcher::class)->switch($admin, $this->realm);
 
     expect(labels(navigationFor($admin->refresh())['admin']))
-        ->toBe(['Users and roles', 'Merge candidates', 'Realms', 'Realm links', 'Ontology', 'Model providers', 'Graph console']);
+        ->toBe(['Users and roles', 'Merge candidates', 'Enrichment', 'Realms', 'Realm links', 'Ontology', 'Model providers', 'Graph console']);
 });
 
 test('only Home, Review, Ask and Import are phone tabs, Home labelled Capture', function () {
