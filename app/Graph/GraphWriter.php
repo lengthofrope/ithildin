@@ -38,6 +38,11 @@ class GraphWriter
 
             $this->mergeNodes($tx, $write);
             $this->createEdges($tx, $write, $edges);
+
+            if ($write->provenance->isNoteSourced()) {
+                $this->mentionInNote($tx, $write, $labels);
+            }
+
             $tx->commit();
         } catch (Throwable $e) {
             if (! $tx->isFinished()) {
@@ -55,10 +60,7 @@ class GraphWriter
      */
     private function existingNodes(TransactionInterface $tx, GraphWrite $write): array
     {
-        $ids = array_values(array_unique([
-            ...array_map(fn (NodeWrite $node) => $node->id, $write->nodes),
-            ...array_merge([], ...array_map(fn (EdgeWrite $edge) => [$edge->fromId, $edge->toId], $write->edges)),
-        ]));
+        $ids = [...$write->touchedIds(), ...array_filter([$write->provenance->sourceNoteId])];
 
         $existing = [];
 
@@ -148,7 +150,7 @@ class GraphWriter
      */
     private function assertNewNodesConnected(GraphWrite $write, array $existing): void
     {
-        $connected = array_flip(array_merge([], ...array_map(fn (EdgeWrite $edge) => [$edge->fromId, $edge->toId], $write->edges)));
+        $connected = array_flip($write->endpointIds());
 
         foreach ($write->nodes as $node) {
             if (! isset($existing[$node->id]) && ! isset($connected[$node->id])) {
@@ -198,6 +200,42 @@ class GraphWriter
                 ['pairs' => $pairs, 'provenance' => $write->provenance->edgeProperties(), 'realmId' => $write->realmId],
             );
         }
+    }
+
+    /**
+     * Link every touched node to the source note with MENTIONED_IN, once per node and note, creating the note node in the realm when the graph does not hold it yet.
+     *
+     * @param array<string, string> $labels
+     */
+    private function mentionInNote(TransactionInterface $tx, GraphWrite $write, array $labels): void
+    {
+        $ids = $write->touchedIds();
+
+        foreach ($ids as $id) {
+            $this->ontology->assertRelationship('MENTIONED_IN', $labels[$id], 'Note');
+        }
+
+        $provenance = $write->provenance;
+
+        $tx->run(
+            <<<'CYPHER'
+                MERGE (note:Note {id: $noteId})
+                ON CREATE SET note.realm_id = $realmId, note.author_id = $authorId, note.visibility = $visibility
+                WITH note
+                UNWIND $ids AS id
+                MATCH (n {id: id, realm_id: $realmId})
+                MERGE (n)-[m:MENTIONED_IN {source_note_id: $noteId}]->(note)
+                ON CREATE SET m = $provenance, m.realm_id = $realmId, m.valid_from = datetime($provenance.valid_from)
+                CYPHER,
+            [
+                'noteId' => $provenance->sourceNoteId,
+                'realmId' => $write->realmId,
+                'authorId' => $provenance->authorId,
+                'visibility' => $provenance->visibility->value,
+                'ids' => $ids,
+                'provenance' => $provenance->edgeProperties(),
+            ],
+        );
     }
 
     /**

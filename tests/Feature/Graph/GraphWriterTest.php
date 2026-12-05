@@ -211,3 +211,70 @@ it('refuses a new node that no edge of the write connects and stores nothing', f
 
     expect(graphCounts())->toBe(['nodes' => 0, 'edges' => 0]);
 });
+
+it('links every node a note-sourced write touches to the note with the same provenance', function () {
+    $this->graph()->run('CREATE (:Note {id: $id, realm_id: 7, author_id: 5, visibility: "private"})', ['id' => WRITER_NOTE_ID]);
+    $this->graph()->run('CREATE (:Artist {id: "a-1", realm_id: 7, name: "Miles Davis"})');
+
+    app(GraphWriter::class)->write(new GraphWrite(7, noteProvenance(NoteVisibility::Private), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+    ], [new EdgeWrite('LIKES', 'p-1', 'a-1')]));
+
+    $mentions = $this->graph()->run(
+        'MATCH (n)-[m:MENTIONED_IN]->(:Note {id: $id}) RETURN n.id AS id, m ORDER BY id',
+        ['id' => WRITER_NOTE_ID],
+    );
+
+    expect($mentions->map(fn ($row) => $row->get('id'))->toArray())->toBe(['a-1', 'p-1']);
+
+    $mention = $mentions->first()->get('m')->getProperties()->toArray();
+    expect($mention['realm_id'])->toBe(7)
+        ->and($mention['source_note_id'])->toBe(WRITER_NOTE_ID)
+        ->and($mention['author_id'])->toBe(5)
+        ->and($mention['visibility'])->toBe('private')
+        ->and($mention['origin'])->toBe('user')
+        ->and($mention['status'])->toBe('approved')
+        ->and($mention['confidence'])->toBe(1.0)
+        ->and($mention['valid_from']->toDateTime()->format('Y-m-d'))->toBe('2026-12-01')
+        ->and($mention)->not->toHaveKey('import_row_id');
+
+    expect($this->graph()->run('MATCH ()-[r:LIKES]->() RETURN r.source_note_id AS id')->first()->get('id'))->toBe(WRITER_NOTE_ID);
+});
+
+it('creates the note node in the realm when the note is not in the graph yet', function () {
+    app(GraphWriter::class)->write(new GraphWrite(7, noteProvenance(), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Person', 'p-2', ['name' => 'Anna']),
+    ], [new EdgeWrite('PARENT_OF', 'p-1', 'p-2')]));
+
+    $note = $this->graph()->run('MATCH (n:Note {id: $id}) RETURN n', ['id' => WRITER_NOTE_ID])->first()->get('n');
+
+    expect($note->getProperty('realm_id'))->toBe(7)
+        ->and($note->getProperty('author_id'))->toBe(5)
+        ->and($note->getProperty('visibility'))->toBe('shared')
+        ->and($this->graph()->run('MATCH ()-[m:MENTIONED_IN]->(:Note) RETURN count(m) AS c')->first()->get('c'))->toBe(2);
+});
+
+it('does not mention a node twice for the same note', function () {
+    $writer = app(GraphWriter::class);
+    $write = new GraphWrite(7, noteProvenance(), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Person', 'p-2', ['name' => 'Anna']),
+    ], [new EdgeWrite('PARENT_OF', 'p-1', 'p-2')]);
+
+    $writer->write($write);
+    $writer->write(new GraphWrite(7, noteProvenance(), [], [new EdgeWrite('SIBLING_OF', 'p-1', 'p-2')]));
+
+    expect($this->graph()->run('MATCH ()-[m:MENTIONED_IN]->(:Note) RETURN count(m) AS c')->first()->get('c'))->toBe(2);
+});
+
+it('refuses a note-sourced write when the note node belongs to another realm', function () {
+    $this->graph()->run('CREATE (:Note {id: $id, realm_id: 8})', ['id' => WRITER_NOTE_ID]);
+
+    expect(fn () => app(GraphWriter::class)->write(new GraphWrite(7, noteProvenance(), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Person', 'p-2', ['name' => 'Anna']),
+    ], [new EdgeWrite('PARENT_OF', 'p-1', 'p-2')])))->toThrow(GraphWriteRefused::class, WRITER_NOTE_ID);
+
+    expect(graphCounts())->toBe(['nodes' => 1, 'edges' => 0]);
+});

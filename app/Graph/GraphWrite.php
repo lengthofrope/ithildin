@@ -20,4 +20,24 @@ final readonly class GraphWrite
         public array $edges = [],
     ) {
     }
+
+    /**
+     * The ids of the start and end nodes of the edges.
+     *
+     * @return list<string>
+     */
+    public function endpointIds(): array
+    {
+        return array_values(array_unique(array_merge([], ...array_map(fn (EdgeWrite $edge) => [$edge->fromId, $edge->toId], $this->edges))));
+    }
+
+    /**
+     * The ids of every node the write touches: its nodes and the endpoints of its edges.
+     *
+     * @return list<string>
+     */
+    public function touchedIds(): array
+    {
+        return array_values(array_unique([...array_map(fn (NodeWrite $node) => $node->id, $this->nodes), ...$this->endpointIds()]));
+    }
 }
