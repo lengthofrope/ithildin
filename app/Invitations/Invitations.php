@@ -265,7 +265,7 @@ class Invitations
      */
     private function subjectMembership(User $subject, Realm $realm): ?RealmMembership
     {
-        if ($subject->username !== null || $subject->password !== null) {
+        if (! $subject->isSubjectOnly()) {
             return null;
         }
 

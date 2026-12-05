@@ -5,8 +5,8 @@ namespace App\Models;
 use App\Realms\RealmRole;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
@@ -55,15 +55,13 @@ class Invitation extends Model
             ->whereNull('revoked_at')
             ->where('expires_at', '>', now())
             ->where(function (Builder $query): void {
-                $query->whereNull('subject_id')->orWhereExists(function ($subquery): void {
-                    $subquery->selectRaw('1')
-                        ->from('users')
+                $query->whereNull('subject_id')->orWhereExists(
+                    User::subjectOnly()
+                        ->selectRaw('1')
                         ->join('realm_memberships', 'realm_memberships.user_id', '=', 'users.id')
                         ->whereColumn('users.id', 'invitations.subject_id')
                         ->whereColumn('realm_memberships.realm_id', 'invitations.realm_id')
-                        ->whereNull('users.username')
-                        ->whereNull('users.password');
-                });
+                );
             });
     }
 
