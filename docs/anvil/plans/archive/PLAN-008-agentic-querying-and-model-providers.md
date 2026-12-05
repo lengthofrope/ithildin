@@ -1,7 +1,7 @@
 # PLAN-008: Agentic querying and model providers
 
 **Created:** 2026-12-05
-**Status:** In Progress
+**Status:** Complete
 **Author:** Bas de Kort
 **PRDs:** PRD-007
 
