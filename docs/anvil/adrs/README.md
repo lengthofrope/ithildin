@@ -25,6 +25,7 @@ This directory contains ADRs for the project. Each ADR captures a significant ar
 | [ADR-017](ADR-017-re-extraction-skips-notes-with-open-work.md) | data | Re-extraction skips notes with open extraction work | PLAN-005 Phase 7 | Accepted | 2026-12-05 |
 | [ADR-018](ADR-018-edge-ids-and-graph-amendments.md) | data | Edge ids and graph amendments | PLAN-006 Phase 1 | Accepted | 2026-12-05 |
 | [ADR-019](ADR-019-exact-cosine-name-candidates.md) | perf | Exact-cosine name candidates without a vector index | PLAN-006 Phase 7 | Accepted | 2026-12-05 |
+| [ADR-020](ADR-020-cross-realm-same-as-edges-outside-the-generic-filter.md) | security | Cross-realm SAME_AS edges outside the generic filter | PLAN-006 Phase 10 | Accepted | 2026-12-05 |
 
 ## Tags
 
