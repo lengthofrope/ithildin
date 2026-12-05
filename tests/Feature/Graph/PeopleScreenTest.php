@@ -92,7 +92,7 @@ it('validates the person form and keeps the values', function () {
 
     $this->actingAs($user)->from('/graph/people')->post('/graph/people', ['name' => '', 'aliases' => 'Annie', 'birth_year' => 'abc'])
         ->assertRedirect('/graph/people')
-        ->assertSessionHasErrors(['name', 'birth_year'])
+        ->assertSessionHasErrors(['name', 'birth_year'], null, 'addPerson')
         ->assertSessionHasInput('aliases', 'Annie');
 
     expect(Note::count())->toBe(0);
@@ -130,7 +130,7 @@ it('refuses a relation without a second person, with another type or with a pers
     $data = array_map(fn ($value) => $value === '{bas}' ? $bas : ($value === '{foreign}' ? $foreign : $value), $data);
 
     $this->actingAs($user)->from('/graph/people')->post('/graph/relations', $data)
-        ->assertRedirect('/graph/people')->assertSessionHasErrors($field);
+        ->assertRedirect('/graph/people')->assertSessionHasErrors($field, null, 'addRelation');
 
     expect(Note::where('realm_id', $realm->id)->count())->toBe(1);
 })->with([
@@ -147,9 +147,9 @@ it('adds a generic fact and refuses a pair the ontology does not allow', functio
     expect(test()->graph()->run('MATCH (:Person {name: "Bas"})-[:LIKES]->(:Artist {name: "Miles Davis"}) RETURN 1 AS x')->count())->toBe(1);
 
     $this->actingAs($user)->from('/graph/people')->post('/graph/facts', [...$fact, 'subject_label' => 'Artist'])
-        ->assertSessionHasErrors('type');
+        ->assertSessionHasErrors('type', null, 'addFact');
     $this->actingAs($user)->from('/graph/people')->post('/graph/facts', [...$fact, 'object_label' => 'Spaceship'])
-        ->assertSessionHasErrors('object_label');
+        ->assertSessionHasErrors('object_label', null, 'addFact');
 
     expect(Note::count())->toBe(1);
 });
@@ -210,7 +210,23 @@ it('answers a relation from a node the ontology does not allow with a form error
     $artist = collect($fact->payload['nodes'])->firstWhere('label', 'Artist')['id'];
 
     $this->actingAs($user)->from('/graph/people')->post('/graph/relations', ['person_id' => $artist, 'type' => 'PARENT_OF', 'other_name' => 'Anna'])
-        ->assertRedirect('/graph/people')->assertSessionHasErrors('person_id');
+        ->assertRedirect('/graph/people')->assertSessionHasErrors('person_id', null, 'addRelation');
 
     expect(Note::where('realm_id', $realm->id)->count())->toBe(1);
+});
+
+it('shows a failing fact post under the fact form only and leaves the other forms untouched', function () {
+    $user = peopleMember();
+    $fact = ['subject_label' => 'Artist', 'subject_name' => 'Bas', 'type' => 'PARTNER_OF', 'object_label' => 'Artist', 'object_name' => 'Miles Davis'];
+
+    $this->actingAs($user)->from('/graph/people')->post('/graph/facts', $fact)
+        ->assertSessionHasErrors('type', null, 'addFact')
+        ->assertSessionDoesntHaveErrors(['type'], null, 'addRelation');
+
+    $html = $this->actingAs($user)->get('/graph/people')->getContent();
+    preg_match('/<select[^>]*id="relation-type".*?<\/select>/s', $html, $relation);
+    preg_match('/<form[^>]*graph\/relations.*?<\/form>/s', $html, $relationForm);
+
+    expect($relation[0])->not->toContain('selected')
+        ->and($relationForm[0])->not->toContain('capture__error');
 });

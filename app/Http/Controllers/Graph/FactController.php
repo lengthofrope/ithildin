@@ -44,7 +44,7 @@ class FactController extends Controller
     {
         $realm = $this->writableRealm($request, $this->resolver, $this->access);
         $labels = array_values(array_diff($this->ontology->labels(), ['Note']));
-        $data = $request->validate([
+        $data = $request->validateWithBag('addFact', [
             'subject_label' => ['required', Rule::in($labels)],
             'subject_name' => ['required', 'string', 'max:255'],
             'type' => ['required', 'string', 'max:64'],
@@ -63,7 +63,7 @@ class FactController extends Controller
                 NoteVisibility::from($data['visibility'] ?? NoteVisibility::Shared->value),
             );
         } catch (UnknownOntologyType $exception) {
-            throw ValidationException::withMessages(['type' => $exception->getMessage()]);
+            throw ValidationException::withMessages(['type' => $exception->getMessage()])->errorBag('addFact');
         }
 
         return redirect()->route('graph.people')->with('status', __('Fact added.'));

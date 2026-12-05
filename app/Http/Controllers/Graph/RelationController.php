@@ -43,7 +43,7 @@ class RelationController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $realm = $this->writableRealm($request, $this->resolver, $this->access);
-        $data = $request->validate([
+        $data = $request->validateWithBag('addRelation', [
             'person_id' => ['required', 'string', 'max:64'],
             'type' => ['required', Rule::in(self::TYPES)],
             'other_person_id' => ['nullable', 'string', 'max:64', 'required_without:other_name'],
@@ -63,7 +63,7 @@ class RelationController extends Controller
                 NoteVisibility::from($data['visibility'] ?? NoteVisibility::Shared->value),
             );
         } catch (GraphWriteRefused|UnknownOntologyType) {
-            throw ValidationException::withMessages(['person_id' => __('Choose a person from the list.')]);
+            throw ValidationException::withMessages(['person_id' => __('Choose a person from the list.')])->errorBag('addRelation');
         }
 
         return redirect()->route('graph.people')->with('status', __('Relation added.'));

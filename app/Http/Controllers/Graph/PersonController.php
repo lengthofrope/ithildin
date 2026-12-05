@@ -36,7 +36,7 @@ class PersonController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $realm = $this->writableRealm($request, $this->resolver, $this->access);
-        $data = $request->validate([
+        $data = $request->validateWithBag('addPerson', [
             'name' => ['required', 'string', 'max:255'],
             'aliases' => ['nullable', 'string', 'max:1000'],
             'birth_year' => ['nullable', 'integer', 'min:1', 'max:'.now()->year],
