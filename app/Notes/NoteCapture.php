@@ -11,6 +11,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -32,6 +33,7 @@ class NoteCapture
      *
      * @param array<string, mixed>|null $metadata
      *
+     * @throws InvalidArgumentException when the origin is import without an import batch id, or another origin with one
      * @throws AuthorizationException when the user may not write notes in the realm
      * @throws ValidationException when the text is empty or too long
      */
@@ -45,6 +47,10 @@ class NoteCapture
         ?int $importBatchId = null,
         ?array $metadata = null,
     ): CaptureResult {
+        if (($origin === NoteOrigin::Import) !== ($importBatchId !== null)) {
+            throw new InvalidArgumentException('A note has an import batch id if and only if its origin is import.');
+        }
+
         if (! $this->access->mayWrite($author, $realm)) {
             throw new AuthorizationException('You may not write notes in this realm.');
         }
