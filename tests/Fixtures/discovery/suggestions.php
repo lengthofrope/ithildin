@@ -61,13 +61,16 @@ function discoveryRealm(): array
 }
 
 /**
- * The Alex and Sam scene: both like series 1 to 3 and Alex also likes series 4, all from the given note.
+ * The Alex and Sam scene: both like series 1 to 3 and Alex also likes series 4, all from the given note; a prefix keeps
+ * node ids apart when a second realm holds the scene too.
  */
-function discoveryAlexAndSam(Note $note): void
+function discoveryAlexAndSam(Note $note, string $prefix = ''): void
 {
+    $series = array_map(fn (int $n) => "series-{$prefix}{$n}", [1, 2, 3, 4]);
+
     discoveryTaste($note, [
-        ...discoveryLikes('alex', ['series-1', 'series-2', 'series-3', 'series-4']),
-        ...discoveryLikes('sam', ['series-1', 'series-2', 'series-3']),
+        ...discoveryLikes("{$prefix}alex", $series),
+        ...discoveryLikes("{$prefix}sam", array_slice($series, 0, 3)),
     ]);
 }
 

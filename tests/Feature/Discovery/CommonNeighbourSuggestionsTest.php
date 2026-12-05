@@ -104,3 +104,25 @@ it('counts watched, listened and owned works, artists and genres as shared neigh
     expect($suggestions->map(fn (DiscoverySuggestion $s) => [$s->for_person_id, $s->item_node_id, $s->score])->all())
         ->toBe([['sam', 'genre-soul', 3]]);
 });
+
+it('replaces the realm\'s rows on a recompute and leaves other realms alone', function () {
+    $first = discoveryRealm();
+    $second = discoveryRealm();
+    discoveryAlexAndSam($first['note']);
+    discoveryAlexAndSam($second['note'], 'b-');
+    $suggestions = app(CommonNeighbourSuggestions::class);
+    $suggestions->compute($first['realm']);
+    $kept = $suggestions->compute($second['realm'])->sole();
+    $replaced = DiscoverySuggestion::query()->where('realm_id', $first['realm']->id)->sole();
+
+    $recomputed = $suggestions->compute($first['realm'])->sole();
+    discoveryTaste($first['note'], [['WATCHED', 'sam', 'series-4']]);
+    $suggestions->compute($first['realm']);
+
+    expect($recomputed->id)->not->toBe($replaced->id)
+        ->and(DiscoverySuggestion::query()->whereKey($replaced->id)->exists())->toBeFalse()
+        ->and(DiscoverySuggestion::query()->where('realm_id', $first['realm']->id)->count())->toBe(0)
+        ->and(DiscoverySuggestion::query()->where('realm_id', $second['realm']->id)->sole()->id)->toBe($kept->id)
+        ->and($kept->for_person_id)->toBe('b-sam')
+        ->and($kept->item_node_id)->toBe('series-b-4');
+});

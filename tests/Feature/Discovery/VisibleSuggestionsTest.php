@@ -86,3 +86,26 @@ it('hides the suggestion from everyone once a basis note is withdrawn, without r
         ->and(visibleSuggestions($globalAdmin, $scene['realm']))->toBe([])
         ->and(visibleSuggestions($scene['author'], $scene['realm']))->toBe([]);
 });
+
+it('gives nothing to a user without access to the realm, also a member of another realm', function () {
+    $scene = discoveryRealm();
+    discoveryAlexAndSam($scene['note']);
+    app(CommonNeighbourSuggestions::class)->compute($scene['realm']);
+    $otherRealmAdmin = discoveryMember(discoveryRealm()['realm'], RealmRole::RealmAdmin);
+
+    expect(visibleSuggestions(User::factory()->create(), $scene['realm']))->toBe([])
+        ->and(visibleSuggestions($otherRealmAdmin, $scene['realm']))->toBe([]);
+});
+
+it('shows only the asked realm\'s suggestions', function () {
+    $first = discoveryRealm();
+    $second = discoveryRealm();
+    discoveryAlexAndSam($first['note']);
+    discoveryAlexAndSam($second['note'], 'b-');
+    app(CommonNeighbourSuggestions::class)->compute($first['realm']);
+    app(CommonNeighbourSuggestions::class)->compute($second['realm']);
+    $globalAdmin = User::factory()->create(['is_global_admin' => true]);
+
+    expect(visibleSuggestions($globalAdmin, $first['realm']))->toBe(['sam: series-4'])
+        ->and(visibleSuggestions($globalAdmin, $second['realm']))->toBe(['b-sam: series-b-4']);
+});
