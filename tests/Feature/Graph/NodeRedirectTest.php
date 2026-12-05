@@ -4,6 +4,7 @@ use App\Graph\EdgeWrite;
 use App\Graph\GraphAmendmentKind;
 use App\Graph\GraphWrite;
 use App\Graph\GraphWriter;
+use App\Graph\GraphWriteRefused;
 use App\Graph\NodeWrite;
 use App\Graph\Provenance;
 use App\Models\GraphAmendment;
@@ -81,6 +82,13 @@ it('follows a chain of redirects', function () {
 
     expect($this->graph()->run('MATCH (a)-[:LIKES]->() RETURN a.id AS id')->first()->get('id'))->toBe('jan')
         ->and($this->graph()->run('MATCH (n) WHERE n.id IN ["jantje", "jannes"] RETURN count(n) AS c')->first()->get('c'))->toBe(0);
+});
+
+it('refuses a write when the redirects of the realm form a loop', function () {
+    redirectNode($this->realm->id, 'jantje', 'jannes');
+    redirectNode($this->realm->id, 'jannes', 'jantje');
+
+    expect(fn () => writeFromNote($this->realm->id, [new NodeWrite('Person', 'jantje', ['name' => 'Jantje'])]))->toThrow(GraphWriteRefused::class, 'form a loop');
 });
 
 it('lets a redirected node only fill the properties the survivor lacks', function () {
