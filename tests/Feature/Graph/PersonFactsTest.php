@@ -2,6 +2,7 @@
 
 use App\Graph\GraphAmendments;
 use App\Graph\ManualEntry;
+use App\Graph\NodeMerge;
 use App\Graph\PersonFacts;
 use App\Models\Realm;
 use App\Models\RealmMembership;
@@ -104,4 +105,19 @@ it('lets a member correct or hide only facts about their linked person', functio
 
     expect($own['may_correct'])->toBeTrue()->and($own['may_hide'])->toBeTrue()
         ->and($foreign['may_correct'])->toBeFalse()->and($foreign['may_hide'])->toBeFalse();
+});
+
+it('leaves out a self-loop left by merging two people who shared a closed edge', function () {
+    $this->entry->addFact($this->author, $this->realm, ['label' => 'Person', 'name' => 'Eva'], 'PARENT_OF', ['label' => 'Person', 'name' => 'Jantje']);
+    $eva = nodeIdByName('Eva');
+    $jantje = nodeIdByName('Jantje');
+    $edgeId = $this->graph()->run('MATCH ()-[r:PARENT_OF]->() RETURN r.id AS id')->first()->get('id');
+    $admin = factsMember($this->realm, RealmRole::RealmAdmin);
+    app(GraphAmendments::class)->close($admin, $this->realm, $edgeId, CarbonImmutable::now()->addYear());
+    app(NodeMerge::class)->merge($admin, $this->realm, $eva, $jantje);
+
+    $page = app(PersonFacts::class)->for($this->author, $this->realm, $eva, Validity::now());
+
+    expect($this->graph()->run('MATCH (n {id: $id})-[r:PARENT_OF]->(n) RETURN count(r) AS c', ['id' => $eva])->first()->get('c'))->toBe(1)
+        ->and($page['facts'])->toBe([]);
 });

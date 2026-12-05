@@ -236,7 +236,7 @@ flowchart LR
   - [x] _fact.blade.php links the other end to graph.people.show only when it is a Person; other ends show as plain text with their label; PersonPageTest: a LIVES_IN fact renders no /graph/people/{placeId} link and every person link on the page answers 200.
   - [x] An incoming fact reads from the other end to the person ("Jan · Parent of · Bas") instead of "Parent of (incoming) Jan"; outgoing facts stay "Parent of Jan"; PersonPageTest checks both pages of an incoming PARENT_OF.
   - [x] Make the full suite green after merging Phase 7: NoteQueryAuditTest reports Graph/PersonFacts.php; read the note side through PermissionFilter (or a Note-free query) so the audit stays strict without widening WRITE_PATHS.
-  - [ ] PersonFacts leaves out self-loops; test: after closing a shared edge and merging, the survivor page has no fact pointing to the survivor itself.
+  - [x] PersonFacts leaves out self-loops; test: after closing a shared edge and merging, the survivor page has no fact pointing to the survivor itself.
   - [ ] Test that a Work at the other end of a fact shows its title on the person page, failing when coalesce(o.name, o.title) is reverted.
 - **Files:** `app/Graph/PersonFacts.php`, `app/Http/Controllers/Graph/PersonController.php`, `resources/views/graph/person.blade.php`, `resources/views/graph/_fact.blade.php`, `resources/views/graph/_forms.blade.php`, `resources/scss/`, `routes/web.php`, `tests/Feature/Graph/PersonFactsTest.php`, `tests/Feature/Graph/PersonPageTest.php`
 
