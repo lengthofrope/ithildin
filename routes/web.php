@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\RealmController;
 use App\Http\Controllers\Admin\RealmLinkController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AskController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\Auth\FactorSetupController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
@@ -83,6 +84,8 @@ Route::get('/notes/{note}', [NoteShowController::class, 'show'])->whereUuid('not
 
 Route::get('/ask', [AskController::class, 'show'])->middleware('auth')->name('ask.show');
 Route::post('/ask', [AskController::class, 'store'])->middleware('auth')->name('ask.store');
+Route::delete('/ask', [AskController::class, 'clear'])->middleware('auth')->name('ask.clear');
+Route::get('/search', [SearchController::class, 'show'])->middleware('auth')->name('search');
 
 Route::middleware('auth')->prefix('graph')->name('graph.')->group(function () {
     Route::get('/people', [PeopleController::class, 'index'])->name('people');

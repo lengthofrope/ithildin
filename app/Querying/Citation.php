@@ -20,12 +20,14 @@ final readonly class Citation
      * @param string $id the id of the node, edge or note
      * @param string $label what to show for it: the node name, "from TYPE to" for an edge, the excerpt of a note
      * @param string $origin user or enrichment
+     * @param string|null $type the ontology label of a node (Person, Artist, ...), null for edges and notes
      */
     public function __construct(
         public string $kind,
         public string $id,
         public string $label,
         public string $origin,
+        public ?string $type = null,
     ) {
     }
 

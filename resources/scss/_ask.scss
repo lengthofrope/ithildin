@@ -77,3 +77,39 @@
     list-style: none;
     color: var(--text-secondary);
 }
+
+.ask {
+    &__turns {
+        display: grid;
+        gap: var(--space-5, 1.25rem);
+        margin: var(--space-5, 1.25rem) 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    &__question {
+        margin: 0;
+        font-weight: 600;
+        color: var(--text-primary);
+    }
+
+    &__notice,
+    &__hint,
+    &__enrichment {
+        margin: 0;
+        font-size: 0.8125rem;
+        color: var(--text-secondary);
+    }
+
+    &__kind {
+        font-size: 0.75rem;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+    }
+
+    &__knows {
+        margin-top: var(--space-3);
+        color: var(--text-body);
+    }
+}
