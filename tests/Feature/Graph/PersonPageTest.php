@@ -1,0 +1,68 @@
+<?php
+
+use App\Graph\GraphAmendments;
+use App\Graph\ManualEntry;
+use App\Models\Realm;
+use App\Models\User;
+use App\Notes\NoteVisibility;
+use App\Realms\ActiveRealmSwitcher;
+use App\Realms\MembershipManager;
+use App\Realms\RealmRole;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\RefreshesGraph;
+
+uses(RefreshDatabase::class, RefreshesGraph::class);
+
+beforeEach(function () {
+    $this->withoutVite();
+    $this->realm = Realm::factory()->create();
+    $this->user = User::factory()->create();
+    app(MembershipManager::class)->add($this->user, $this->realm, RealmRole::Contributor);
+    app(ActiveRealmSwitcher::class)->switch($this->user, $this->realm);
+    $this->user->refresh();
+    app(ManualEntry::class)->addFact($this->user, $this->realm, ['label' => 'Person', 'name' => 'Bas'], 'LIVES_IN', ['label' => 'Place', 'name' => 'Utrecht']);
+    $this->bas = $this->graph()->run("MATCH (n {name: 'Bas'}) RETURN n.id AS id")->first()->get('id');
+    $this->edgeId = $this->graph()->run('MATCH ()-[r:LIVES_IN]->() RETURN r.id AS id')->first()->get('id');
+});
+
+it('shows the facts of a person valid now', function () {
+    $this->actingAs($this->user)->get("/graph/people/{$this->bas}")->assertOk()->assertSeeText('Bas')->assertSeeText('Utrecht');
+});
+
+it('links each person on People and facts to the page', function () {
+    $this->actingAs($this->user)->get('/graph/people')->assertSee("/graph/people/{$this->bas}", false);
+});
+
+it('hides a closed fact by default and shows it, marked closed, on a date before it closed', function () {
+    app(GraphAmendments::class)->close($this->user, $this->realm, $this->edgeId, CarbonImmutable::now()->addDays(10)->startOfDay());
+    $this->travelTo(CarbonImmutable::now()->addDays(20));
+
+    $this->actingAs($this->user)->get("/graph/people/{$this->bas}")->assertOk()->assertDontSeeText('Utrecht');
+    $this->actingAs($this->user)->get("/graph/people/{$this->bas}?on=".CarbonImmutable::now()->subDays(15)->toDateString())
+        ->assertSeeText('Utrecht')->assertSeeText('Closed');
+});
+
+it('filters on a period', function () {
+    $this->actingAs($this->user)->get("/graph/people/{$this->bas}?from=2000-01-01&to=2000-12-31")->assertOk()->assertDontSeeText('Utrecht');
+    $this->actingAs($this->user)->get("/graph/people/{$this->bas}?from=2000-01-01&to=2100-12-31")->assertSeeText('Utrecht');
+});
+
+it('rejects invalid dates', function () {
+    $this->actingAs($this->user)->get("/graph/people/{$this->bas}?on=nonsense")->assertSessionHasErrors('on');
+    $this->actingAs($this->user)->get("/graph/people/{$this->bas}?from=2020-02-01&to=2020-01-01")->assertSessionHasErrors('to');
+});
+
+it('answers 404 for an invisible person and for another realm', function () {
+    $entry = app(ManualEntry::class);
+    $author = User::factory()->create();
+    app(MembershipManager::class)->add($author, $this->realm, RealmRole::Contributor);
+    $entry->addPerson($author, $this->realm, 'Secret Sam', visibility: NoteVisibility::Private);
+    $sam = $this->graph()->run("MATCH (n {name: 'Secret Sam'}) RETURN n.id AS id")->first()->get('id');
+    $reader = User::factory()->create();
+    app(MembershipManager::class)->add($reader, $this->realm, RealmRole::ReaderAll);
+    app(ActiveRealmSwitcher::class)->switch($reader, $this->realm);
+
+    $this->actingAs($reader->refresh())->get("/graph/people/{$sam}")->assertNotFound();
+    $this->actingAs($reader)->get('/graph/people/unknown-id')->assertNotFound();
+});

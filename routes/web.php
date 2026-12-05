@@ -28,6 +28,7 @@ use App\Http\Controllers\Graph\NodeMergeController;
 use App\Http\Controllers\Graph\NodeSearchController;
 use App\Http\Controllers\Graph\PeopleController;
 use App\Http\Controllers\Graph\PersonController;
+use App\Http\Controllers\Graph\PersonPageController;
 use App\Http\Controllers\Graph\RelationController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Imports\ImportBatchController;
@@ -80,6 +81,7 @@ Route::post('/ask', [AskController::class, 'store'])->middleware('auth')->name('
 Route::middleware('auth')->prefix('graph')->name('graph.')->group(function () {
     Route::get('/people', [PeopleController::class, 'index'])->name('people');
     Route::post('/people', [PersonController::class, 'store'])->name('people.store');
+    Route::get('/people/{node}', [PersonPageController::class, 'show'])->where('node', '[A-Za-z0-9_.:-]+')->name('people.show');
     Route::get('/nodes', [NodeSearchController::class, 'index'])->name('nodes');
     Route::post('/nodes/{node}/merge', [NodeMergeController::class, 'store'])->where('node', '[A-Za-z0-9_.:-]+')->name('nodes.merge');
     Route::post('/relations', [RelationController::class, 'store'])->name('relations.store');

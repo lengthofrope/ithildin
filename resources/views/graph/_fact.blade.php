@@ -1,0 +1,10 @@
+<li class="graph__fact @if ($fact['closed']) graph__fact--closed @endif">
+    <span class="graph__fact-text">{{ __((string) str($fact['type'])->lower()->replace('_', ' ')->ucfirst()) }}@unless ($fact['outgoing']) <span class="graph__meta">({{ __('incoming') }})</span>@endunless
+        <a class="graph__link" href="{{ route('graph.people.show', $fact['other_id']) }}">{{ $fact['other_name'] }}</a>
+    </span>
+    <span class="graph__meta">
+        {{ __('From :date', ['date' => \Carbon\CarbonImmutable::parse($fact['valid_from'])->toDateString()]) }}
+        @if ($fact['closed'])<strong class="graph__closed">{{ __('Closed :date', ['date' => \Carbon\CarbonImmutable::parse($fact['valid_to'])->toDateString()]) }}</strong>@endif
+        @if ($fact['source_note_id'])· <a class="graph__link" href="{{ route('notes.show', $fact['source_note_id']) }}">{{ __('Source note') }}</a>@elseif ($fact['import_batch_id'])· <a class="graph__link" href="{{ route('imports.show', $fact['import_batch_id']) }}">{{ __('Import batch') }}</a>@endif
+    </span>
+</li>

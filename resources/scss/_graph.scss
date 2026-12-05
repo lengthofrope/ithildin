@@ -60,3 +60,39 @@
         color: var(--text-body);
     }
 }
+
+.graph {
+    &__facts {
+        display: grid;
+        gap: var(--space-2);
+        max-width: 40rem;
+        padding: 0;
+        margin: 0;
+        list-style: none;
+    }
+
+    &__fact {
+        display: grid;
+        gap: var(--space-1, 0.25rem);
+        padding: var(--space-3);
+        border: 0.0625rem solid var(--border-default);
+        border-radius: var(--radius-2xl);
+        background: var(--surface-card);
+
+        &--closed {
+            opacity: 0.75;
+        }
+    }
+
+    &__filter {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-3);
+        align-items: end;
+        margin-block: var(--space-4, 1rem);
+    }
+
+    &__closed {
+        font-weight: 600;
+    }
+}

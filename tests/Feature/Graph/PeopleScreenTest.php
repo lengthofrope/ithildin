@@ -323,7 +323,7 @@ it('marks the people who are linked to a member of the realm', function () {
     $html = $this->actingAs($user)->get('/graph/people')->assertOk()->getContent();
 
     expect(substr_count($html, 'graph__member'))->toBe(1)
-        ->and($html)->toMatch('/Linked\s*<span class="graph__meta graph__member">/')
+        ->and($html)->toMatch('/Linked(<\/a>)?\s*<span class="graph__meta graph__member">/')
         ->and($html)->toContain('Member: '.e($user->name))
         ->and(substr_count($html, 'Member: '))->toBe(1);
 });
