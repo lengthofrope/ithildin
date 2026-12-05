@@ -225,9 +225,9 @@ flowchart LR
 - **Depends on:** Phase 2, 4
 - **PRD criteria:** #8 (read), #10 (display)
 - **Specs:**
-  - [ ] `PersonFacts::for(user, realm, nodeId, Validity)` returns the person's visible facts with relation, other end, validity, source and whether the user may correct or hide it (`PersonLinks`); an invisible person is 404.
-  - [ ] `/graph/people/{id}` shows the facts with a "valid on" date and a period filter; closed facts are marked with their end date; People and facts links each person to it.
-  - [ ] A fact valid only before a change appears with "valid on" a date before it and not by default.
+  - [x] `PersonFacts::for(user, realm, nodeId, Validity)` returns the person's visible facts with relation, other end, validity, source and whether the user may correct or hide it (`PersonLinks`); an invisible person is 404.
+  - [x] `/graph/people/{id}` shows the facts with a "valid on" date and a period filter; closed facts are marked with their end date; People and facts links each person to it.
+  - [x] A fact valid only before a change appears with "valid on" a date before it and not by default.
   - [ ] _fact.blade.php links the other end to graph.people.show only when it is a Person; other ends show as plain text with their label; PersonPageTest: a LIVES_IN fact renders no /graph/people/{placeId} link and every person link on the page answers 200.
   - [ ] An incoming fact reads from the other end to the person ("Jan · Parent of · Bas") instead of "Parent of (incoming) Jan"; outgoing facts stay "Parent of Jan"; PersonPageTest checks both pages of an incoming PARENT_OF.
   - [ ] Make the full suite green after merging Phase 7: NoteQueryAuditTest reports Graph/PersonFacts.php; read the note side through PermissionFilter (or a Note-free query) so the audit stays strict without widening WRITE_PATHS.
@@ -446,6 +446,13 @@ The write path, the permission filter and the amendments are data-integrity and 
 | 103 | 7 | Oracle answer 1 (scope) | lane 7 edited app/Extraction/ExtractionReview.php: approve()/edit() refuse a node with options ("Item {key} is ambiguous; link it to one of its options or reject it."), link() keeps accepting any visible node of the label, approveAll() skips optioned nodes and their edges and does not count them | please add `app/Extraction/ExtractionReview.php` to Phase 7's **Files:** in the plan, as the Oracle asked (I may not edit the plan) | detail | Builder | |
 | 104 | 7 | ADR-019 | created `docs/anvil/adrs/ADR-019-exact-cosine-name-candidates.md` (a planned file of this phase); the ADR index `docs/anvil/adrs/README.md` is NOT updated (lanes may not edit it) | the orchestrator should add the ADR-019 row | detail | Builder | |
 | 105 | 8 | NoteQueryAudit flags PersonFacts after the wave 3 merge | Fix spec at the end of Phase 8 | The full suite must be green; rejected: allowlist a read path | detail | Oracle | |
+| 106 | 8 | Person visibility gate | checked over a very wide period, facts use the asked validity | a person whose facts all closed stays reachable instead of 404 | detail | Builder | |
+| 107 | 8 | "valid on" date | the whole day (start to next day), period "to" inclusive | a fact closed or opened on that day still shows | detail | Builder | |
+| 108 | 8 | may_correct and may_hide | true when the fact has the user's linked person as an end | matches Phase 11 "about a member"; no action buttons yet (Phase 11 owns routes) | detail | Builder | |
+| 109 | 8 | Controller | new PersonPageController (PersonController already adds people) | avoids mixing read and write | detail | Builder | |
+| 110 | 8 | _forms.blade.php | not touched, nothing needed | none | detail | Builder | |
+| 111 | 8 | PeopleScreenTest regex | allows the new link around the name | markup change | detail | Builder | |
+| 112 | 8 | Commit trailer | none added | user's CLAUDE.md forbids AI attribution | detail | Builder | |
 
 ## Amendment Log
 
