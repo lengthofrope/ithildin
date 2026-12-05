@@ -401,11 +401,11 @@ sequenceDiagram
 - **Depends on:** Phase 3
 - **PRD criteria:** #11, constraints (no graph framework, GDS ADR)
 - **Specs:**
-  - [ ] Migration `2026_12_06_900300_create_interest_clusters_table.php` (realm-scoped: members JSON, interests JSON, basis edge ids JSON, computed_at) and `InterestCluster` model.
-  - [ ] Fixture with two separated groups (three people around making music and records, three around films and series, no shared interest across): `InterestClusters::compute()` returns two clusters, each with its three members and its shared interests (items linked to at least 2 members).
-  - [ ] The result is deterministic (same input, same clusters and order); a person with no shared interest is in no cluster; a group of one is dropped; enrichment, closed and withdrawn edges are not used.
-  - [ ] `VisibleDiscovery::clusters(user, realm)` shows only members and interests whose basis edges the viewer may see, and drops a cluster below 2 members or 0 interests (role-matrix test with one private-note edge).
-  - [ ] ADR-027 records the GDS licence check (licence of the GDS version matching the Neo4j image, its terms for Community edition, link and date) and decides not to add the plugin now: label propagation in own code over a Cypher projection.
+  - [x] Migration `2026_12_06_900300_create_interest_clusters_table.php` (realm-scoped: members JSON, interests JSON, basis edge ids JSON, computed_at) and `InterestCluster` model.
+  - [x] Fixture with two separated groups (three people around making music and records, three around films and series, no shared interest across): `InterestClusters::compute()` returns two clusters, each with its three members and its shared interests (items linked to at least 2 members).
+  - [x] The result is deterministic (same input, same clusters and order); a person with no shared interest is in no cluster; a group of one is dropped; enrichment, closed and withdrawn edges are not used.
+  - [x] `VisibleDiscovery::clusters(user, realm)` shows only members and interests whose basis edges the viewer may see, and drops a cluster below 2 members or 0 interests (role-matrix test with one private-note edge).
+  - [x] ADR-027 records the GDS licence check (licence of the GDS version matching the Neo4j image, its terms for Community edition, link and date) and decides not to add the plugin now: label propagation in own code over a Cypher projection.
 - **Files:** `database/migrations/2026_12_06_900300_create_interest_clusters_table.php`, `app/Models/InterestCluster.php`, `app/Discovery/InterestClusters.php`, `app/Discovery/LabelPropagation.php`, `app/Discovery/VisibleClusters.php`, `tests/Feature/Discovery/InterestClustersTest.php`, `tests/Unit/Discovery/LabelPropagationTest.php`, `tests/Feature/Discovery/VisibleClustersTest.php`, `tests/Fixtures/discovery/clusters/`, `docs/anvil/adrs/ADR-027-interest-clusters-in-plain-cypher-without-gds.md`, `docs/anvil/adrs/README.md`
 
 ### Phase 15: Discovery command and schedule
@@ -598,6 +598,17 @@ Still open:
 | 137 | 13 | Pint | did not apply phpdoc_align, single_line_empty_body or new_with_parentheses rewrites; fixed only the fully qualified class name in a test | same as decision 117, the codebase does not use those styles | detail | Builder | |
 | 138 | 13 | Red phase | the tests of specs 3 and 5 passed on first run, because the query written in the spec 2 cycle already held those rules | reported for honesty; each was checked to assert the behaviour (dataset per excluded edge kind) | detail | Builder | |
 | 139 | 13 | Test noise | neo4j-test is shared between lanes; runs overlapping another lane's test container failed at random (wiped graph, Neo4jException); final runs were started with no other test container up: Discovery filter 27 passed, VisibleSuggestionsTest 8 passed |  | detail | Builder | |
+| 140 | 14 | Where the visible clusters live | `App\Discovery\VisibleClusters::clusters(User, Realm): list<VisibleCluster>` (new readonly `VisibleCluster`: id, members, interests, computedAt) | the phase's Files list VisibleClusters.php while VisibleDiscovery.php belongs to Phase 13; Phase 13/15/19 can make `VisibleDiscovery::clusters()` delegate to it | detail | Builder | |
+| 141 | 14 | Stored shapes | members `[{id, name}]`, interests `[{id, label, name}]`, basis_edge_ids sorted list of edge ids; members and interests sorted by id | the visible read looks up each basis edge's ends in Neo4j, so no per-edge mapping is stored | detail | Builder | |
+| 142 | 14 | compute() stores | `compute(Realm)` replaces the realm's `interest_clusters` rows in one transaction and returns the created models, largest cluster first | Phase 15's command only has to call it per realm | detail | Builder | |
+| 143 | 14 | Cluster order | by member count descending, then by smallest member id; read back ordered by row id | deterministic, no extra position column | detail | Builder | |
+| 144 | 14 | Label propagation | asynchronous passes in ascending node id order, ties to the smallest label, cap 20 passes (constructor arg), repeated pairs add up, weight <= 0 and self loops ignored | deterministic regardless of edge order | detail | Builder | |
+| 145 | 14 | Projection | Cypher returns person pairs (a.id < b.id) with weight count(DISTINCT item); interest edges = LIKES/WATCHED/LISTENS_TO/OWNS into Work/Artist/Genre plus DOES into Activity; r.origin = 'user', withdrawn_at null, linked_realm_id null, valid now (Validity::at), item and people in the realm | plan's rule; DISLIKES and PLAYS not counted | detail | Builder | |
+| 146 | 14 | Visible trimming | an interest stays when visible basis edges link it to >= 2 members; a member stays when a visible edge links them to a kept interest; one pass is a fixpoint | spec's "members and interests whose basis edges the viewer may see" | detail | Builder | |
+| 147 | 14 | Non-member | returns [] before any query (RealmAccess::allows) | the filter would also return (false) | detail | Builder | |
+| 148 | 14 | Test helpers | shared fixture helpers in tests/Fixtures/discovery/clusters/scene.php (require_once from both feature tests), fixture two-groups.json | Pest helpers are global functions and would collide if defined in both test files; orchestrator asked to keep fixtures inside clusters/ | detail | Builder | |
+| 149 | 14 | Pint | did not apply Pint's single_line_empty_body, not_operator_with_successor_space, phpdoc_align | same as decision 117: the project's style differs from Pint's defaults | detail | Builder | |
+| 150 | 14 | Test noise | the shared neo4j-test gave DeadlockDetected and wiped data mid-test while other lanes ran; final runs (Discovery filter: 28 passed; SchemaRealmColumnTest: 6 passed) landed in quiet windows through a retry loop | same as decision 99 | detail | Builder | |
 
 ## Amendment Log
 
