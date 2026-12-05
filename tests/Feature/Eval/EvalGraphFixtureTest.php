@@ -117,3 +117,10 @@ it('expects graph nodes for every collection, path and shared taste question, al
 
     expect($checked)->toBeGreaterThan(10);
 });
+
+it('loads the note fixture again after the graph fixtures added their manual notes', function () {
+    $realm = $this->loader->load($this->owner);
+    $this->loader->loadGraph($this->owner, $realm);
+
+    expect($this->loader->load($this->owner)->id)->toBe($realm->id);
+});

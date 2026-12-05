@@ -106,7 +106,7 @@ class EvalFixtureLoader
     /**
      * Return the realm "Eval" with the owner as a member, creating the realm when it is missing.
      *
-     * @param  list<string>  $fixtureIds  the ids of the fixture notes; an existing realm holding any other note is refused
+     * @param  list<string>  $fixtureIds  the ids of the fixture notes; an existing realm holding any other note is refused, except the manual notes the graph fixtures enter
      *
      * @throws InvalidArgumentException when the existing realm holds a note that is not in the fixture
      */
@@ -118,7 +118,7 @@ class EvalFixtureLoader
             return $this->realms->create($owner, self::REALM_NAME);
         }
 
-        $foreign = Note::where('realm_id', $realm->id)->whereKeyNot($fixtureIds)->pluck('id')->all();
+        $foreign = Note::where('realm_id', $realm->id)->whereKeyNot($fixtureIds)->where('origin', '!=', NoteOrigin::Manual->value)->pluck('id')->all();
         if ($foreign !== []) {
             throw new InvalidArgumentException('The realm "'.self::REALM_NAME.'" holds notes that are not in the fixture: '.implode(', ', $foreign).'. Notes are immutable; rename that realm so the next run starts a fresh one.');
         }
