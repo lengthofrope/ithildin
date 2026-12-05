@@ -1,6 +1,7 @@
 <?php
 
 use App\Extraction\ExtractionItemStatus;
+use App\Extraction\ExtractionReview;
 use App\Extraction\ExtractionStatus;
 use App\Extraction\Extractor;
 use App\Extraction\OntologyGovernance;
@@ -191,6 +192,15 @@ it('leaves the proposal and its items untouched when the addition is refused', f
 
     expect($proposal->fresh()->status)->toBe(OntologyTypeProposalStatus::Proposed)
         ->and(itemStatuses($extraction)['me-COLLECTS->stamps'])->toBe(ExtractionItemStatus::WaitingType);
+});
+
+it('drops a waiting edge whose endpoint a reviewer edited to a label the approved type does not allow', function () {
+    $extraction = extractWithNewTypes();
+    app(ExtractionReview::class)->edit($this->author, $extraction->items()->where('key', 'stamps')->sole(), ['label' => 'Artist']);
+
+    app(OntologyGovernance::class)->approve(OntologyTypeProposal::where('name', 'COLLECTS')->sole(), $this->admin, 'x', ['Person'], ['Collection']);
+
+    expect(itemStatuses($extraction)['me-COLLECTS->stamps'])->toBe(ExtractionItemStatus::Dropped);
 });
 
 it('refuses a user who is not a global admin', function () {
