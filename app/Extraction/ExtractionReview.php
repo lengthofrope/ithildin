@@ -9,6 +9,8 @@ use App\Graph\NodeWrite;
 use App\Graph\Ontology;
 use App\Graph\Provenance;
 use App\Graph\UnknownOntologyType;
+use App\Imports\EntityMatcher;
+use App\Imports\MatchStatus;
 use App\Models\Extraction;
 use App\Models\ExtractionItem;
 use App\Models\NoteFact;
@@ -35,11 +37,13 @@ class ExtractionReview
      * @param GraphWriter $writer the single write path of the graph
      * @param Ontology $ontology the only reader of the ontology config
      * @param ExtractableTypes $types the labels and relationship types an extraction may propose
+     * @param EntityMatcher $matcher finds existing nodes of a label by normalised name
      */
     public function __construct(
         private readonly GraphWriter $writer,
         private readonly Ontology $ontology,
         private readonly ExtractableTypes $types,
+        private readonly EntityMatcher $matcher,
     ) {
     }
 
@@ -117,13 +121,7 @@ class ExtractionReview
     {
         $this->authorize($user, $item->extraction);
 
-        DB::transaction(function () use ($user, $item): void {
-            $this->decide($user, $item, ExtractionItemStatus::Rejected);
-
-            if ($item->kind === 'node') {
-                $this->rejectEdgesOf($user, $item);
-            }
-        });
+        $this->decide($user, $item, ExtractionItemStatus::Rejected);
     }
 
     /**
@@ -165,6 +163,18 @@ class ExtractionReview
     }
 
     /**
+     * Mark the extraction reviewed when none of its items is proposed or waiting for a type.
+     */
+    private function closeIfDone(Extraction $extraction): void
+    {
+        $open = $extraction->items()->whereIn('status', [ExtractionItemStatus::Proposed->value, ExtractionItemStatus::WaitingType->value])->exists();
+
+        if (! $open) {
+            Extraction::query()->whereKey($extraction->id)->where('status', ExtractionStatus::Proposed->value)->update(['status' => ExtractionStatus::Reviewed->value]);
+        }
+    }
+
+    /**
      * Approve the item with the given version and write it.
      *
      * @param array<string, mixed> $proposal the version to write
@@ -172,9 +182,27 @@ class ExtractionReview
      */
     private function approveAs(User $user, ExtractionItem $item, array $proposal, array $attributes = []): void
     {
-        $payload = $item->kind === 'node' ? $this->nodePayload($item, $proposal) : $this->edgePayload($item, $proposal);
+        if ($item->kind === 'node') {
+            $payload = $this->nodePayload($item, $proposal);
+            $attributes['duplicate_of_existing'] = $this->duplicatesExisting($item->realm_id, $proposal);
+        } else {
+            $payload = $this->edgePayload($item, $proposal);
+        }
 
         $this->decide($user, $item, ExtractionItemStatus::Approved, $attributes, $payload);
+    }
+
+    /**
+     * Whether a node of the label with the same normalised name or alias is already in the realm's graph.
+     *
+     * @param array{label: string, properties: array<string, mixed>} $node
+     */
+    private function duplicatesExisting(int $realmId, array $node): bool
+    {
+        $name = $node['properties'][$this->ontology->namingProperty($node['label'])];
+        $this->matcher->forget();
+
+        return $this->matcher->match($realmId, $node['label'], $name, [])->status !== MatchStatus::New;
     }
 
     /**
@@ -286,7 +314,7 @@ class ExtractionReview
     }
 
     /**
-     * Claim the still proposed item for the decision and, for an approval, keep the fact and write it in the same database transaction, so a refused graph write leaves the item proposed.
+     * Claim the still proposed item for the decision and, for an approval, keep the fact and write it in the same database transaction, so a refused graph write leaves the item proposed; a rejected node takes its open edges along, and the extraction is reviewed once nothing is open.
      *
      * @param array<string, mixed> $attributes further columns to set with the decision
      * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>}|null $payload the fact to write, null for none
@@ -308,6 +336,12 @@ class ExtractionReview
             if ($payload !== null) {
                 $this->writeFact($item->extraction, $payload);
             }
+
+            if ($status === ExtractionItemStatus::Rejected && $item->kind === 'node') {
+                $this->rejectEdgesOf($user, $item);
+            }
+
+            $this->closeIfDone($item->extraction);
         });
 
         $item->refresh();

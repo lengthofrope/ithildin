@@ -22,6 +22,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Tests\Support\RefreshesGraph;
 
 uses(RefreshDatabase::class, RefreshesGraph::class);
@@ -111,7 +112,7 @@ it('refuses the author once they may no longer write in the realm', function () 
 });
 
 /**
- * Run a Cypher query on the test graph and return its rows as arrays.
+ * Run a Cypher query on the test graph, with the test realm's id as `$realm`, and return its rows as arrays; queries stay inside the realm because parallel lanes share the test graph.
  *
  * @param array<string, mixed> $parameters
  * @return list<array<string, mixed>>
@@ -120,7 +121,7 @@ function reviewRows(string $cypher, array $parameters = []): array
 {
     $rows = [];
 
-    foreach (test()->graph()->run($cypher, $parameters) as $row) {
+    foreach (test()->graph()->run($cypher, [...$parameters, 'realm' => test()->realm->id]) as $row) {
         $rows[] = $row->toArray();
     }
 
@@ -151,7 +152,7 @@ it('writes an approved edge with the note as source, user origin, approved statu
 
     approveKeys($this->author, $extraction, 'me', 'bjork', 'me-LIKES->bjork');
 
-    $rows = reviewRows('MATCH (p:Person)-[r:LIKES]->(a:Artist) RETURN p.name AS person, a.name AS artist, properties(r) AS r, toString(r.valid_from) AS valid_from');
+    $rows = reviewRows('MATCH (p:Person {realm_id: $realm})-[r:LIKES]->(a:Artist {realm_id: $realm}) RETURN p.name AS person, a.name AS artist, properties(r) AS r, toString(r.valid_from) AS valid_from');
     expect($rows)->toHaveCount(1)
         ->and($rows[0]['person'])->toBe('Bas')
         ->and($rows[0]['artist'])->toBe('Björk');
@@ -182,7 +183,7 @@ it('starts an approved edge at its proposed valid_from', function () {
 
     approveKeys($this->author, $extraction, 'me', 'bjork', 'me-LIKES->bjork');
 
-    $rows = reviewRows('MATCH ()-[r:LIKES]->() RETURN toString(r.valid_from) AS valid_from');
+    $rows = reviewRows('MATCH ({realm_id: $realm})-[r:LIKES]->() RETURN toString(r.valid_from) AS valid_from');
     expect(CarbonImmutable::parse($rows[0]['valid_from'])->toDateString())->toBe('2019-06-01');
 });
 
@@ -191,22 +192,22 @@ it('writes an approved node mentioned in the note without any other edge', funct
 
     approveKeys($this->author, $extraction, 'me');
 
-    $rows = reviewRows('MATCH (p:Person)-[m:MENTIONED_IN]->(n) RETURN p.name AS name, p.realm_id AS realm, n.id AS note');
+    $rows = reviewRows('MATCH (p:Person {realm_id: $realm})-[m:MENTIONED_IN]->(n) RETURN p.name AS name, p.realm_id AS realm, n.id AS note');
     expect($rows)->toHaveCount(1)
         ->and($rows[0])->toMatchArray(['name' => 'Bas', 'realm' => $this->realm->id, 'note' => $extraction->note_id])
-        ->and(reviewRows('MATCH (:Person)-[r]->() WHERE type(r) <> "MENTIONED_IN" RETURN r'))->toBe([]);
+        ->and(reviewRows('MATCH (:Person {realm_id: $realm})-[r]->() WHERE type(r) <> "MENTIONED_IN" RETURN r'))->toBe([]);
 });
 
 it('leaves the graph unchanged until an item is approved and never writes a rejected item', function () {
     $extraction = reviewExtraction($this->author, $this->realm, likesItems());
 
-    expect(reviewRows('MATCH (n) RETURN n'))->toBe([]);
+    expect(reviewRows('MATCH (n {realm_id: $realm}) RETURN n'))->toBe([]);
 
     foreach (['me-LIKES->bjork', 'bjork', 'me'] as $key) {
         app(ExtractionReview::class)->reject($this->author, reviewItem($extraction, $key));
     }
 
-    expect(reviewRows('MATCH (n) RETURN n'))->toBe([])
+    expect(reviewRows('MATCH (n {realm_id: $realm}) RETURN n'))->toBe([])
         ->and(NoteFact::count())->toBe(0)
         ->and($extraction->items()->pluck('status')->unique()->all())->toBe([ExtractionItemStatus::Rejected])
         ->and(reviewItem($extraction, 'me')->decided_by)->toBe($this->author->id);
@@ -219,7 +220,7 @@ it('refuses decisions of a user who may not review the note and writes nothing',
     expect(fn () => app(ExtractionReview::class)->approve($other, reviewItem($extraction, 'me')))->toThrow(AuthorizationException::class)
         ->and(fn () => app(ExtractionReview::class)->reject($other, reviewItem($extraction, 'me')))->toThrow(AuthorizationException::class)
         ->and(reviewItem($extraction, 'me')->status)->toBe(ExtractionItemStatus::Proposed)
-        ->and(reviewRows('MATCH (n) RETURN n'))->toBe([]);
+        ->and(reviewRows('MATCH (n {realm_id: $realm}) RETURN n'))->toBe([]);
 });
 
 it('writes the edited relation type and valid_from of an edge and keeps the proposal untouched', function () {
@@ -229,7 +230,7 @@ it('writes the edited relation type and valid_from of an edge and keeps the prop
 
     app(ExtractionReview::class)->edit($this->author, $edge, ['type' => 'LISTENED_TO', 'valid_from' => '2001']);
 
-    $rows = reviewRows('MATCH (:Person)-[r]->(:Artist) WHERE type(r) <> "MENTIONED_IN" RETURN type(r) AS type, toString(r.valid_from) AS valid_from');
+    $rows = reviewRows('MATCH (:Person {realm_id: $realm})-[r]->(:Artist) WHERE type(r) <> "MENTIONED_IN" RETURN type(r) AS type, toString(r.valid_from) AS valid_from');
     $edge->refresh();
     expect($rows)->toHaveCount(1)
         ->and($rows[0]['type'])->toBe('LISTENS_TO')
@@ -245,11 +246,11 @@ it('writes the edited label and properties of a node and keeps the proposal unto
 
     app(ExtractionReview::class)->edit($this->author, $node, ['label' => 'Person', 'properties' => ['name' => 'Björk Guðmundsdóttir', 'birth_year' => 1965]]);
 
-    $rows = reviewRows('MATCH (p:Person) RETURN p.name AS name, p.birth_year AS year, p.id AS id');
+    $rows = reviewRows('MATCH (p:Person {realm_id: $realm}) RETURN p.name AS name, p.birth_year AS year, p.id AS id');
     $node->refresh();
     expect($rows)->toHaveCount(1)
         ->and($rows[0])->toMatchArray(['name' => 'Björk Guðmundsdóttir', 'year' => 1965, 'id' => app(ExtractionReview::class)->nodeId($node)])
-        ->and(reviewRows('MATCH (a:Artist) RETURN a'))->toBe([])
+        ->and(reviewRows('MATCH (a:Artist {realm_id: $realm}) RETURN a'))->toBe([])
         ->and($node->proposal)->toBe(['label' => 'Artist', 'properties' => ['name' => 'Björk']])
         ->and($node->edited)->toBe(['label' => 'Person', 'properties' => ['name' => 'Björk Guðmundsdóttir', 'birth_year' => 1965]]);
 });
@@ -279,20 +280,23 @@ it('refuses an edit outside the ontology and leaves the item proposed', function
     $item = reviewItem($extraction, $key);
     expect($item->status)->toBe(ExtractionItemStatus::Proposed)
         ->and($item->edited)->toBeNull()
-        ->and(reviewRows('MATCH ()-[r]->() WHERE type(r) <> "MENTIONED_IN" RETURN r'))->toBe([]);
+        ->and(reviewRows('MATCH ({realm_id: $realm})-[r]->() WHERE type(r) <> "MENTIONED_IN" RETURN r'))->toBe([]);
 })->with('refused edits');
 
 /**
- * An Artist "Björk" with an alias already in the realm's graph, written from an earlier note of the author.
+ * An Artist "Björk" with an alias already in the realm's graph, written from an earlier note of the author; returns its id, unique because parallel lanes share the test graph.
  */
-function existingBjork(User $author, Realm $realm): void
+function existingBjork(User $author, Realm $realm): string
 {
+    $id = 'artist-bjork-'.Str::uuid();
     $earlier = Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $author->id]);
     app(GraphWriter::class)->write(new GraphWrite(
         realmId: $realm->id,
         provenance: new Provenance(authorId: $author->id, visibility: NoteVisibility::Shared, sourceNoteId: $earlier->id),
-        nodes: [new NodeWrite('Artist', 'artist-bjork', ['name' => 'Björk', 'aliases' => ['Bjork']])],
+        nodes: [new NodeWrite('Artist', $id, ['name' => 'Björk', 'aliases' => ['Bjork']])],
     ));
+
+    return $id;
 }
 
 /**
@@ -300,33 +304,33 @@ function existingBjork(User $author, Realm $realm): void
  *
  * @return list<array<string, mixed>>
  */
-function linkableItems(): array
+function linkableItems(string $id): array
 {
     $items = likesItems();
-    $items[1]['suggested_match'] = ['id' => 'artist-bjork', 'label' => 'Artist', 'name' => 'Björk'];
+    $items[1]['suggested_match'] = ['id' => $id, 'label' => 'Artist', 'name' => 'Björk'];
 
     return $items;
 }
 
 it('links a node to its suggested existing node, points its edges there and creates no node', function () {
-    existingBjork($this->author, $this->realm);
-    $extraction = reviewExtraction($this->author, $this->realm, linkableItems());
+    $bjorkId = existingBjork($this->author, $this->realm);
+    $extraction = reviewExtraction($this->author, $this->realm, linkableItems($bjorkId));
 
     app(ExtractionReview::class)->link($this->author, reviewItem($extraction, 'bjork'));
     approveKeys($this->author, $extraction, 'me', 'me-LIKES->bjork');
 
     $bjork = reviewItem($extraction, 'bjork');
     expect($bjork->status)->toBe(ExtractionItemStatus::Approved)
-        ->and($bjork->linked_node_id)->toBe('artist-bjork')
-        ->and(reviewRows('MATCH (a:Artist) RETURN a.id AS id, a.aliases AS aliases'))->toHaveCount(1)
-        ->and(reviewRows('MATCH (:Person)-[:LIKES]->(a:Artist) RETURN a.id AS id'))->toBe([['id' => 'artist-bjork']])
-        ->and(reviewRows('MATCH (a:Artist)-[:MENTIONED_IN]->(n {id: $note}) RETURN a.id AS id', ['note' => $extraction->note_id]))->toBe([['id' => 'artist-bjork']]);
+        ->and($bjork->linked_node_id)->toBe($bjorkId)
+        ->and(reviewRows('MATCH (a:Artist {realm_id: $realm}) RETURN a.id AS id, a.aliases AS aliases'))->toHaveCount(1)
+        ->and(reviewRows('MATCH (:Person {realm_id: $realm})-[:LIKES]->(a:Artist {realm_id: $realm}) RETURN a.id AS id'))->toBe([['id' => $bjorkId]])
+        ->and(reviewRows('MATCH (a:Artist {realm_id: $realm})-[:MENTIONED_IN]->(n {id: $note}) RETURN a.id AS id', ['note' => $extraction->note_id]))->toBe([['id' => $bjorkId]]);
 
-    $aliases = reviewRows('MATCH (a:Artist) RETURN a.aliases AS aliases')[0]['aliases']->toArray();
+    $aliases = reviewRows('MATCH (a:Artist {realm_id: $realm}) RETURN a.aliases AS aliases')[0]['aliases']->toArray();
     expect($aliases)->toBe(['Bjork']);
 
     $fact = NoteFact::query()->where('note_id', $extraction->note_id)->orderBy('id')->first();
-    expect($fact->payload['nodes'][0])->toBe(['label' => 'Artist', 'id' => 'artist-bjork', 'properties' => ['name' => 'Björk'], 'create_only' => true]);
+    expect($fact->payload['nodes'][0])->toBe(['label' => 'Artist', 'id' => $bjorkId, 'properties' => ['name' => 'Björk'], 'create_only' => true]);
 });
 
 it('refuses to link a node without a suggested match or an edge', function (string $key) {
@@ -334,7 +338,7 @@ it('refuses to link a node without a suggested match or an edge', function (stri
 
     expect(fn () => app(ExtractionReview::class)->link($this->author, reviewItem($extraction, $key)))->toThrow(ReviewDecisionRefused::class)
         ->and(reviewItem($extraction, $key)->status)->toBe(ExtractionItemStatus::Proposed)
-        ->and(reviewRows('MATCH (n) RETURN n'))->toBe([]);
+        ->and(reviewRows('MATCH (n {realm_id: $realm}) RETURN n'))->toBe([]);
 })->with(['bjork', 'me-LIKES->bjork']);
 
 it('refuses an edge while an endpoint is still proposed', function () {
@@ -343,7 +347,7 @@ it('refuses an edge while an endpoint is still proposed', function () {
 
     expect(fn () => approveKeys($this->author, $extraction, 'me-LIKES->bjork'))->toThrow(ReviewDecisionRefused::class, 'Approve or link node bjork before its edges.')
         ->and(reviewItem($extraction, 'me-LIKES->bjork')->status)->toBe(ExtractionItemStatus::Proposed)
-        ->and(reviewRows('MATCH ()-[r:LIKES]->() RETURN r'))->toBe([]);
+        ->and(reviewRows('MATCH ({realm_id: $realm})-[r:LIKES]->() RETURN r'))->toBe([]);
 });
 
 it('rejects the open edges of a rejected node, as they can never be approved', function () {
@@ -369,14 +373,14 @@ it('approves all open items of a note, nodes before edges, and skips items waiti
     expect($approved)->toBe(3)
         ->and(reviewItem($extraction, 'band')->status)->toBe(ExtractionItemStatus::WaitingType)
         ->and($extraction->items()->where('status', ExtractionItemStatus::Approved->value)->count())->toBe(3)
-        ->and(reviewRows('MATCH (p:Person)-[r:LIKES]->(a:Artist) RETURN p.name AS p, a.name AS a'))->toBe([['p' => 'Bas', 'a' => 'Björk']]);
+        ->and(reviewRows('MATCH (p:Person {realm_id: $realm})-[r:LIKES]->(a:Artist {realm_id: $realm}) RETURN p.name AS p, a.name AS a'))->toBe([['p' => 'Bas', 'a' => 'Björk']]);
 });
 
 it('refuses approve all to a user who may not review the note', function () {
     $extraction = reviewExtraction($this->author, $this->realm, likesItems());
 
     expect(fn () => app(ExtractionReview::class)->approveAll(reviewMember($this->realm, RealmRole::Contributor), $extraction))->toThrow(AuthorizationException::class)
-        ->and(reviewRows('MATCH (n) RETURN n'))->toBe([]);
+        ->and(reviewRows('MATCH (n {realm_id: $realm}) RETURN n'))->toBe([]);
 });
 
 it('gives the second of two concurrent decisions on an item a stale error and writes once', function (string $second) {
@@ -389,6 +393,70 @@ it('gives the second of two concurrent decisions on an item a stale error and wr
 
     expect(fn () => app(ExtractionReview::class)->{$second}($admin, $stale))->toThrow(ReviewDecisionRefused::class, 'Item me was already decided.')
         ->and(reviewItem($extraction, 'me')->decided_by)->toBe($this->author->id)
-        ->and(reviewRows('MATCH (p:Person) RETURN p'))->toHaveCount(1)
+        ->and(reviewRows('MATCH (p:Person {realm_id: $realm}) RETURN p'))->toHaveCount(1)
         ->and(NoteFact::count())->toBe(1);
 })->with(['approve', 'reject']);
+
+it('flags an approved new node whose normalised name equals an existing node of the same label in the realm', function () {
+    existingBjork($this->author, $this->realm);
+    $items = likesItems();
+    $items[1]['proposal']['properties']['name'] = '  BJORK ';
+    $extraction = reviewExtraction($this->author, $this->realm, $items);
+
+    approveKeys($this->author, $extraction, 'me', 'bjork');
+
+    expect(reviewItem($extraction, 'bjork')->duplicate_of_existing)->toBeTrue()
+        ->and(reviewItem($extraction, 'me')->duplicate_of_existing)->toBeFalse();
+});
+
+it('does not flag a linked node, a node of another label or a name that only exists in another realm', function () {
+    $bjorkId = existingBjork($this->author, $this->realm);
+    $otherRealm = Realm::factory()->create();
+    app(MembershipManager::class)->add($this->author, $otherRealm, RealmRole::Contributor);
+    existingBjork($this->author, $otherRealm);
+
+    $linked = reviewExtraction($this->author, $this->realm, linkableItems($bjorkId));
+    app(ExtractionReview::class)->link($this->author, reviewItem($linked, 'bjork'));
+
+    $person = reviewExtraction($this->author, $this->realm, [['kind' => 'node', 'key' => 'p', 'proposal' => ['label' => 'Person', 'properties' => ['name' => 'Björk']]]]);
+    approveKeys($this->author, $person, 'p');
+
+    $elsewhere = reviewExtraction($this->author, Realm::factory()->create(), likesItems());
+    app(MembershipManager::class)->add($this->author, $elsewhere->realm, RealmRole::Contributor);
+    approveKeys($this->author, $elsewhere, 'bjork');
+
+    expect(reviewItem($linked, 'bjork')->duplicate_of_existing)->toBeFalse()
+        ->and(reviewItem($person, 'p')->duplicate_of_existing)->toBeFalse()
+        ->and(reviewItem($elsewhere, 'bjork')->duplicate_of_existing)->toBeFalse();
+});
+
+it('keeps the extraction open while an item waits for a new type', function () {
+    $extraction = reviewExtraction($this->author, $this->realm, [
+        ...likesItems(),
+        ['kind' => 'node', 'key' => 'band', 'proposal' => ['label' => 'Band', 'properties' => ['name' => 'Sugarcubes']], 'status' => ExtractionItemStatus::WaitingType],
+    ]);
+
+    app(ExtractionReview::class)->approveAll($this->author, $extraction);
+
+    expect($extraction->refresh()->status)->toBe(ExtractionStatus::Proposed)
+        ->and(fn () => app(ExtractionReview::class)->reject($this->author, reviewItem($extraction, 'band')))->toThrow(ReviewDecisionRefused::class);
+});
+
+it('marks the extraction reviewed once every item is decided', function () {
+    $extraction = reviewExtraction($this->author, $this->realm, likesItems());
+
+    approveKeys($this->author, $extraction, 'me', 'bjork');
+    expect($extraction->refresh()->status)->toBe(ExtractionStatus::Proposed);
+
+    app(ExtractionReview::class)->reject($this->author, reviewItem($extraction, 'me-LIKES->bjork'));
+    expect($extraction->refresh()->status)->toBe(ExtractionStatus::Reviewed);
+});
+
+it('marks the extraction reviewed when rejecting a node closes its last open edge', function () {
+    $extraction = reviewExtraction($this->author, $this->realm, likesItems());
+    approveKeys($this->author, $extraction, 'me');
+
+    app(ExtractionReview::class)->reject($this->author, reviewItem($extraction, 'bjork'));
+
+    expect($extraction->refresh()->status)->toBe(ExtractionStatus::Reviewed);
+});
