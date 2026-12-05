@@ -111,7 +111,7 @@ No data changes. The Home counters reuse existing queries:
 - **PRD criteria:** #2, #3
 - **Specs:**
   - [x] Below 48rem the bottom bar renders only the items with `tab` true (labels Capture, Review, Ask, Import) and a More link to `/menu`. The desktop sidebar is hidden there and the bar never exceeds one row. Test: the rendered bar has exactly five links for a global admin and for a contributor.
-  - [ ] `GET /menu` (`menu`, auth) renders the non-tab items of every group the user may see, plus Sign out. Test: a contributor sees no admin item; a global admin sees all admin items.
+  - [x] `GET /menu` (`menu`, auth) renders the non-tab items of every group the user may see, plus Sign out. Test: a contributor sees no admin item; a global admin sees all admin items.
   - [ ] `MoreSheet.ts` opens a dialog built from a `<template data-more-sheet>` when More is clicked (preventing navigation). It traps focus, closes on Escape, the close button and a backdrop click, and returns focus to More. Vitest covers open, Escape, close button, backdrop and focus return.
   - [ ] The shell content has bottom padding equal to the bar height on a phone, so nothing hides behind it. No element of the shell is wider than the viewport at 22.5rem.
 - **Files:** `resources/views/layouts/partials/`, `resources/scss/_shell.scss`, `resources/ts/shell/`, `resources/ts/app.ts`, `tests/js/shell/`, `app/Http/Controllers/MenuController.php`, `resources/views/menu.blade.php`, `routes/web.php`, `tests/Feature/` (new tests under `tests/Feature/Layout/`; existing navigation assertions may be updated)
