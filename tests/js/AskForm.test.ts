@@ -81,4 +81,25 @@ describe('AskForm', () => {
 
         expect(preventedBeforeUs).toEqual([false, false]);
     });
+
+    describe('with a history list', () => {
+        it('scrolls the newest answer into view when the page loads', () => {
+            document.body.innerHTML += `<ol><li class="ask__turn" id="first"></li><li class="ask__turn" id="last"></li></ol>`;
+            const scrolled: string[] = [];
+            document.querySelectorAll<HTMLElement>('.ask__turn').forEach((turn) => {
+                turn.scrollIntoView = () => {
+                    scrolled.push(turn.id);
+                };
+            });
+            const fresh = document.querySelector<HTMLFormElement>('.ask__form') as HTMLFormElement;
+
+            new AskForm(fresh).bind();
+
+            expect(scrolled).toEqual(['last']);
+        });
+
+        it('does nothing without a history', () => {
+            expect(() => new AskForm(form).bind()).not.toThrow();
+        });
+    });
 });

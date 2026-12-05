@@ -1,5 +1,5 @@
 /**
- * Progressive enhancement of an Ask form: shows that a local model is working and ignores a second submit.
+ * Progressive enhancement of an Ask form: shows that a local model is working, ignores a second submit and scrolls the newest answer of the history into view.
  */
 export class AskForm {
     private static readonly STATUS_TEXT = 'Searching your notes…';
@@ -21,12 +21,21 @@ export class AskForm {
      */
     bind(): void {
         this.form.append(this.status);
+        this.scrollToNewestAnswer();
         this.form.addEventListener('submit', (event) => this.onSubmit(event));
         this.form.ownerDocument.defaultView?.addEventListener('pageshow', (event) => {
             if (event.persisted) {
                 this.setBusy(false);
             }
         });
+    }
+
+    /**
+     * Bring the newest answer of the history list into view.
+     */
+    private scrollToNewestAnswer(): void {
+        const turns = this.form.ownerDocument.querySelectorAll<HTMLElement>('.ask__turn');
+        turns[turns.length - 1]?.scrollIntoView({ block: 'start' });
     }
 
     /**
