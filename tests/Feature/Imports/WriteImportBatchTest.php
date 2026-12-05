@@ -137,6 +137,17 @@ it('links a conflict to the picked graph candidate without creating a node or to
         ]);
 });
 
+it('leaves a picked graph node edited after the proposal as it is', function () {
+    $this->graph()->run("CREATE (:Artist {id: 'nova-1', realm_id: \$realmId, name: 'Nova'}), (:Artist {id: 'nova-2', realm_id: \$realmId, name: 'Nova', aliases: ['NOVA']})", ['realmId' => $this->realm->id]);
+    $batch = writeJobBatch("artist_id,Artist,Title,release_id\n,nova,Night Signals,100007\n", $this->realm, $this->admin);
+    app(ImportReview::class)->decide($this->admin, $batch, 'Artist|name:nova', ImportDecision::pick('nova-2'));
+    $this->graph()->run("MATCH (a:Artist {id: 'nova-2'}) SET a.name = 'Nova Prime', a.aliases = []");
+
+    app(ImportReview::class)->approve($this->admin, $batch);
+
+    expect(writeJobRows("MATCH (a:Artist {id: 'nova-2'}) RETURN a.name AS name, size(a.aliases) AS aliases, a.created_by_batch AS batch"))->toBe([['name' => 'Nova Prime', 'aliases' => 0, 'batch' => null]]);
+});
+
 it('creates a conflict as its own node on keep both', function () {
     $this->graph()->run("CREATE (:Artist {id: 'nova-1', realm_id: \$realmId, name: 'Nova'}), (:Artist {id: 'nova-2', realm_id: \$realmId, name: 'Nova'})", ['realmId' => $this->realm->id]);
     $batch = writeJobBatch("artist_id,Artist,Title,release_id\n,Nova,Night Signals,100007\n", $this->realm, $this->admin);
