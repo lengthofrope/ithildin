@@ -17,16 +17,19 @@ class ContradictionFinder
      * @param Neo4jConnection $connection the app's Neo4j client binding
      * @param Ontology $ontology the only reader of the ontology config
      * @param PermissionFilter $permissions the single rule for what a user may see
+     * @param NodeRedirects $redirects where merged nodes of a realm live on
      */
     public function __construct(
         private readonly Neo4jConnection $connection,
         private readonly Ontology $ontology,
         private readonly PermissionFilter $permissions,
+        private readonly NodeRedirects $redirects,
     ) {
     }
 
     /**
-     * The open edges of the realm, visible to the user now, that the proposed fact closes, each with its id and a readable description; an edge that starts at or after the moment the proposed fact takes over is left out, since that fact cannot close it.
+     * The open edges of the realm, visible to the user now, that the proposed fact closes, each with its id and a readable description; an edge that starts at or after the moment the proposed fact takes over is left out, since that fact cannot close it;
+     * an end that was merged away is followed to its survivor, as the graph write path does.
      *
      * @param string $type the proposed relationship type or a synonym
      * @param string $fromId the node the proposed fact starts at
@@ -36,6 +39,7 @@ class ContradictionFinder
      * @return list<array{id: string, description: string}>
      *
      * @throws UnknownOntologyType when the type is not part of the ontology
+     * @throws GraphWriteRefused when the redirects of the realm form a loop
      */
     public function closes(User $user, Realm $realm, string $type, string $fromId, string $toId, bool $ended, DateTimeInterface $moment): array
     {
@@ -45,6 +49,9 @@ class ContradictionFinder
             return [];
         }
 
+        $survivors = $this->redirects->resolve($realm->id, [$fromId, $toId]);
+        $fromId = $survivors[$fromId] ?? $fromId;
+        $toId = $survivors[$toId] ?? $toId;
         $edge = $this->permissions->cypher($user, $realm, 'r', Validity::now());
         $target = $ended ? 'b.id = $contradiction_to' : 'b.id <> $contradiction_to';
 

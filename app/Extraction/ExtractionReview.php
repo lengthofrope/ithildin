@@ -418,7 +418,7 @@ class ExtractionReview
     }
 
     /**
-     * Store on every proposed edge of the extraction the open facts it closes, now that a node decision may have fixed its ends.
+     * Store on every proposed edge of the extraction the open facts it closes, now that an approval may have fixed its ends or closed one of those facts.
      */
     private function refreshCloses(Extraction $extraction): void
     {
@@ -574,7 +574,7 @@ class ExtractionReview
     }
 
     /**
-     * Claim the still proposed item for the decision and, for an approval, keep the fact and write it in the same database transaction, so a refused graph write leaves the item proposed; a rejected node takes its open edges along, an approved node refreshes what the open edges close, and the extraction is reviewed once nothing is open.
+     * Claim the still proposed item for the decision and, for an approval, keep the fact and write it in the same database transaction, so a refused graph write leaves the item proposed; a rejected node takes its open edges along, an approval refreshes what the open edges close (a node may fix their ends, an edge may close their facts), and the extraction is reviewed once nothing is open.
      *
      * @param array<string, mixed> $attributes further columns to set with the decision
      * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>}|null $payload the fact to keep and write, null for none
@@ -612,7 +612,7 @@ class ExtractionReview
                 $this->rejectEdgesOf($user, $item);
             }
 
-            if ($status === ExtractionItemStatus::Approved && $item->kind === 'node') {
+            if ($status === ExtractionItemStatus::Approved) {
                 $this->refreshCloses($item->extraction);
             }
 

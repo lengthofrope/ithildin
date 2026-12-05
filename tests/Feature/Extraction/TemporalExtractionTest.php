@@ -291,6 +291,61 @@ describe('review of temporal facts', function () {
             ->and(temporalItem($end, 'me-LIVES_IN->c')->status)->toBe(ExtractionItemStatus::Approved);
     });
 
+    it('shows on the review screen that an edge ends a fact or has an end of its own', function () {
+        $end = temporalExtraction($this->author, $this->realm, 'I no longer live in Utrecht since mid 2023, and lived in Paris until 2015.', '2024-05-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('c', 'Place', 'Utrecht'),
+            temporalNode('p', 'Place', 'Paris'),
+            temporalEdgeItem('me', 'LIVES_IN', 'c', null, ['ended' => true, 'valid_to' => '2023-06']),
+            temporalEdgeItem('me', 'LIVES_IN', 'p', '2010', ['valid_to' => '2015']),
+        ]);
+
+        $this->actingAs($this->author)->get(route('review.show', $end))
+            ->assertOk()
+            ->assertSee('ends this fact')
+            ->assertSee('until 2023-06')
+            ->assertSee('until 2015');
+    });
+
+    it('refreshes what the open edges close once an edge closed one of those facts', function () {
+        $move = temporalExtraction($this->author, $this->realm, 'I left Utrecht mid 2023 and moved to Amsterdam in 2024.', '2024-05-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('c', 'Place', 'Utrecht'),
+            temporalNode('a', 'Place', 'Amsterdam'),
+            temporalEdgeItem('me', 'LIVES_IN', 'c', null, ['ended' => true, 'valid_to' => '2023-06']),
+            temporalEdgeItem('me', 'LIVES_IN', 'a', '2024'),
+        ]);
+        $this->review->link($this->author, temporalItem($move, 'me'), $this->bas);
+        $this->review->link($this->author, temporalItem($move, 'c'), $this->utrecht);
+        $this->review->approve($this->author, temporalItem($move, 'a'));
+        expect(temporalItem($move, 'me-LIVES_IN->a')->closes)->toHaveCount(1);
+
+        $this->review->approve($this->author, temporalItem($move, 'me-LIVES_IN->c'));
+
+        expect(temporalItem($move, 'me-LIVES_IN->a')->closes)->toBe([]);
+    });
+
+    it('finds the fact to close through a node that was merged after it was linked', function () {
+        $other = temporalExtraction($this->author, $this->realm, 'Bas K. is me.', '2020-01-01 10:00:00', [temporalNode('k', 'Person', 'Bas K.')]);
+        $this->review->approveAll($this->author, $other);
+        $duplicate = $this->review->nodeId(temporalItem($other, 'k'));
+        $move = temporalExtraction($this->author, $this->realm, 'I moved to Amsterdam in 2024.', '2024-05-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('a', 'Place', 'Amsterdam'),
+            temporalEdgeItem('me', 'LIVES_IN', 'a', '2024'),
+        ]);
+        $this->review->link($this->author, temporalItem($move, 'me'), $duplicate);
+        app(\App\Graph\GraphAmendments::class)->merge($this->author, $this->realm, $this->bas, $duplicate, ['Bas K.']);
+
+        $this->review->approve($this->author, temporalItem($move, 'a'));
+        $this->review->approve($this->author, temporalItem($move, 'me-LIVES_IN->a'));
+
+        expect(livesInEdges($this->realm))->toBe([
+            ['to' => 'Utrecht', 'from' => '2019-01-01', 'until' => '2024-01-01'],
+            ['to' => 'Amsterdam', 'from' => '2024-01-01', 'until' => null],
+        ]);
+    });
+
     it('runs the check again at approval with the final ends', function () {
         $move = temporalExtraction($this->author, $this->realm, 'I moved to Amsterdam in 2024.', '2024-05-01 10:00:00', [
             temporalNode('me', 'Person', 'Bas'),

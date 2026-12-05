@@ -18,6 +18,8 @@
         <span class="review__status">{{ $item->status->value }}</span>
         @if ($item->confidence !== null) · {{ __('confidence :value', ['value' => number_format($item->confidence, 2)]) }} @endif
         @if ($item->kind === 'edge' && ($version['valid_from'] ?? null)) · {{ __('from :date', ['date' => $version['valid_from']]) }} @endif
+        @if ($item->kind === 'edge' && ($version['valid_to'] ?? null)) · {{ __('until :date', ['date' => $version['valid_to']]) }} @endif
+        @if ($item->kind === 'edge' && ($version['ended'] ?? false)) · {{ __('ends this fact') }} @endif
         @if ($item->edited !== null) · {{ __('edited') }} @endif
         @if ($item->duplicate_of_existing) · {{ __('duplicates an existing name') }} @endif
     </p>
