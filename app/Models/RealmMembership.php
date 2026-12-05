@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * The role a user holds in a realm, how they relate to it, and whether that realm is the user's default.
  */
-#[Fillable(['user_id', 'realm_id', 'role', 'is_default', 'relation'])]
+#[Fillable(['user_id', 'realm_id', 'role', 'is_default', 'relation', 'person_node_id'])]
 class RealmMembership extends Model
 {
     /** @use HasFactory<RealmMembershipFactory> */
