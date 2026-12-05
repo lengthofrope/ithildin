@@ -8,6 +8,20 @@
             "0e7a1000-0000-4000-8000-000000000001",
             "0e7a1000-0000-4000-8000-000000000002",
             "0e7a1000-0000-4000-8000-000000000004"
+        ],
+        "expected_nodes": [
+            {
+                "label": "Work",
+                "name": "Severance"
+            },
+            {
+                "label": "Work",
+                "name": "The Bear"
+            },
+            {
+                "label": "Work",
+                "name": "Fleabag"
+            }
         ]
     },
     {
@@ -18,6 +32,16 @@
         "expected_note_ids": [
             "0e7a1000-0000-4000-8000-000000000006",
             "0e7a1000-0000-4000-8000-000000000007"
+        ],
+        "expected_nodes": [
+            {
+                "label": "Artist",
+                "name": "Bonobo"
+            },
+            {
+                "label": "Artist",
+                "name": "Bicep"
+            }
         ]
     },
     {
@@ -28,6 +52,16 @@
         "expected_note_ids": [
             "0e7a1000-0000-4000-8000-000000000009",
             "0e7a1000-0000-4000-8000-000000000010"
+        ],
+        "expected_nodes": [
+            {
+                "label": "Work",
+                "name": "Dune"
+            },
+            {
+                "label": "Work",
+                "name": "Arrival"
+            }
         ]
     },
     {
@@ -40,6 +74,16 @@
             "0e7a1000-0000-4000-8000-000000000013",
             "0e7a1000-0000-4000-8000-000000000014",
             "0e7a1000-0000-4000-8000-000000000015"
+        ],
+        "expected_nodes": [
+            {
+                "label": "Person",
+                "name": "Ilse"
+            },
+            {
+                "label": "Work",
+                "name": "Low Tide"
+            }
         ]
     },
     {
@@ -50,6 +94,20 @@
         "expected_note_ids": [
             "0e7a1000-0000-4000-8000-000000000016",
             "0e7a1000-0000-4000-8000-000000000017"
+        ],
+        "expected_nodes": [
+            {
+                "label": "Person",
+                "name": "Joris"
+            },
+            {
+                "label": "Person",
+                "name": "Wout"
+            },
+            {
+                "label": "Organization",
+                "name": "Lantern Field"
+            }
         ]
     },
     {
@@ -60,6 +118,24 @@
         "expected_note_ids": [
             "0e7a1000-0000-4000-8000-000000000015",
             "0e7a1000-0000-4000-8000-000000000018"
+        ],
+        "expected_nodes": [
+            {
+                "label": "Person",
+                "name": "Daan"
+            },
+            {
+                "label": "Person",
+                "name": "Ilse"
+            },
+            {
+                "label": "Person",
+                "name": "Wout"
+            },
+            {
+                "label": "Organization",
+                "name": "Lantern Field"
+            }
         ]
     },
     {
@@ -158,6 +234,32 @@
             "0e7a1000-0000-4000-8000-000000000027",
             "0e7a1000-0000-4000-8000-000000000028",
             "0e7a1000-0000-4000-8000-000000000029"
+        ],
+        "expected_nodes": [
+            {
+                "label": "Work",
+                "name": "Selected Ambient Works Volume II"
+            },
+            {
+                "label": "Work",
+                "name": "Geogaddi"
+            },
+            {
+                "label": "Work",
+                "name": "Black Sands"
+            },
+            {
+                "label": "Work",
+                "name": "Moanin'"
+            },
+            {
+                "label": "Work",
+                "name": "The Sidewinder"
+            },
+            {
+                "label": "Work",
+                "name": "Isles"
+            }
         ]
     },
     {
@@ -167,6 +269,12 @@
         "expected_answer": "212, as counted in June 2024.",
         "expected_note_ids": [
             "0e7a1000-0000-4000-8000-000000000026"
+        ],
+        "expected_nodes": [
+            {
+                "label": "Collection",
+                "name": "Vinyl collection"
+            }
         ]
     },
     {
@@ -176,6 +284,16 @@
         "expected_answer": "Moanin' by Art Blakey and The Sidewinder by Lee Morgan.",
         "expected_note_ids": [
             "0e7a1000-0000-4000-8000-000000000028"
+        ],
+        "expected_nodes": [
+            {
+                "label": "Work",
+                "name": "Moanin'"
+            },
+            {
+                "label": "Work",
+                "name": "The Sidewinder"
+            }
         ]
     },
     {
@@ -185,6 +303,12 @@
         "expected_answer": "Geogaddi. Music Has the Right to Children is something I listened to, not a record I am noted as owning.",
         "expected_note_ids": [
             "0e7a1000-0000-4000-8000-000000000027"
+        ],
+        "expected_nodes": [
+            {
+                "label": "Work",
+                "name": "Geogaddi"
+            }
         ]
     },
     {

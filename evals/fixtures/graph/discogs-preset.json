@@ -1,0 +1,19 @@
+{
+    "name": "Eval Discogs",
+    "mapping": {
+        "columns": {
+            "release_id": "Work.external_ids.discogs",
+            "Artist": "Artist.name",
+            "Title": "Work.title",
+            "Genre": "Genre.name"
+        },
+        "edges": [
+            {"type": "MADE", "from": "Artist", "to": "Work"},
+            {"type": "HAS_GENRE", "from": "Work", "to": "Genre"}
+        ],
+        "constants": [
+            {"type": "PART_OF", "from": "Work", "to": {"label": "Collection", "name": "Vinyl collection"}}
+        ],
+        "check_labels": []
+    }
+}
