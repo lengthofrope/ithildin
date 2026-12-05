@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Invitation;
+use App\Models\MembershipEvent;
 use App\Realms\ActiveRealmResolver;
 use App\Realms\MemberDirectory;
 use App\Realms\RealmAccess;
@@ -47,6 +48,8 @@ class UserController extends Controller
             'realm' => $realm,
             'members' => $this->directory->members($user, $realm),
             'roles' => RealmRole::cases(),
+            'events' => MembershipEvent::with(['actor', 'subject', 'invitation'])
+                ->where('realm_id', $realm->id)->latest()->latest('id')->limit(10)->get(),
             'invitations' => Invitation::pending()->where('realm_id', $realm->id)->orderBy('expires_at')->get(),
         ]);
     }

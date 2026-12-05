@@ -38,6 +38,22 @@
         }
     }
 
+    &__roles {
+        display: grid;
+        gap: var(--space-1) var(--space-4);
+        margin: 0;
+
+        dt {
+            color: var(--text-strong);
+            font-weight: 500;
+        }
+
+        dd {
+            margin: 0 0 var(--space-2);
+            color: var(--text-secondary);
+        }
+    }
+
     &__sr {
         position: absolute;
         width: 0.0625rem;

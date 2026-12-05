@@ -111,5 +111,43 @@
         @empty
             <p>{{ __('No pending invitations.') }}</p>
         @endforelse
+
+        <h2 class="admin-users__heading">{{ __('What each role allows') }}</h2>
+        <dl class="admin-users__roles">
+            @foreach ($roles as $role)
+                <dt>{{ $role->label() }}</dt>
+                <dd>{{ $role->description() }}</dd>
+            @endforeach
+            <dt>{{ __('Admin (global)') }}</dt>
+            <dd>{{ __('All realms. Creates and links realms, manages users, settings and model providers.') }}</dd>
+        </dl>
+
+        <h2 class="admin-users__heading">{{ __('Recent membership events') }}</h2>
+        @if ($events->isEmpty())
+            <p>{{ __('No membership events yet.') }}</p>
+        @else
+            <div class="admin-users__scroll">
+                <table class="admin-users__table">
+                    <thead>
+                        <tr>
+                            <th scope="col">{{ __('Actor') }}</th>
+                            <th scope="col">{{ __('Action') }}</th>
+                            <th scope="col">{{ __('Member') }}</th>
+                            <th scope="col">{{ __('Time') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($events as $event)
+                            <tr>
+                                <td>{{ $event->actor?->name ?? __('Unknown') }}</td>
+                                <td>{{ $event->action->label() }}</td>
+                                <td>{{ $event->subject?->name ?? $event->invitation?->name ?? __('Unknown') }}</td>
+                                <td>{{ $event->created_at->diffForHumans() }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
     </div>
 @endsection

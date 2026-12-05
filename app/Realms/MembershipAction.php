@@ -13,4 +13,19 @@ enum MembershipAction: string
     case Joined = 'joined';
     case RoleChanged = 'role_changed';
     case Removed = 'removed';
+
+    /**
+     * The action in words for screens.
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::SubjectAdded => __('Person added'),
+            self::Invited => __('Invited'),
+            self::InvitationRevoked => __('Invitation revoked'),
+            self::Joined => __('Joined'),
+            self::RoleChanged => __('Role changed'),
+            self::Removed => __('Removed'),
+        };
+    }
 }
