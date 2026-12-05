@@ -9,6 +9,7 @@ use App\Notes\NoteCapture;
 use App\Notes\NoteOrigin;
 use App\Notes\NoteVisibility;
 use App\Permissions\PermissionFilter;
+use App\Permissions\Validity;
 use App\Realms\RealmAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -139,7 +140,7 @@ class ManualEntry
      */
     private function existing(User $user, Realm $realm, string $id): array
     {
-        $visible = $this->permissions->visibleNode($user, $realm, 'n');
+        $visible = $this->permissions->visibleNode($user, $realm, 'n', Validity::now());
         $rows = $this->connection->client()->run(
             "MATCH (n {id: \$id}) WHERE {$visible->where} RETURN labels(n) AS labels, coalesce(n.name, n.title) AS name",
             [...$visible->parameters, 'id' => $id],
