@@ -72,12 +72,12 @@ class MusicBrainzClient implements EnrichmentSourceClient
     }
 
     /**
-     * A recording: its credited artists and genres, plus the labels of its first release when it has one and MusicBrainz still knows it.
+     * A recording: its credited artists and genres, plus the labels of its earliest release when it has one and MusicBrainz still knows it.
      */
     private function recording(Realm $realm, string $mbid): SourceResult
     {
         $recording = $this->fetch($realm, 'recording', 'recording', $mbid, 'artist-credits+releases+genres');
-        $releaseId = $this->text($recording['releases'][0] ?? null, 'id');
+        $releaseId = $this->earliestReleaseId($recording);
         $related = [];
         $dropped = [];
 
@@ -94,6 +94,20 @@ class MusicBrainzClient implements EnrichmentSourceClient
         $this->genres($related, $recording);
 
         return new SourceResult($related, $dropped);
+    }
+
+    /**
+     * The id of the recording's earliest dated release, or of its first listed release when none is dated; '' without releases.
+     *
+     * @param  array<mixed>  $recording
+     */
+    private function earliestReleaseId(array $recording): string
+    {
+        $releases = array_values(array_filter((array) ($recording['releases'] ?? []), 'is_array'));
+
+        usort($releases, fn (array $a, array $b): int => ($this->text($a, 'date') ?: '9999') <=> ($this->text($b, 'date') ?: '9999'));
+
+        return $this->text($releases[0] ?? null, 'id');
     }
 
     /**

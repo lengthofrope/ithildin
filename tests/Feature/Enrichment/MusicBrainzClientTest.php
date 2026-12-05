@@ -205,3 +205,20 @@ it('keeps the artists and genres of a recording when its release is unknown', fu
     expect(collect($result->related)->pluck('name')->all())->toBe(['Massive Attack', 'trip hop', 'electronic'])
         ->and($result->dropped)->toBe(['label of an unknown release']);
 });
+
+it('takes the label from the earliest dated release of a recording', function () {
+    $recording = musicBrainzFixture('recording');
+    $recording['releases'] = [
+        ['id' => '33333333-3333-4333-8333-333333333333', 'title' => 'Collected', 'date' => '2006-03-27'],
+        ['id' => '55555555-5555-4555-8555-555555555555', 'title' => 'Undated'],
+        ['id' => MB_RELEASE, 'title' => 'Mezzanine', 'date' => '1998-04-20'],
+    ];
+    Http::fake([
+        'musicbrainz.org/ws/2/recording/*' => Http::response($recording),
+        'musicbrainz.org/ws/2/release/*' => Http::response(musicBrainzFixture('release-labels')),
+    ]);
+
+    app(MusicBrainzClient::class)->lookup(Realm::factory()->create(), 'Work', MB_RECORDING, 'song');
+
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://musicbrainz.org/ws/2/release/'.MB_RELEASE.'?inc=labels&fmt=json');
+});
