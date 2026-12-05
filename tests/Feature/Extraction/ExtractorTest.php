@@ -278,3 +278,26 @@ it('compares with the last reviewed extraction only, not with an older one that 
 
     expect($third->status)->toBe(ExtractionStatus::Proposed);
 });
+
+it('does not propose a rejected type again when an unchanged re-extraction carries the output over', function () {
+    $reply = json_encode([
+        'nodes' => [
+            ['key' => 'me', 'id' => null, 'label' => 'Person', 'properties' => ['name' => 'Bas']],
+            ['key' => 'stamps', 'id' => null, 'label' => 'Collection', 'properties' => ['name' => 'Stamps']],
+        ],
+        'edges' => [['from' => 'me', 'type' => 'COLLECTS', 'to' => 'stamps', 'valid_from' => '2020', 'confidence' => 0.7]],
+        'new_types' => [['kind' => 'relationship', 'name' => 'COLLECTS', 'description' => 'A person collects things']],
+    ]);
+    $this->fakeModels()->replyWith($reply);
+    $first = app(Extractor::class)->extract($this->note);
+    OntologyTypeProposal::sole()->update(['status' => OntologyTypeProposalStatus::Rejected]);
+    $first->items()->update(['status' => ExtractionItemStatus::Rejected->value, 'decided_by' => $this->author->id, 'decided_at' => now()]);
+    $first->update(['status' => ExtractionStatus::Reviewed]);
+    $this->fakeModels()->replyWith($reply);
+
+    $again = app(Extractor::class)->extract($this->note);
+
+    expect($again->status)->toBe(ExtractionStatus::Reviewed)
+        ->and(OntologyTypeProposal::count())->toBe(1)
+        ->and(OntologyTypeProposal::sole()->status)->toBe(OntologyTypeProposalStatus::Rejected);
+});

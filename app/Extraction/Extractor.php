@@ -147,16 +147,10 @@ class Extractor
     private function store(Extraction $extraction, ParsedExtraction $parsed, string $model): Extraction
     {
         return DB::transaction(function () use ($extraction, $parsed, $model): Extraction {
-            foreach ($parsed->newTypes as $newType) {
-                OntologyTypeProposal::query()->createOrFirst(
-                    ['kind' => $newType['kind'], 'name' => $newType['name'], 'status' => OntologyTypeProposalStatus::Proposed],
-                    ['realm_id' => $extraction->realm_id, 'description' => $newType['description'], 'extraction_id' => $extraction->id],
-                );
-            }
-
             $hash = $this->hash($parsed);
             $previous = $this->lastReviewed($extraction);
             $unchanged = $previous !== null && $previous->output_hash === $hash;
+            $this->proposeTypes($extraction, $parsed, $unchanged);
             $decided = $unchanged ? $previous->items()->get()->keyBy(fn (ExtractionItem $item): string => $item->kind.'|'.$item->key) : collect();
 
             foreach ($parsed->items as $item) {
@@ -177,6 +171,23 @@ class Extractor
 
             return $extraction;
         });
+    }
+
+    /**
+     * Create a proposed type for each new type of the output, unless the output is carried over from a reviewed extraction that settled them already.
+     */
+    private function proposeTypes(Extraction $extraction, ParsedExtraction $parsed, bool $carriedOver): void
+    {
+        if ($carriedOver) {
+            return;
+        }
+
+        foreach ($parsed->newTypes as $newType) {
+            OntologyTypeProposal::query()->createOrFirst(
+                ['kind' => $newType['kind'], 'name' => $newType['name'], 'status' => OntologyTypeProposalStatus::Proposed],
+                ['realm_id' => $extraction->realm_id, 'description' => $newType['description'], 'extraction_id' => $extraction->id],
+            );
+        }
     }
 
     /**
