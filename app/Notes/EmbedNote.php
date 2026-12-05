@@ -43,6 +43,7 @@ class EmbedNote implements ShouldQueue
     {
         $note = Note::query()->findOrFail($this->noteId);
         $embedder->embed($note);
+        $note->refresh();
 
         if ($note->withdrawn_at === null && in_array($note->origin, [NoteOrigin::Capture, NoteOrigin::Import], true)) {
             $this->queueExtraction($note);
