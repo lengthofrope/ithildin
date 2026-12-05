@@ -151,14 +151,40 @@ class OllamaDriver implements EmbeddingsDriver, ChatDriver, ToolChatDriver
      * Map Ollama's tool calls to tool calls, keeping an id the model sends and generating one otherwise.
      *
      * @return list<ToolCall>
+     *
+     * @throws ModelResponseInvalid
      */
     private function toolCalls(mixed $calls): array
     {
-        return array_map(fn (array $call) => new ToolCall(
-            is_string($call['id'] ?? null) && $call['id'] !== '' ? $call['id'] : 'call_'.bin2hex(random_bytes(6)),
-            $call['function']['name'],
-            $call['function']['arguments'] ?? [],
-        ), $calls);
+        if (! is_array($calls) || ! array_is_list($calls)) {
+            throw new ModelResponseInvalid('Ollama answered with tool calls that are not a list.');
+        }
+
+        return array_map($this->toolCall(...), $calls);
+    }
+
+    /**
+     * Map one of Ollama's tool calls; missing arguments read as an empty argument object.
+     *
+     * @throws ModelResponseInvalid
+     */
+    private function toolCall(mixed $call): ToolCall
+    {
+        $name = is_array($call) ? ($call['function']['name'] ?? null) : null;
+
+        if (! is_string($name) || $name === '') {
+            throw new ModelResponseInvalid('Ollama answered with a tool call without a function name.');
+        }
+
+        $arguments = $call['function']['arguments'] ?? [];
+
+        if (! is_array($arguments) || ($arguments !== [] && array_is_list($arguments))) {
+            throw new ModelResponseInvalid("Ollama answered with arguments for {$name} that are not an object.");
+        }
+
+        $id = $call['id'] ?? null;
+
+        return new ToolCall(is_string($id) && $id !== '' ? $id : 'call_'.bin2hex(random_bytes(6)), $name, $arguments);
     }
 
     /**

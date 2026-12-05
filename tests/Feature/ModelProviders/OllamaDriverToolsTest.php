@@ -4,6 +4,7 @@ use App\ModelProviders\ChatDriver;
 use App\ModelProviders\Drivers\OllamaDriver;
 use App\ModelProviders\EmbeddingsDriver;
 use App\ModelProviders\Exceptions\ModelHttpError;
+use App\ModelProviders\Exceptions\ModelResponseInvalid;
 use App\ModelProviders\ChatMessage;
 use App\ModelProviders\ModelDriver;
 use App\ModelProviders\ToolCall;
@@ -146,4 +147,31 @@ it('sends an empty argument list of a tool call as a JSON object', function () {
 
     Http::assertSent(fn (Request $request) => str_contains($request->body(), '"arguments":{}')
         && ! str_contains($request->body(), '"tools"'));
+});
+
+it('refuses a malformed tool call', function (mixed $toolCalls) {
+    Http::fake(['*' => Http::response(['message' => ['role' => 'assistant', 'content' => '', 'tool_calls' => $toolCalls]])]);
+
+    $this->driver->chatWithTools($this->model, [ChatMessage::user('Hi')], [findEntityTool()]);
+})->with([
+    'arguments as a string' => [[['function' => ['name' => 'find_entity', 'arguments' => '{"name":"Anna"}']]]],
+    'arguments as a list' => [[['function' => ['name' => 'find_entity', 'arguments' => ['Anna', 'Ben']]]]],
+    'arguments as a number' => [[['function' => ['name' => 'find_entity', 'arguments' => 3]]]],
+    'no function name' => [[['function' => ['arguments' => ['name' => 'Anna']]]]],
+    'an empty function name' => [[['function' => ['name' => '', 'arguments' => ['name' => 'Anna']]]]],
+    'no function' => [[['id' => 'call_1']]],
+    'a call that is not an object' => [['find_entity']],
+    'tool calls that are not a list' => ['find_entity'],
+])->throws(ModelResponseInvalid::class);
+
+it('reads a tool call without arguments as an empty argument object', function () {
+    Http::fake(['*' => Http::response(['message' => ['role' => 'assistant', 'content' => '', 'tool_calls' => [
+        ['function' => ['name' => 'list_everything']],
+        ['function' => ['name' => 'list_everything', 'arguments' => []]],
+    ]]])]);
+
+    $reply = $this->driver->chatWithTools($this->model, [ChatMessage::user('Hi')], []);
+
+    expect($reply->toolCalls[0]->arguments)->toBe([])
+        ->and($reply->toolCalls[1]->arguments)->toBe([]);
 });
