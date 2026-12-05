@@ -35,18 +35,18 @@ class PeopleDirectory
     public function people(User $user, Realm $realm): array
     {
         $person = $this->permissions->visibleNode($user, $realm, 'p');
-        $mention = $this->permissions->cypher($user, $realm, 'm');
+        $edge = $this->permissions->cypher($user, $realm, 'm');
         $relation = $this->permissions->cypher($user, $realm, 'r');
 
         $rows = $this->connection->client()->run(
             "MATCH (p:Person) WHERE {$person->where}
-            MATCH (p)-[m:MENTIONED_IN]->() WHERE {$mention->where}
+            MATCH (p)-[m]-() WHERE {$edge->where}
             WITH p, min(m.valid_from) AS since
             OPTIONAL MATCH (p)-[r:PARENT_OF|PARTNER_OF|SIBLING_OF]-(q:Person) WHERE {$relation->where} AND r.valid_to IS NULL
             RETURN p.id AS id, p.name AS name, p.aliases AS aliases, p.birth_year AS birth_year, since,
                 collect(CASE WHEN r IS NULL THEN null ELSE {type: type(r), outgoing: startNode(r) = p, id: q.id, name: q.name} END) AS relations
             ORDER BY since DESC, name",
-            [...$person->parameters, ...$mention->parameters, ...$relation->parameters],
+            [...$person->parameters, ...$edge->parameters, ...$relation->parameters],
         );
 
         $people = [];
