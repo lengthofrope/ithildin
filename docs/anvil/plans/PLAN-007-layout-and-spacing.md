@@ -123,9 +123,9 @@ No data changes. The Home counters reuse existing queries:
 - **Depends on:** Phase 2
 - **PRD criteria:** #4, #5
 - **Specs:**
-  - [ ] Home uses `<x-page>` with a greeting ("Good evening, {name}" by time of day in the app timezone) and a lede with the realm name, note count and member count. The note form and recent notes sit in the main column; the counters and the Ask form sit in the aside. Test: the rendered page has the greeting, and the counts match the fixture.
-  - [ ] Counters: notes to review (extractions the user may review, linking to Review), extracting (the user's notes whose extraction is queued or running), and merge candidates (open pairs, admins only, linking to Merge candidates). Test: a contributor sees no merge candidate counter; the counts match the fixture.
-  - [ ] Recent notes render as a table on desktop and as cards on a phone, with the status as a badge (searchable, extracting, needs review, in graph) from existing note fields.
+  - [x] Home uses `<x-page>` with a greeting ("Good evening, {name}" by time of day in the app timezone) and a lede with the realm name, note count and member count. The note form and recent notes sit in the main column; the counters and the Ask form sit in the aside. Test: the rendered page has the greeting, and the counts match the fixture.
+  - [x] Counters: notes to review (extractions the user may review, linking to Review), extracting (the user's notes whose extraction is queued or running), and merge candidates (open pairs, admins only, linking to Merge candidates). Test: a contributor sees no merge candidate counter; the counts match the fixture.
+  - [x] Recent notes render as a table on desktop and as cards on a phone, with the status as a badge (searchable, extracting, needs review, in graph) from existing note fields.
 - **Files:** `resources/views/home.blade.php`, `resources/scss/_capture.scss`, `app/Http/Controllers/HomeController.php`, `tests/Feature/Home/`
 
 ### Phase 4: Import screens
@@ -220,6 +220,14 @@ None.
 | 3 | 1 | Sidebar structure and phone behaviour | The nav partial renders one `shell__nav-group` per non-empty group with a heading (This realm, Admin, Account) and the account group, with a Sign out form, pinned to the bottom; the realm switcher stays in the header above. On a phone the groups use `display: contents`, headings and the nav Sign out are hidden and the header Sign out stays, until Phase 2 builds the bar | Phase 2 owns the phone bar; no route or contract touched | detail | Builder | |
 | 4 | 2 | Phone bar markup | A separate `<nav class="shell__tabbar">` partial (`layouts/partials/tabbar.blade.php`, same composer) with the `tab` items plus a More link built with `url('/menu')` (the `menu` route arrives with spec 2); the sidebar nav is `display: none` below 48rem and the tab bar `display: none` from 48rem | Keeps the bar at exactly five links while the sidebar lists everything; no route or contract touched | detail | Builder | |
 | 5 | 2 | More sheet markup and dialog element | The dialog is a `div role="dialog" aria-modal` built by `MoreSheet.ts` (jsdom lacks `showModal`), content cloned from a `<template data-more-sheet>` in the tab bar partial that includes the new `menu-groups` partial shared with `/menu`; the Sign out form stays out of `/offline` as elsewhere; the backdrop uses `color-mix` on an existing token because colour literals are banned outside tokens | No contract touched | detail | Builder | |
+| 6 | 3 | Logic location | new App\Notes\HomeOverview (greeting, lede, counters, statuses), injected in HomeController | keeps logic in a tested class, not the view | detail | Builder | |
+| 7 | 3 | Recent notes partial | new resources/views/home/_recent.blade.php instead of the shared notes/_rows | _rows is shared with Notes and Data (phase 7); keeps [data-recent-notes] refresh by CaptureForm working | detail | Builder | |
+| 8 | 3 | Merge counter visibility | RealmAccess::mayManageMembers (same rule as the Merge candidates nav item) | consistent with navigation | detail | Builder | |
+| 9 | 3 | Extracting counter links to Review | no separate extracting screen |  | detail | Builder | |
+| 10 | 3 | Badge fallback | notes without queued/running/proposed/reviewed extraction show embedding status (Embedding, Searchable, Failed) |  | detail | Builder | |
+| 11 | 3 | Used <x-empty> for "No notes yet." after merging 0c450a9 |  |  | detail | Builder | |
+| 12 | 3 | .badge and .counter classes added in _capture.scss |  |  | detail | Builder | |
+| 13 | 3 | Vitest not run: make test-js failed with "vitest: not found" in this worktree; no TS changed |  |  | detail | Builder | |
 
 ## Amendment Log
 
