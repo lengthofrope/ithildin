@@ -103,5 +103,6 @@
         <input class="capture__text" id="import-preset-name" name="preset_name" type="text" value="{{ old('preset_name', $batch->preset?->name) }}" @error('preset_name') aria-invalid="true" aria-describedby="import-preset-name-error" @enderror>
         @error('preset_name')<p class="capture__error" id="import-preset-name-error" role="alert">{{ $message }}</p>@enderror
         <button class="button" type="submit">{{ __('Save as preset') }}</button>
+        <button class="button button--primary" type="submit" formaction="{{ route('imports.proposals.store', $batch) }}">{{ __('Start proposals') }}</button>
     </form>
 </section>

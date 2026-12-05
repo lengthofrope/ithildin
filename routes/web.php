@@ -30,6 +30,8 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Imports\ImportBatchController;
 use App\Http\Controllers\Imports\ImportController;
 use App\Http\Controllers\Imports\ImportPresetController;
+use App\Http\Controllers\Imports\ImportProgressController;
+use App\Http\Controllers\Imports\ImportProposalController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\Notes\NoteController;
 use App\Http\Controllers\Notes\NoteListController;
@@ -77,6 +79,8 @@ Route::middleware('auth')->prefix('imports')->name('imports.')->group(function (
     Route::get('/', [ImportController::class, 'index'])->name('index');
     Route::post('/', [ImportController::class, 'store'])->name('store');
     Route::get('/{batch}', [ImportBatchController::class, 'show'])->whereNumber('batch')->name('show');
+    Route::post('/{batch}/proposals', [ImportProposalController::class, 'store'])->whereNumber('batch')->name('proposals.store');
+    Route::get('/{batch}/progress', [ImportProgressController::class, 'show'])->whereNumber('batch')->name('progress');
     Route::post('/{batch}/presets', [ImportPresetController::class, 'store'])->whereNumber('batch')->name('presets.store');
     Route::post('/{batch}/preset', [ImportPresetController::class, 'apply'])->whereNumber('batch')->name('presets.apply');
 });

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Imports;
 
 use App\Graph\Ontology;
 use App\Http\Controllers\Controller;
+use App\Imports\ImportBatchStatus;
 use App\Imports\ImportFileReader;
 use App\Imports\ImportMappingForm;
 use App\Models\ImportBatch;
@@ -50,6 +51,7 @@ class ImportBatchController extends Controller
         return view('imports.show', [
             'batch' => $batch,
             'mayWrite' => $mayWrite,
+            'running' => in_array($batch->status, [ImportBatchStatus::Proposing, ImportBatchStatus::Writing], true),
             'headers' => $this->reader->headers($path, $batch->sheet),
             'rows' => $this->reader->preview($path, $batch->sheet),
             'presets' => ImportPreset::query()->where('realm_id', $batch->realm_id)->orderBy('name')->get(),

@@ -11,9 +11,13 @@
     @endif
     @if ($errors->has('mapping'))<p class="capture__error" role="alert">{{ $errors->first('mapping') }}</p>@endif
 
+    @if ($running || session('queued'))
+        @include('imports._progress')
+    @endif
+
     @include('imports._preview')
 
-    @if ($mayWrite)
+    @if ($mayWrite && ! $running && in_array($batch->status->value, ['uploaded', 'review', 'failed'], true))
         @include('imports._mapping')
     @endif
 @endsection

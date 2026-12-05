@@ -1,5 +1,6 @@
 <?php
 
+use App\Imports\ProposeImportBatch;
 use App\Models\ImportBatch;
 use App\Models\ImportPreset;
 use App\Models\Realm;
@@ -9,6 +10,7 @@ use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -231,4 +233,75 @@ it('keeps readers from the mapping form and from saving presets', function () {
 
     $this->actingAs($reader)->get("/imports/{$batch->id}")->assertOk()->assertDontSee('name="columns[0]"', false);
     $this->actingAs($reader)->post("/imports/{$batch->id}/presets", [...recordMappingFields(), 'preset_name' => 'x'])->assertForbidden();
+});
+
+it('queues the proposals job with the submitted mapping and shows the batch', function () {
+    Queue::fake();
+    $user = importMember();
+    $batch = importBatchOf($user);
+
+    $this->actingAs($user)->post("/imports/{$batch->id}/proposals", recordMappingFields())->assertRedirect("/imports/{$batch->id}");
+
+    Queue::assertPushed(ProposeImportBatch::class, fn (ProposeImportBatch $job) => $job->batchId === $batch->id
+        && $job->mapping['columns'] === ['Artist' => 'Artist.name', 'Title' => 'Work.title', 'release_id' => 'Work.external_ids.discogs']
+        && $job->mapping['check_labels'] === ['Artist']);
+});
+
+it('does not queue an invalid mapping and says why', function () {
+    Queue::fake();
+    $user = importMember();
+    $batch = importBatchOf($user);
+
+    $this->actingAs($user)->from("/imports/{$batch->id}")->post("/imports/{$batch->id}/proposals", ['columns' => [0 => 'Artist.name']])
+        ->assertRedirect("/imports/{$batch->id}")->assertSessionHasErrors('mapping');
+
+    Queue::assertNothingPushed();
+});
+
+it('refuses to propose again while the batch is proposing or being written, and for readers', function (string $status) {
+    Queue::fake();
+    $user = importMember();
+    $batch = importBatchOf($user);
+    $batch->update(['status' => $status]);
+
+    $this->actingAs($user)->from("/imports/{$batch->id}")->post("/imports/{$batch->id}/proposals", recordMappingFields())->assertSessionHasErrors('mapping');
+    Queue::assertNothingPushed();
+})->with(['proposing', 'writing', 'done', 'undone']);
+
+it('keeps readers from starting proposals', function () {
+    Queue::fake();
+    $contributor = importMember();
+    $batch = importBatchOf($contributor);
+    $reader = importMember(RealmRole::ReaderAll, Realm::find($contributor->active_realm_id));
+
+    $this->actingAs($reader)->post("/imports/{$batch->id}/proposals", recordMappingFields())->assertForbidden();
+    Queue::assertNothingPushed();
+});
+
+it('reports the status and the processed and total rows as JSON', function () {
+    $user = importMember();
+    $batch = importBatchOf($user);
+    $batch->update(['status' => 'proposing', 'processed_rows' => 1]);
+
+    $this->actingAs($user)->getJson("/imports/{$batch->id}/progress")->assertOk()->assertExactJson(['status' => 'proposing', 'processed_rows' => 1, 'total_rows' => 2]);
+    $this->actingAs(importMember())->getJson("/imports/{$batch->id}/progress")->assertNotFound();
+});
+
+it('shows the progress of a running batch with the URL the page polls', function () {
+    $user = importMember();
+    $batch = importBatchOf($user);
+    $batch->update(['status' => 'proposing', 'processed_rows' => 1]);
+
+    $this->actingAs($user)->get("/imports/{$batch->id}")
+        ->assertSee('data-import-progress', false)
+        ->assertSee("data-url=\"".url("/imports/{$batch->id}/progress")."\"", false)
+        ->assertSeeText('1 of 2 rows');
+});
+
+it('does not offer the mapping form while the batch is proposing', function () {
+    $user = importMember();
+    $batch = importBatchOf($user);
+    $batch->update(['status' => 'proposing']);
+
+    $this->actingAs($user)->get("/imports/{$batch->id}")->assertDontSee('name="columns[0]"', false);
 });

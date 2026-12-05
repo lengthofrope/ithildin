@@ -9,7 +9,6 @@ use App\Imports\ImportMapping;
 use App\Imports\ImportMappingForm;
 use App\Imports\ImportPresets;
 use App\Imports\InvalidImportMapping;
-use App\Models\ImportBatch;
 use App\Models\ImportPreset;
 use App\Realms\ActiveRealmResolver;
 use App\Realms\RealmAccess;
@@ -48,7 +47,7 @@ class ImportPresetController extends Controller
      */
     public function store(Request $request, int $batch): RedirectResponse
     {
-        $batch = $this->writableBatch($request, $batch);
+        $batch = $this->writableBatch($request, $this->resolver, $this->access, $batch);
         $data = $request->validate(['preset_name' => ['required', 'string', 'max:255']]);
         $headers = $this->reader->headers(Storage::disk('local')->path($batch->stored_path), $batch->sheet);
 
@@ -70,7 +69,7 @@ class ImportPresetController extends Controller
      */
     public function apply(Request $request, int $batch): RedirectResponse
     {
-        $batch = $this->writableBatch($request, $batch);
+        $batch = $this->writableBatch($request, $this->resolver, $this->access, $batch);
         $data = $request->validate(['preset_id' => ['required', 'integer']]);
         $preset = ImportPreset::query()->where('realm_id', $batch->realm_id)->find($data['preset_id']);
 
@@ -85,21 +84,5 @@ class ImportPresetController extends Controller
         }
 
         return redirect()->route('imports.show', $batch)->with('status', __('Preset :name applied.', ['name' => $preset->name]));
-    }
-
-    /**
-     * The visible batch, refused unless the user may write in its realm.
-     *
-     * @throws AuthorizationException
-     */
-    private function writableBatch(Request $request, int $id): ImportBatch
-    {
-        $batch = $this->visibleBatch($request, $this->resolver, $id);
-
-        if (! $this->access->mayWrite($request->user(), $batch->realm)) {
-            throw new AuthorizationException('You may not change imports in this realm.');
-        }
-
-        return $batch;
     }
 }
