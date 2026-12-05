@@ -196,7 +196,7 @@ flowchart LR
   - [ ] A migration creates `note_facts` (note, realm, payload JSON, `created_at`) with a `NoteFact` model
   - [ ] `ManualEntry::addPerson(User, Realm, name, aliases, ?birthYear, visibility)` refuses readers, captures a manual note "{name} is a person.", stores the fact and writes a `Person` node with `MENTIONED_IN` to the note through `GraphWriter`
   - [ ] `ManualEntry::addFact(User, Realm, subject, relationship type, object, visibility)` (subject and object are existing node ids or a new label and name) captures a readable manual note ("Bas is the parent of Anna."), stores the fact and writes the edge with `source_note_id`; synonyms are canonicalised and an unknown type or a pair the ontology does not allow is refused before any note is stored
-- **Files:** `app/Notes/NoteOrigin.php`, `app/Notes/NoteCapture.php`, `database/migrations/2026_12_05_700001_create_note_facts_table.php`, `app/Models/NoteFact.php`, `app/Graph/ManualEntry.php`, `tests/Feature/Graph/ManualEntryTest.php`, `tests/Feature/Notes/NoteCaptureTest.php`
+- **Files:** `app/Notes/NoteOrigin.php`, `app/Notes/NoteCapture.php`, `database/migrations/2026_12_05_700001_create_note_facts_table.php`, `app/Models/NoteFact.php`, `app/Graph/ManualEntry.php`, `tests/Feature/Graph/ManualEntryTest.php`, `tests/Feature/Notes/NoteCaptureTest.php`, `app/Graph/GraphWriter.php`, `tests/Feature/Graph/GraphWriterTest.php`
 
 ### Phase 8: Proposals and entity matching
 - **Goal:** Rows become deterministic proposals matched to existing nodes, as a queued job with progress.
@@ -362,6 +362,7 @@ The write path and the permission filter are data-integrity and security boundar
 | 47 | 6 | Alias validation | extracted a private assertAlias() shared by cypher() and visibleNode() | DRY; visibleNode refuses a non-identifier alias with InvalidArgumentException | detail | Builder | |
 | 48 | 6 | tests/Datasets/RoleMatrix.php | left unchanged; the existing roleMatrixScene()/roleMatrixKinds() were enough, with graph-writing helpers in the test file | no new dataset needed | detail | Builder | |
 | 49 | 6 | Spec 3 red step | passed on first run because it only composes specs 1 and 2; without the conditions it would return the private and other-realm paths | a composition test, not new behaviour | detail | Builder | |
+| 50 | 7 | `GraphWriter` refuses a lone new node in a note-sourced write, so `addPerson` cannot write a Person | A note-sourced write counts as connecting every node (MENTIONED_IN follows, Note node MERGEd); only import-sourced writes need an edge per new node; `GraphWriter.php` and its test join Phase 7's Files | The no-orphan invariant still holds; rejected: an explicit MENTIONED_IN EdgeWrite from ManualEntry (fails without the Note node, duplicates writer logic) | scope | Oracle | |
 
 ## Amendment Log
 
