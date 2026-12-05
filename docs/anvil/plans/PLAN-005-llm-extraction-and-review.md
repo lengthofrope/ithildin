@@ -124,6 +124,7 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
   - [x] `Extractor` retries once with the validation errors on invalid, malformed or truncated JSON and marks the extraction failed with the reason after the second failure, storing no items
   - [x] `ExtractNote` retries timeouts and HTTP errors with backoff, marks the extraction failed after the last attempt, and a failing note does not stop the next note's job
   - [x] `EmbedNote` dispatches `ExtractNote` after a successful embedding for capture and import notes, not for manual notes; extraction never writes to Neo4j (graph unchanged after extraction)
+  - [ ] Extraction runs on its own connection and worker ([ADR-016](../adrs/ADR-016-dedicated-queue-connection-and-worker-for-extraction.md)): `ithildin.extraction.timeout` (default 2 × `OLLAMA_TIMEOUT` + 30), a `redis-extraction` connection with `retry_after` above it, `ExtractNote` with that `$timeout` on that connection and queue, a `queue-extraction` compose service with the same `--timeout`, the default worker back on `--queue=default`, and `make ps`/Makefile listings updated; tests assert the job's connection, queue and timeout and that `retry_after` exceeds the timeout
 - **Files:** `app/Extraction/`, `app/Notes/EmbedNote.php`, `tests/Feature/Extraction/`, `tests/Fixtures/extraction/`
 
 ### Phase 3: Review core
@@ -168,6 +169,7 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
   - [ ] `OntologyAdditions::add()` writes a type with description (and endpoints for a relationship) atomically, refuses names that already exist or are not uppercase snake case (relationships) or PascalCase (labels)
   - [ ] Approving a proposal adds it, moves its `waiting_type` items to `proposed` and re-applies the graph schema for a new label; rejecting moves them to `dropped`
   - [ ] `/admin/ontology` lists proposals with example notes for global admins only (403 for others) and offers approve with description and reject
+  - [ ] `RestoreCommandTest` "a backup restores into…" passes in the full suite again after the Phase 5 merge (it fails only in the full run since then, exit code 1 from `ithildin:restore`); find the cause in the Phase 5 changes or test isolation and fix it without weakening the test
 - **Files:** `config/ontology.php`, `config/ontology-additions.json`, `app/Graph/OntologyAdditions.php`, `app/Extraction/OntologyGovernance.php`, `app/Http/Controllers/Admin/OntologyController.php`, `resources/views/admin/ontology/`, `routes/web.php`, `tests/Feature/Graph/OntologyAdditionsTest.php`, `tests/Feature/Extraction/OntologyGovernanceTest.php`, `tests/Feature/Admin/OntologyScreenTest.php`, `tests/Fixtures/ontology-additions.json`
 
 ### Phase 6: Word import
@@ -286,6 +288,8 @@ The review path is the gate that keeps LLM output out of the graph, and the poli
 | 36 | 2 | Migration name | `2026_12_05_800100_add_open_type_proposal_unique_index.php` | leaves 8000xx free for parallel lanes; index name `ontology_type_proposals_open_kind_name_unique` | detail | Builder | |
 | 37 | 2 | Plan Decisions table entries to add (cannot edit the plan from a lane) | (5) Phase 2, `Ontology::endpoints()` accessor, scope, Oracle (decision-5.md); (6) Phase 2, partial unique index on open type proposals plus `createOrFirst`, detail, Oracle (decision-6.md part 1); and append the decision-6 spec to Phase 2's spec list, checked | per answers 1 and 2 | detail | Builder | |
 | 38 | 6 | Phase 6 review: embed racing undo, same-named rejections, max_chars re-chunking, shared test node id | Fix specs: share-lock re-read in NoteEmbedder (no cleanup job); rejections as list; document re-chunking; separate helper node ids | Only a lock closes the race; rejected re-check plus cleanup job and position-independent hashes | detail | Oracle | |
+| 39 | 2 | ExtractNote timeout versus worker timeout and retry_after | Dedicated `redis-extraction` connection and `queue-extraction` worker; no ShouldBeUnique; follow-up: EmbedNote has the same mismatch on the default worker | Laravel rule timeout < retry_after per connection; rejected raising global retry_after and ShouldBeUnique | deviation | Oracle | [ADR-016](../adrs/ADR-016-dedicated-queue-connection-and-worker-for-extraction.md) |
+| 40 | 5 | Full suite red after merging Phase 5 (RestoreCommandTest) | Fix spec in Phase 5 before checking it off | Lane tests were green; suite must be green before check-off | detail | Orchestrator | |
 
 ## Amendment Log
 
