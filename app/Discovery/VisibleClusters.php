@@ -53,7 +53,7 @@ class VisibleClusters
     }
 
     /**
-     * The given edges that pass the permission filter for the user now, keyed by edge id with the person and item they link.
+     * The given interest edges that pass the permission filter for the user now, keyed by edge id with the person and item they link.
      *
      * @param list<string> $edgeIds
      * @return array<string, array{person: string, item: string}>
@@ -61,8 +61,9 @@ class VisibleClusters
     private function visibleEdges(User $user, Realm $realm, array $edgeIds): array
     {
         $condition = $this->filter->cypher($user, $realm, 'r');
+        $types = CommonNeighbourSuggestions::TASTE_TYPES.'|DOES';
         $rows = $this->connection->client()->run(
-            "MATCH (p)-[r]->(i) WHERE r.id IN \$edgeIds AND {$condition->where} RETURN r.id AS edge, p.id AS person, i.id AS item",
+            "MATCH (p)-[r:{$types}]->(i) WHERE r.id IN \$edgeIds AND {$condition->where} RETURN r.id AS edge, p.id AS person, i.id AS item",
             [...$condition->parameters, 'edgeIds' => $edgeIds],
         );
         $visible = [];
