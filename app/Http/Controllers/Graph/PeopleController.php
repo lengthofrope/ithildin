@@ -6,8 +6,8 @@ use App\Graph\Ontology;
 use App\Graph\PeopleDirectory;
 use App\Graph\UnknownOntologyType;
 use App\Http\Controllers\Controller;
-use App\Models\RealmMembership;
 use App\Realms\ActiveRealmResolver;
+use App\Realms\PersonLinks;
 use App\Realms\RealmAccess;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -24,12 +24,14 @@ class PeopleController extends Controller
      * @param RealmAccess $access the rule for who may write in which realm
      * @param PeopleDirectory $directory reads the people the user may see
      * @param Ontology $ontology the only reader of the ontology config
+     * @param PersonLinks $personLinks tells which person nodes are members
      */
     public function __construct(
         private readonly ActiveRealmResolver $resolver,
         private readonly RealmAccess $access,
         private readonly PeopleDirectory $directory,
         private readonly Ontology $ontology,
+        private readonly PersonLinks $personLinks,
     ) {
     }
 
@@ -46,7 +48,7 @@ class PeopleController extends Controller
         return view('graph.people', [
             'realm' => $realm,
             'people' => $people,
-            'memberNodeIds' => $realm ? RealmMembership::where('realm_id', $realm->id)->whereNotNull('person_node_id')->pluck('person_node_id')->all() : [],
+            'memberNames' => $realm ? $this->personLinks->memberNames($realm) : [],
             'mayWrite' => $realm !== null && $this->access->mayWrite($user, $realm),
             'labels' => $labels,
             'factTypes' => $this->factTypes($labels),

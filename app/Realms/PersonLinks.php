@@ -32,4 +32,19 @@ class PersonLinks
             ->first()
             ?->user;
     }
+
+    /**
+     * The name of the member each linked person node of the realm describes, keyed by node id.
+     *
+     * @return array<string, string>
+     */
+    public function memberNames(Realm $realm): array
+    {
+        return RealmMembership::where('realm_id', $realm->id)
+            ->whereNotNull('person_node_id')
+            ->with('user')
+            ->get()
+            ->mapWithKeys(fn (RealmMembership $membership) => [$membership->person_node_id => $membership->user->name])
+            ->all();
+    }
 }
