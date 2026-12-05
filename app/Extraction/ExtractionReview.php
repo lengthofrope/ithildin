@@ -82,6 +82,32 @@ class ExtractionReview
     }
 
     /**
+     * Link a proposed node to its suggested existing node: the node counts as approved under the existing id, its edges point there and no node is created; the write is create-only (ADR-014), so a rebuild recreates the node from the match when no other source does.
+     *
+     * @throws AuthorizationException when the user may not decide on the extraction
+     * @throws ReviewDecisionRefused when the item is not a node with a suggested match or is no longer proposed
+     */
+    public function link(User $user, ExtractionItem $item): void
+    {
+        $this->authorize($user, $item->extraction);
+
+        $match = $item->suggested_match;
+
+        if ($item->kind !== 'node' || $match === null) {
+            throw new ReviewDecisionRefused("Item {$item->key} has no suggested existing node to link to.");
+        }
+
+        $node = [
+            'label' => $match['label'],
+            'id' => $match['id'],
+            'properties' => [$this->ontology->namingProperty($match['label']) => $match['name']],
+            'create_only' => true,
+        ];
+
+        $this->decide($user, $item, ExtractionItemStatus::Approved, ['linked_node_id' => $match['id']], ['nodes' => [$node], 'edges' => []]);
+    }
+
+    /**
      * Reject a proposed item; nothing reaches the graph.
      *
      * @throws AuthorizationException when the user may not decide on the extraction

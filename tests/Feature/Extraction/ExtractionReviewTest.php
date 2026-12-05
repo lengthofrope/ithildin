@@ -4,6 +4,10 @@ use App\Extraction\ExtractionItemStatus;
 use App\Extraction\ExtractionReview;
 use App\Extraction\ExtractionStatus;
 use App\Extraction\ReviewDecisionRefused;
+use App\Graph\GraphWrite;
+use App\Graph\GraphWriter;
+use App\Graph\NodeWrite;
+use App\Graph\Provenance;
 use App\Models\Extraction;
 use App\Models\ExtractionItem;
 use App\Models\Note;
@@ -277,3 +281,58 @@ it('refuses an edit outside the ontology and leaves the item proposed', function
         ->and($item->edited)->toBeNull()
         ->and(reviewRows('MATCH ()-[r]->() WHERE type(r) <> "MENTIONED_IN" RETURN r'))->toBe([]);
 })->with('refused edits');
+
+/**
+ * An Artist "Björk" with an alias already in the realm's graph, written from an earlier note of the author.
+ */
+function existingBjork(User $author, Realm $realm): void
+{
+    $earlier = Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $author->id]);
+    app(GraphWriter::class)->write(new GraphWrite(
+        realmId: $realm->id,
+        provenance: new Provenance(authorId: $author->id, visibility: NoteVisibility::Shared, sourceNoteId: $earlier->id),
+        nodes: [new NodeWrite('Artist', 'artist-bjork', ['name' => 'Björk', 'aliases' => ['Bjork']])],
+    ));
+}
+
+/**
+ * The "Bas likes Björk" items with Björk suggested as the existing artist.
+ *
+ * @return list<array<string, mixed>>
+ */
+function linkableItems(): array
+{
+    $items = likesItems();
+    $items[1]['suggested_match'] = ['id' => 'artist-bjork', 'label' => 'Artist', 'name' => 'Björk'];
+
+    return $items;
+}
+
+it('links a node to its suggested existing node, points its edges there and creates no node', function () {
+    existingBjork($this->author, $this->realm);
+    $extraction = reviewExtraction($this->author, $this->realm, linkableItems());
+
+    app(ExtractionReview::class)->link($this->author, reviewItem($extraction, 'bjork'));
+    approveKeys($this->author, $extraction, 'me', 'me-LIKES->bjork');
+
+    $bjork = reviewItem($extraction, 'bjork');
+    expect($bjork->status)->toBe(ExtractionItemStatus::Approved)
+        ->and($bjork->linked_node_id)->toBe('artist-bjork')
+        ->and(reviewRows('MATCH (a:Artist) RETURN a.id AS id, a.aliases AS aliases'))->toHaveCount(1)
+        ->and(reviewRows('MATCH (:Person)-[:LIKES]->(a:Artist) RETURN a.id AS id'))->toBe([['id' => 'artist-bjork']])
+        ->and(reviewRows('MATCH (a:Artist)-[:MENTIONED_IN]->(n {id: $note}) RETURN a.id AS id', ['note' => $extraction->note_id]))->toBe([['id' => 'artist-bjork']]);
+
+    $aliases = reviewRows('MATCH (a:Artist) RETURN a.aliases AS aliases')[0]['aliases']->toArray();
+    expect($aliases)->toBe(['Bjork']);
+
+    $fact = NoteFact::query()->where('note_id', $extraction->note_id)->orderBy('id')->first();
+    expect($fact->payload['nodes'][0])->toBe(['label' => 'Artist', 'id' => 'artist-bjork', 'properties' => ['name' => 'Björk'], 'create_only' => true]);
+});
+
+it('refuses to link a node without a suggested match or an edge', function (string $key) {
+    $extraction = reviewExtraction($this->author, $this->realm, likesItems());
+
+    expect(fn () => app(ExtractionReview::class)->link($this->author, reviewItem($extraction, $key)))->toThrow(ReviewDecisionRefused::class)
+        ->and(reviewItem($extraction, $key)->status)->toBe(ExtractionItemStatus::Proposed)
+        ->and(reviewRows('MATCH (n) RETURN n'))->toBe([]);
+})->with(['bjork', 'me-LIKES->bjork']);
