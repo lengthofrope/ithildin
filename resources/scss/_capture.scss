@@ -249,42 +249,6 @@
     }
 }
 
-.badge {
-    display: inline-block;
-    padding: var(--space-0\.5) var(--space-2);
-    border-radius: var(--radius-full);
-    background: var(--status-neutral-bg);
-    color: var(--status-neutral-fg);
-    font-size: 0.75rem;
-    font-weight: 600;
-
-    &--searchable {
-        background: var(--status-info-bg);
-        color: var(--status-info-fg);
-    }
-
-    &--extracting,
-    &--embedding {
-        background: var(--status-progress-bg);
-        color: var(--status-progress-fg);
-    }
-
-    &--needs-review {
-        background: var(--status-waiting-bg);
-        color: var(--status-waiting-fg);
-    }
-
-    &--in-graph {
-        background: var(--status-success-bg);
-        color: var(--status-success-fg);
-    }
-
-    &--failed {
-        background: var(--status-danger-bg);
-        color: var(--status-danger-fg);
-    }
-}
-
 .counters {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));

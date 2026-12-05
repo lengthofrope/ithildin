@@ -171,11 +171,3 @@
         color: var(--text-secondary);
     }
 }
-
-.badge--embedded {
-    @extend .badge--searchable;
-}
-
-.badge--pending {
-    @extend .badge--embedding;
-}
