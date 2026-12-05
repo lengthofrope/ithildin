@@ -17,6 +17,7 @@ use App\Realms\RealmRole;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\RefreshesGraph;
 
@@ -192,6 +193,32 @@ it('writes nothing and marks the batch failed when a row cannot be written, and 
     expect($batch->fresh()->status)->toBe(ImportBatchStatus::Done)
         ->and($batch->fresh()->error)->toBeNull()
         ->and(writeJobMade())->toHaveCount(2);
+});
+
+it('takes the batch out of the graph when PostgreSQL fails after the graph write committed, and writes every edge once when approved again', function () {
+    $batch = writeJobBatch("artist_id,Artist,Title,release_id\n501,Nova,Night Signals,100007\n503,Cobalt Sky,Album 3,100003\n", $this->realm, $this->admin);
+    DB::unprepared(<<<'SQL'
+        CREATE FUNCTION refuse_done_batch() RETURNS trigger AS $$
+        BEGIN
+            RAISE EXCEPTION 'PostgreSQL refused to finish the batch';
+        END;
+        $$ LANGUAGE plpgsql;
+        CREATE TRIGGER refuse_done_batch BEFORE UPDATE ON import_batches FOR EACH ROW WHEN (NEW.status = 'done') EXECUTE FUNCTION refuse_done_batch();
+        SQL);
+
+    expect(fn () => app(ImportReview::class)->approve($this->admin, $batch))->toThrow(Exception::class);
+
+    expect($batch->fresh()->status)->toBe(ImportBatchStatus::Failed)
+        ->and($batch->fresh()->error)->toContain('PostgreSQL refused to finish the batch')
+        ->and(writeJobRows('MATCH ()-[r]->() RETURN count(r) AS c'))->toBe([['c' => 0]])
+        ->and(writeJobRows('MATCH (n) RETURN count(n) AS c'))->toBe([['c' => 0]]);
+
+    DB::unprepared('DROP TRIGGER refuse_done_batch ON import_batches');
+    app(ImportReview::class)->approve($this->admin, $batch->refresh());
+
+    expect($batch->fresh()->status)->toBe(ImportBatchStatus::Done)
+        ->and(writeJobMade())->toHaveCount(2)
+        ->and(writeJobRows('MATCH ()-[r:PART_OF]->() RETURN count(r) AS c'))->toBe([['c' => 2]]);
 });
 
 it('leaves a batch alone that is not being written', function (ImportBatchStatus $status) {

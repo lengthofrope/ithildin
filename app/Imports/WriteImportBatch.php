@@ -77,7 +77,7 @@ class WriteImportBatch implements ShouldQueue
     }
 
     /**
-     * Mark the batch failed with the error.
+     * Mark the batch failed with the error, then take whatever of it reached the graph out again; a removal that fails is reported, not thrown.
      */
     public function failed(Throwable $failure): void
     {
@@ -85,5 +85,17 @@ class WriteImportBatch implements ShouldQueue
             'status' => ImportBatchStatus::Failed->value,
             'error' => $failure->getMessage(),
         ]);
+
+        $batch = ImportBatch::query()->find($this->batchId);
+
+        if ($batch === null) {
+            return;
+        }
+
+        try {
+            app(ImportGraphRemoval::class)->remove($batch);
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 }
