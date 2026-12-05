@@ -325,3 +325,24 @@ it('updates the properties of a node written again without duplicating it', func
         ->and($artist->getProperty('kind'))->toBe('person')
         ->and($artist->getProperty('realm_id'))->toBe(7);
 });
+
+it('refuses a note-sourced write whose visibility differs from the note node', function () {
+    $this->graph()->run('CREATE (:Note {id: $id, realm_id: 7, author_id: 5, visibility: "private"})', ['id' => WRITER_NOTE_ID]);
+
+    expect(fn () => app(GraphWriter::class)->write(new GraphWrite(7, noteProvenance(NoteVisibility::Shared), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Person', 'p-2', ['name' => 'Anna']),
+    ], [new EdgeWrite('PARENT_OF', 'p-1', 'p-2')])))->toThrow(GraphWriteRefused::class, 'visibility');
+
+    expect(graphCounts())->toBe(['nodes' => 1, 'edges' => 0]);
+});
+
+it('refuses to write a Note node, which only the note pipeline writes', function () {
+    $this->graph()->run('CREATE (:Person {id: "p-1", realm_id: 7, name: "Bas"})');
+
+    expect(fn () => app(GraphWriter::class)->write(new GraphWrite(7, importProvenance(), [
+        new NodeWrite('Note', 'n-1', ['text' => 'Secret']),
+    ])))->toThrow(GraphWriteRefused::class, 'Note');
+
+    expect(graphCounts())->toBe(['nodes' => 1, 'edges' => 0]);
+});

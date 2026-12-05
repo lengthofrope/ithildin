@@ -10,6 +10,8 @@ use Throwable;
  */
 class GraphWriter
 {
+    private const NOTE_LABEL = 'Note';
+
     /**
      * @param Neo4jConnection $connection the app's Neo4j client binding
      * @param Ontology $ontology the only reader of the ontology config
@@ -36,6 +38,7 @@ class GraphWriter
             $edges = $this->validatedEdges($write, $labels);
             $this->assertNewNodesConnected($write, $existing);
             $this->assertMentionsAllowed($write, $labels);
+            $this->assertNoteVisibility($write, $existing);
 
             $this->mergeNodes($tx, $write);
             $this->createEdges($tx, $write, $edges);
@@ -57,7 +60,7 @@ class GraphWriter
     /**
      * Look up the label and realm of every node the write refers to that is already in the graph.
      *
-     * @return array<string, array{label: string, realm_id: mixed}>
+     * @return array<string, array{label: string, realm_id: mixed, visibility: mixed}>
      */
     private function existingNodes(TransactionInterface $tx, GraphWrite $write): array
     {
@@ -65,10 +68,11 @@ class GraphWriter
 
         $existing = [];
 
-        foreach ($tx->run('MATCH (n) WHERE n.id IN $ids RETURN n.id AS id, labels(n) AS labels, n.realm_id AS realm_id', ['ids' => $ids]) as $row) {
+        foreach ($tx->run('MATCH (n) WHERE n.id IN $ids RETURN n.id AS id, labels(n) AS labels, n.realm_id AS realm_id, n.visibility AS visibility', ['ids' => $ids]) as $row) {
             $existing[$row->get('id')] = [
                 'label' => $row->get('labels')->first(),
                 'realm_id' => $row->get('realm_id'),
+                'visibility' => $row->get('visibility'),
             ];
         }
 
@@ -78,7 +82,7 @@ class GraphWriter
     /**
      * Map every node id the write refers to onto its label.
      *
-     * @param array<string, array{label: string, realm_id: mixed}> $existing
+     * @param array<string, array{label: string, realm_id: mixed, visibility: mixed}> $existing
      * @return array<string, string>
      */
     private function labelsById(GraphWrite $write, array $existing): array
@@ -92,6 +96,10 @@ class GraphWriter
         $labels = array_map(fn (array $node) => $node['label'], $existing);
 
         foreach ($write->nodes as $node) {
+            if ($node->label === self::NOTE_LABEL) {
+                throw new GraphWriteRefused("Node {$node->id} is a Note; only the note pipeline writes Note nodes.");
+            }
+
             $this->ontology->assertLabel($node->label);
             $this->ontology->assertProperties($node->label, $node->properties);
             $this->assertStorableValues($node);
@@ -147,7 +155,7 @@ class GraphWriter
     /**
      * Refuse a node that is not in the graph yet and that no edge of the write connects, so the write never leaves an orphan.
      *
-     * @param array<string, array{label: string, realm_id: mixed}> $existing
+     * @param array<string, array{label: string, realm_id: mixed, visibility: mixed}> $existing
      */
     private function assertNewNodesConnected(GraphWrite $write, array $existing): void
     {
@@ -174,6 +182,22 @@ class GraphWriter
         foreach ($write->touchedIds() as $id) {
             $this->ontology->assertRelationship('MENTIONED_IN', $labels[$id], 'Note');
         }
+    }
+
+    /**
+     * For a note-sourced write, refuse a visibility other than that of the note node already in the graph, as edges inherit the note's visibility.
+     *
+     * @param array<string, array{label: string, realm_id: mixed, visibility: mixed}> $existing
+     */
+    private function assertNoteVisibility(GraphWrite $write, array $existing): void
+    {
+        $note = $existing[$write->provenance->sourceNoteId ?? ''] ?? null;
+
+        if ($note === null || $note['visibility'] === null || $note['visibility'] === $write->provenance->visibility->value) {
+            return;
+        }
+
+        throw new GraphWriteRefused("The write's visibility {$write->provenance->visibility->value} differs from the visibility {$note['visibility']} of note {$write->provenance->sourceNoteId}.");
     }
 
     /**
@@ -224,7 +248,6 @@ class GraphWriter
 
     /**
      * Link every touched node to the source note with MENTIONED_IN, once per node and note, creating the note node in the realm when the graph does not hold it yet.
-     *
      */
     private function mentionInNote(TransactionInterface $tx, GraphWrite $write): void
     {
