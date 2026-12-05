@@ -14,7 +14,7 @@ Laravel 13 on PHP 8.5 at the repository root, run in Docker Compose (FrankenPHP 
 | Rebuild after image or migration changes | `make rebuild` (down if running, build, up until healthy, migrate) |
 | Logs, shell | `make logs S=app`, `make shell` |
 | Artisan, Composer, npm | `make artisan migrate:status`, `make composer require foo/bar`, `make npm install`; options after `--` (`make artisan -- migrate --seed`); anything with `=` only through `CMD="route:list --path=up"` |
-| Migrations | `make migrate` |
+| Migrations (also applies the Neo4j constraints and indexes via `ithildin:graph-schema`) | `make migrate` |
 | Frontend assets (Vite; `/`, `/offline` and `/sw.js` need `public/build`) | `make assets` installs and builds; `make npm run build` for any other npm command |
 | Full test suite (Pest, throwaway `ithildin_test` + `neo4j-test`) | `make test` (= `docker compose --profile test run --rm test`) |
 | TypeScript unit tests (Vitest, `fake-indexeddb`) | `make test-js` |
