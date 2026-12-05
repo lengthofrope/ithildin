@@ -69,6 +69,7 @@ Candidate lookup before extraction compares the note with the names and aliases 
 ```sh
 make eval
 make eval BASELINE=1
+make eval RAG=1
 ```
 
 The eval set lives in `evals/`: `fixtures/notes.json` (41 fixture notes with fixed ids) and `questions.json` (30 questions over the briefing's eight question types, each with an expected answer and the fixture notes that hold it). It is the yardstick for every change to prompts, models, ontology or retrieval.
@@ -77,8 +78,10 @@ The eval set lives in `evals/`: `fixtures/notes.json` (41 fixture notes with fix
 
 1. loads the fixture into the realm "Eval" (created if missing, the admin becomes realm admin) and inserts only the notes that are not there yet;
 2. embeds the fixture notes that have no embedding for the realm's current embeddings model;
-3. asks every question through the same RAG path as the Ask screen and stores the run with its answers;
+3. asks every question through the agent, the same path as the Ask screen, and stores the run with its answers; `RAG=1` (`--rag`) asks through the plain RAG answerer instead and marks the run `rag`;
 4. prints the run id, k, the minimum similarity, the embeddings and query models, and recall@k per question type.
+
+In agent mode each answer stores its tool log (tool names, arguments, how many nodes, edges and notes each call returned, and its error), whether the agent or the fallback pipeline answered and, for the fallback, why (`no_tool_calling`, `step_limit`, `malformed`, `model_failed`). The retrieved notes of an agent answer are the notes its `search_notes` calls returned, so recall@k means the same as in RAG mode; an answer that never searched the notes has none. A high fallback rate means the query model is unreliable at tool calling; `make artisan ithildin:eval-report {run}` shows it per type.
 
 Recall@k is the share of a question's expected notes among the first k retrieved notes, averaged per type; questions that expect no notes (discovery) count as `n/a`. The models must be pulled, and a run with a local 4B model takes several minutes.
 
@@ -102,4 +105,4 @@ make artisan ithildin:eval-report 4 2
 
 `ithildin:eval-judge {run}` walks the unjudged answers of a run: it shows the question, the expected answer, the given answer and its cited notes, and asks correct, partially correct or wrong. Every judgement is stored at once, so an interrupted session can be resumed by running the command again.
 
-`ithildin:eval-report {run} [other]` prints both runs' headers and, per question type, recall@k and the counts correct / partial / wrong side by side. Without `other` it compares the run with the realm's baseline. Change one thing at a time (prompt, model, k, minimum similarity), run `make eval`, judge, and compare with the baseline.
+`ithildin:eval-report {run} [other]` prints both runs' headers and, per question type, recall@k and the counts correct / partial / wrong side by side. It also prints, per question type, how many answers used a graph tool, `search_notes` and the fallback ("graph / search / fallback"; a RAG run shows `rag`), and per question who answered and which tools ran. Without `other` it compares the run with the realm's baseline. Change one thing at a time (prompt, model, k, minimum similarity), run `make eval`, judge, and compare with the baseline.

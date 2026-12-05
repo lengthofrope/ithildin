@@ -24,7 +24,7 @@ Laravel 13 on PHP 8.5 at the repository root, run in Docker Compose (FrankenPHP 
 | New `.env`, LAN certificate | `make init-env HOST=lpt-bdk.local IP=192.168.1.52`, `make certs` |
 | GPU check | `make gpu` |
 | Pull the models of the enabled Ollama providers | `make models` |
-| Eval run (realm "Eval"), judge, compare | `make eval` (`BASELINE=1` marks it the baseline), `make artisan ithildin:eval-judge 4`, `make artisan ithildin:eval-report 4`; see [docs/operations/models-and-eval.md](docs/operations/models-and-eval.md) |
+| Eval run (realm "Eval"), judge, compare | `make eval` (through the agent, with its tool log and fallback reason per answer; `BASELINE=1` marks it the baseline, `RAG=1` asks through plain RAG), `make artisan ithildin:eval-judge 4`, `make artisan ithildin:eval-report 4`; see [docs/operations/models-and-eval.md](docs/operations/models-and-eval.md) |
 | Rebuild the note graph, re-embed after a model change | `make rebuild-notes` (`REALM=3` for one realm), `make reembed MODEL=nomic-embed-text` |
 | Rebuild the ontology graph from note facts and approved import rows | `make rebuild-graph` (`REALM=3` for one realm) |
 | Embed entity names and aliases for candidate lookup (also queued after every graph write) | `make embed-entities` (`REALM=3` for one realm); needed once after upgrading and after changing a realm's embeddings model |
