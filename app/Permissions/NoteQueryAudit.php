@@ -16,7 +16,7 @@ class NoteQueryAudit
      * `Retrieval/NoteSearch.php`, the one Cypher read that takes its condition from `PermissionFilter::cypher()`.
      * `Graph/GraphWriter.php` matches `Note` nodes only to write `MENTIONED_IN`, so it is a write path too.
      * `Graph/GraphRebuilder.php` reads note facts and their notes only to replay them through `GraphWriter`.
-     * The `Models/Note*.php` files only define relations to notes.
+     * The `Models/Note*.php` files and `Models/Extraction.php` only define relations to notes.
      */
     public const WRITE_PATHS = [
         'Notes/NoteCapture.php',
@@ -33,6 +33,7 @@ class NoteQueryAudit
         'Models/Note.php',
         'Models/NoteEmbedding.php',
         'Models/NoteFact.php',
+        'Models/Extraction.php',
     ];
 
     private const PATTERN = '/\bNote::|\bNoteEmbedding::|\bnew\s+(Note|NoteEmbedding)\b|NoteChunk|:Note\b|[\'"`]notes[\'"`](?!\s*=>)|note_embeddings|\bfrom\s+notes\b|\bjoin\s+notes\b/i';
