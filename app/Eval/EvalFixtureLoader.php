@@ -24,6 +24,10 @@ class EvalFixtureLoader
 
     public const DEFAULT_PATH = 'evals/fixtures/notes.json';
 
+    public const EXTRACTION_NOTES = 'docs/eval/extraction-notes.json';
+
+    public const EXTRACTION_QUESTIONS = 'docs/eval/extraction-questions.json';
+
     public const OWNER_KEY = 'owner';
 
     /**
