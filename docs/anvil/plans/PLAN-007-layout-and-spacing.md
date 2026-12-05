@@ -175,9 +175,9 @@ No data changes. The Home counters reuse existing queries:
 - **Depends on:** Phase 2
 - **PRD criteria:** #4, #10
 - **Specs:**
-  - [ ] Notes and Data use `<x-page>` with the notes table on desktop and cards on a phone. Status is a badge; long note text truncates in one line on desktop.
-  - [ ] Review uses `<x-page>` with the metrics line as stat tiles and an `<x-empty>` that explains that notes appear here after extraction. The extraction review page uses the aside for the source note.
-  - [ ] Ask uses `<x-page>` with the question form in the main column and suggested questions or the last answer below. Security uses `<x-page narrow>` with each section as a card.
+  - [x] Notes and Data use `<x-page>` with the notes table on desktop and cards on a phone. Status is a badge; long note text truncates in one line on desktop.
+  - [x] Review uses `<x-page>` with the metrics line as stat tiles and an `<x-empty>` that explains that notes appear here after extraction. The extraction review page uses the aside for the source note.
+  - [x] Ask uses `<x-page>` with the question form in the main column and suggested questions or the last answer below. Security uses `<x-page narrow>` with each section as a card.
 - **Files:** `resources/views/notes/`, `resources/views/account/`, `resources/views/review/`, `resources/views/ask/`, `resources/scss/_notes.scss`, `resources/scss/_account-data.scss`, `resources/scss/_review.scss`, `resources/scss/_ask.scss`, `tests/Feature/Layout/ScreensLayoutTest.php`
 
 ## Parallelization
@@ -235,6 +235,12 @@ None.
 | 18 | 5 | Invite member action is an anchor to the invite form (#invite-title) | no separate route exists | routes must not change | detail | Builder | |
 | 19 | 5 | Realms test RealmAdminTest empty-state wording updated | the empty state moved to <x-empty> | wording changed | detail | Builder | |
 | 20 | 5 | Phone cards for members use data-label + CSS (no JS) |  |  | detail | Builder | |
+| 21 | 7 | Phone cards | CSS-stacked table cells with data-label (single markup, no duplicate cards) | avoids duplicated note markup | detail | Builder | |
+| 22 | 7 | Embedding badge colours | .badge--embedded/.badge--pending @extend the Home badge variants in _notes.scss | avoids touching app/ code | detail | Builder | |
+| 23 | 7 | Suggested questions | three static translated hints, not links | no new route or contract | detail | Builder | |
+| 24 | 7 | Security card class | new account-card (account__section also used by admin views of other lanes) | avoid cross-lane styling | detail | Builder | |
+| 25 | 7 | review/_metrics is shared with imports/word/show; tile markup applies there too; ExtractionMetricsTest assertSee changed to assertSeeText (outside Files list, text assertion only) |  |  | detail | Builder | |
+| 26 | 7 | Changed .notes__status styles removed in favour of .badge |  |  | detail | Builder | |
 
 ## Amendment Log
 
