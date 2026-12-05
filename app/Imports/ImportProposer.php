@@ -31,6 +31,13 @@ class ImportProposer
     private array $rowCounts = [];
 
     /**
+     * Ids of the rows already imported or proposed earlier, keyed by "external:{id}" or "hash:{row hash}".
+     *
+     * @var array<string, int>
+     */
+    private array $imported = [];
+
+    /**
      * @param EntityMatcher $matcher matches entities to the realm's nodes
      * @param NameNormaliser $normaliser the form names are compared in
      * @param Ontology $ontology the only reader of the ontology config
@@ -59,12 +66,15 @@ class ImportProposer
     {
         $this->entities = [];
         $this->rowCounts = [];
+        $this->imported = [];
         $this->matcher->forget();
         $processed = 0;
 
         $batch->update(['processed_rows' => 0]);
 
         $batch->rows()->orderBy('row_number')->chunk($this->chunkSize, function ($rows) use ($batch, $mapping, &$processed): void {
+            $this->loadImported($batch, $rows->all(), $mapping);
+
             foreach ($rows as $row) {
                 $this->proposeRow($row, $batch, $mapping);
             }
@@ -85,6 +95,24 @@ class ImportProposer
     private function proposeRow(ImportRow $row, ImportBatch $batch, ImportMapping $mapping): void
     {
         [$properties, $externalIds] = $this->readRow($row->data, $mapping);
+        $externalId = $this->rowExternalId($row->data, $mapping);
+        $missing = $this->missingIdentifyingColumn($properties, $mapping);
+
+        if ($missing !== null) {
+            $this->store($row, ImportRowStatus::Skipped, ['reason' => "Column {$missing} is empty."], $externalId);
+
+            return;
+        }
+
+        $identity = $this->rowIdentity($row, $externalId);
+
+        if (isset($this->imported[$identity])) {
+            $this->store($row, ImportRowStatus::Duplicate, ['duplicate_of' => $this->imported[$identity]], $externalId);
+
+            return;
+        }
+
+        $this->imported[$identity] = $row->id;
         $nodes = [];
 
         foreach ($mapping->labels() as $label) {
@@ -117,7 +145,60 @@ class ImportProposer
             $edges[] = ['type' => $constant['type'], 'from' => $ends['from']['id'], 'to' => $ends['to']['id']];
         }
 
-        $this->store($row, ImportRowStatus::Proposed, ['nodes' => $this->uniqueNodes($proposed), 'edges' => $edges], $this->rowExternalId($row->data, $mapping));
+        $this->store($row, ImportRowStatus::Proposed, ['nodes' => $this->uniqueNodes($proposed), 'edges' => $edges], $externalId);
+    }
+
+    /**
+     * Remember the approved, not undone rows of other batches of the realm that share an external id or row hash with the chunk.
+     *
+     * @param list<ImportRow> $rows
+     */
+    private function loadImported(ImportBatch $batch, array $rows, ImportMapping $mapping): void
+    {
+        $externalIds = array_values(array_filter(array_map(fn (ImportRow $row) => $this->rowExternalId($row->data, $mapping), $rows)));
+        $hashes = array_map(fn (ImportRow $row) => $row->row_hash, $rows);
+
+        $approved = ImportRow::query()
+            ->where('realm_id', $batch->realm_id)
+            ->where('import_batch_id', '!=', $batch->id)
+            ->where('status', ImportRowStatus::Written->value)
+            ->where(fn ($query) => $query->whereIn('external_id', $externalIds)->orWhereIn('row_hash', $hashes))
+            ->orderBy('id')
+            ->get(['id', 'external_id', 'row_hash']);
+
+        foreach ($approved as $row) {
+            if ($row->external_id !== null) {
+                $this->imported['external:'.$row->external_id] ??= $row->id;
+            }
+
+            $this->imported['hash:'.$row->row_hash] ??= $row->id;
+        }
+    }
+
+    /**
+     * What makes a row the same as an earlier one: its external id, or else its row hash.
+     */
+    private function rowIdentity(ImportRow $row, ?string $externalId): string
+    {
+        return $externalId !== null ? 'external:'.$externalId : 'hash:'.$row->row_hash;
+    }
+
+    /**
+     * The first column mapped to a label's naming property that is empty in the row, described as "Column (Label.property)", or null.
+     *
+     * @param array<string, array<string, mixed>> $properties
+     */
+    private function missingIdentifyingColumn(array $properties, ImportMapping $mapping): ?string
+    {
+        foreach ($mapping->targets() as $column => $target) {
+            $naming = $this->ontology->namingProperty($target['label']);
+
+            if ($target['source'] === null && $target['property'] === $naming && ! isset($properties[$target['label']][$naming])) {
+                return "{$column} ({$target['label']}.{$naming})";
+            }
+        }
+
+        return null;
     }
 
     /**

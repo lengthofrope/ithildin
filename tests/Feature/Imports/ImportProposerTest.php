@@ -169,3 +169,74 @@ it('stores the summary on the batch and counts processed rows', function () {
     expect($batch->fresh()->counts)->toBe(['new' => 4, 'matched' => 0, 'conflict' => 0, 'duplicate' => 0, 'skipped' => 0])
         ->and($batch->fresh()->processed_rows)->toBe(2);
 });
+
+/**
+ * Upload the CSV as an earlier batch of the realm whose rows have the given status and external ids as the proposer sets them.
+ */
+function earlierBatch(string $csv, Realm $realm, User $user, ImportRowStatus $status, ?string $externalId = null): ImportBatch
+{
+    $batch = proposerBatch($csv, $realm, $user);
+    $batch->rows()->update(['status' => $status->value, 'external_id' => $externalId]);
+
+    return $batch;
+}
+
+it('skips a row missing a mapped identifying value with a reason', function () {
+    $batch = proposerBatch("Artist,Title,Year,release_id\nNova,,1977,100007\nNova,Night Signals,1977,100008\n", $this->realm, $this->user);
+
+    $summary = app(ImportProposer::class)->propose($batch, proposerMapping());
+
+    $skipped = $batch->rows()->orderBy('row_number')->first();
+
+    expect($skipped->status)->toBe(ImportRowStatus::Skipped)
+        ->and($skipped->proposal)->toBe(['reason' => 'Column Title (Work.title) is empty.'])
+        ->and($summary->toArray())->toBe(['new' => 3, 'matched' => 0, 'conflict' => 0, 'duplicate' => 0, 'skipped' => 1]);
+});
+
+it('marks a row duplicate whose external id belongs to an approved row of the realm', function () {
+    earlierBatch("Artist,Title,Year,release_id\nNova,Old title,1977,100007\n", $this->realm, $this->user, ImportRowStatus::Written, 'discogs:100007');
+    $batch = proposerBatch("Artist,Title,Year,release_id\nNova,Night Signals,1977,100007\n", $this->realm, $this->user);
+
+    $summary = app(ImportProposer::class)->propose($batch, proposerMapping());
+
+    $row = $batch->rows()->first();
+
+    expect($row->status)->toBe(ImportRowStatus::Duplicate)
+        ->and($row->external_id)->toBe('discogs:100007')
+        ->and($row->proposal)->toHaveKey('duplicate_of')
+        ->and($summary->toArray())->toBe(['new' => 0, 'matched' => 0, 'conflict' => 0, 'duplicate' => 1, 'skipped' => 0]);
+});
+
+it('marks a row without external id duplicate by its row hash', function () {
+    $csv = "Artist,Title,Year,release_id\nNova,Night Signals,1977,\n";
+    earlierBatch($csv, $this->realm, $this->user, ImportRowStatus::Written);
+    $batch = proposerBatch($csv, $this->realm, $this->user);
+
+    app(ImportProposer::class)->propose($batch, proposerMapping());
+
+    expect($batch->rows()->first()->status)->toBe(ImportRowStatus::Duplicate);
+});
+
+it('marks the repeat of an earlier row of the same batch duplicate', function () {
+    $batch = proposerBatch("Artist,Title,Year,release_id\nNova,Night Signals,1977,100007\nNova,Night Signals (repress),1977,100007\n", $this->realm, $this->user);
+
+    app(ImportProposer::class)->propose($batch, proposerMapping());
+
+    $statuses = $batch->rows()->orderBy('row_number')->pluck('status')->all();
+
+    expect($statuses)->toBe([ImportRowStatus::Proposed, ImportRowStatus::Duplicate]);
+});
+
+it('does not count rows of other realms, undone rows or unapproved rows as imported', function (string $case) {
+    $csv = "Artist,Title,Year,release_id\nNova,Night Signals,1977,100007\n";
+    match ($case) {
+        'other realm' => earlierBatch($csv, proposerRealm($this->user), $this->user, ImportRowStatus::Written, 'discogs:100007'),
+        'undone' => earlierBatch($csv, $this->realm, $this->user, ImportRowStatus::Undone, 'discogs:100007'),
+        'proposed' => earlierBatch($csv, $this->realm, $this->user, ImportRowStatus::Proposed, 'discogs:100007'),
+    };
+    $batch = proposerBatch($csv, $this->realm, $this->user);
+
+    app(ImportProposer::class)->propose($batch, proposerMapping());
+
+    expect($batch->rows()->first()->status)->toBe(ImportRowStatus::Proposed);
+})->with(['other realm', 'undone', 'proposed']);
