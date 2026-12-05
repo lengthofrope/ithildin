@@ -259,3 +259,24 @@ it('refuses to edit a correction item', function () {
     expect(fn () => app(ExtractionReview::class)->edit($admin, $extraction->items()->where('key', 'c1')->sole(), ['type' => 'LIKES']))->toThrow(ReviewDecisionRefused::class)
         ->and(fn () => app(ExtractionReview::class)->edit($admin, $extraction->items()->where('key', 'e1')->sole(), ['type' => 'LIKES']))->toThrow(ReviewDecisionRefused::class);
 });
+
+it('shows the closure and the replacing fact on the review screen without an edit form, and approves the closure there', function () {
+    $this->withoutVite();
+    $extraction = app(FactCorrections::class)->correct($this->member, $this->realm, ($this->edge)('Bas'), CorrectionKind::Replace, 'I live in Amsterdam now.', CarbonImmutable::parse('2026-04-01'), ['name' => 'Amsterdam']);
+    $admin = correctingMember($this->realm, null, RealmRole::RealmAdmin);
+    app(\App\Realms\ActiveRealmSwitcher::class)->switch($admin, $this->realm);
+    $closure = $extraction->items()->where('key', 'c1')->sole();
+    $edge = $extraction->items()->where('key', 'e1')->sole();
+
+    $response = $this->actingAs($admin->refresh())->get(route('review.show', $extraction))->assertOk();
+    $response->assertSeeText('Close Bas LIVES_IN Utrecht')
+        ->assertSeeText('Bas LIVES_IN Amsterdam')
+        ->assertSeeText('new Place')
+        ->assertSee(route('review.items.approve', [$extraction, $closure]), false)
+        ->assertDontSee(route('review.items.edit', [$extraction, $closure]), false)
+        ->assertDontSee(route('review.items.edit', [$extraction, $edge]), false);
+
+    $this->actingAs($admin)->post(route('review.items.approve', [$extraction, $closure]))->assertRedirect(route('review.show', $extraction));
+
+    expect($closure->refresh()->status)->toBe(ExtractionItemStatus::Approved);
+});
