@@ -280,3 +280,47 @@ it('shows the closure and the replacing fact on the review screen without an edi
 
     expect($closure->refresh()->status)->toBe(ExtractionItemStatus::Approved);
 });
+
+it('offers Correct on the person page and a correction form for facts about the member only', function () {
+    $this->withoutVite();
+    app(\App\Realms\ActiveRealmSwitcher::class)->switch($this->member, $this->realm);
+    app(\App\Realms\ActiveRealmSwitcher::class)->switch($this->author, $this->realm);
+    $form = route('graph.facts.correct', ($this->edge)('Bas'));
+
+    $this->actingAs($this->member->refresh())->get('/graph/people/'.($this->id)('Bas'))->assertSee($form, false)->assertSeeText('Correct');
+    $this->actingAs($this->author->refresh())->get('/graph/people/'.($this->id)('Bas'))->assertDontSee($form, false);
+
+    $this->actingAs($this->member)->get($form)->assertOk()
+        ->assertSeeText('Bas LIVES_IN Utrecht')
+        ->assertSee('name="kind"', false)
+        ->assertSee('name="valid_to"', false)
+        ->assertSee('data-node-picker', false)
+        ->assertSee('data-label="Place"', false)
+        ->assertSee('name="target_name"', false)
+        ->assertSee('name="text"', false);
+    $this->actingAs($this->author)->get($form)->assertForbidden();
+});
+
+it('submits an end and a replace correction from the form', function () {
+    app(\App\Realms\ActiveRealmSwitcher::class)->switch($this->member, $this->realm);
+    $url = route('graph.facts.correct.store', ($this->edge)('Bas'));
+
+    $this->actingAs($this->member->refresh())->post($url, ['kind' => 'end', 'valid_to' => '2026-04-01', 'text' => 'Moved out.'])
+        ->assertRedirect('/graph/people/'.($this->id)('Bas'))->assertSessionHas('status');
+    $this->actingAs($this->member)->post($url, ['kind' => 'replace', 'target_name' => 'Amsterdam', 'text' => 'I live in Amsterdam.'])->assertRedirect();
+
+    expect(Extraction::count())->toBe(2)
+        ->and(Extraction::latest('id')->first()->items()->where('key', 'e1')->sole()->proposal['ends']['to']['name'])->toBe('Amsterdam');
+});
+
+it('reports a missing explanation, kind or replace target as errors', function () {
+    app(\App\Realms\ActiveRealmSwitcher::class)->switch($this->member, $this->realm);
+    $url = route('graph.facts.correct.store', ($this->edge)('Bas'));
+
+    $this->actingAs($this->member->refresh())->post($url, ['kind' => 'end'])->assertSessionHasErrors('text');
+    $this->actingAs($this->member)->post($url, ['kind' => 'other', 'text' => 'x'])->assertSessionHasErrors('kind');
+    $this->actingAs($this->member)->post($url, ['kind' => 'replace', 'text' => 'x'])->assertSessionHasErrors('target_name');
+    $this->actingAs($this->author)->post($url, ['kind' => 'end', 'text' => 'x'])->assertForbidden();
+
+    expect(Extraction::count())->toBe(0);
+});

@@ -25,6 +25,8 @@ use App\Http\Controllers\Auth\WebAuthnSetupController;
 use App\Http\Controllers\Auth\WebAuthnVerificationController;
 use App\Http\Controllers\DefaultRealmController;
 use App\Http\Controllers\Graph\FactController;
+use App\Http\Controllers\Graph\FactCorrectionController;
+use App\Http\Controllers\Graph\FactHidingController;
 use App\Http\Controllers\Graph\NodeMergeController;
 use App\Http\Controllers\Graph\NodeSearchController;
 use App\Http\Controllers\Graph\PeopleController;
@@ -87,6 +89,10 @@ Route::middleware('auth')->prefix('graph')->name('graph.')->group(function () {
     Route::post('/nodes/{node}/merge', [NodeMergeController::class, 'store'])->where('node', '[A-Za-z0-9_.:-]+')->name('nodes.merge');
     Route::post('/relations', [RelationController::class, 'store'])->name('relations.store');
     Route::post('/facts', [FactController::class, 'store'])->name('facts.store');
+    Route::get('/facts/{edge}/correct', [FactCorrectionController::class, 'create'])->where('edge', '[A-Za-z0-9_.:-]+')->name('facts.correct');
+    Route::post('/facts/{edge}/correct', [FactCorrectionController::class, 'store'])->where('edge', '[A-Za-z0-9_.:-]+')->name('facts.correct.store');
+    Route::post('/facts/{edge}/hide', [FactHidingController::class, 'store'])->where('edge', '[A-Za-z0-9_.:-]+')->name('facts.hide');
+    Route::delete('/facts/{edge}/hide', [FactHidingController::class, 'destroy'])->where('edge', '[A-Za-z0-9_.:-]+')->name('facts.unhide');
 });
 
 Route::middleware('auth')->prefix('imports')->name('imports.')->group(function () {

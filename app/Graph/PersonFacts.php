@@ -13,7 +13,7 @@ use Carbon\CarbonImmutable;
 
 /**
  * Reads the facts of one person: every visible relationship that holds at a moment or in a period, with the other end,
- * realm, validity, source and whether the user may correct or hide it; through a valid SAME_AS of an active realm link it
+ * realm, validity, source, whether it is hidden and whether the user may correct or hide it; through a valid SAME_AS of an active realm link it
  * also reads the linked person's facts in the other realm, only for members of that realm and with their role there.
  */
 class PersonFacts
@@ -72,7 +72,7 @@ class PersonFacts
             "MATCH (p:Person {id: \$nodeId, realm_id: \$realmId})-[r]-(o) WHERE o <> p AND NOT 'Note' IN labels(o) AND NOT type(r) IN \$skip AND {$edge->where}
             RETURN r.id AS id, type(r) AS type, startNode(r) = p AS outgoing, o.id AS other_id, coalesce(o.name, o.title) AS other_name, labels(o)[0] AS other_label,
                 toString(r.valid_from) AS valid_from, toString(r.valid_to) AS valid_to, r.source_note_id AS source_note_id,
-                r.import_batch_id AS import_batch_id, r.confidence AS confidence
+                r.import_batch_id AS import_batch_id, r.confidence AS confidence, r.hidden_for IS NOT NULL AS hidden
             ORDER BY r.valid_from DESC, type, other_name",
             ['nodeId' => $nodeId, 'realmId' => $realm->id, 'skip' => self::NOT_FACTS, ...$edge->parameters],
         );
@@ -98,6 +98,7 @@ class PersonFacts
                 'source_note_id' => $row->get('source_note_id'),
                 'import_batch_id' => $row->get('import_batch_id'),
                 'confidence' => $row->get('confidence'),
+                'hidden' => $row->get('hidden'),
                 'may_correct' => $about,
                 'may_hide' => $about,
             ];

@@ -122,3 +122,33 @@ it('reproduces hiding and showing in a rebuild', function () {
     expect($hidden($this->edgeId))->toBe($this->member->id)
         ->and($hidden($this->evaEdgeId))->toBeNull();
 });
+
+it('offers Hide on the person page for facts about the member and Show once hidden; others see neither', function () {
+    $this->withoutVite();
+    app(\App\Realms\ActiveRealmSwitcher::class)->switch($this->member, $this->realm);
+    app(\App\Realms\ActiveRealmSwitcher::class)->switch($this->author, $this->realm);
+    $hide = route('graph.facts.hide', $this->edgeId);
+
+    $this->actingAs($this->member->refresh())->get("/graph/people/{$this->bas}")->assertOk()->assertSee($hide, false)->assertSeeText('Hide');
+    $this->actingAs($this->author->refresh())->get("/graph/people/{$this->bas}")->assertOk()->assertDontSee($hide, false);
+
+    $this->actingAs($this->member)->from("/graph/people/{$this->bas}")->post($hide)->assertRedirect("/graph/people/{$this->bas}");
+
+    expect(seesEdge($this->author, $this->realm, $this->edgeId))->toBeFalse();
+    $this->actingAs($this->member)->get("/graph/people/{$this->bas}")->assertSeeText('Show')->assertSeeText('Hidden');
+
+    $this->actingAs($this->member)->from("/graph/people/{$this->bas}")->delete($hide)->assertRedirect("/graph/people/{$this->bas}");
+
+    expect(seesEdge($this->author, $this->realm, $this->edgeId))->toBeTrue();
+});
+
+it('answers 403 to hiding a fact that is not about the member, and an error to hiding twice', function () {
+    app(\App\Realms\ActiveRealmSwitcher::class)->switch($this->member, $this->realm);
+    app(\App\Realms\ActiveRealmSwitcher::class)->switch($this->author, $this->realm);
+
+    $this->actingAs($this->author->refresh())->post(route('graph.facts.hide', $this->edgeId))->assertForbidden();
+    $this->actingAs($this->member->refresh())->post(route('graph.facts.hide', $this->evaEdgeId))->assertForbidden();
+
+    $this->actingAs($this->member)->post(route('graph.facts.hide', $this->edgeId));
+    $this->actingAs($this->member)->post(route('graph.facts.hide', $this->edgeId))->assertSessionHasErrors('fact');
+});
