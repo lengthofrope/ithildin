@@ -27,7 +27,9 @@ use App\Http\Controllers\Graph\PeopleController;
 use App\Http\Controllers\Graph\PersonController;
 use App\Http\Controllers\Graph\RelationController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\Imports\ImportBatchController;
 use App\Http\Controllers\Imports\ImportController;
+use App\Http\Controllers\Imports\ImportPresetController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\Notes\NoteController;
 use App\Http\Controllers\Notes\NoteListController;
@@ -74,7 +76,9 @@ Route::middleware('auth')->prefix('graph')->name('graph.')->group(function () {
 Route::middleware('auth')->prefix('imports')->name('imports.')->group(function () {
     Route::get('/', [ImportController::class, 'index'])->name('index');
     Route::post('/', [ImportController::class, 'store'])->name('store');
-    Route::get('/{batch}', fn () => abort(404))->whereNumber('batch')->name('show');
+    Route::get('/{batch}', [ImportBatchController::class, 'show'])->whereNumber('batch')->name('show');
+    Route::post('/{batch}/presets', [ImportPresetController::class, 'store'])->whereNumber('batch')->name('presets.store');
+    Route::post('/{batch}/preset', [ImportPresetController::class, 'apply'])->whereNumber('batch')->name('presets.apply');
 });
 
 Route::post('/realm', [RealmSwitchController::class, 'store'])->middleware('auth')->name('realm.switch');

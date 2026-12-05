@@ -131,3 +131,104 @@ it('shows an unsupported file as a form error', function () {
     $this->actingAs($user)->from('/imports')->post('/imports', ['file' => importCsv('x', 'notes.txt'), 'visibility' => 'shared'])
         ->assertRedirect('/imports')->assertSessionHasErrors('file');
 });
+
+/**
+ * The mapping form fields of the record mapping, keyed by the header position of "Artist,Title,release_id".
+ *
+ * @return array<string, mixed>
+ */
+function recordMappingFields(): array
+{
+    return [
+        'columns' => [0 => 'Artist.name', 1 => 'Work.title', 2 => 'Work.external_ids'],
+        'sources' => [2 => 'discogs'],
+        'edges' => [['type' => 'MADE', 'from' => 'Artist', 'to' => 'Work']],
+        'constants' => [['type' => 'PART_OF', 'label' => 'Work', 'direction' => 'out', 'fixed_label' => 'Collection', 'fixed_name' => 'My records']],
+        'check_labels' => ['Artist'],
+    ];
+}
+
+/**
+ * A batch of the user's realm from a CSV, uploaded through the screen.
+ */
+function importBatchOf(User $user, string $csv = "Artist,Title,release_id\nNova,Night Signals,100007\nDelta Moth,Album 4,100004\n"): ImportBatch
+{
+    test()->actingAs($user)->post('/imports', ['file' => importCsv($csv), 'visibility' => 'shared']);
+
+    return ImportBatch::latest('id')->firstOrFail();
+}
+
+it('shows the headers, the first rows and the mapping form with choices from the ontology', function () {
+    $user = importMember();
+    $batch = importBatchOf($user);
+
+    $this->actingAs($user)->get("/imports/{$batch->id}")
+        ->assertOk()
+        ->assertSeeInOrder(['Artist', 'Title', 'release_id'])
+        ->assertSeeText('Night Signals')
+        ->assertSee('name="columns[0]"', false)
+        ->assertSee('value="Work.title"', false)
+        ->assertSee('value="Work.external_ids"', false)
+        ->assertSee('name="edges[0][type]"', false)
+        ->assertSee('value="MADE"', false)
+        ->assertSee('name="constants[0][fixed_name]"', false)
+        ->assertSee('name="check_labels[]"', false);
+});
+
+it('keeps a batch of another realm and a private batch of another member out of reach', function () {
+    $user = importMember();
+    $foreign = ImportBatch::factory()->create();
+    $other = importMember(RealmRole::Contributor, Realm::find($user->active_realm_id));
+    $private = ImportBatch::factory()->create(['realm_id' => $user->active_realm_id, 'uploader_id' => $other->id, 'visibility' => 'private']);
+    Storage::disk('local')->put('imports/export.csv', "Artist,Title\nNova,Night\n");
+
+    $this->actingAs($user)->get("/imports/{$foreign->id}")->assertNotFound();
+    $this->actingAs($user)->get("/imports/{$private->id}")->assertNotFound();
+    $this->actingAs($other)->get("/imports/{$private->id}")->assertOk();
+});
+
+it('saves the mapping as a preset and fills the mapping of a second upload from it', function () {
+    $user = importMember();
+    $first = importBatchOf($user);
+
+    $this->actingAs($user)->post("/imports/{$first->id}/presets", [...recordMappingFields(), 'preset_name' => 'Discogs export'])->assertRedirect("/imports/{$first->id}");
+    $preset = ImportPreset::firstOrFail();
+    expect($preset->name)->toBe('Discogs export')
+        ->and($preset->mapping['columns'])->toBe(['Artist' => 'Artist.name', 'Title' => 'Work.title', 'release_id' => 'Work.external_ids.discogs']);
+
+    $second = importBatchOf($user, "Artist,Title,release_id\nOrbit,Fifth,300\n");
+    $this->actingAs($user)->get("/imports/{$second->id}")->assertSee('Discogs export')->assertDontSee('<option value="Artist.name" selected', false);
+
+    $this->actingAs($user)->post("/imports/{$second->id}/preset", ['preset_id' => $preset->id])->assertRedirect("/imports/{$second->id}");
+
+    expect($second->fresh()->import_preset_id)->toBe($preset->id);
+    $this->actingAs($user)->get("/imports/{$second->id}")
+        ->assertSee('<option value="Artist.name" selected', false)
+        ->assertSee('<option value="Work.external_ids" selected', false)
+        ->assertSee('value="discogs"', false)
+        ->assertSee('value="My records"', false)
+        ->assertSee('<option value="MADE" selected', false);
+});
+
+it('refuses a preset whose columns the file lacks and an invalid mapping, with the reason', function () {
+    $user = importMember();
+    $realm = Realm::find($user->active_realm_id);
+    $preset = ImportPreset::factory()->create(['realm_id' => $realm->id, 'mapping' => ['columns' => ['Gone' => 'Artist.name', 'Title' => 'Work.title'], 'edges' => [['type' => 'MADE', 'from' => 'Artist', 'to' => 'Work']]]]);
+    $batch = importBatchOf($user);
+
+    $this->actingAs($user)->from("/imports/{$batch->id}")->post("/imports/{$batch->id}/preset", ['preset_id' => $preset->id])
+        ->assertRedirect("/imports/{$batch->id}")->assertSessionHasErrors('preset_id');
+
+    $this->actingAs($user)->from("/imports/{$batch->id}")->post("/imports/{$batch->id}/presets", ['columns' => [0 => 'Artist.name'], 'preset_name' => 'Broken'])
+        ->assertSessionHasErrors('mapping');
+    expect(ImportPreset::where('name', 'Broken')->exists())->toBeFalse();
+});
+
+it('keeps readers from the mapping form and from saving presets', function () {
+    $contributor = importMember();
+    $batch = importBatchOf($contributor);
+    $reader = importMember(RealmRole::ReaderAll, Realm::find($contributor->active_realm_id));
+
+    $this->actingAs($reader)->get("/imports/{$batch->id}")->assertOk()->assertDontSee('name="columns[0]"', false);
+    $this->actingAs($reader)->post("/imports/{$batch->id}/presets", [...recordMappingFields(), 'preset_name' => 'x'])->assertForbidden();
+});
