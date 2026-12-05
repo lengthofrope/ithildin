@@ -2,12 +2,17 @@
 
 use App\Enrichment\EnrichmentSettings;
 use App\Enrichment\EnrichmentSource;
+use App\Enrichment\Exceptions\ExternalIdUnknown;
 use App\Enrichment\Exceptions\SourceRateLimited;
+use App\Enrichment\Exceptions\SourceRefused;
+use App\Enrichment\Exceptions\SourceResponseInvalid;
+use App\Enrichment\Exceptions\SourceUnavailable;
 use App\Enrichment\SourceGateway;
 use App\Models\EnrichmentCall;
 use App\Models\Realm;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
@@ -260,3 +265,52 @@ it('allows a new request once the window has passed', function () {
 
     Http::assertSentCount(2);
 });
+
+it('turns a failed answer into its typed exception, logs it as a failed call and caches nothing', function (Closure $answer, string $exception, ?int $status) {
+    activateSource(EnrichmentSource::Discogs);
+    Http::fake(['api.discogs.com/*' => $answer]);
+    $gateway = app(SourceGateway::class);
+    $realm = Realm::factory()->create();
+
+    expect(fn () => $gateway->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '249504'))->toThrow($exception);
+
+    $call = EnrichmentCall::query()->sole();
+    expect($call->succeeded)->toBeFalse()
+        ->and($call->status_code)->toBe($status)
+        ->and($call->error_class)->toBe($exception)
+        ->and($call->error_message)->not->toContain('secret-token');
+
+    $this->travel(2)->minutes();
+    expect(fn () => $gateway->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '249504'))->toThrow($exception)
+        ->and(EnrichmentCall::query()->count())->toBe(2);
+})->with([
+    '429' => [fn () => fn () => Http::response('', 429, ['Retry-After' => '30']), SourceRateLimited::class, 429],
+    '500' => [fn () => fn () => Http::response('', 500), SourceUnavailable::class, 500],
+    '503' => [fn () => fn () => Http::response('', 503), SourceUnavailable::class, 503],
+    'timeout' => [fn () => fn () => throw new ConnectionException('cURL error 28: Operation timed out'), SourceUnavailable::class, null],
+    'connection refused' => [fn () => fn () => throw new ConnectionException('cURL error 7: Failed to connect'), SourceUnavailable::class, null],
+    '404' => [fn () => fn () => Http::response(['message' => 'Release not found.'], 404), ExternalIdUnknown::class, 404],
+    '401' => [fn () => fn () => Http::response(['message' => 'You must authenticate.'], 401), SourceRefused::class, 401],
+    '403' => [fn () => fn () => Http::response(['message' => 'Forbidden.'], 403), SourceRefused::class, 403],
+    'other 4xx' => [fn () => fn () => Http::response('', 400), SourceResponseInvalid::class, 400],
+    'not json' => [fn () => fn () => Http::response('<html>maintenance</html>', 200), SourceResponseInvalid::class, 200],
+    'json scalar' => [fn () => fn () => Http::response('true', 200), SourceResponseInvalid::class, 200],
+]);
+
+it('passes the Retry-After of a 429 on, in seconds or as a date', function (array $headers, ?int $retryAfter) {
+    activateSource(EnrichmentSource::Discogs);
+    $this->freezeTime();
+    Http::fake(['api.discogs.com/*' => Http::response('', 429, $headers)]);
+
+    try {
+        app(SourceGateway::class)->get(Realm::factory()->create(), EnrichmentSource::Discogs, 'release', '/releases/{id}', '1');
+        $this->fail('No exception.');
+    } catch (SourceRateLimited $limited) {
+        expect($limited->retryAfter)->toBe($retryAfter);
+    }
+})->with([
+    'seconds' => [['Retry-After' => '45'], 45],
+    'http date' => [fn () => ['Retry-After' => now()->addSeconds(90)->toRfc7231String()], 90],
+    'absent' => [[], null],
+    'garbage' => [['Retry-After' => 'soon'], null],
+]);

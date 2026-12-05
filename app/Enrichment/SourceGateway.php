@@ -2,9 +2,16 @@
 
 namespace App\Enrichment;
 
+use App\Enrichment\Exceptions\ExternalIdUnknown;
+use App\Enrichment\Exceptions\SourceFailure;
 use App\Enrichment\Exceptions\SourceRateLimited;
+use App\Enrichment\Exceptions\SourceRefused;
+use App\Enrichment\Exceptions\SourceResponseInvalid;
+use App\Enrichment\Exceptions\SourceUnavailable;
 use App\Models\Realm;
 use Illuminate\Cache\RateLimiter;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 
@@ -89,23 +96,107 @@ class SourceGateway
     }
 
     /**
-     * Send the request and log it, returning the decoded answer.
+     * Send the request and log it, success or failure, returning the decoded answer.
      *
      * @return array<mixed>
+     *
+     * @throws SourceFailure
      */
     private function send(Realm $realm, EnrichmentSource $source, string $operation, string $externalId, string $url): array
     {
         $started = hrtime(true);
+        $status = null;
 
-        $response = Http::withUserAgent($this->settings->userAgent())
-            ->withHeaders($this->authorization($source))
-            ->acceptJson()
-            ->timeout((int) config('ithildin.enrichment.timeout'))
-            ->get($url);
+        try {
+            $response = $this->request($source, $url);
+            $status = $response->status();
+            $answer = $this->answer($source, $response);
+        } catch (SourceFailure $failure) {
+            $this->log->write($realm, $source, $operation, $externalId, $status, $this->elapsedMs($started), $failure);
 
-        $this->log->write($realm, $source, $operation, $externalId, $response->status(), $this->elapsedMs($started));
+            throw $failure;
+        }
 
-        return $response->json();
+        $this->log->write($realm, $source, $operation, $externalId, $status, $this->elapsedMs($started));
+
+        return $answer;
+    }
+
+    /**
+     * Send the GET request with the user agent and the source's auth header.
+     *
+     * @throws SourceUnavailable when the source timed out or could not be reached
+     */
+    private function request(EnrichmentSource $source, string $url): Response
+    {
+        try {
+            return Http::withUserAgent($this->settings->userAgent())
+                ->withHeaders($this->authorization($source))
+                ->acceptJson()
+                ->timeout((int) config('ithildin.enrichment.timeout'))
+                ->get($url);
+        } catch (ConnectionException $failure) {
+            throw new SourceUnavailable("{$source->label()} could not be reached: {$failure->getMessage()}", previous: $failure);
+        }
+    }
+
+    /**
+     * The decoded answer of a successful response, or the typed failure for any other.
+     *
+     * @return array<mixed>
+     *
+     * @throws SourceFailure
+     */
+    private function answer(EnrichmentSource $source, Response $response): array
+    {
+        $label = $source->label();
+        $status = $response->status();
+
+        if ($status === 429) {
+            $retryAfter = $this->retryAfter($response->header('Retry-After'));
+
+            throw new SourceRateLimited("{$label} answered 429 Too Many Requests.", $retryAfter);
+        }
+
+        if ($status >= 500) {
+            throw new SourceUnavailable("{$label} answered {$status}.");
+        }
+
+        if ($status === 404) {
+            throw new ExternalIdUnknown("{$label} does not know this id.");
+        }
+
+        if ($status === 401 || $status === 403) {
+            throw new SourceRefused("{$label} refused the key ({$status}).");
+        }
+
+        if (! $response->successful()) {
+            throw new SourceResponseInvalid("{$label} answered with the unexpected status {$status}.");
+        }
+
+        $answer = $response->json();
+
+        if (! is_array($answer)) {
+            throw new SourceResponseInvalid("{$label} did not answer with JSON.");
+        }
+
+        return $answer;
+    }
+
+    /**
+     * The seconds to wait from a Retry-After header in seconds or as an HTTP date, or null when absent or unreadable.
+     */
+    private function retryAfter(string $header): ?int
+    {
+        $header = trim($header);
+
+        if (ctype_digit($header)) {
+            return (int) $header;
+        }
+
+        $time = $header === '' ? false : strtotime($header);
+
+        return $time === false ? null : max(0, $time - now()->getTimestamp());
     }
 
     /**
