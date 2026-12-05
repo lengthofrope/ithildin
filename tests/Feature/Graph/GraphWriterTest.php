@@ -278,3 +278,30 @@ it('refuses a note-sourced write when the note node belongs to another realm', f
 
     expect(graphCounts())->toBe(['nodes' => 1, 'edges' => 0]);
 });
+
+it('marks the nodes an import write creates with its batch and leaves existing nodes alone', function () {
+    $writer = app(GraphWriter::class);
+    $writer->write(new GraphWrite(7, importProvenance(11, 3), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Artist', 'a-1', ['name' => 'Miles Davis']),
+    ], [new EdgeWrite('LIKES', 'p-1', 'a-1')]));
+
+    $writer->write(new GraphWrite(7, importProvenance(21, 4), [
+        new NodeWrite('Artist', 'a-1', ['name' => 'Miles Davis']),
+        new NodeWrite('Work', 'w-1', ['title' => 'Kind of Blue']),
+    ], [new EdgeWrite('MADE', 'a-1', 'w-1')]));
+
+    $batches = $this->graph()->run('MATCH (n) RETURN n.id AS id, n.created_by_batch AS batch ORDER BY id')
+        ->map(fn ($row) => [$row->get('id'), $row->get('batch')])->toArray();
+
+    expect($batches)->toBe([['a-1', 3], ['p-1', 3], ['w-1', 4]]);
+});
+
+it('does not mark nodes a note-sourced write creates with a batch', function () {
+    app(GraphWriter::class)->write(new GraphWrite(7, noteProvenance(), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Person', 'p-2', ['name' => 'Anna']),
+    ], [new EdgeWrite('PARENT_OF', 'p-1', 'p-2')]));
+
+    expect($this->graph()->run('MATCH (n) WHERE n.created_by_batch IS NOT NULL RETURN count(n) AS c')->first()->get('c'))->toBe(0);
+});

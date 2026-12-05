@@ -160,7 +160,7 @@ class GraphWriter
     }
 
     /**
-     * Merge the write's nodes on id, one statement per label.
+     * Merge the write's nodes on id, one statement per label; nodes an import creates remember its batch for undo.
      */
     private function mergeNodes(TransactionInterface $tx, GraphWrite $write): void
     {
@@ -172,8 +172,11 @@ class GraphWriter
 
         foreach ($byLabel as $label => $nodes) {
             $tx->run(
-                sprintf('UNWIND $nodes AS node MERGE (n:%s {id: node.id}) ON CREATE SET n.realm_id = $realmId SET n += node.properties', $this->identifier($label)),
-                ['nodes' => $nodes, 'realmId' => $write->realmId],
+                sprintf(
+                    'UNWIND $nodes AS node MERGE (n:%s {id: node.id}) ON CREATE SET n.realm_id = $realmId, n.created_by_batch = $batchId SET n += node.properties',
+                    $this->identifier($label),
+                ),
+                ['nodes' => $nodes, 'realmId' => $write->realmId, 'batchId' => $write->provenance->importBatchId],
             );
         }
     }
