@@ -113,6 +113,19 @@ it('leaves a batch alone that is being written, done or undone', function (Impor
         ->and($batch->rows()->whereNotNull('proposal')->count())->toBe(0);
 })->with([ImportBatchStatus::Writing, ImportBatchStatus::Done, ImportBatchStatus::Undone]);
 
+it('leaves a batch alone that another job is already proposing', function () {
+    $batch = jobBatch('discogs-collection.csv', $this->realm, $this->user);
+    $counts = ['new' => 3, 'matched' => 0, 'conflict' => 0, 'duplicate' => 0, 'skipped' => 0];
+    $batch->update(['status' => ImportBatchStatus::Proposing, 'processed_rows' => 7, 'counts' => $counts]);
+
+    ProposeImportBatch::dispatch($batch->id, jobMapping());
+
+    expect($batch->fresh()->status)->toBe(ImportBatchStatus::Proposing)
+        ->and($batch->fresh()->processed_rows)->toBe(7)
+        ->and($batch->fresh()->counts)->toBe($counts)
+        ->and($batch->rows()->whereNotNull('proposal')->count())->toBe(0);
+});
+
 it('gives the Discogs summary with the two Nova artists of the realm as one conflict', function () {
     $this->graph()->run(
         "CREATE (:Artist {id: 'nova-synth', realm_id: \$realmId, name: 'Nova'}), (:Artist {id: 'nova-jazz', realm_id: \$realmId, name: 'Nova', aliases: ['Nova Quartet']}), (:Work {id: 'album-one', realm_id: \$realmId, title: 'Album One (remaster)', external_ids: ['discogs:100001']}), (:Artist {id: 'nova-other-realm', realm_id: \$otherRealmId, name: 'Nova'})",

@@ -14,7 +14,7 @@ class ProposeImportBatch implements ShouldQueue
 {
     use Queueable;
 
-    private const PROPOSABLE = [ImportBatchStatus::Uploaded, ImportBatchStatus::Proposing, ImportBatchStatus::Review, ImportBatchStatus::Failed];
+    private const PROPOSABLE = [ImportBatchStatus::Uploaded, ImportBatchStatus::Review, ImportBatchStatus::Failed];
 
     public int $tries = 1;
 
@@ -30,19 +30,28 @@ class ProposeImportBatch implements ShouldQueue
     }
 
     /**
-     * Propose the batch; a batch that is being written, done or undone is left alone.
+     * Claim and propose the batch; a batch that is already proposing, being written, done or undone is left alone.
      */
     public function handle(ImportProposer $proposer): void
     {
-        $batch = ImportBatch::query()->findOrFail($this->batchId);
-
-        if (! in_array($batch->status, self::PROPOSABLE, true)) {
+        if (! $this->claim()) {
             return;
         }
 
-        $batch->update(['status' => ImportBatchStatus::Proposing, 'error' => null, 'counts' => null, 'processed_rows' => 0]);
+        $batch = ImportBatch::query()->findOrFail($this->batchId);
         $proposer->propose($batch, ImportMapping::fromArray($this->mapping));
         $batch->update(['status' => ImportBatchStatus::Review]);
+    }
+
+    /**
+     * Move the batch to proposing in one conditional update, resetting its error, counts and processed rows; false when it was not proposable.
+     */
+    private function claim(): bool
+    {
+        return ImportBatch::query()
+            ->whereKey($this->batchId)
+            ->whereIn('status', array_map(fn (ImportBatchStatus $status) => $status->value, self::PROPOSABLE))
+            ->update(['status' => ImportBatchStatus::Proposing->value, 'error' => null, 'counts' => null, 'processed_rows' => 0]) === 1;
     }
 
     /**
