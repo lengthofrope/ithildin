@@ -41,13 +41,20 @@ export class ImportProgress {
     }
 
     /**
-     * Fetch the progress, show it and either poll again or reload; a failed request is retried.
+     * Fetch the progress, show it and either poll again or reload; a failed request is retried, an error answer (an expired session, a batch gone) reloads the page.
      */
     private async poll(): Promise<void> {
         let progress: Progress;
 
         try {
             const response = await this.fetcher(this.root.dataset.url ?? '', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+
+            if (!response.ok) {
+                this.win.location.reload();
+
+                return;
+            }
+
             progress = (await response.json()) as Progress;
         } catch {
             this.schedule();

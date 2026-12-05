@@ -77,6 +77,16 @@ describe('ImportProgress', () => {
         expect(text()).toBe('4 of 4 rows');
     });
 
+    it('reloads the page instead of polling on when the server answers with an error, such as an expired session', async () => {
+        fetcher = vi.fn(async () => ({ ok: false, json: async () => { throw new SyntaxError('not JSON'); } }) as unknown as Response);
+        bind();
+
+        await vi.advanceTimersByTimeAsync(5000);
+
+        expect(reload).toHaveBeenCalledTimes(1);
+        expect(fetcher).toHaveBeenCalledTimes(1);
+    });
+
     it('waits for a queued job to start before it may reload', async () => {
         root.dataset.status = 'uploaded';
         root.dataset.queued = '';
