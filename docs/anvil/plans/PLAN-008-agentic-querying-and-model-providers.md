@@ -226,7 +226,7 @@ sequenceDiagram
   - [x] `chatWithTools()` maps `ToolDefinition`s to `tools` of type `function`, parses `tool_calls` (arguments as a JSON string) into `ToolCall`s, and maps assistant tool calls and tool results (role `tool`, `tool_call_id`) back; invalid argument JSON raises `ModelResponseInvalid`.
   - [x] 401 raises `ModelAuthenticationFailed`, 429 and 5xx raise `ModelHttpError` with the status, a cURL timeout raises `ModelTimeout`, a body without `choices` raises `ModelResponseInvalid`; all against `Http::fake`.
   - [x] No request ever sends the key in the URL or a request body.
-  - [ ] `OpenAiCompatibleDriver` sends `response_format` with `json_schema` and `strict: false`, because the extraction schema is not strict-compliant (optional properties, no `additionalProperties: false`) and strict providers reject it with a 400; the reply is still validated by the parser; test: the faked request body has `strict` false and the schema unchanged.
+  - [x] `OpenAiCompatibleDriver` sends `response_format` with `json_schema` and `strict: false`, because the extraction schema is not strict-compliant (optional properties, no `additionalProperties: false`) and strict providers reject it with a 400; the reply is still validated by the parser; test: the faked request body has `strict` false and the schema unchanged.
 - **Files:** `app/ModelProviders/Drivers/OpenAiCompatibleDriver.php`, `tests/Feature/ModelProviders/OpenAiCompatibleDriverTest.php`
 
 ### Phase 4: anthropic driver
