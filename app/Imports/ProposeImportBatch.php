@@ -40,7 +40,9 @@ class ProposeImportBatch implements ShouldQueue
         }
 
         $batch = ImportBatch::query()->findOrFail($this->batchId);
-        $proposer->propose($batch, ImportMapping::fromArray($this->mapping));
+        $mapping = ImportMapping::fromArray($this->mapping);
+        $batch->update(['mapping' => $mapping->toArray()]);
+        $proposer->propose($batch, $mapping);
         $batch->update(['status' => ImportBatchStatus::Review]);
     }
 

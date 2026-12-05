@@ -165,3 +165,11 @@ it('does not count a refused claim in the proposal run', function () {
 
     expect($batch->fresh()->proposal_run)->toBe(3);
 });
+
+it('saves the validated mapping on the batch it proposes', function () {
+    $batch = jobBatch('discogs-collection.csv', $this->realm, $this->user);
+
+    ProposeImportBatch::dispatch($batch->id, jobMapping());
+
+    expect($batch->fresh()->mapping['columns'])->toBe(jobMapping()['columns']);
+});

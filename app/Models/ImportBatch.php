@@ -74,6 +74,7 @@ class ImportBatch extends Model
             'status' => ImportBatchStatus::class,
             'visibility' => NoteVisibility::class,
             'counts' => 'array',
+            'mapping' => 'array',
         ];
     }
 }
