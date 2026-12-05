@@ -3,6 +3,7 @@
 use App\Discovery\InterestClusters;
 use App\Discovery\VisibleCluster;
 use App\Discovery\VisibleClusters;
+use App\Models\Note;
 use App\Models\Realm;
 use App\Models\User;
 use App\Notes\NoteVisibility;
@@ -38,7 +39,7 @@ function visibleClusterIds(array $clusters): array
  *
  * @param array{nodes: list<array<string, string>>, facts: list<array{0: string, 1: string, 2: string}>} $fixture
  * @param list<string> $private facts as "person TYPE item"
- * @return array<string, \App\Models\Note>
+ * @return array<string, Note>
  */
 function writeClustersWithPrivateFacts(array $fixture, Realm $realm, User $author, array $private): array
 {

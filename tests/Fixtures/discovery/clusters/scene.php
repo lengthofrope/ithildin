@@ -3,6 +3,7 @@
 use App\Graph\EdgeWrite;
 use App\Graph\GraphWrite;
 use App\Graph\GraphWriter;
+use App\Graph\Neo4jConnection;
 use App\Graph\NodeWrite;
 use App\Graph\Provenance;
 use App\Models\Note;
@@ -67,7 +68,7 @@ function writeClusterFact(array $fixture, Realm $realm, User $author, string $pe
  */
 function withdrawClusterNote(Note $note): void
 {
-    app(\App\Graph\Neo4jConnection::class)->client()->run(
+    app(Neo4jConnection::class)->client()->run(
         'MATCH ()-[r {source_note_id: $id}]-() SET r.withdrawn_at = $at',
         ['id' => $note->id, 'at' => now()->toIso8601String()],
     );
