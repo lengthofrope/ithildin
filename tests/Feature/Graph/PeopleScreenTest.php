@@ -230,3 +230,33 @@ it('shows a failing fact post under the fact form only and leaves the other form
     expect($relation[0])->not->toContain('selected')
         ->and($relationForm[0])->not->toContain('capture__error');
 });
+
+it('marks a field with an error as invalid and points it at its error paragraph', function () {
+    $user = peopleMember();
+
+    $this->actingAs($user)->from('/graph/people')->post('/graph/people', ['name' => ''])->assertRedirect('/graph/people');
+
+    $html = $this->actingAs($user)->get('/graph/people')->getContent();
+    preg_match('/<input[^>]*id="person-name"[^>]*>/', $html, $input);
+
+    expect($input[0])->toContain('aria-invalid="true"')->and($input[0])->toContain('aria-describedby="person-name-error"')
+        ->and($html)->toContain('id="person-name-error"')
+        ->and($html)->not->toContain('aria-invalid="true" aria-describedby="person-aliases-error"');
+});
+
+it('marks the fields of the relation and fact forms with their own errors and leaves valid ones plain', function () {
+    $user = peopleMember();
+    $fact = ['subject_label' => 'Artist', 'subject_name' => 'Bas', 'type' => 'PARTNER_OF', 'object_label' => 'Artist', 'object_name' => 'Miles Davis'];
+
+    $this->actingAs($user)->from('/graph/people')->post('/graph/facts', $fact)->assertRedirect('/graph/people');
+
+    $html = $this->actingAs($user)->get('/graph/people')->getContent();
+    preg_match('/<select[^>]*id="fact-type"[^>]*>/', $html, $type);
+    preg_match('/<select[^>]*id="relation-type"[^>]*>/', $html, $relationType);
+    preg_match('/<input[^>]*id="fact-subject-name"[^>]*>/', $html, $subject);
+
+    expect($type[0])->toContain('aria-invalid="true"')->and($type[0])->toContain('aria-describedby="fact-type-error"')
+        ->and($html)->toContain('id="fact-type-error"')
+        ->and($relationType[0])->not->toContain('aria-invalid')
+        ->and($subject[0])->not->toContain('aria-invalid');
+});
