@@ -6,6 +6,7 @@ use App\Models\GraphAmendment;
 use App\Models\NodeRedirect;
 use App\Models\Note;
 use App\Models\Realm;
+use App\Models\RealmLink;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -102,6 +103,54 @@ class GraphAmendments
     }
 
     /**
+     * Join a node of the link's first realm to a node of its second realm with a reviewed SAME_AS: record the amendment in the first realm and write the edge, all or nothing;
+     * amendments of one link wait for each other, so an approval cannot slip past an unlink.
+     *
+     * @param User $actor the global admin who approved the pair
+     * @param string $nodeAId the node in the link's first realm
+     * @param string $nodeBId the node in the link's second realm
+     *
+     * @throws GraphWriteRefused when the link is not active or the nodes do not fit it
+     */
+    public function sameAs(User $actor, RealmLink $link, string $nodeAId, string $nodeBId): GraphAmendment
+    {
+        return $this->record($link->realmA, $actor, GraphAmendmentKind::SameAs, [
+            'node_ids' => [$nodeAId, $nodeBId],
+            'payload' => [
+                'realm_link_id' => $link->id,
+                'linked_realm_id' => $link->realm_b_id,
+                'author_id' => $actor->id,
+                'valid_from' => CarbonImmutable::now()->format(DateTimeInterface::RFC3339_EXTENDED),
+            ],
+        ], [self::linkLock($link->id)]);
+    }
+
+    /**
+     * Close every open SAME_AS of the link at the moment: record the unlink amendment in the link's first realm and close the edges, all or nothing.
+     *
+     * @param User $actor the global admin who unlinked the realms
+     * @param DateTimeInterface $validTo when the SAME_AS edges stop holding
+     */
+    public function unlink(User $actor, RealmLink $link, DateTimeInterface $validTo): GraphAmendment
+    {
+        return $this->record($link->realmA, $actor, GraphAmendmentKind::Unlink, [
+            'payload' => [
+                'realm_link_id' => $link->id,
+                'linked_realm_id' => $link->realm_b_id,
+                'valid_to' => $validTo->format(DateTimeInterface::RFC3339_EXTENDED),
+            ],
+        ], [self::linkLock($link->id)]);
+    }
+
+    /**
+     * The name of the advisory lock that every amendment of the realm link takes.
+     */
+    public static function linkLock(int $realmLinkId): string
+    {
+        return "graph-amendment:realm-link:{$realmLinkId}";
+    }
+
+    /**
      * Take the node locks of the nodes until the surrounding database transaction ends, so alias amendments and merges of them run one after the other; call it inside a transaction.
      *
      * @param list<string> $nodeIds
@@ -168,7 +217,7 @@ class GraphAmendments
     /**
      * The graph change a recorded amendment makes, for applying it live or replaying it in a rebuild.
      */
-    public function change(GraphAmendment $amendment, bool $replay = false): EdgeClosure|AliasAddition
+    public function change(GraphAmendment $amendment, bool $replay = false): EdgeClosure|AliasAddition|SameAsLink|SameAsClosure
     {
         return match ($amendment->kind) {
             GraphAmendmentKind::Close => new EdgeClosure(
@@ -184,6 +233,23 @@ class GraphAmendments
                 names: $amendment->payload['names'],
                 amendmentId: $amendment->id,
                 replay: $replay,
+            ),
+            GraphAmendmentKind::SameAs => new SameAsLink(
+                realmId: $amendment->realm_id,
+                linkedRealmId: $amendment->payload['linked_realm_id'],
+                realmLinkId: $amendment->payload['realm_link_id'],
+                fromId: $amendment->node_ids[0],
+                toId: $amendment->node_ids[1],
+                authorId: $amendment->payload['author_id'],
+                validFrom: CarbonImmutable::parse($amendment->payload['valid_from']),
+                amendmentId: $amendment->id,
+                replay: $replay,
+            ),
+            GraphAmendmentKind::Unlink => new SameAsClosure(
+                realmId: $amendment->realm_id,
+                realmLinkId: $amendment->payload['realm_link_id'],
+                validTo: CarbonImmutable::parse($amendment->payload['valid_to']),
+                amendmentId: $amendment->id,
             ),
         };
     }

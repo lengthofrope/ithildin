@@ -10,4 +10,8 @@ enum GraphAmendmentKind: string
     case Close = 'close';
 
     case Alias = 'alias';
+
+    case SameAs = 'same_as';
+
+    case Unlink = 'unlink';
 }
