@@ -15,6 +15,7 @@ use App\Notes\NoteVisibility;
 use App\Realms\RealmAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Turns uploaded Word documents into notes in one reviewable, idempotent and undoable batch, one note per chunk.
@@ -36,7 +37,7 @@ class WordImport
     }
 
     /**
-     * Split every file, skip chunks that an earlier batch of the realm already imported and create one batch with a row per chunk and a note per new one; unreadable files are reported by name.
+     * Split every file, skip chunks that an earlier batch of the realm already imported and create one batch with a row per chunk and a note per new one; unreadable files are reported by name; the batch, its rows and its notes are created in one transaction, so a failing note leaves nothing behind.
      *
      * @param list<UploadedFile> $files
      *
@@ -65,11 +66,15 @@ class WordImport
             return new WordImportResult(null, 0, $skipped, $rejected);
         }
 
-        $batch = $this->createBatch($user, $realm, $visibility, $files, $created, $skipped);
+        $batch = DB::transaction(function () use ($user, $realm, $visibility, $files, $created, $skipped, $chunks): ImportBatch {
+            $batch = $this->createBatch($user, $realm, $visibility, $files, $created, $skipped);
 
-        foreach ($chunks as $number => $chunk) {
-            $this->writeRow($user, $realm, $batch, $visibility, $number + 1, $chunk);
-        }
+            foreach ($chunks as $number => $chunk) {
+                $this->writeRow($user, $realm, $batch, $visibility, $number + 1, $chunk);
+            }
+
+            return $batch;
+        });
 
         return new WordImportResult($batch->load('rows'), $created, $skipped, $rejected);
     }

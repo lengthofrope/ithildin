@@ -17,6 +17,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
 
 require_once __DIR__.'/../../../Fixtures/word/docx-fixture.php';
 
@@ -107,3 +108,19 @@ it('refuses users who may not write in the realm', function () {
 
     app(WordImport::class)->import($viewer, $this->realm, [threeHeadingUpload()], NoteVisibility::Shared);
 })->throws(AuthorizationException::class);
+
+it('leaves no batch and no notes behind when a note of the batch cannot be captured', function () {
+    config(['ithildin.word_import.max_chars' => 30000]);
+    $upload = new UploadedFile(docxFixture([
+        ['paragraph', 'Anna lives in Utrecht.'],
+        ['paragraph', str_repeat('a', 20001)],
+    ]), 'long.docx', null, null, true);
+
+    try {
+        app(WordImport::class)->import($this->user, $this->realm, [$upload], NoteVisibility::Shared);
+    } catch (ValidationException) {
+    }
+
+    expect(ImportBatch::count())->toBe(0)
+        ->and(Note::count())->toBe(0);
+});
