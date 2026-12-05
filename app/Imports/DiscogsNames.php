@@ -5,11 +5,13 @@ namespace App\Imports;
 use App\Graph\Ontology;
 
 /**
- * Cleans the names of Discogs exports: Discogs numbers artists that share a name, as in "Oasis (2)", which is not part of the name.
+ * Cleans the names of Discogs exports: Discogs numbers artists and labels that share a name, as in "Oasis (2)", which is not part of the name; titles are never numbered.
  */
 class DiscogsNames
 {
     private const SOURCE = 'discogs';
+
+    private const NUMBERED_LABELS = ['Artist', 'Organization'];
 
     private const SUFFIX = '/^(.*\S)\s*\(\d+\)$/u';
 
@@ -21,13 +23,13 @@ class DiscogsNames
     }
 
     /**
-     * The name without a trailing " (n)" when the mapping gives the label a Discogs external id column; any other name is only trimmed.
+     * The name without a trailing " (n)" when the label is one Discogs numbers and the mapping gives it a Discogs external id column; any other name is only trimmed.
      */
     public function clean(string $name, string $label, ImportMapping $mapping): string
     {
         $name = trim($name);
 
-        if (! $this->hasDiscogsId($label, $mapping)) {
+        if (! in_array($label, self::NUMBERED_LABELS, true) || ! $this->hasDiscogsId($label, $mapping)) {
             return $name;
         }
 

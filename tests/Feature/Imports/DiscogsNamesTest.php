@@ -46,6 +46,15 @@ it('keeps names for other sources and for labels without a Discogs id column', f
         ->and($names->clean('Night (2)', 'Work', namesMapping('discogs')))->toBe('Night (2)');
 });
 
+it('keeps the title of a work with a Discogs id, since Discogs numbers only artist and label names', function () {
+    $mapping = ImportMapping::fromArray([
+        'columns' => ['Artist' => 'Artist.name', 'Title' => 'Work.title', 'release_id' => 'Work.external_ids.discogs'],
+        'edges' => [['type' => 'MADE', 'from' => 'Artist', 'to' => 'Work']],
+    ]);
+
+    expect((new DiscogsNames())->clean('Peter Gabriel (3)', 'Work', $mapping))->toBe('Peter Gabriel (3)');
+});
+
 it('matches an imported name with a Discogs number to the existing node', function () {
     Storage::fake('local');
     $user = User::factory()->create();
