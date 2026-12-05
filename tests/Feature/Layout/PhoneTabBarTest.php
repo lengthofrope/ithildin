@@ -41,3 +41,9 @@ test('the phone bar of a global admin still has exactly five links', function ()
 
     expect(tabBarLabels($html))->toBe(['Capture', 'Review', 'Ask', 'Import', 'More']);
 });
+
+test('a guest gets no Sign out in the More sheet template', function () {
+    $html = $this->get('/')->assertOk()->getContent();
+
+    expect($html)->not->toContain('Sign out');
+});

@@ -24,7 +24,7 @@ $groups = [
                         </a>
                     </li>
                 @endforeach
-                @if ($name === 'account' && ! request()->routeIs('offline'))
+                @if ($name === 'account' && auth()->check() && ! request()->routeIs('offline'))
                     <li>
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
