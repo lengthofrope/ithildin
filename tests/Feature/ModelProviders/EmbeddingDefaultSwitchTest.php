@@ -116,3 +116,16 @@ it('changes nothing when the default is set to the current default', function ()
     expect(defaultSwitchPin($realm))->toBeNull()
         ->and(EmbeddingSwitch::query()->exists())->toBeFalse();
 });
+
+it('moves the default for a local-only realm that could not use the external old default', function () {
+    $external = defaultSwitchModel('remote-embed', 'eu');
+    ModelRoleDefault::query()->where('role', ModelRole::Embeddings)->update(['provider_model_id' => $external->id]);
+    $local = Realm::factory()->create();
+    $local->forceFill(['local_models_only' => true])->save();
+    $new = defaultSwitchModel('bge-m3');
+
+    $this->settings->setDefault($this->admin, ModelRole::Embeddings, $new);
+
+    expect(ModelRoleDefault::query()->where('role', ModelRole::Embeddings)->value('provider_model_id'))->toBe($new->id)
+        ->and(defaultSwitchPin($local))->toBeNull();
+});

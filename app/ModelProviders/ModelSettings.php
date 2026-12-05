@@ -84,7 +84,7 @@ class ModelSettings
     }
 
     /**
-     * Make the model the default for the role. A new embeddings default pins the old model on every realm that follows the default and starts a switch per realm, except for local-only realms when the new model is external and realms that are already switching.
+     * Make the model the default for the role. A new embeddings default pins the old model on every realm that follows the default and searches with it (a local-only realm cannot use an external old default and simply moves on) and starts a switch per realm, except for local-only realms when the new model is external and realms that are already switching.
      *
      * @throws AuthorizationException
      * @throws ModelSettingRefused
@@ -103,7 +103,8 @@ class ModelSettings
         }
 
         DB::transaction(function () use ($actor, $model, $old): void {
-            $realms = Realm::query()->orderBy('id')->get()->filter(fn (Realm $realm) => $this->followsDefault($realm, ModelRole::Embeddings))->values();
+            $realms = Realm::query()->orderBy('id')->get()->filter(fn (Realm $realm) => $this->followsDefault($realm, ModelRole::Embeddings)
+                && $this->currentModel(ModelRole::Embeddings, $realm)?->is($old))->values();
 
             foreach ($realms as $realm) {
                 RealmModelSetting::query()->updateOrCreate(
