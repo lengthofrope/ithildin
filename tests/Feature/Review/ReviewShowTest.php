@@ -41,6 +41,17 @@ it('shows the edited version of an item and lists the dropped items of the repor
         ->assertSee('Unknown relationship type');
 });
 
+it('shows a node waiting for a proposed label that is not in the ontology yet', function () {
+    $extraction = ReviewScreens::likes(ReviewScreens::extraction($this->author, $this->realm));
+    $extraction->items()->create(['realm_id' => $this->realm->id, 'status' => ExtractionItemStatus::WaitingType, 'kind' => 'node', 'key' => 'boat', 'proposal' => ['label' => 'Sailboat', 'properties' => ['name' => 'Albatros']]]);
+
+    $this->actingAs($this->author)->get(route('review.show', $extraction))
+        ->assertOk()
+        ->assertSee('Sailboat')
+        ->assertSee('Albatros')
+        ->assertSee('Waiting for the proposed ontology type');
+});
+
 it('shows the decision of decided items without decision buttons', function () {
     $extraction = ReviewScreens::likes(ReviewScreens::extraction($this->author, $this->realm));
     $extraction->items()->where('key', 'me')->update(['status' => ExtractionItemStatus::Rejected]);

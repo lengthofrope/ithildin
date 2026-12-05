@@ -81,12 +81,14 @@ class ExtractionController extends Controller
     }
 
     /**
-     * The naming property value of a proposed node.
+     * The naming property value of a proposed node; a node waiting for a label that is not in the ontology yet uses `name`, the naming property every approved new label gets.
      *
      * @param array{label: string, properties: array<string, mixed>} $node
      */
     private function nameOf(array $node): string
     {
-        return (string) ($node['properties'][$this->ontology->namingProperty($node['label'])] ?? '');
+        $naming = in_array($node['label'], $this->ontology->labels(), true) ? $this->ontology->namingProperty($node['label']) : 'name';
+
+        return (string) ($node['properties'][$naming] ?? '');
     }
 }
