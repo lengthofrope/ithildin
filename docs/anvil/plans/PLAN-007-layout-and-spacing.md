@@ -110,7 +110,7 @@ No data changes. The Home counters reuse existing queries:
 - **Depends on:** Phase 1
 - **PRD criteria:** #2, #3
 - **Specs:**
-  - [ ] Below 48rem the bottom bar renders only the items with `tab` true (labels Capture, Review, Ask, Import) and a More link to `/menu`. The desktop sidebar is hidden there and the bar never exceeds one row. Test: the rendered bar has exactly five links for a global admin and for a contributor.
+  - [x] Below 48rem the bottom bar renders only the items with `tab` true (labels Capture, Review, Ask, Import) and a More link to `/menu`. The desktop sidebar is hidden there and the bar never exceeds one row. Test: the rendered bar has exactly five links for a global admin and for a contributor.
   - [ ] `GET /menu` (`menu`, auth) renders the non-tab items of every group the user may see, plus Sign out. Test: a contributor sees no admin item; a global admin sees all admin items.
   - [ ] `MoreSheet.ts` opens a dialog built from a `<template data-more-sheet>` when More is clicked (preventing navigation). It traps focus, closes on Escape, the close button and a backdrop click, and returns focus to More. Vitest covers open, Escape, close button, backdrop and focus return.
   - [ ] The shell content has bottom padding equal to the bar height on a phone, so nothing hides behind it. No element of the shell is wider than the viewport at 22.5rem.
@@ -217,6 +217,7 @@ None.
 | 1 | 1 | Width of `page--narrow` | 40rem, the width of the former single column | Plan only names 75rem and 20rem; no new token needed | detail | Builder | |
 | 2 | 1 | Item shape and phone tab label | Items carry `label`, `route`, `match`, `icon`, `badge`, `tab` (bool) and `tab_label` (Capture for Home); the realm group is empty without a realm, so the guest shell test (AppShellTest) now signs in a member | Follows the plan's realm-less edge case; the old guest test relied on Home showing without a realm | detail | Builder | |
 | 3 | 1 | Sidebar structure and phone behaviour | The nav partial renders one `shell__nav-group` per non-empty group with a heading (This realm, Admin, Account) and the account group, with a Sign out form, pinned to the bottom; the realm switcher stays in the header above. On a phone the groups use `display: contents`, headings and the nav Sign out are hidden and the header Sign out stays, until Phase 2 builds the bar | Phase 2 owns the phone bar; no route or contract touched | detail | Builder | |
+| 4 | 2 | Phone bar markup | A separate `<nav class="shell__tabbar">` partial (`layouts/partials/tabbar.blade.php`, same composer) with the `tab` items plus a More link built with `url('/menu')` (the `menu` route arrives with spec 2); the sidebar nav is `display: none` below 48rem and the tab bar `display: none` from 48rem | Keeps the bar at exactly five links while the sidebar lists everything; no route or contract touched | detail | Builder | |
 
 ## Amendment Log
 
