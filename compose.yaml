@@ -161,6 +161,7 @@ services:
     command: ["./vendor/bin/pest"]
     volumes:
       - .:/app
+      - ./docker/app/php-test.ini:/usr/local/etc/php/conf.d/zz-ithildin-test.ini:ro
     environment:
       APP_ENV: testing
       APP_KEY: base64:aXRoaWxkaW4tdGVzdC1rZXktbm90LWZvci1wcm9kISE=
