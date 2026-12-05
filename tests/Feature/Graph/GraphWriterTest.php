@@ -346,3 +346,11 @@ it('refuses to write a Note node, which only the note pipeline writes', function
 
     expect(graphCounts())->toBe(['nodes' => 1, 'edges' => 0]);
 });
+
+it('writes a lone new node of a note-sourced write and links it to the note', function () {
+    app(GraphWriter::class)->write(new GraphWrite(7, noteProvenance(), [new NodeWrite('Person', 'p-1', ['name' => 'Bas'])]));
+
+    $rows = $this->graph()->run('MATCH (p:Person {id: "p-1"})-[m:MENTIONED_IN]->(n:Note {id: $id}) RETURN count(m) AS c', ['id' => WRITER_NOTE_ID]);
+
+    expect($rows->first()->get('c'))->toBe(1)->and(graphCounts())->toBe(['nodes' => 2, 'edges' => 1]);
+});

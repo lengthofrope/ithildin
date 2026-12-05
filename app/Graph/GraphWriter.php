@@ -153,12 +153,16 @@ class GraphWriter
     }
 
     /**
-     * Refuse a node that is not in the graph yet and that no edge of the write connects, so the write never leaves an orphan.
+     * Refuse a node that is not in the graph yet and that no edge of the write connects, so the write never leaves an orphan; a note-sourced write connects every node it touches to the note through MENTIONED_IN, so only import-sourced writes need an edge for each new node.
      *
      * @param array<string, array{label: string, realm_id: mixed, visibility: mixed}> $existing
      */
     private function assertNewNodesConnected(GraphWrite $write, array $existing): void
     {
+        if ($write->provenance->isNoteSourced()) {
+            return;
+        }
+
         $connected = array_flip($write->endpointIds());
 
         foreach ($write->nodes as $node) {
