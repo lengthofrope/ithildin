@@ -249,3 +249,21 @@ it('lists the last 50 model calls with realm, role, provider, model, duration an
 it('shows an empty state without calls', function () {
     $this->actingAs($this->admin)->get('/admin/models')->assertSee('No model calls yet');
 });
+
+it('refuses a role change for a realm scope that no longer exists instead of changing the default', function () {
+    $model = screenModel('stale-query');
+    $default = ModelRoleDefault::query()->where('role', ModelRole::Query)->value('provider_model_id');
+
+    $this->actingAs($this->admin)->patch('/admin/models/roles/query', ['scope' => '999999', 'model_id' => $model->id])->assertNotFound();
+
+    expect(ModelRoleDefault::query()->where('role', ModelRole::Query)->value('provider_model_id'))->toBe($default);
+});
+
+it('refuses a model id that no longer exists instead of clearing the realm override', function () {
+    $model = screenModel('realm-query');
+    RealmModelSetting::query()->create(['realm_id' => $this->realm->id, 'role' => ModelRole::Query, 'provider_model_id' => $model->id]);
+
+    $this->actingAs($this->admin)->patch('/admin/models/roles/query', ['scope' => (string) $this->realm->id, 'model_id' => '999999'])->assertNotFound();
+
+    expect(RealmModelSetting::query()->where('realm_id', $this->realm->id)->value('provider_model_id'))->toBe($model->id);
+});

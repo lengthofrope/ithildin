@@ -18,6 +18,7 @@ use App\Models\ProviderCheck;
 use App\Models\ProviderModel;
 use App\Models\Realm;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -48,6 +49,7 @@ class ModelSettingsController extends Controller
      * Show the settings of the chosen scope ("defaults" or a realm id), the Ollama card and the recent calls.
      *
      * @throws AuthorizationException
+     * @throws ModelNotFoundException for a realm scope that does not exist
      */
     public function show(Request $request): View
     {
@@ -76,13 +78,14 @@ class ModelSettingsController extends Controller
      * Choose the model for the role in the posted scope; an empty model clears a realm's override.
      *
      * @throws AuthorizationException
+     * @throws ModelNotFoundException for a realm scope or a model that does not exist
      */
     public function updateRole(Request $request, ModelRole $role): RedirectResponse
     {
         $this->authorizeGlobalAdmin($request);
 
         $realm = $this->scopeRealm($request->input('scope'));
-        $model = $request->filled('model_id') ? ProviderModel::query()->find($request->integer('model_id')) : null;
+        $model = $request->filled('model_id') ? ProviderModel::query()->findOrFail($request->integer('model_id')) : null;
         $back = redirect()->route('admin.models.show', ['scope' => $realm?->id ?? 'defaults']);
 
         try {
@@ -179,10 +182,12 @@ class ModelSettingsController extends Controller
     }
 
     /**
-     * The realm of the scope, or null for the defaults and for an unknown scope.
+     * The realm of a numeric scope, or null for the defaults and any other scope.
+     *
+     * @throws ModelNotFoundException when no realm has the scope's id
      */
     private function scopeRealm(mixed $scope): ?Realm
     {
-        return is_numeric($scope) ? Realm::query()->find((int) $scope) : null;
+        return is_numeric($scope) ? Realm::query()->findOrFail((int) $scope) : null;
     }
 }
