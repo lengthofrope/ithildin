@@ -15,6 +15,10 @@ Every edge gets `id` = uuid5 of a fixed namespace (`EdgeWrite::ID_NAMESPACE`) an
 
 Changes that are not new facts are recorded in the append-only `graph_amendments` table (realm, kind, edge_id, node_ids, payload, actor, source_note_id, created_at). `GraphAmendments` is the only class that records them, and it applies each one through `GraphWriter` in the same transaction. `close` sets `valid_to` and `closed_by_amendment`, and refuses unknown, foreign or already closed edges and a `valid_to` at or before `valid_from`. `GraphRebuilder` replays amendments interleaved by time, after the facts and rows of the same second, and skips amendments whose edge no source writes any more.
 
+### Node merges (Phase 5)
+
+Merging node B into A records one `alias` amendment (node ids [A, B], B's name and aliases as payload) and a `node_redirects` row (realm, B, A) pointing at it. `GraphWriter` resolves every node id through the realm's redirects (`NodeRedirects`, chains followed, loops refused) before writing, so live writes and a rebuild that replays facts naming B land on A. Edge and mention ids stay computed from the ids the source named, so a merge keeps edge ids. A write under a merged id only fills properties the survivor lacks (`NodeWrite::fillMissing`). A merge moves B's edges onto A, drops a mention of a note A is already mentioned in, turns an edge between A and B into a self-loop, moves a member link (logged as `person_linked`) and refuses self, other-realm, other-label and two linked persons. There is no separate `merge` amendment kind: the redirect means B never exists in a rebuild.
+
 ## PRD Reference
 
 PRD-006 #6 and #7; the constraint that facts are closed, never updated in place or deleted.
