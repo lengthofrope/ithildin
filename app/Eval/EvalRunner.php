@@ -14,6 +14,7 @@ use App\Notes\EmbeddingStatus;
 use App\Notes\NoteEmbedder;
 use App\Retrieval\CouldNotAnswer;
 use App\Retrieval\NoteHit;
+use App\Querying\AgentAnswerer;
 use App\Retrieval\RagAnswerer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -21,14 +22,19 @@ use InvalidArgumentException;
 use Throwable;
 
 /**
- * Runs the eval set: loads the fixture notes and graph, embeds the notes, asks every question through the RAG answerer and stores the run with its answers.
+ * Runs the eval set: loads the fixture notes and graph, embeds the notes, asks every question through the agent (or the RAG answerer when asked) and stores the run with its answers.
  */
 class EvalRunner
 {
+    public const string MODE_AGENT = 'agent';
+
+    public const string MODE_RAG = 'rag';
+
     /**
      * @param  EvalFixtureLoader  $fixtures  puts the fixture notes into the realm "Eval"
      * @param  NoteEmbedder  $embedder  embeds a single note
      * @param  RagAnswerer  $answerer  answers a question from the retrieved notes
+     * @param  AgentAnswerer  $agent  answers a question through the tools or the fallback pipeline
      * @param  ModelClientFactory  $models  the single entry point for model clients
      * @param  EvalQuestions  $questions  the questions to ask
      */
@@ -36,6 +42,7 @@ class EvalRunner
         private readonly EvalFixtureLoader $fixtures,
         private readonly NoteEmbedder $embedder,
         private readonly RagAnswerer $answerer,
+        private readonly AgentAnswerer $agent,
         private readonly ModelClientFactory $models,
         private readonly EvalQuestions $questions,
     ) {}
@@ -49,7 +56,7 @@ class EvalRunner
      * @throws \JsonException when a graph fixture file is not valid JSON
      * @throws Throwable when a question fails with anything other than CouldNotAnswer
      */
-    public function run(User $owner, bool $baseline = false): EvalRun
+    public function run(User $owner, bool $baseline = false, string $mode = self::MODE_AGENT): EvalRun
     {
         $realm = $this->fixtures->load($owner);
         $embeddingModelId = $this->models->embeddings($realm)->model()->id;
@@ -65,6 +72,7 @@ class EvalRunner
             'query_model_id' => $queryModelId,
             'k' => $k,
             'min_similarity' => (float) config('ithildin.retrieval.min_similarity'),
+            'mode' => $mode,
             'started_at' => now(),
         ]);
 
@@ -74,7 +82,7 @@ class EvalRunner
                     'realm_id' => $realm->id,
                     'question_id' => $question['id'],
                     'question_type' => $question['type'],
-                    ...$this->answer($owner, $realm, $question, $recall),
+                    ...$this->answer($owner, $realm, $question, $recall, $mode),
                 ]);
             }
         } catch (Throwable $failure) {
@@ -100,8 +108,12 @@ class EvalRunner
      * @param  array{question: string, expected_note_ids: list<string>}  $question
      * @return array<string, mixed>
      */
-    private function answer(User $owner, Realm $realm, array $question, RecallAtK $recall): array
+    private function answer(User $owner, Realm $realm, array $question, RecallAtK $recall, string $mode): array
     {
+        if ($mode === self::MODE_AGENT) {
+            return $this->agentAnswer($owner, $realm, $question, $recall);
+        }
+
         try {
             $answer = $this->answerer->ask($owner, $realm, $question['question']);
         } catch (CouldNotAnswer $failure) {
@@ -113,6 +125,7 @@ class EvalRunner
                 'retrieved_note_ids' => $retrieved,
                 'cited_note_ids' => [],
                 'recall' => $recall->forQuestion($question['expected_note_ids'], $retrieved),
+                'mode_used' => self::MODE_RAG,
             ];
         }
 
@@ -124,6 +137,48 @@ class EvalRunner
             'retrieved_note_ids' => $retrieved,
             'cited_note_ids' => $answer->citedNoteIds,
             'recall' => $recall->forQuestion($question['expected_note_ids'], $retrieved),
+            'mode_used' => self::MODE_RAG,
+        ];
+    }
+
+    /**
+     * Ask one question through the agent and return the answer columns: the retrieved notes are those its search_notes calls returned, the tool log and the fallback reason are stored; a question it cannot answer keeps its error.
+     *
+     * @param  array{question: string, expected_note_ids: list<string>}  $question
+     * @return array<string, mixed>
+     */
+    private function agentAnswer(User $owner, Realm $realm, array $question, RecallAtK $recall): array
+    {
+        try {
+            $answer = $this->agent->ask($owner, $realm, $question['question']);
+        } catch (CouldNotAnswer $failure) {
+            return [
+                'answer' => null,
+                'error' => $failure->getMessage(),
+                'retrieved_note_ids' => [],
+                'cited_note_ids' => [],
+                'recall' => $recall->forQuestion($question['expected_note_ids'], []),
+                'mode_used' => self::MODE_AGENT,
+            ];
+        }
+
+        $retrieved = array_values(array_unique(array_merge([], ...array_map(
+            fn (array $call): array => $call['name'] === 'search_notes' ? $call['note_ids'] : [],
+            $answer->toolLog,
+        ))));
+
+        return [
+            'answer' => $answer->text,
+            'error' => null,
+            'retrieved_note_ids' => $retrieved,
+            'cited_note_ids' => array_values(array_map(
+                fn ($citation): string => $citation->id,
+                array_filter($answer->citations, fn ($citation): bool => $citation->kind === 'note'),
+            )),
+            'recall' => $recall->forQuestion($question['expected_note_ids'], $retrieved),
+            'mode_used' => $answer->mode,
+            'fallback_reason' => $answer->fallbackReason?->value,
+            'tool_calls' => $answer->toolLog,
         ];
     }
 

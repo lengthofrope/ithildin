@@ -16,7 +16,7 @@ final readonly class QueryAnswer
      * @param list<Citation> $citations the nodes, edges and notes it cites, each returned by a tool call in this answer
      * @param string $mode agent or fallback
      * @param FallbackReason|null $fallbackReason why the fallback answered, null in agent mode
-     * @param list<array{name: string, arguments: array<mixed>, nodes: int, edges: int, notes: int, error: string|null}> $toolLog every data tool call, in order
+     * @param list<array{name: string, arguments: array<mixed>, nodes: int, edges: int, notes: int, note_ids: list<string>, error: string|null}> $toolLog every data tool call, in order
      */
     public function __construct(
         public string $text,
