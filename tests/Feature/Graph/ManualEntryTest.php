@@ -210,6 +210,7 @@ it('refuses malformed external ids on a new fact end and writes nothing', functi
     'empty source' => [[':329865']],
     'not a string' => [[329865]],
     'blank' => [['  ']],
+    'trailing newline' => [["tmdb:movie/329865\n"]],
 ]);
 
 it('keeps each external id of a new fact end once', function () {

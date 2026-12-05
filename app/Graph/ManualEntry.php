@@ -120,7 +120,7 @@ class ManualEntry
         }
 
         foreach ($externalIds as $externalId) {
-            if (! is_string($externalId) || preg_match('/^[a-z0-9_]+:\S+$/', $externalId) !== 1) {
+            if (! is_string($externalId) || preg_match('/^[a-z0-9_]+:\S+$/D', $externalId) !== 1) {
                 throw new GraphWriteRefused('An external id of a fact end must look like source:value.');
             }
         }
