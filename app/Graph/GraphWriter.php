@@ -2,6 +2,7 @@
 
 namespace App\Graph;
 
+use DateTimeInterface;
 use Laudis\Neo4j\Contracts\TransactionInterface;
 use Throwable;
 
@@ -36,13 +37,13 @@ class GraphWriter
     }
 
     /**
-     * Write every write in order in one transaction, all or nothing; a later write sees the nodes an earlier one created.
+     * Write every write and apply every edge closure in order in one transaction, all or nothing; a later write sees the nodes an earlier one created.
      *
-     * @param iterable<GraphWrite> $writes
+     * @param iterable<GraphWrite|EdgeClosure> $writes
      * @param (callable(TransactionInterface): void)|null $prepare runs first in the same transaction, so what it changes is rolled back with a failed write
      *
      * @throws UnknownOntologyType when a label, property or relationship type is not in the ontology
-     * @throws GraphWriteRefused when a write breaks a rule of the write path
+     * @throws GraphWriteRefused when a write breaks a rule of the write path or an edge cannot be closed
      */
     public function writeAll(iterable $writes, ?callable $prepare = null): void
     {
@@ -54,7 +55,7 @@ class GraphWriter
             }
 
             foreach ($writes as $write) {
-                $this->writeIn($tx, $write);
+                $write instanceof EdgeClosure ? $this->closeIn($tx, $write) : $this->writeIn($tx, $write);
             }
 
             $tx->commit();
@@ -85,6 +86,51 @@ class GraphWriter
         if ($write->provenance->isNoteSourced()) {
             $this->mentionInNote($tx, $write);
         }
+    }
+
+    /**
+     * Close one open edge of the realm in the open transaction: set `valid_to` and `closed_by_amendment` and nothing else.
+     *
+     * @throws GraphWriteRefused when the edge is unknown (outside a replay), of another realm, already closed or starts at or after the end
+     */
+    private function closeIn(TransactionInterface $tx, EdgeClosure $closure): void
+    {
+        $rows = $tx->run(
+            'MATCH ()-[r]->() WHERE r.id = $id RETURN r.realm_id AS realm_id, r.valid_to IS NOT NULL AS closed, r.valid_from >= datetime($validTo) AS early LIMIT 1',
+            ['id' => $closure->edgeId, 'validTo' => $closure->validTo->format(DateTimeInterface::RFC3339_EXTENDED)],
+        );
+
+        if ($rows->isEmpty()) {
+            if ($closure->replay) {
+                return;
+            }
+
+            throw new GraphWriteRefused("Edge {$closure->edgeId} is not in the graph.");
+        }
+
+        $edge = $rows->first();
+
+        if ($edge->get('realm_id') !== $closure->realmId) {
+            throw new GraphWriteRefused("Edge {$closure->edgeId} belongs to another realm than realm {$closure->realmId}.");
+        }
+
+        if ($edge->get('closed')) {
+            throw new GraphWriteRefused("Edge {$closure->edgeId} is already closed.");
+        }
+
+        if ($edge->get('early') === true) {
+            throw new GraphWriteRefused("Edge {$closure->edgeId} cannot end before or when it starts.");
+        }
+
+        $tx->run(
+            'MATCH ()-[r]->() WHERE r.id = $id AND r.realm_id = $realmId SET r.valid_to = datetime($validTo), r.closed_by_amendment = $amendmentId',
+            [
+                'id' => $closure->edgeId,
+                'realmId' => $closure->realmId,
+                'validTo' => $closure->validTo->format(DateTimeInterface::RFC3339_EXTENDED),
+                'amendmentId' => $closure->amendmentId,
+            ],
+        );
     }
 
     /**
