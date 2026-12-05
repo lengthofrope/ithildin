@@ -46,7 +46,7 @@ class PersonFacts
         $own = $this->personLinks->personOf($user, $realm);
 
         $rows = $this->connection->client()->run(
-            "MATCH (p:Person {id: \$nodeId})-[r]-(o) WHERE NOT o:Note AND NOT type(r) IN \$skip AND {$edge->where}
+            "MATCH (p:Person {id: \$nodeId})-[r]-(o) WHERE NOT 'Note' IN labels(o) AND NOT type(r) IN \$skip AND {$edge->where}
             RETURN r.id AS id, type(r) AS type, startNode(r) = p AS outgoing, o.id AS other_id, o.name AS other_name, labels(o)[0] AS other_label,
                 toString(r.valid_from) AS valid_from, toString(r.valid_to) AS valid_to, r.source_note_id AS source_note_id,
                 r.import_batch_id AS import_batch_id, r.confidence AS confidence
