@@ -39,3 +39,12 @@ test('Security, Data and Sign out sit in the account area after the other groups
         ->and(strpos($html, 'Data', $account))->not->toBeFalse()
         ->and(strpos($html, 'Sign out', $account))->not->toBeFalse();
 });
+
+test('the header carries no Sign out form, which lives in the sidebar account area and on the menu page', function () {
+    $html = $this->actingAs(ReviewScreens::member($this->realm))->get('/')->getContent();
+
+    $header = substr($html, strpos($html, '<header'), strpos($html, '</header>') - strpos($html, '<header'));
+
+    expect($header)->not->toContain('Sign out')
+        ->and($html)->not->toContain('shell__signout');
+});

@@ -20,12 +20,6 @@
             <div class="shell__realm" data-realm-switcher>
                 @include('layouts.partials.realm-switcher')
             </div>
-            @if (auth()->check() && ! request()->routeIs('offline'))
-                <form class="shell__signout" method="POST" action="{{ route('logout') }}">
-                    @csrf
-                    <button class="shell__signout-button" type="submit">{{ __('Sign out') }}</button>
-                </form>
-            @endif
         </header>
 
         @include('layouts.partials.navigation')
