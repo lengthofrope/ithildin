@@ -1,7 +1,7 @@
 # PLAN-004: Hand-built graph and structured import
 
 **Created:** 2026-12-05
-**Status:** Approved
+**Status:** In Progress
 **Author:** Bas de Kort
 **PRDs:** PRD-004
 
