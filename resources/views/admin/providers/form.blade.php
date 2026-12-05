@@ -43,7 +43,7 @@
                 @error('data_location')<p class="form__error" role="alert">{{ $message }}</p>@enderror
             </div>
             <div class="form__field">
-                <label><input type="checkbox" name="forwards_upstream" value="1" @checked(old('forwards_upstream', $provider->forwards_upstream))> {{ __('Forwards to an upstream provider') }}</label>
+                <label><input type="checkbox" name="forwards_upstream" value="1" @checked($errors->any() ? old('forwards_upstream') : $provider->forwards_upstream)> {{ __('Forwards to an upstream provider') }}</label>
             </div>
             <div class="form__field">
                 <label class="form__label" for="provider-key">{{ __('API key') }}</label>
