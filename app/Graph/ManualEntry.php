@@ -1,0 +1,175 @@
+<?php
+
+namespace App\Graph;
+
+use App\Models\NoteFact;
+use App\Models\Realm;
+use App\Models\User;
+use App\Notes\NoteCapture;
+use App\Notes\NoteOrigin;
+use App\Notes\NoteVisibility;
+use App\Realms\RealmAccess;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Enters people and facts by hand: every entry becomes an immutable manual note, a stored fact for rebuilds and a write through the single graph write path.
+ */
+class ManualEntry
+{
+    private const NOTE_LABEL = 'Note';
+
+    /**
+     * @param RealmAccess $access the rule for who may write to which realm
+     * @param NoteCapture $capture the write path of notes
+     * @param GraphWriter $writer the single write path of the graph
+     * @param Ontology $ontology the only reader of the ontology config
+     * @param Neo4jConnection $connection the app's Neo4j client binding
+     */
+    public function __construct(
+        private readonly RealmAccess $access,
+        private readonly NoteCapture $capture,
+        private readonly GraphWriter $writer,
+        private readonly Ontology $ontology,
+        private readonly Neo4jConnection $connection,
+    ) {
+    }
+
+    /**
+     * Add a person to the graph of the realm.
+     *
+     * @param list<string> $aliases other names of the person
+     *
+     * @throws AuthorizationException when the user may not write in the realm
+     */
+    public function addPerson(User $user, Realm $realm, string $name, array $aliases = [], ?int $birthYear = null, NoteVisibility $visibility = NoteVisibility::Shared): NoteFact
+    {
+        $this->assertMayWrite($user, $realm);
+
+        $properties = array_filter(['name' => $name, 'aliases' => $aliases, 'birth_year' => $birthYear], fn (mixed $value) => $value !== [] && $value !== null);
+        $node = ['label' => 'Person', 'id' => (string) Str::uuid(), 'properties' => $properties];
+        $this->ontology->assertProperties('Person', $properties);
+
+        return $this->store($user, $realm, "{$name} is a person.", $visibility, ['nodes' => [$node], 'edges' => []]);
+    }
+
+    /**
+     * Add a fact: a relationship between two nodes, each an existing node id or a new node given as `['label' => ..., 'name' => ...]`.
+     *
+     * @param string|array{label: string, name: string} $subject
+     * @param string|array{label: string, name: string} $object
+     *
+     * @throws AuthorizationException when the user may not write in the realm
+     * @throws UnknownOntologyType when a label or the relationship type is unknown or the ontology does not allow the pair
+     * @throws GraphWriteRefused when an existing node is not in the realm
+     */
+    public function addFact(User $user, Realm $realm, string|array $subject, string $type, string|array $object, NoteVisibility $visibility = NoteVisibility::Shared): NoteFact
+    {
+        $this->assertMayWrite($user, $realm);
+
+        $from = $this->resolve($realm, $subject);
+        $to = $this->resolve($realm, $object);
+        $canonical = $this->ontology->assertRelationship($type, $from['label'], $to['label']);
+
+        $payload = [
+            'nodes' => array_values(array_map(fn (array $end) => ['label' => $end['label'], 'id' => $end['id'], 'properties' => $end['properties']], array_filter([$from, $to], fn (array $end) => $end['new']))),
+            'edges' => [['type' => $canonical, 'from' => $from['id'], 'to' => $to['id']]],
+        ];
+
+        return $this->store($user, $realm, "{$from['name']} {$this->phrase($canonical)} {$to['name']}.", $visibility, $payload);
+    }
+
+    /**
+     * Capture the manual note, keep the fact and write it to the graph.
+     *
+     * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, string>>} $payload
+     */
+    private function store(User $user, Realm $realm, string $text, NoteVisibility $visibility, array $payload): NoteFact
+    {
+        $note = $this->capture->capture($user, $realm, $text, $visibility, origin: NoteOrigin::Manual)->note;
+
+        $fact = DB::transaction(fn (): NoteFact => NoteFact::create(['note_id' => $note->id, 'realm_id' => $realm->id, 'payload' => $payload]));
+
+        $this->writer->write(new GraphWrite(
+            realmId: $realm->id,
+            provenance: new Provenance(authorId: $user->id, visibility: $visibility, sourceNoteId: $note->id),
+            nodes: array_map(fn (array $node) => new NodeWrite($node['label'], $node['id'], $node['properties']), $payload['nodes']),
+            edges: array_map(fn (array $edge) => new EdgeWrite($edge['type'], $edge['from'], $edge['to']), $payload['edges']),
+        ));
+
+        return $fact;
+    }
+
+    /**
+     * Turn one end of a fact into its id, label, name and properties, looking existing nodes up in the realm.
+     *
+     * @param string|array{label: string, name: string} $end
+     * @return array{id: string, label: string, name: string, properties: array<string, mixed>, new: bool}
+     */
+    private function resolve(Realm $realm, string|array $end): array
+    {
+        if (is_string($end)) {
+            return $this->existing($realm, $end);
+        }
+
+        if ($end['label'] === self::NOTE_LABEL) {
+            throw new GraphWriteRefused('A fact cannot name a Note node.');
+        }
+
+        $this->ontology->assertLabel($end['label']);
+
+        return [
+            'id' => (string) Str::uuid(),
+            'label' => $end['label'],
+            'name' => $end['name'],
+            'properties' => [$this->ontology->namingProperty($end['label']) => $end['name']],
+            'new' => true,
+        ];
+    }
+
+    /**
+     * Look up an existing node of the realm by id.
+     *
+     * @return array{id: string, label: string, name: string, properties: array<string, mixed>, new: bool}
+     */
+    private function existing(Realm $realm, string $id): array
+    {
+        $rows = $this->connection->client()
+            ->run('MATCH (n {id: $id, realm_id: $realm}) RETURN labels(n) AS labels, coalesce(n.name, n.title) AS name', ['id' => $id, 'realm' => $realm->id]);
+
+        if ($rows->isEmpty()) {
+            throw new GraphWriteRefused("Node {$id} is not in realm {$realm->id}.");
+        }
+
+        $row = $rows->first();
+
+        return ['id' => $id, 'label' => $row->get('labels')->first(), 'name' => (string) $row->get('name'), 'properties' => [], 'new' => false];
+    }
+
+    /**
+     * Throw unless the user may write in the realm.
+     *
+     * @throws AuthorizationException
+     */
+    private function assertMayWrite(User $user, Realm $realm): void
+    {
+        if (! $this->access->mayWrite($user, $realm)) {
+            throw new AuthorizationException('You may not write in this realm.');
+        }
+    }
+
+    /**
+     * The words that read a relationship type as a sentence part, e.g. PARENT_OF as "is the parent of".
+     */
+    private function phrase(string $type): string
+    {
+        $words = strtolower(str_replace('_', ' ', $type));
+
+        if (! str_ends_with($type, '_OF')) {
+            return $words;
+        }
+
+        return str_starts_with($type, 'PART_') ? "is {$words}" : "is the {$words}";
+    }
+}
