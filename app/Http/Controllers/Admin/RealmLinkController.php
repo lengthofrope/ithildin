@@ -95,6 +95,26 @@ class RealmLinkController extends Controller
     }
 
     /**
+     * Ask before unlinking: name both realms and say how many approved SAME_AS edges the unlink closes.
+     *
+     * @throws AuthorizationException when the user is not a global admin
+     * @throws ValidationException when the link is already unlinked
+     */
+    public function confirmUnlink(Request $request, RealmLink $link): View
+    {
+        $this->linker->authorize($request->user());
+
+        if (! $link->isActive()) {
+            throw ValidationException::withMessages(['link' => __('These realms are already unlinked.')]);
+        }
+
+        return view('admin.realm-links.confirm-unlink', [
+            'link' => $link->load(['realmA', 'realmB']),
+            'closing' => $link->proposals()->where('status', SameAsProposal::APPROVED)->count(),
+        ]);
+    }
+
+    /**
      * Unlink the realms of a link.
      *
      * @throws AuthorizationException when the user is not a global admin

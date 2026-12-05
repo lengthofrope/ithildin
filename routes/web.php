@@ -132,6 +132,7 @@ Route::middleware('auth')->prefix('admin/realms')->name('admin.realms.')->group(
 Route::middleware('auth')->prefix('admin/realm-links')->name('admin.realm-links.')->group(function () {
     Route::get('/', [RealmLinkController::class, 'index'])->name('index');
     Route::post('/', [RealmLinkController::class, 'store'])->name('store');
+    Route::get('/{link}/unlink', [RealmLinkController::class, 'confirmUnlink'])->whereNumber('link')->name('confirm-unlink');
     Route::delete('/{link}', [RealmLinkController::class, 'destroy'])->whereNumber('link')->name('destroy');
     Route::post('/proposals/{proposal}/approve', [RealmLinkController::class, 'approve'])->whereNumber('proposal')->name('approve');
     Route::post('/proposals/{proposal}/reject', [RealmLinkController::class, 'reject'])->whereNumber('proposal')->name('reject');

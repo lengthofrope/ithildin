@@ -53,11 +53,7 @@
                             </ul>
                         @endif
 
-                        <form method="POST" action="{{ route('admin.realm-links.destroy', $link) }}">
-                            @csrf
-                            @method('DELETE')
-                            <button class="button" type="submit">{{ __('Unlink') }}</button>
-                        </form>
+                        <a class="button" href="{{ route('admin.realm-links.confirm-unlink', $link) }}">{{ __('Unlink') }}</a>
                     </li>
                 @endforeach
             </ul>
