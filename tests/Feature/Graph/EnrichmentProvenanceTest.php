@@ -177,3 +177,24 @@ it('marks the nodes an enrichment creates and leaves existing nodes untouched', 
         ->and($properties['w-1'])->not->toHaveKey('created_by_enrichment')
         ->and($properties['w-1']['created_by_batch'])->toBe(3);
 });
+
+it('refuses an enrichment write with a Person node', function () {
+    seedEnrichedWork();
+
+    expect(fn () => app(GraphWriter::class)->write(enrichmentWrite(
+        nodes: [new NodeWrite('Person', 'p-9', ['name' => 'Someone'], createOnly: true)],
+        edges: [new EdgeWrite('MADE', 'p-9', 'w-1')],
+    )))->toThrow(GraphWriteRefused::class);
+
+    expect($this->graph()->run('MATCH (n {id: "g-1"}) RETURN n'))->toHaveCount(0)
+        ->and($this->graph()->run('MATCH (n {id: "p-9"}) RETURN n'))->toHaveCount(0);
+});
+
+it('refuses an enrichment edge to an existing Person', function () {
+    seedEnrichedWork();
+
+    expect(fn () => app(GraphWriter::class)->write(enrichmentWrite(edges: [new EdgeWrite('MADE', 'p-1', 'w-1')])))
+        ->toThrow(GraphWriteRefused::class);
+
+    expect($this->graph()->run('MATCH (n {id: "g-1"}) RETURN n'))->toHaveCount(0);
+});

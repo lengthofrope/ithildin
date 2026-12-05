@@ -17,6 +17,8 @@ class GraphWriter
 {
     private const NOTE_LABEL = 'Note';
 
+    private const PERSON_LABEL = 'Person';
+
     private const MENTIONED_IN = 'MENTIONED_IN';
 
     private const SAME_AS = 'SAME_AS';
@@ -143,6 +145,7 @@ class GraphWriter
         $existing = $this->existingNodes($tx, $resolved);
         $labels = $this->labelsById($resolved, $existing);
         $edges = $this->validatedEdges($write, $resolved, $labels);
+        $this->assertNoPeopleFromEnrichment($resolved, $labels);
         $this->assertNewNodesConnected($resolved, $existing);
         $this->assertMentionsAllowed($resolved, $labels);
         $this->assertNoteVisibility($resolved, $existing);
@@ -540,6 +543,24 @@ class GraphWriter
                 'to' => $edge->toId,
             ];
         }, $write->edges, $resolved->edges);
+    }
+
+    /**
+     * For an enrichment write, refuse a Person node or an edge touching a Person, since nothing about people comes from outside.
+     *
+     * @param array<string, string> $labels
+     */
+    private function assertNoPeopleFromEnrichment(GraphWrite $write, array $labels): void
+    {
+        if (! $write->provenance->isEnrichment()) {
+            return;
+        }
+
+        foreach ($write->touchedIds() as $id) {
+            if ($labels[$id] === self::PERSON_LABEL) {
+                throw new GraphWriteRefused("Enrichment {$write->provenance->enrichmentId} touches Person {$id}; nothing about people comes from enrichment.");
+            }
+        }
     }
 
     /**
