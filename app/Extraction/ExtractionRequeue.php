@@ -21,7 +21,7 @@ class ExtractionRequeue
     }
 
     /**
-     * Supersede the failed extraction and queue a new one for its note; a failing dispatch is reported and the new extraction comes back failed with the reason, so it can be re-queued again.
+     * Supersede the failed extraction and queue a new one for its note; a failing dispatch is reported and the new extraction comes back failed with the reason, so it can be re-queued again; when no new extraction could be created the failed one is restored.
      *
      * @throws AuthorizationException when the user may not review the extraction
      * @throws ReviewDecisionRefused when the extraction is not failed (any more) or its note is withdrawn
@@ -49,7 +49,18 @@ class ExtractionRequeue
         } catch (Throwable $failure) {
             report($failure);
 
-            return Extraction::query()->where('note_id', $note->id)->latest('id')->firstOrFail();
+            return Extraction::query()->where('note_id', $note->id)->where('id', '>', $extraction->id)->latest('id')->first()
+                ?? $this->restore($extraction);
         }
+    }
+
+    /**
+     * Put the superseded extraction back to failed when no new extraction could be created, so the note stays on the failed list.
+     */
+    private function restore(Extraction $extraction): Extraction
+    {
+        Extraction::query()->whereKey($extraction->id)->where('status', ExtractionStatus::Superseded->value)->update(['status' => ExtractionStatus::Failed->value]);
+
+        return $extraction->refresh();
     }
 }

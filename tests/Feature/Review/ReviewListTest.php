@@ -90,6 +90,18 @@ it('keeps a re-queue whose dispatch fails listed as failed with the reason', fun
     Exceptions::assertReported(RuntimeException::class);
 });
 
+it('keeps the failed extraction listed when the new extraction cannot be created', function () {
+    Exceptions::fake();
+    $user = ReviewScreens::member($this->realm);
+    $failed = ReviewScreens::extraction($user, $this->realm, ExtractionStatus::Failed, error: 'The model timed out');
+    Extraction::creating(fn () => throw new RuntimeException('database full'));
+
+    $this->actingAs($user)->post(route('review.requeue', $failed));
+
+    expect($failed->refresh()->status)->toBe(ExtractionStatus::Failed)
+        ->and(Extraction::query()->where('note_id', $failed->note_id)->count())->toBe(1);
+});
+
 it('refuses to re-queue the failed extraction of another author or one that is not failed', function () {
     Queue::fake();
     $user = ReviewScreens::member($this->realm);
