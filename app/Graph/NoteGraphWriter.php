@@ -64,12 +64,13 @@ class NoteGraphWriter
     }
 
     /**
-     * Remove what PostgreSQL no longer backs: in-scope Note nodes whose id is not a note there, chunks without a note and, without a realm, nodes of no realm.
+     * Remove what PostgreSQL no longer backs, withdrawn notes counting as unbacked: in-scope Note nodes whose id is not a note there, chunks without a note and, without a realm, nodes of no realm.
      */
     public function prune(?int $realmId = null): void
     {
         $client = $this->connection->client();
         $noteIds = Note::query()
+            ->whereNull('withdrawn_at')
             ->when($realmId !== null, fn ($query) => $query->where('realm_id', $realmId))
             ->pluck('id')
             ->all();
