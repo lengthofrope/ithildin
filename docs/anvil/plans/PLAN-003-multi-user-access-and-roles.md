@@ -230,7 +230,7 @@ Every read stays: controller → `ActiveRealmResolver` → `PermissionFilter` (E
   - [x] The invite form (name, relation, role) shows the invitation link once after creating it; pending invitations are listed with role, expiry and a revoke action
   - [x] The screen shows the "What each role allows" panel and the last 10 membership events of the realm (actor, action, member, time)
   - [x] The navigation shows Users and roles to global admins and realm admins of the active realm only
-  - [ ] The home screen shows no capture form to `reader_own` and `reader_all`, but a line saying their role in this realm is read-only
+  - [x] The home screen shows no capture form to `reader_own` and `reader_all`, but a line saying their role in this realm is read-only
 - **Files:** `app/Http/Controllers/Admin/UserController.php`, `app/Http/Controllers/Admin/MemberController.php`, `app/Http/Controllers/Admin/InvitationController.php`, `app/Realms/MemberDirectory.php`, `app/Http/Middleware/TrackLastActive.php`, `bootstrap/app.php`, `resources/views/admin/users/`, `resources/views/home.blade.php`, `resources/views/layouts/partials/navigation.blade.php`, `resources/scss/_admin.scss`, `resources/scss/app.scss`, `routes/web.php`, `tests/Feature/Admin/`
 
 ## Parallelization
