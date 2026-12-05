@@ -105,6 +105,31 @@ class SourceGateway
     }
 
     /**
+     * The full url of a lookup: the source host, the template with the url-encoded id and the whitelisted query.
+     *
+     * @param  array<string, string>  $query
+     *
+     * @throws InvalidArgumentException when the template or query is not allowed
+     */
+    public function url(EnrichmentSource $source, string $pathTemplate, string $externalId, array $query = []): string
+    {
+        $this->assertTemplate($pathTemplate);
+        $this->assertQuery($source, $query);
+
+        $url = 'https://'.$source->host().str_replace('{id}', rawurlencode($externalId), $pathTemplate);
+
+        if ($query === []) {
+            return $url;
+        }
+
+        return $url.'?'.implode('&', array_map(
+            fn (string $key, string $value): string => "{$key}={$value}",
+            array_keys($query),
+            $query,
+        ));
+    }
+
+    /**
      * Count the request against the source's local budget, refusing it when the budget is spent.
      *
      * @throws SourceRateLimited
@@ -233,31 +258,6 @@ class SourceGateway
     private function elapsedMs(int|float $started): int
     {
         return (int) round((hrtime(true) - $started) / 1_000_000);
-    }
-
-    /**
-     * The full url of a lookup: the source host, the template with the url-encoded id and the whitelisted query.
-     *
-     * @param  array<string, string>  $query
-     *
-     * @throws InvalidArgumentException when the template or query is not allowed
-     */
-    public function url(EnrichmentSource $source, string $pathTemplate, string $externalId, array $query = []): string
-    {
-        $this->assertTemplate($pathTemplate);
-        $this->assertQuery($source, $query);
-
-        $url = 'https://'.$source->host().str_replace('{id}', rawurlencode($externalId), $pathTemplate);
-
-        if ($query === []) {
-            return $url;
-        }
-
-        return $url.'?'.implode('&', array_map(
-            fn (string $key, string $value): string => "{$key}={$value}",
-            array_keys($query),
-            $query,
-        ));
     }
 
     /**
