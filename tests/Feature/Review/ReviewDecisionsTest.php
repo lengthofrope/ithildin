@@ -109,3 +109,14 @@ it('does not resolve an item of another extraction', function () {
 
     $this->actingAs($this->author)->post(route('review.items.approve', [$this->extraction, $second->items()->first()]))->assertNotFound();
 });
+
+it('saves a submitted aliases string as a list of trimmed non-empty names in the edit and the graph', function () {
+    $extraction = ReviewScreens::extraction($this->author, $this->realm);
+    $item = $extraction->items()->create(['realm_id' => $this->realm->id, 'status' => ExtractionItemStatus::Proposed, 'kind' => 'node', 'key' => 'bjork', 'proposal' => ['label' => 'Artist', 'properties' => ['name' => 'Björk', 'aliases' => ['Bjork']]]]);
+
+    $this->actingAs($this->author)->post(route('review.items.edit', [$extraction, $item]), ['label' => 'Artist', 'properties' => ['name' => 'Björk', 'aliases' => 'Bjork, Björk G., ,']]);
+
+    expect($item->refresh()->edited['properties']['aliases'])->toBe(['Bjork', 'Björk G.']);
+    $rows = $this->graph()->run('MATCH (n:Artist {realm_id: $realm}) RETURN n.aliases AS aliases', ['realm' => $this->realm->id]);
+    expect(collect($rows)->first()->get('aliases')->toArray())->toBe(['Bjork', 'Björk G.']);
+});

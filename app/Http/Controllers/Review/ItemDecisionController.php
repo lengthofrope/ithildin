@@ -44,7 +44,7 @@ class ItemDecisionController extends Controller
         ]);
 
         if (isset($data['properties'])) {
-            $data['properties'] = array_filter(array_map(fn (?string $value) => trim((string) $value), $data['properties']), fn (string $value) => $value !== '');
+            $data['properties'] = $this->cleanProperties($data['properties'], $item->edited['properties'] ?? $item->proposal['properties'] ?? []);
         }
 
         if (array_key_exists('valid_from', $data)) {
@@ -52,6 +52,32 @@ class ItemDecisionController extends Controller
         }
 
         return $this->decide($extraction, $item, fn () => $this->review->edit($request->user(), $item, $data));
+    }
+
+    /**
+     * Trim the submitted values and drop the blank ones; a property that is a list now, and always aliases, becomes a list of trimmed non-empty strings.
+     *
+     * @param array<string, string|null> $submitted
+     * @param array<string, mixed> $current
+     * @return array<string, string|list<string>>
+     */
+    private function cleanProperties(array $submitted, array $current): array
+    {
+        $clean = [];
+
+        foreach ($submitted as $key => $value) {
+            $value = trim((string) $value);
+
+            if ($value === '') {
+                continue;
+            }
+
+            $clean[$key] = $key === 'aliases' || is_array($current[$key] ?? null)
+                ? array_values(array_filter(array_map('trim', explode(',', $value)), fn (string $part) => $part !== ''))
+                : $value;
+        }
+
+        return $clean;
     }
 
     /**
