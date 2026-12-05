@@ -17,3 +17,6 @@
         <span>{{ __('More') }}</span>
     </a>
 </nav>
+<template data-more-sheet data-close-label="{{ __('Close') }}">
+    @include('layouts.partials.menu-groups')
+</template>
