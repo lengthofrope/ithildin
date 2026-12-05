@@ -118,6 +118,17 @@ it('skips pairs a proposal of an earlier link of the same realms already decided
     expect(proposedPairs($link))->toBe(['a-eva=b-eva']);
 });
 
+it('proposes a pair whose names are longer than 255 characters', function () {
+    $title = str_repeat('A very long title ', 20);
+    linkNode($this->a, 'Work', 'a-work', $title);
+    linkNode($this->b, 'Work', 'b-work', $title);
+
+    $link = app(RealmLinker::class)->link($this->admin, $this->a, $this->b);
+
+    expect(proposedPairs($link))->toBe(['a-work=b-work'])
+        ->and($link->proposals()->first()->name_a)->toBe($title);
+});
+
 it('proposes each pair once when the job runs again', function () {
     linkNode($this->a, 'Person', 'a-bas', 'Bas');
     linkNode($this->b, 'Person', 'b-bas', 'Bas');
