@@ -3,6 +3,7 @@
 namespace App\Extraction;
 
 use App\Models\Extraction;
+use App\Models\Realm;
 use App\Models\User;
 use App\Realms\RealmAccess;
 
@@ -35,16 +36,32 @@ class ExtractionPolicy
     }
 
     /**
+     * Whether the user reviews the extractions of every note of the realm: its realm admins and global admins.
+     */
+    public function reviewsEveryNote(User $user, Realm $realm): bool
+    {
+        return $this->access->mayManageMembers($user, $realm);
+    }
+
+    /**
+     * Whether the user reviews the extractions of their own notes in the realm: while they may write there.
+     */
+    public function reviewsOwnNotes(User $user, Realm $realm): bool
+    {
+        return $this->access->mayWrite($user, $realm);
+    }
+
+    /**
      * The one review rule: managers of the realm, or the note's author with write access to it.
      */
     private function mayReview(User $user, Extraction $extraction): bool
     {
         $realm = $extraction->realm;
 
-        if ($this->access->mayManageMembers($user, $realm)) {
+        if ($this->reviewsEveryNote($user, $realm)) {
             return true;
         }
 
-        return $extraction->note->author_id === $user->id && $this->access->mayWrite($user, $realm);
+        return $extraction->note->author_id === $user->id && $this->reviewsOwnNotes($user, $realm);
     }
 }
