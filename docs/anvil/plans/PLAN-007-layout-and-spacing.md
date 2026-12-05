@@ -149,10 +149,10 @@ No data changes. The Home counters reuse existing queries:
 - **Depends on:** Phase 2
 - **PRD criteria:** #4, #7, #10
 - **Specs:**
-  - [ ] Users and roles uses `<x-page>` with Invite member in the actions slot. The member table has columns member (name, relation), role, person, sign-in and last active. Role and person changes are compact inline forms posting to the existing routes with the existing field names. "What each role allows" sits in the aside. On a phone each member is a card. Test: the existing Users tests pass, and the aside contains the role explanation.
-  - [ ] The add-a-person and invite forms on Users and roles sit side by side on desktop via `.form-grid`.
-  - [ ] Realms is a compact list: name with an inline rename form, a default badge or Make default, and the create form in the aside. Existing RealmAdminTest passes.
-  - [ ] Realm links, Merge candidates, Ontology and Graph console use the wide layout. Their empty states use `<x-empty>` with a sentence on when items appear. The graph console results table scrolls inside its own container.
+  - [x] Users and roles uses `<x-page>` with Invite member in the actions slot. The member table has columns member (name, relation), role, person, sign-in and last active. Role and person changes are compact inline forms posting to the existing routes with the existing field names. "What each role allows" sits in the aside. On a phone each member is a card. Test: the existing Users tests pass, and the aside contains the role explanation.
+  - [x] The add-a-person and invite forms on Users and roles sit side by side on desktop via `.form-grid`.
+  - [x] Realms is a compact list: name with an inline rename form, a default badge or Make default, and the create form in the aside. Existing RealmAdminTest passes.
+  - [x] Realm links, Merge candidates, Ontology and Graph console use the wide layout. Their empty states use `<x-empty>` with a sentence on when items appear. The graph console results table scrolls inside its own container.
 - **Files:** `resources/views/admin/`, `resources/scss/_admin.scss`, `tests/Feature/Admin/AdminLayoutTest.php`
 
 ### Phase 6: People and facts, person page, correction
@@ -230,6 +230,11 @@ None.
 | 13 | 3 | Vitest not run: make test-js failed with "vitest: not found" in this worktree; no TS changed |  |  | detail | Builder | |
 | 14 | 4 | Phone cards for tables | done in CSS with data-label cells, not duplicate markup | simpler; Source field kept as [data-source-field] in the column table / JS untouched | detail | Builder | |
 | 15 | 4 | Notes: Neo4j-touching Imports tests (Undo, Idempotency, LargeImport, FixedNodeById, ImportProposer, ImportReview) failed in my lane run, likely from the shared neo4j-test container used by parallel lanes; unrelated to views. ImportScreens, ImportMappingForm, ImportScreensLayout, ImportPreset, ImportOwner and StylesheetRules pass. Vitest and the sass build were not run (no node_modules in the worktree); JS is untouched. Merged 0c450a9 (x-empty) as instructed; its commit appears in the list below. |  |  | detail | Builder | |
+| 16 | 5 | Merged 0c450a9 (<x-empty>) per Oracle decision-1 | n/a | per orchestrator | detail | Builder | |
+| 17 | 5 | Dropped the shared/private note count columns from the member table | spec lists only five columns | no test relied on them | detail | Builder | |
+| 18 | 5 | Invite member action is an anchor to the invite form (#invite-title) | no separate route exists | routes must not change | detail | Builder | |
+| 19 | 5 | Realms test RealmAdminTest empty-state wording updated | the empty state moved to <x-empty> | wording changed | detail | Builder | |
+| 20 | 5 | Phone cards for members use data-label + CSS (no JS) |  |  | detail | Builder | |
 
 ## Amendment Log
 
