@@ -1,0 +1,333 @@
+# PLAN-006: Entity resolution, temporal edges and realm links
+
+**Created:** 2026-12-05
+**Status:** Approved
+**Author:** Bas de Kort
+**PRDs:** PRD-006
+
+## PRD References
+
+| PRD | Title | Status |
+|-----|-------|--------|
+| [PRD-006](../prds/PRD-006-entity-resolution-and-temporal-edges.md) | Entity resolution, temporal edges and realm links | Approved |
+
+## Problem Statement
+
+The graph fills with duplicates and with facts that silently contradict each other unless resolution happens before extraction and changing facts are closed instead of overwritten (PRD-006). Members are not yet linked to the person nodes that describe them, so "I", "own data", corrections and hiding have nothing to stand on; edges have no ids, so they cannot be closed, hidden or corrected one by one; and the import mapping screen is hard to use. This plan adds stable edge ids, an append-only record of graph amendments, member-person links, resolution-aware candidates, temporal closing, corrections and hiding, realm links with reviewed `SAME_AS` edges, a duplicate check and a friendlier import mapping screen.
+
+## Acceptance Criteria
+
+1. PRD-006 #1: for a fixture realm with "Jan" (alias "dad"), a note "dad bought a turntable" gets Jan as the top candidate in the extraction request; candidates come from fulltext and exact-cosine name lookups merged by reciprocal rank, each with a score.
+2. PRD-006 #2: a note "I like trip-hop" by a member linked to the person Bas proposes `LIKES` from Bas's node, not a new person.
+3. PRD-006 #3: with `SIBLING_OF(Bas, Eva)`, "my sister" in a note by Bas resolves to Eva; with two siblings both are offered, and the edge cannot be approved before the reviewer picks one.
+4. PRD-006 #4: candidate lookup never returns nodes from another realm or nodes (also through relational resolution) reachable only through edges the author cannot see.
+5. PRD-006 #5: linking a proposed "Jantje" to Jan in review adds "Jantje" to Jan's aliases and creates no node; the reviewer can pick any visible node of the label, not only the suggested one.
+6. PRD-006 #6: after merging two nodes every edge of the removed node is on the survivor with its original `source_note_id`, and a graph rebuild gives the same merged result.
+7. PRD-006 #7: approving a contradicting fact closes the old edge with `valid_to` and adds a new edge; the old edge still exists with its provenance.
+8. PRD-006 #8: a read for facts valid on a date before the change returns the old edge; "valid now" (the default of every graph read) returns the new one.
+9. PRD-006 #9: a member's correction of a fact about themselves creates a note authored by that member; after a realm or global admin approves it the old edge has `valid_to` and the correction edge has the new note as `source_note_id`.
+10. PRD-006 #10: after a member hides a fact about themselves, the edge is visible only to that member and to admins, for every role in the matrix.
+11. PRD-006 #11: correcting or hiding a fact whose subject is not the member's linked person gives 403.
+12. PRD-006 #12: linking two fixture realms that both contain "Bas" proposes one `SAME_AS` edge, written only after a global admin approves it.
+13. PRD-006 #13: a member of realm A only never receives nodes, edges or notes of linked realm B; a member of both sees B's facts with their role in B.
+14. PRD-006 #14: unlinking closes the `SAME_AS` edges with `valid_to` and traversal stops crossing at once.
+15. PRD-006 #15: the scheduled duplicate check lists "Jan" and "jan " in one realm as a merge candidate pair, and lists rarely used relationship types for the global admin.
+16. PRD-006 #16: the eval set gains Path and Temporal questions that depend on resolution and validity, and the eval report shows the duplicate count of the extraction fixture batch.
+17. PRD-006 #17: an admin links a member to a `Person` node and relinks them; each change is a membership event; one node per member and one member per node per realm; members cannot change their own link (403); relinking moves no facts; removing the membership keeps the node; merging the linked node moves the link to the survivor.
+18. PRD-006 #18: an import with "Bas `OWNS`" chosen proposes `OWNS` from Bas's existing node to every row's item, never a new "Bas"; without a choice no such edge is proposed; undo removes those edges.
+19. PRD-006 #19: mapping rows are added and removed on the page without a submit; the submitted mapping contains exactly the remaining rows.
+20. PRD-006 #20: an `external_ids` column without a source and an edge row without a relation each give an error that names the row.
+21. PRD-006 #21: relation lists offer only the types the ontology allows between the chosen kinds; a fixed node is picked from the realm's visible nodes of its kind by id, or created by name.
+22. PRD-006 #22: with source `discogs`, "Oasis (2)" is proposed as "Oasis" and matches an existing "Oasis"; without that source the name is kept.
+23. Constraints: one graph write path, one ontology, one permission filter; facts are closed, never updated in place or deleted; the graph stays rebuildable from notes, import rows and the recorded amendments; existing data survives the new migrations (existing edges get ids through `make rebuild-graph`).
+
+## Technical Design
+
+### Approach
+
+- **Edge identity** (ADR-018, Phase 1): `EdgeWrite` gains a deterministic `id`, uuid5 of `realm|source kind|source id|type|from|to` (source kind `note`, `row` or `link`). `GraphWriter` writes edges with `MERGE` on that id, so rewriting a source is idempotent, and `GraphSchema` adds a range index on the `id` property of every relationship type. `GraphRebuilder` reproduces the same ids. Existing edges get ids by running `make rebuild-graph` once (documented in the upgrade notes); `Provenance` gains `validTo` (nullable).
+- **Graph amendments** (ADR-018, Phase 1): a table `graph_amendments` (realm, kind, `edge_id` or node ids, `payload` JSON, actor, `source_note_id` nullable, `created_at`) records every change that is not a new fact: `close` (edge id, `valid_to`), later `alias` (Phase 5), `same_as`/`unlink` (Phase 10) and `hide`/`unhide` (Phase 11). `GraphAmendments` is the only class that records one, and it applies it through `GraphWriter` in the same transaction; `GraphRebuilder` replays amendments interleaved with note facts and import rows by time. Nothing deletes an edge except undo of a batch or withdrawal of a note (as before).
+- **Node redirects** (Phase 5): merging node B into A writes `node_redirects` (realm, from B, to A) and an `alias` amendment (B's name and aliases onto A). `GraphWriter` resolves every node id it is given through the realm's redirects before writing, so live writes and a rebuild that replays facts naming B both land on A; the merge itself moves B's edges onto A (same edge ids and provenance) and deletes B. A member link on B moves to A; merging two linked persons is refused.
+- **Validity in reads** (Phase 4): a `Validity` value (`now()`, `at(date)`, `between(from, to)`) becomes an optional parameter of `PermissionFilter::cypher()` and `visibleNode()`, default now. The condition `coalesce(x.valid_from, <min>) <= $at AND coalesce(x.valid_to, <max>) > $at` is harmless on nodes, so it applies to every alias. `PeopleDirectory`, `ManualEntry::existing`, `CandidateLookup` and `EntityMatcher` read through it.
+- **Hidden edges** (Phase 4 filter, Phase 11 action): an edge property `hidden_for` (user id). For everyone except realm and global admins, `cypher()` adds `coalesce(x.hidden_for, $uid) = $uid`.
+- **Member-person links** (Phase 2): `realm_memberships.person_node_id` (nullable, unique per realm). `MemberAdministration::linkPerson(actor, membership, ?nodeId)` and `createAndLinkPerson(actor, membership)` (through `ManualEntry::addPerson`) are allowed to realm admins and global admins, never on one's own membership; each change writes a `person_linked` or `person_unlinked` membership event (new columns `old_person_node_id`, `new_person_node_id`). `PersonLinks::personOf(user, realm)` is the lookup the other phases use. Users and roles gets a person picker per member row; People and facts marks people who are members.
+- **Candidates** (Phase 7, ADR-019): entity nodes get `name_embedding`, `name_embedding_model_id` and `name_embedding_text` (name plus aliases), written through `GraphWriter::setNameEmbeddings()` by the queued `EmbedEntityNames` job after graph writes and by `ithildin:embed-entities {realm?}` (`make embed-entities`). `CandidateLookup` returns, for the note's author: the author's linked person first (role `author`), the people reached by relational terms through visible, valid family edges (`ithildin.resolution.relations`: sister/brother/sibling → `SIBLING_OF`, dad/mum/father/mother/parent → `PARENT_OF` in, son/daughter/child/kid → `PARENT_OF` out, partner/wife/husband → `PARTNER_OF`), and fulltext plus exact-cosine name matches merged by reciprocal rank fusion with a score, capped at 20. Exact cosine follows ADR-009; no vector index. An ambiguous relational phrase marks the matching proposal with `options` (all candidate ids) and no suggested match; approval refuses it until the reviewer links one of the options.
+- **Review links** (Phase 5): `ExtractionReview::link(item, nodeId)` accepts any node of the item's label visible to the reviewer in the realm; when the proposed name differs (normalised) from the node's name and aliases, the approval records an `alias` amendment.
+- **Temporal facts** (Phase 9): relationship types gain an optional `single` flag in the ontology (`LIVES_IN`, `PARTNER_OF`). The extraction schema accepts `ended` and `valid_to` on edges, and the prompt explains them. `ContradictionFinder` returns, for a proposed edge with known endpoints, the open visible edges it would close: same type, from and to when `ended`; same type and from but another target for a `single` type. Proposals show "closes …"; approval closes them through `GraphAmendments` (valid_to = the new edge's valid_from, else the note's creation time) and writes the new edge unless it only ends a fact. The check runs again at approval with the final endpoints.
+- **Person page** (Phase 8): `/graph/people/{id}` shows a person's facts through `PersonFacts::for(user, realm, nodeId, Validity)`, with a date field ("valid on") and a period, "closed" marks, and the correct and hide actions where allowed.
+- **Corrections and hiding** (Phase 11): a fact is "about" a member when one of its ends is their linked person. `FactCorrections::correct(member, edgeId, kind end|replace, text, ?validTo, ?target)` creates a note by the member (origin `correction`, the edge's visibility; allowed for every role with a login) and a correction extraction with a `closure` item for the old edge and, for `replace`, an edge item for the new fact. Only realm and global admins may review a correction (`ExtractionPolicy`). `FactHiding::hide/unhide(member, edgeId)` records a `hide`/`unhide` amendment. Anything else gives 403.
+- **Realm links** (Phase 10): `realm_links` (two realms in id order, linked by/at, unlinked by/at) and `same_as_proposals` (link, both node ids, label, names, status, decided by/at). Linking queues `ProposeSameAs`, which pairs nodes of the same label with equal normalised names or a shared alias. A global admin approves or rejects them on the realm links screen; approval records a `same_as` amendment whose edge carries `realm_id` of one side, `linked_realm_id` of the other and `realm_link_id`; `GraphWriter` allows a cross-realm edge only for `SAME_AS` with an active link. Unlinking records `unlink`, which closes every `SAME_AS` of the link. `PersonFacts` follows a valid `SAME_AS` into realm B only when the caller is a member of B, and reads B with `cypher(user, B, …)`.
+- **Duplicate check** (Phase 13): `ithildin:duplicate-check` (daily at 03:30, `make duplicate-check`) stores `merge_candidates` (realm, both node ids, label, reason, status open/dismissed/merged; unique pair) for nodes of one label with equal normalised names or overlapping aliases. The merge candidates screen lets realm admins (their realm) and global admins merge or dismiss; global admins also see relationship types with fewer than `ithildin.duplicates.rare_type_threshold` (3) valid edges.
+- **Import mapping screen** (Phase 3): a vanilla TS module `ImportMappingRows` adds and removes edge and fixed-node rows from `<template>` elements, shows the external id source only for `external_ids` targets, and filters relation options from a `data-endpoints` JSON attribute (the ontology's allowed endpoints). The server stays the authority: `ImportMappingForm` reports half-filled rows and missing sources by row. Fixed nodes are picked through `GET /graph/nodes?label=&q=` (visible nodes of the realm, fulltext) and stored by id (`{label, id, name}`), or created by name as before. `DiscogsNames::clean()` strips a trailing ` (n)` from names of columns of a label whose external id source is `discogs`.
+- **Import owner** (Phase 6): the mapping screen gets "Whose data is this?": a person (default the uploader's linked person, or none), a relationship type that starts at `Person` and the mapped kind it points to. It is stored on the batch (`owner_node_id`, `owner_relation`, `owner_label`) and the proposer adds that edge per row from the existing node (create-only, ADR-014).
+- **Eval** (Phase 12): new fixture notes and Path and Temporal questions that need resolution ("dad", "my sister", "I used to live in …"); the eval report adds the duplicate count of the extraction fixture batch from `ExtractionMetrics`.
+
+### Affected Components
+
+| Component | Action | Description |
+|-----------|--------|-------------|
+| `app/Graph/GraphWriter.php`, `EdgeWrite.php`, `NodeWrite.php`, `Provenance.php`, `GraphSchema.php`, `GraphRebuilder.php` | Modify | Edge ids, validity, redirects, aliases, name embeddings, cross-realm `SAME_AS` |
+| `app/Graph/GraphAmendments.php`, `GraphAmendmentKind.php`, `NodeMerge.php`, `PersonFacts.php`, `ContradictionFinder.php` | Create | Amendments, merges, person reads, contradictions |
+| `app/Permissions/PermissionFilter.php`, `app/Permissions/Validity.php` | Modify / Create | Validity and hidden edges in the one filter |
+| `app/Realms/MemberAdministration.php`, `PersonLinks.php`, `MembershipAction.php` | Modify / Create | Member-person links |
+| `app/Extraction/CandidateLookup.php`, `ExtractionPrompt.php`, `ExtractionParser.php`, `ExtractionSchema.php`, `ExtractionReview.php`, `ExtractionPolicy.php`, `EmbedEntityNames.php`, `FactCorrections.php` | Modify / Create | Resolution, temporal facts, corrections |
+| `app/Imports/ImportMappingForm.php`, `ImportMapping.php`, `ImportProposer.php`, `DiscogsNames.php` | Modify / Create | Mapping errors, fixed nodes by id, owner, Discogs names |
+| `app/RealmLinks/` | Create | Realm links and `SAME_AS` proposals |
+| `app/Graph/DuplicateCheck.php`, `app/Console/Commands/DuplicateCheckCommand.php`, `EmbedEntitiesCommand.php` | Create | Scheduled check, backfill |
+| `resources/ts/imports/ImportMappingRows.ts`, `resources/ts/graph/NodePicker.ts` | Create | Mapping rows, node picker |
+| Views under `resources/views/admin/`, `graph/`, `imports/`, `review/` | Modify / Create | Screens |
+| `database/migrations/` | Create | New forward migrations only |
+
+### Data Flow
+
+```mermaid
+flowchart LR
+  N[Note] --> E[Embed note] --> C[CandidateLookup: author, relations, fulltext + cosine]
+  C --> X[Extractor] --> R[Review: link, options, closes]
+  R -->|approve| W[GraphWriter]
+  R -->|closes| A[GraphAmendments] --> W
+  M[Merge / hide / unlink / SAME_AS] --> A
+  W --> G[(Neo4j)]
+  F[note_facts + import rows + amendments] --> RB[GraphRebuilder] --> W
+```
+
+### Edge Cases & Error Handling
+
+- A write naming a merged node id lands on the survivor, live and in a rebuild.
+- Merging a node into itself, across realms, across labels or two linked persons is refused.
+- Closing an edge that is already closed, or of another realm, is refused; closing never changes other properties.
+- An unlinked member's "I" gives no author candidate; the review shows the hint to have an admin link them.
+- A relational phrase with no matching relation adds no candidate; one through an edge the author cannot see is never used.
+- A hidden edge stays visible to its subject and admins, also on the person page and in candidate lookup for admins only.
+- A correction of a fact that changed meanwhile (already closed) is refused with a message.
+- `SAME_AS` between realms that are not actively linked, or of different labels, is refused; proposals of an unlinked link can no longer be approved.
+- Re-linking two realms reproposes only pairs without a decided proposal.
+- A half-filled mapping row, an external id without source, a fixed node of another realm or not visible, and an owner relation that does not start at `Person` or does not reach the chosen kind are validation errors.
+
+## Implementation Phases
+
+### Phase 1: Edge ids and graph amendments
+- **Goal:** every ontology edge has a deterministic id and can be closed through a recorded amendment that a rebuild replays.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** none
+- **PRD criteria:** #6, #7 (foundation), constraints
+- **Specs:**
+  - [ ] `EdgeWrite` carries a deterministic id (uuid5 of realm, source kind, source id, type, from, to); `GraphWriter` writes edges by `MERGE` on it, so writing the same source twice gives one edge; note facts, extraction approvals and import rows all produce ids.
+  - [ ] `GraphSchema` creates a range index on `id` for every relationship type of the ontology, idempotently.
+  - [ ] Migration `graph_amendments` (realm, kind, edge_id, node ids, payload JSON, actor, source_note_id, created_at) with model and `GraphAmendmentKind` (`close` for now).
+  - [ ] `GraphAmendments::close(actor, realm, edgeId, validTo, ?sourceNoteId)` records the row and sets `valid_to` (and `closed_by_amendment`) on the edge in one transaction; closing a closed edge, an unknown edge or an edge of another realm is refused; no other property changes.
+  - [ ] `GraphRebuilder` replays amendments interleaved by time with note facts and import rows; after a rebuild closed edges are closed again with the same ids, and edges without ids from before this plan get ids.
+  - [ ] ADR-018 (edge ids and graph amendments) and the upgrade note in `docs/operations/` (run `make rebuild-graph` once).
+- **Files:** `app/Graph/GraphWriter.php`, `app/Graph/EdgeWrite.php`, `app/Graph/Provenance.php`, `app/Graph/GraphSchema.php`, `app/Graph/GraphRebuilder.php`, `app/Graph/GraphAmendments.php`, `app/Graph/GraphAmendmentKind.php`, `app/Models/GraphAmendment.php`, `app/Extraction/ExtractionReview.php`, `app/Imports/ImportRowWrites.php`, `app/Graph/ManualEntry.php`, `database/migrations/2026_12_05_900000_create_graph_amendments_table.php`, `docs/anvil/adrs/ADR-018-edge-ids-and-graph-amendments.md`, `docs/anvil/adrs/README.md`, `docs/operations/upgrades.md`, `tests/Feature/Graph/EdgeIdTest.php`, `tests/Feature/Graph/GraphAmendmentsTest.php`, `tests/Feature/Graph/GraphRebuilderAmendmentsTest.php`
+
+### Phase 2: Member-person links
+- **Goal:** admins link members to person nodes and change the link; People and facts shows who is a member.
+- **Model:** sonnet
+- **Ralph:** no
+- **Depends on:** none
+- **PRD criteria:** #17 (except the merge part, Phase 5)
+- **Specs:**
+  - [ ] Migration: `realm_memberships.person_node_id` nullable with a unique index on (realm_id, person_node_id); `membership_events` gains `old_person_node_id` and `new_person_node_id`; `MembershipAction` gains `person_linked` and `person_unlinked`.
+  - [ ] `MemberAdministration::linkPerson(actor, membership, ?nodeId)`: realm admin or global admin only, never on the actor's own membership (403); the node must be a visible `Person` of the realm; a node linked to another member is a validation error; each change (link, relink, unlink) writes one event with old and new node.
+  - [ ] `MemberAdministration::createAndLinkPerson(actor, membership)` creates a person named after the member through `ManualEntry::addPerson` and links it.
+  - [ ] `PersonLinks::personOf(user, realm)` and `memberOf(realm, nodeId)` return the link or null; removing a membership keeps the node and its facts.
+  - [ ] Users and roles: each member row shows the linked person and a picker (realm people, "new person with this name", "none") submitted through the existing member update route; errors show on that row.
+  - [ ] People and facts marks people who are members (and the member's name).
+- **Files:** `database/migrations/2026_12_05_900100_add_person_links_to_memberships.php`, `app/Realms/MemberAdministration.php`, `app/Realms/MembershipAction.php`, `app/Realms/MembershipLog.php`, `app/Realms/PersonLinks.php`, `app/Realms/MemberDirectory.php`, `app/Realms/MemberRow.php`, `app/Models/RealmMembership.php`, `app/Models/MembershipEvent.php`, `app/Http/Controllers/Admin/MemberController.php`, `app/Http/Controllers/Admin/UserController.php`, `resources/views/admin/users/`, `app/Http/Controllers/Graph/PeopleController.php`, `resources/views/graph/people.blade.php`, `tests/Feature/Realms/PersonLinkTest.php`, `tests/Feature/Admin/MemberPersonScreenTest.php`
+
+### Phase 3: Import mapping screen
+- **Goal:** the mapping screen adds and removes rows in place, names errors per row, offers only allowed relations, picks fixed nodes by id and cleans Discogs names.
+- **Model:** sonnet
+- **Ralph:** no
+- **Depends on:** none
+- **PRD criteria:** #19, #20, #21, #22
+- **Specs:**
+  - [ ] `ImportMappingForm` reports an `external_ids` target without source as "Choose a source for {column}." and an edge or fixed-node row with some but not all fields as an error naming that row; empty rows are ignored; the form returns errors by field so the view shows them at the row.
+  - [ ] `ImportMapping` accepts a fixed node as `{label, id, name}`; the proposer uses that node (create-only snapshot, ADR-014) after checking it is a visible node of that label in the batch's realm, else the batch fails with the reason; fixed nodes by name work as before.
+  - [ ] `GET /graph/nodes?label=&q=` returns up to 20 visible nodes of the realm and label (fulltext on name and aliases) as JSON for writers of the realm.
+  - [ ] `DiscogsNames::clean()` strips a trailing ` (n)` (digits) from the naming column of a label that has an `external_ids` column with source `discogs`; the proposer applies it before matching, so "Oasis (2)" matches "Oasis"; other sources keep names.
+  - [ ] The view renders edge and fixed-node rows from `<template>` elements, with a `data-endpoints` JSON attribute of allowed relationship endpoints and the source field marked for `external_ids` targets only.
+  - [ ] `ImportMappingRows` (Vitest): add and remove rows with unique indexes, show the source field only for `external_ids`, filter relation options by the chosen kinds, keep a chosen value when it stays allowed.
+  - [ ] `NodePicker` (Vitest): searches the nodes endpoint as the user types and fills hidden id and name inputs; registered in `app.ts`.
+- **Files:** `app/Imports/ImportMappingForm.php`, `app/Imports/ImportMapping.php`, `app/Imports/ImportProposer.php`, `app/Imports/DiscogsNames.php`, `app/Http/Controllers/Imports/ImportBatchController.php`, `app/Http/Controllers/Graph/NodeSearchController.php`, `resources/views/imports/_mapping.blade.php`, `resources/ts/imports/ImportMappingRows.ts`, `resources/ts/graph/NodePicker.ts`, `resources/ts/app.ts`, `resources/scss/`, `routes/web.php`, `tests/Feature/Imports/ImportMappingFormTest.php`, `tests/Feature/Imports/FixedNodeByIdTest.php`, `tests/Feature/Imports/DiscogsNamesTest.php`, `tests/Feature/Graph/NodeSearchTest.php`, `tests/js/imports/`, `tests/js/graph/`
+
+### Phase 4: Validity and hidden edges in the permission filter
+- **Goal:** every graph read is time-aware (default now) and respects hidden edges.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 1
+- **PRD criteria:** #8, #10 (filter part)
+- **Specs:**
+  - [ ] `Validity::now()`, `at(date)` and `between(from, to)` render a Cypher condition on an alias that holds for nodes and for edges valid in that moment or period.
+  - [ ] `PermissionFilter::cypher()` and `visibleNode()` take an optional `Validity` (default now); a closed edge is invisible now and visible at a date before its `valid_to`.
+  - [ ] An edge with `hidden_for` is visible only to that user and to realm and global admins, for every role of the matrix (role-matrix test).
+  - [ ] `PeopleDirectory`, `ManualEntry::existing`, `CandidateLookup` and `EntityMatcher` read through the filter with validity now; `EntityMatcher` gains the realm filter for the uploader.
+- **Files:** `app/Permissions/PermissionFilter.php`, `app/Permissions/Validity.php`, `app/Graph/PeopleDirectory.php`, `app/Graph/ManualEntry.php`, `app/Extraction/CandidateLookup.php`, `app/Imports/EntityMatcher.php`, `tests/Feature/Permissions/ValidityTest.php`, `tests/Feature/Permissions/HiddenEdgeMatrixTest.php`
+
+### Phase 5: Node merges and links in review
+- **Goal:** admins merge nodes with provenance kept and rebuild-safe; reviewers link a proposal to any visible node and the name becomes an alias.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 1
+- **PRD criteria:** #5, #6, #17 (merge part)
+- **Specs:**
+  - [ ] Migration `node_redirects` (realm, from_id unique per realm, to_id, amendment id); `GraphWriter` resolves every node id through the realm's redirects (chains followed) before writing.
+  - [ ] `GraphAmendments::alias(actor, realm, nodeId, names)` adds names to `aliases` without duplicates (normalised) and is replayed by the rebuild.
+  - [ ] `NodeMerge::merge(actor, realm, survivorId, removedId)`: realm admin or global admin; moves every edge of the removed node onto the survivor with the same id and provenance, records the redirect and an alias amendment with the removed node's name and aliases, deletes the removed node, moves a member link; refuses self, cross-realm, cross-label and two linked persons.
+  - [ ] A rebuild after a merge gives the same graph (edges on the survivor, aliases, no removed node), also for facts written after the merge that name the removed id.
+  - [ ] `ExtractionReview::link(item, nodeId)` accepts any visible node of the item's label in the realm; a different proposed name is added as alias through an amendment; the node id is checked at approval.
+  - [ ] Review screen: "Link to another node" with the node picker beside the suggested link; admin merge action (`POST /graph/nodes/{id}/merge`) used by later screens, with 403 for others.
+- **Files:** `database/migrations/2026_12_05_900200_create_node_redirects_table.php`, `app/Models/NodeRedirect.php`, `app/Graph/GraphWriter.php`, `app/Graph/NodeWrite.php`, `app/Graph/GraphAmendments.php`, `app/Graph/GraphAmendmentKind.php`, `app/Graph/GraphRebuilder.php`, `app/Graph/NodeMerge.php`, `app/Extraction/ExtractionReview.php`, `app/Http/Controllers/Review/`, `app/Http/Controllers/Graph/NodeMergeController.php`, `resources/views/review/`, `routes/web.php`, `tests/Feature/Graph/NodeMergeTest.php`, `tests/Feature/Graph/NodeRedirectTest.php`, `tests/Feature/Extraction/ReviewLinkAnyNodeTest.php`
+
+### Phase 6: Import owner
+- **Goal:** an import can say whose data it is, by node id, with the uploader's own person as default.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 2, 3
+- **PRD criteria:** #18
+- **Specs:**
+  - [ ] Migration: `import_batches` gains nullable `owner_node_id`, `owner_relation`, `owner_label`.
+  - [ ] The mapping form saves the owner on the batch (not in presets); the person defaults to the uploader's linked person; the relation must start at `Person` and allow the chosen mapped kind, else a validation error.
+  - [ ] The proposer adds the owner edge for every row from the existing node (create-only), never creating a new person; without an owner no such edge is proposed; undo removes the edges.
+  - [ ] The mapping view shows "Whose data is this?" with the person picker, relation and kind, filtered like the other rows.
+- **Files:** `database/migrations/2026_12_05_900300_add_owner_to_import_batches.php`, `app/Models/ImportBatch.php`, `app/Imports/ImportBatchOwner.php`, `app/Imports/ImportProposer.php`, `app/Imports/ImportMappingForm.php`, `app/Http/Controllers/Imports/ImportProposalController.php`, `resources/views/imports/_owner.blade.php`, `resources/views/imports/show.blade.php`, `tests/Feature/Imports/ImportOwnerTest.php`
+
+### Phase 7: Resolution-aware candidates
+- **Goal:** extraction gets the author's person, relational matches and fulltext plus cosine name candidates with scores.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 2, 4
+- **PRD criteria:** #1, #2, #3, #4
+- **Specs:**
+  - [ ] `GraphWriter::setNameEmbeddings()` stores `name_embedding`, `name_embedding_model_id` and `name_embedding_text` on entity nodes; `EmbedEntityNames` (queue `default`) embeds nodes of a realm whose text or model changed, dispatched after graph writes and after a rebuild; `ithildin:embed-entities {realm?}` and `make embed-entities` backfill.
+  - [ ] `CandidateLookup` merges fulltext and exact-cosine name candidates (note query embedding against name embeddings of the realm's current model) by reciprocal rank fusion, returns a score per candidate, filtered by the author's visibility, capped at 20; "dad" finds Jan by alias at the top.
+  - [ ] The author's linked person is always the first candidate with role `author`; the prompt names it for I, me and my; without a link no author candidate is added.
+  - [ ] Relational terms from `ithildin.resolution.relations` resolve through visible, valid family edges of the author's person; one match becomes a candidate with the phrase; several matches mark the phrase ambiguous.
+  - [ ] Migration: `extraction_items.options` JSON nullable; the parser stores all candidate ids of an ambiguous phrase as options and no suggested match; approval refuses an item with options until it is linked to one of them.
+  - [ ] Candidates never include nodes of another realm or reached only through edges the author cannot see (relational path included).
+  - [ ] Review shows the options as a choice; ADR-019 (exact-cosine name candidates without a vector index).
+- **Files:** `app/Graph/GraphWriter.php`, `app/Extraction/EmbedEntityNames.php`, `app/Extraction/CandidateLookup.php`, `app/Extraction/RelationalTerms.php`, `app/Extraction/ExtractionPrompt.php`, `app/Extraction/ExtractionParser.php`, `app/Extraction/ParserRun.php`, `app/Extraction/Extractor.php`, `app/Console/Commands/EmbedEntitiesCommand.php`, `config/ithildin.php`, `database/migrations/2026_12_05_900400_add_options_to_extraction_items.php`, `app/Models/ExtractionItem.php`, `resources/views/review/_item.blade.php`, `Makefile`, `CLAUDE.md`, `docs/operations/models-and-eval.md`, `docs/anvil/adrs/ADR-019-exact-cosine-name-candidates.md`, `tests/Feature/Extraction/CandidateResolutionTest.php`, `tests/Feature/Extraction/EmbedEntityNamesTest.php`, `tests/Feature/Extraction/AmbiguousRelationTest.php`
+
+### Phase 8: Person page
+- **Goal:** a person's facts on one page, valid now or on a date or in a period.
+- **Model:** sonnet
+- **Ralph:** no
+- **Depends on:** Phase 2, 4
+- **PRD criteria:** #8 (read), #10 (display)
+- **Specs:**
+  - [ ] `PersonFacts::for(user, realm, nodeId, Validity)` returns the person's visible facts with relation, other end, validity, source and whether the user may correct or hide it (`PersonLinks`); an invisible person is 404.
+  - [ ] `/graph/people/{id}` shows the facts with a "valid on" date and a period filter; closed facts are marked with their end date; People and facts links each person to it.
+  - [ ] A fact valid only before a change appears with "valid on" a date before it and not by default.
+- **Files:** `app/Graph/PersonFacts.php`, `app/Http/Controllers/Graph/PersonController.php`, `resources/views/graph/person.blade.php`, `resources/views/graph/_fact.blade.php`, `resources/views/graph/_forms.blade.php`, `resources/scss/`, `routes/web.php`, `tests/Feature/Graph/PersonFactsTest.php`, `tests/Feature/Graph/PersonPageTest.php`
+
+### Phase 9: Temporal facts in extraction
+- **Goal:** facts that end or contradict open facts close them through review instead of piling up.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 7
+- **PRD criteria:** #7
+- **Specs:**
+  - [ ] The ontology accepts `single: true` on relationship types (`LIVES_IN`, `PARTNER_OF`); `Ontology::isSingle(type)`.
+  - [ ] The extraction schema accepts `ended` (bool) and `valid_to` on edges; the prompt explains both; invalid dates are validation errors.
+  - [ ] `ContradictionFinder` returns the open visible edges a proposal closes: same type, from and to for `ended`; same type and from with another target for a `single` type; none for other types.
+  - [ ] Proposals store `closes` (edge ids with a description); review shows them; approval closes them through `GraphAmendments` with `valid_to` = the new edge's `valid_from` (else the note's creation time) and writes the new edge unless it only ends a fact; the check runs again at approval with the final endpoints.
+  - [ ] After approval the old edge exists with `valid_to` and its provenance, and a rebuild reproduces both edges.
+- **Files:** `config/ontology.php`, `app/Graph/Ontology.php`, `app/Graph/ContradictionFinder.php`, `app/Extraction/ExtractionSchema.php`, `app/Extraction/ExtractionPrompt.php`, `app/Extraction/ExtractionParser.php`, `app/Extraction/ExtractionReview.php`, `resources/views/review/_closes.blade.php`, `tests/Feature/Extraction/TemporalExtractionTest.php`, `tests/Feature/Graph/ContradictionFinderTest.php`
+
+### Phase 10: Realm links and SAME_AS
+- **Goal:** global admins link realms, review `SAME_AS` proposals and unlink; reads cross only for members of both.
+- **Model:** opus
+- **Ralph:** no
+- **Depends on:** Phase 8
+- **PRD criteria:** #12, #13, #14
+- **Specs:**
+  - [ ] Migrations `realm_links` and `same_as_proposals` with models; linking two realms that are already actively linked is refused.
+  - [ ] `RealmLinker::link(admin, a, b)` (global admin only) queues `ProposeSameAs`, which proposes one pair per node pair of the same label with equal normalised names or a shared alias, skipping decided pairs.
+  - [ ] Approving a proposal records a `same_as` amendment and writes the edge with `realm_id`, `linked_realm_id` and `realm_link_id`; `GraphWriter` refuses any other cross-realm edge and `SAME_AS` without an active link; rejecting writes nothing.
+  - [ ] `RealmLinker::unlink()` records `unlink`, closing every `SAME_AS` of the link with `valid_to`; open proposals can no longer be approved; the rebuild reproduces links and closures.
+  - [ ] `PersonFacts` follows a valid `SAME_AS` of an active link into realm B only for members of B and reads B with their role there; a member of A only never sees B's nodes, edges or notes (test with every role).
+  - [ ] Admin › Realm links (global admin): link form, proposals with approve and reject, unlink.
+- **Files:** `database/migrations/2026_12_05_900500_create_realm_links_tables.php`, `app/Models/RealmLink.php`, `app/Models/SameAsProposal.php`, `app/RealmLinks/`, `app/Graph/GraphWriter.php`, `app/Graph/Provenance.php`, `app/Graph/GraphAmendments.php`, `app/Graph/GraphAmendmentKind.php`, `app/Graph/GraphRebuilder.php`, `app/Graph/PersonFacts.php`, `app/Http/Controllers/Admin/RealmLinkController.php`, `resources/views/admin/realm-links/`, `resources/views/layouts/partials/navigation.blade.php`, `routes/web.php`, `tests/Feature/RealmLinks/`
+
+### Phase 11: Corrections and hiding
+- **Goal:** members correct or hide facts about themselves; admins review corrections.
+- **Model:** opus
+- **Ralph:** yes
+- **Depends on:** Phase 8, 9
+- **PRD criteria:** #9, #10, #11
+- **Specs:**
+  - [ ] A fact is about a member when one end is their linked person in the realm; `FactCorrections` and `FactHiding` refuse anything else with 403, also for admins acting on their own behalf.
+  - [ ] `FactCorrections::correct(member, edgeId, end|replace, text, ?validTo, ?target)` creates a note by the member (origin `correction`, the edge's visibility, any role with a login) and a correction extraction with a `closure` item and, for `replace`, an edge item; a closed edge is refused.
+  - [ ] Only realm and global admins may review a correction extraction; approval closes the old edge with `valid_to` and the correction edge has the note as `source_note_id`; rejection leaves the edge.
+  - [ ] `FactHiding::hide/unhide` records an amendment that sets or clears `hidden_for`; the rebuild reproduces it.
+  - [ ] The person page shows "Correct" and "Hide"/"Show" on facts about the member, with a correction form (end with date, or replace with a node picker or name, and an explanation).
+- **Files:** `app/Graph/FactCorrections.php`, `app/Graph/FactHiding.php`, `app/Graph/GraphAmendments.php`, `app/Graph/GraphAmendmentKind.php`, `app/Graph/GraphRebuilder.php`, `app/Notes/NoteOrigin.php`, `app/Extraction/ExtractionPolicy.php`, `app/Extraction/ExtractionReview.php`, `app/Extraction/ExtractionItemKind.php`, `app/Http/Controllers/Graph/FactCorrectionController.php`, `app/Http/Controllers/Graph/FactHidingController.php`, `resources/views/graph/_fact.blade.php`, `resources/views/graph/correct.blade.php`, `resources/views/review/_item.blade.php`, `routes/web.php`, `tests/Feature/Graph/FactCorrectionTest.php`, `tests/Feature/Graph/FactHidingTest.php`
+
+### Phase 12: Eval with resolution
+- **Goal:** Path and Temporal questions that depend on resolution and validity, and duplicates in the eval report.
+- **Model:** sonnet
+- **Ralph:** yes
+- **Depends on:** Phase 7, 9
+- **PRD criteria:** #16
+- **Specs:**
+  - [ ] Extraction fixture notes and graph fixtures gain family relations, aliases and changing facts ("dad", "my sister", "I used to live in …"), and the questions file gains Path and Temporal questions with expected notes that depend on them.
+  - [ ] `EvalFixtureLoader` links the eval author to their person node before extraction, so resolution runs.
+  - [ ] The eval report shows the duplicate count of the extraction fixture batch (`ExtractionMetrics`) and compares it with the baseline run.
+- **Files:** `app/Eval/EvalFixtureLoader.php`, `app/Eval/EvalGraphFixtures.php`, `app/Eval/EvalReport.php`, `app/Console/Commands/EvalReportCommand.php`, `evals/`, `docs/eval/`, `tests/Feature/Eval/EvalResolutionTest.php`
+
+### Phase 13: Duplicate check and merge candidates
+- **Goal:** a scheduled check lists merge candidates and rare types; admins merge or dismiss.
+- **Model:** sonnet
+- **Ralph:** no
+- **Depends on:** Phase 5, 11
+- **PRD criteria:** #15
+- **Specs:**
+  - [ ] Migration `merge_candidates` with model; `DuplicateCheck::run(realm)` stores pairs of one label with equal normalised names or overlapping aliases once (unique pair), skipping dismissed and merged pairs; "Jan" and "jan " become a pair.
+  - [ ] Rare types: relationship types with fewer than `ithildin.duplicates.rare_type_threshold` valid edges in a realm.
+  - [ ] `ithildin:duplicate-check {realm?}` scheduled daily at 03:30; `make duplicate-check`; documented.
+  - [ ] Admin › Merge candidates: realm admins see their realm's pairs, global admins all and the rare types; merge (through `NodeMerge`) and dismiss; others get 403.
+- **Files:** `database/migrations/2026_12_05_900600_create_merge_candidates_table.php`, `app/Models/MergeCandidate.php`, `app/Graph/DuplicateCheck.php`, `app/Console/Commands/DuplicateCheckCommand.php`, `routes/console.php`, `config/ithildin.php`, `app/Http/Controllers/Admin/MergeCandidateController.php`, `resources/views/admin/merge-candidates/`, `resources/views/layouts/partials/navigation.blade.php`, `routes/web.php`, `Makefile`, `CLAUDE.md`, `docs/operations/`, `tests/Feature/Graph/DuplicateCheckTest.php`, `tests/Feature/Admin/MergeCandidateScreenTest.php`
+
+## Parallelization
+
+**Strategy:** Parallel waves
+**Execution method:** Subagents
+**Ralph mode:** true
+
+- Wave 1: Phases 1, 2 and 3: graph write path, members, and the import screen touch disjoint files and own migration files.
+- Wave 2: Phases 4, 5 and 6: the filter, merges and the import owner.
+- Wave 3: Phases 7 and 8.
+- Wave 4: Phases 9 and 10.
+- Wave 5: Phases 11 and 12.
+- Wave 6: Phase 13.
+
+Phases that share files (`routes/web.php`, `GraphWriter`, `ImportProposer`, `Makefile`, the navigation) are moved out of a wave by the overlap check and run after it.
+
+## Review
+
+**Review strategy:** per-phase
+
+The write path, the permission filter and the amendments are data-integrity and security boundaries; early mistakes compound across thirteen phases.
+
+## Out of Scope
+
+- Agent tools and chat (PRD-007); enrichment matching on external ids from APIs (PRD-008).
+- Automatic merges without review.
+- Contradiction detection for manual entry and structured imports (only extraction and corrections close facts).
+- Deleting a person's data on request (backlog).
+- A vector index (ADR-009 and ADR-019).
+
+## Open Questions
+
+- None blocking. The import owner is chosen on the mapping screen rather than at upload, because the relation's target kind is only known once columns are mapped; it is still stored per batch, not in presets.
+
+## Decisions during execution
+
+| # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
+|---|-------|----------|----------|---------------------------|-------|----|-----|
+
+## Amendment Log
+
+| Date | Phase | Change | Reason | ADR |
+|------|-------|--------|--------|-----|
