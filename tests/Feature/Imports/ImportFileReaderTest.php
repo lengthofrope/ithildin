@@ -1,6 +1,8 @@
 <?php
 
 use App\Imports\ImportFileReader;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
  * Write a temporary file with the given contents and return its path.
@@ -156,3 +158,17 @@ it('reads a large XLSX sheet in chunks, every row once with its row number', fun
         ->and($last)->toBe(['Artist' => 'Artist 0', 'Title' => 'Album 3000', 'Released' => '2010', 'release_id' => '503000'])
         ->and(memory_get_peak_usage() - $before)->toBeLessThan(4 * 1024 * 1024);
 });
+
+it('reads every row after a chunk of an XLSX sheet that holds no cells', function () {
+    $spreadsheet = new Spreadsheet();
+    $sheet = $spreadsheet->getActiveSheet();
+    $sheet->fromArray([['Artist', 'Title'], ['Nova', 'One']], null, 'A1');
+    $sheet->fromArray([['Delta', 'Two'], ['Cobalt', 'Three']], null, 'A7');
+    $path = tempImportFile('gap.xlsx', '');
+    (new Xlsx($spreadsheet))->save($path);
+
+    expect(iterator_to_array((new ImportFileReader(chunkSize: 2))->rows($path)))->toBe([
+        2 => ['Artist' => 'Nova', 'Title' => 'One'],
+        7 => ['Artist' => 'Delta', 'Title' => 'Two'],
+        8 => ['Artist' => 'Cobalt', 'Title' => 'Three'],
+    ]);
