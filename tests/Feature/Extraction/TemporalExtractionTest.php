@@ -291,6 +291,22 @@ describe('review of temporal facts', function () {
             ->and(temporalItem($end, 'me-LIVES_IN->c')->status)->toBe(ExtractionItemStatus::Approved);
     });
 
+    it('closes the fact an ended edge with only a start names at the time the note was written', function () {
+        $end = temporalExtraction($this->author, $this->realm, 'I lived in Utrecht since 2019, but not anymore.', '2024-05-01 10:00:00', [
+            temporalNode('me', 'Person', 'Bas'),
+            temporalNode('c', 'Place', 'Utrecht'),
+            temporalEdgeItem('me', 'LIVES_IN', 'c', '2019', ['ended' => true]),
+        ]);
+        $this->review->link($this->author, temporalItem($end, 'me'), $this->bas);
+        $this->review->link($this->author, temporalItem($end, 'c'), $this->utrecht);
+
+        $this->review->approve($this->author, temporalItem($end, 'me-LIVES_IN->c'));
+
+        expect(GraphAmendment::query()->where('kind', GraphAmendmentKind::Close->value)->sole()->payload['valid_to'])->toStartWith('2024-05-01T10:00:00')
+            ->and(livesInEdges($this->realm))->toBe([['to' => 'Utrecht', 'from' => '2019-01-01', 'until' => '2024-05-01']])
+            ->and(temporalItem($end, 'me-LIVES_IN->c')->status)->toBe(ExtractionItemStatus::Approved);
+    });
+
     it('shows on the review screen that an edge ends a fact or has an end of its own', function () {
         $end = temporalExtraction($this->author, $this->realm, 'I no longer live in Utrecht since mid 2023, and lived in Paris until 2015.', '2024-05-01 10:00:00', [
             temporalNode('me', 'Person', 'Bas'),

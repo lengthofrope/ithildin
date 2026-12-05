@@ -376,13 +376,13 @@ class ExtractionReview
     }
 
     /**
-     * When the facts an edge closes stop holding: for an ended edge its valid_to, else its valid_from, else the time the note was written.
+     * When the facts an edge closes stop holding: for an ended edge its valid_to, else the time the note was written, never its valid_from, which is when the ended fact started; for any other edge its valid_from, else the time the note was written.
      *
      * @param array{valid_from: string|null, ended?: bool, valid_to?: string|null} $proposal
      */
     private function closingMoment(Extraction $extraction, array $proposal): DateTimeInterface
     {
-        $date = (($proposal['ended'] ?? false) ? ($proposal['valid_to'] ?? null) : null) ?? $proposal['valid_from'];
+        $date = ($proposal['ended'] ?? false) ? ($proposal['valid_to'] ?? null) : $proposal['valid_from'];
 
         return $date === null ? CarbonImmutable::instance($extraction->note->created_at) : $this->startOf($date);
     }
