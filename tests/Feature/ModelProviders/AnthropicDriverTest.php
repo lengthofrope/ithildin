@@ -277,9 +277,19 @@ it('raises ModelResponseInvalid for a reply without content blocks', function (a
     $this->driver->chat($this->model, [['role' => 'user', 'content' => 'Hi']]);
 })->with([
     'no content key' => [['id' => 'msg_1', 'type' => 'message']],
-    'an empty content list' => [['content' => []]],
+    'an empty content list without a stop reason' => [['content' => []]],
+    'an empty content list that stopped at the token limit' => [['content' => [], 'stop_reason' => 'max_tokens']],
+    'an empty content list that stopped for a tool' => [['content' => [], 'stop_reason' => 'tool_use']],
     'content that is not a list' => [['content' => 'Hi']],
 ])->throws(ModelResponseInvalid::class);
+
+it('treats an empty content list that ended the turn as a final reply with empty text', function () {
+    Http::fake(['*' => Http::response(['id' => 'msg_1', 'content' => [], 'stop_reason' => 'end_turn'])]);
+
+    $reply = $this->driver->chatWithTools($this->model, [ChatMessage::user('Hi')], []);
+
+    expect($reply->content)->toBe('')->and($reply->toolCalls)->toBe([]);
+});
 
 it('raises ModelResponseInvalid for a tool chat reply without content blocks', function () {
     Http::fake(['*' => Http::response(['id' => 'msg_1'])]);

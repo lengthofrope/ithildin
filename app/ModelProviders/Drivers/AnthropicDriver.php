@@ -228,7 +228,7 @@ class AnthropicDriver implements ChatDriver, ToolChatDriver
     }
 
     /**
-     * The content blocks of a reply, each an array.
+     * The content blocks of a reply, each an array. An empty list is valid only when the reply ended the turn.
      *
      * @param  array<string, mixed>  $body
      * @return list<array<string, mixed>>
@@ -238,6 +238,10 @@ class AnthropicDriver implements ChatDriver, ToolChatDriver
     private function blocks(array $body): array
     {
         $content = $body['content'] ?? null;
+
+        if (is_array($content) && $content === [] && ($body['stop_reason'] ?? null) === 'end_turn') {
+            return [];
+        }
 
         if (! is_array($content) || $content === [] || ! array_is_list($content)) {
             throw new ModelResponseInvalid('Anthropic answered /v1/messages without content blocks.');
