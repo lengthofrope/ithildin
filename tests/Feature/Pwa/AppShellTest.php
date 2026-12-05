@@ -1,5 +1,11 @@
 <?php
 
+use App\Models\Realm;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\ReviewScreens;
+
+uses(RefreshDatabase::class);
+
 beforeEach(fn () => $this->withoutVite());
 
 test('the offline page renders inside the app shell', function () {
@@ -15,7 +21,7 @@ test('the offline page renders inside the app shell', function () {
 });
 
 test('the home page uses the shell with the home entry marked as current', function () {
-    $this->get('/')->assertOk()->assertSee('aria-current="page"', false);
+    $this->actingAs(ReviewScreens::member(Realm::factory()->create()))->get('/')->assertOk()->assertSee('aria-current="page"', false);
 });
 
 test('the shell has no inline styles, inline event handlers or inline scripts', function () {
