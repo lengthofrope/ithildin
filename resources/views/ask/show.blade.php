@@ -28,7 +28,7 @@
                             <section class="ask__answer" aria-label="{{ __('Answer') }}">
                                 @if ($turn['mode'] === 'fallback')
                                     <p class="ask__notice" role="status">
-                                        {{ __('Answered by the fixed search pipeline') }}@if ($turn['fallback_reason']): {{ __(\App\Querying\FallbackReason::from($turn['fallback_reason'])->description()) }}@endif
+                                        {{ __('Answered by the fixed search pipeline') }}@if ($reason = \App\Querying\FallbackReason::tryFrom((string) $turn['fallback_reason'])): {{ __($reason->description()) }}@endif
                                     </p>
                                 @endif
                                 <p class="ask__text">{{ $turn['answer'] }}</p>
