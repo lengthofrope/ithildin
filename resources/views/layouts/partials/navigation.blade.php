@@ -15,6 +15,8 @@
 
     if ($mayManageMembers ?? false) {
         $items[] = ['label' => __('Users and roles'), 'route' => 'admin.users.index', 'match' => 'admin.users.*', 'icon' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/>'];
+
+        $items[] = ['label' => __('Merge candidates'), 'route' => 'admin.merge-candidates.index', 'match' => 'admin.merge-candidates.*', 'icon' => '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>'];
     }
 
     if (auth()->user()?->is_global_admin) {
