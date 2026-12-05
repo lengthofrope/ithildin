@@ -158,6 +158,11 @@ class PermissionFilter
     /**
      * The condition for an edge with origin enrichment: the realm part and validity on the edge itself, plus at least one
      * edge without origin enrichment of the enriched node that passes the role rule and validity for the same moment.
+     * The enriched node is matched by `id` and `realm_id` without a label, which no index serves: enriched nodes carry
+     * different labels and share none, and Community only indexes a property per label. Taking the node from the edge's
+     * endpoints instead (`startNode`, `endNode` or the bound relationship in a pattern) is not possible here, because
+     * {@see cypher()} also serves node aliases such as note chunks, and Cypher refuses those functions on a node when it
+     * checks the query, even though the enrichment branch never holds for one.
      */
     private function enrichmentCondition(User $user, Realm $realm, string $alias, Validity $validity): CypherCondition
     {
