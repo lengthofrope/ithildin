@@ -31,12 +31,17 @@ class ModelClientFactory
     public function embeddings(Realm $realm): EmbeddingsClient
     {
         $model = $this->resolve(ModelRole::Embeddings, $realm);
+        $driver = $this->drivers->driver($model->provider->driver);
 
-        return new ModelEmbeddingsClient($this->drivers->driver($model->provider->driver), $model, $realm, $this->log);
+        if (! $driver instanceof EmbeddingsDriver) {
+            throw $this->driverLacks($model, 'embeddings');
+        }
+
+        return new ModelEmbeddingsClient($driver, $model, $realm, $this->log);
     }
 
     /**
-     * The chat client for the role in the realm.
+     * The chat client for the role in the realm. A query model without tool calling is handed out too, so the caller can fall back to a fixed pipeline; the settings refuse to select one.
      *
      * @throws ModelNotConfigured
      * @throws ModelCapabilityMissing
@@ -48,12 +53,17 @@ class ModelClientFactory
         }
 
         $model = $this->resolve($role, $realm);
+        $driver = $this->drivers->driver($model->provider->driver);
 
-        return new ModelChatClient($this->drivers->driver($model->provider->driver), $model, $role, $realm, $this->log);
+        if (! $driver instanceof ChatDriver) {
+            throw $this->driverLacks($model, 'chat');
+        }
+
+        return new ModelChatClient($driver, $model, $role, $realm, $this->log);
     }
 
     /**
-     * The realm's override when its provider is enabled, else the enabled role default, checked for the role's capability.
+     * The realm's override when its provider is enabled, else the enabled role default, checked for the role's capability except tool calling for the query role, which the client reports through supportsTools().
      *
      * @throws ModelNotConfigured
      * @throws ModelCapabilityMissing
@@ -64,11 +74,19 @@ class ModelClientFactory
             ?? $this->enabled(ModelRoleDefault::query()->where('role', $role)->first()?->providerModel)
             ?? throw ModelNotConfigured::forRole($role);
 
-        if (! $model->hasCapability($role->requiredCapability())) {
+        if ($role !== ModelRole::Query && ! $model->hasCapability($role->requiredCapability())) {
             throw ModelCapabilityMissing::for($role, $model, $role->requiredCapability());
         }
 
         return $model;
+    }
+
+    /**
+     * The error for a model whose provider's driver cannot do what the role needs.
+     */
+    private function driverLacks(ProviderModel $model, string $ability): ModelCapabilityMissing
+    {
+        return new ModelCapabilityMissing("Model \"{$model->name}\" runs on the \"{$model->provider->driver}\" driver, which cannot do {$ability}.");
     }
 
     /**

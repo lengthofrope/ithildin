@@ -14,7 +14,7 @@ final class ModelEmbeddingsClient implements EmbeddingsClient
      * Bind the driver to the model, the realm and the call log.
      */
     public function __construct(
-        private readonly ModelDriver $driver,
+        private readonly EmbeddingsDriver $driver,
         private readonly ProviderModel $model,
         private readonly Realm $realm,
         private readonly ModelCallLog $log,
