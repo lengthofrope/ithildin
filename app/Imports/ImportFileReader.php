@@ -4,12 +4,12 @@ namespace App\Imports;
 
 use Generator;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
-use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Reader\Csv;
 use PhpOffice\PhpSpreadsheet\Reader\IReader;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use RuntimeException;
 
 /**
  * Reads CSV and XLSX files: sheet names, headers, a preview and every data row of one sheet.
@@ -17,6 +17,8 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 class ImportFileReader
 {
     private const PREVIEW_ROWS = 10;
+
+    private const BYTE_ORDER_MARK = "\xEF\xBB\xBF";
 
     private const DATE_FORMAT = 'Y-m-d';
 
@@ -41,7 +43,11 @@ class ImportFileReader
      */
     public function headers(string $path, ?string $sheet = null): array
     {
-        return array_values($this->headerMap($this->grid($path, $sheet)));
+        foreach ($this->cells($path, $sheet) as $cells) {
+            return array_values($this->headerMap($cells));
+        }
+
+        return [];
     }
 
     /**
@@ -71,10 +77,15 @@ class ImportFileReader
      */
     public function rows(string $path, ?string $sheet = null): Generator
     {
-        $grid = $this->grid($path, $sheet);
-        $headers = $this->headerMap($grid);
+        $headers = null;
 
-        foreach (array_slice($grid, 1, null, true) as $index => $cells) {
+        foreach ($this->cells($path, $sheet) as $number => $cells) {
+            if ($headers === null) {
+                $headers = $this->headerMap($cells);
+
+                continue;
+            }
+
             $row = [];
 
             foreach ($headers as $column => $header) {
@@ -82,7 +93,7 @@ class ImportFileReader
             }
 
             if (array_filter($row, fn (string $value) => $value !== '') !== []) {
-                yield $index + 1 => $row;
+                yield $number => $row;
             }
         }
     }
@@ -90,16 +101,16 @@ class ImportFileReader
     /**
      * Map the column index of every named header to its name; a repeated name gets a counter, so no column is lost.
      *
-     * @param list<list<mixed>> $grid
+     * @param list<mixed> $cells
      *
      * @return array<int, string>
      */
-    private function headerMap(array $grid): array
+    private function headerMap(array $cells): array
     {
         $headers = [];
         $seen = [];
 
-        foreach ($grid[0] ?? [] as $column => $cell) {
+        foreach ($cells as $column => $cell) {
             $name = $this->text($cell);
 
             if ($name === '') {
@@ -114,15 +125,76 @@ class ImportFileReader
     }
 
     /**
-     * Load one sheet as a list of rows of raw cell values, releasing the spreadsheet afterwards so repeated reads do not accumulate in memory.
+     * Yield the raw cell values of every row of the sheet, indexed by its row number, the header row first.
      *
-     * @return list<list<mixed>>
+     * @return Generator<int, list<mixed>>
      */
-    private function grid(string $path, ?string $sheet): array
+    private function cells(string $path, ?string $sheet): Generator
     {
         $reader = $this->reader($path);
 
-        if ($sheet !== null && ! $reader instanceof Csv) {
+        if ($reader instanceof Csv) {
+            yield from $this->csvCells($path);
+
+            return;
+        }
+
+        foreach ($this->grid($reader, $path, $sheet) as $index => $cells) {
+            yield $index + 1 => $cells;
+        }
+    }
+
+    /**
+     * Stream the records of a CSV file one at a time, without its byte order mark, split on a comma or, when the header has more of them, a semicolon.
+     *
+     * @return Generator<int, list<string|null>>
+     */
+    private function csvCells(string $path): Generator
+    {
+        $handle = fopen($path, 'r');
+
+        if ($handle === false) {
+            throw new RuntimeException("The file {$path} could not be opened.");
+        }
+
+        try {
+            if (fread($handle, 3) !== self::BYTE_ORDER_MARK) {
+                rewind($handle);
+            }
+
+            $delimiter = $this->delimiter($handle);
+            $number = 0;
+
+            while (($record = fgetcsv($handle, null, $delimiter, '"', '')) !== false) {
+                yield ++$number => $record;
+            }
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    /**
+     * Pick the delimiter from the first line: a semicolon when it holds more semicolons than commas, a comma otherwise; the handle is left where it was.
+     *
+     * @param resource $handle
+     */
+    private function delimiter($handle): string
+    {
+        $position = ftell($handle);
+        $line = (string) fgets($handle);
+        fseek($handle, $position);
+
+        return substr_count($line, ';') > substr_count($line, ',') ? ';' : ',';
+    }
+
+    /**
+     * Load one sheet of a spreadsheet file as a list of rows of raw cell values, releasing the spreadsheet afterwards so repeated reads do not accumulate in memory.
+     *
+     * @return list<list<mixed>>
+     */
+    private function grid(IReader $reader, string $path, ?string $sheet): array
+    {
+        if ($sheet !== null) {
             $reader->setLoadSheetsOnly($sheet);
         }
 
@@ -174,18 +246,11 @@ class ImportFileReader
     }
 
     /**
-     * Create a reader for the file that keeps CSV values as text and reads XLSX number formats, so dates are recognised.
+     * Create the PhpSpreadsheet reader that matches the file; it reads XLSX number formats, so dates are recognised.
      */
     private function reader(string $path): IReader
     {
-        $reader = IOFactory::createReaderForFile($path);
-
-        if ($reader instanceof Csv) {
-            $reader->setReadDataOnly(true);
-            $reader->setValueBinder(new StringValueBinder());
-        }
-
-        return $reader;
+        return IOFactory::createReaderForFile($path);
     }
 
     /**

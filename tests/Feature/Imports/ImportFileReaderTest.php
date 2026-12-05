@@ -102,3 +102,39 @@ it('releases the spreadsheet after reading, so repeated reads of a file do not p
 
     expect(memory_get_usage() - $before)->toBeLessThan(1024 * 1024);
 });
+
+/**
+ * Write a generated CSV of the given number of four-column rows to a temp file and return its path.
+ */
+function largeReaderCsv(int $rows): string
+{
+    $path = tempImportFile('large.csv', '');
+    $handle = fopen($path, 'w');
+    fputcsv($handle, ['Artist', 'Title', 'Released', 'release_id'], escape: '');
+
+    for ($i = 1; $i <= $rows; $i++) {
+        fputcsv($handle, ['Artist '.($i % 250), 'Album '.$i, (string) (1950 + $i % 70), (string) (500000 + $i)], escape: '');
+    }
+
+    fclose($handle);
+
+    return $path;
+}
+
+it('streams the rows of a 5,000-row CSV without holding the file in memory', function () {
+    $path = largeReaderCsv(5000);
+    $reader = new ImportFileReader();
+    gc_collect_cycles();
+    $before = memory_get_usage();
+    memory_reset_peak_usage();
+    $count = 0;
+
+    foreach ($reader->rows($path) as $number => $row) {
+        $count++;
+    }
+
+    expect($count)->toBe(5000)
+        ->and($number)->toBe(5001)
+        ->and($row)->toBe(['Artist' => 'Artist 0', 'Title' => 'Album 5000', 'Released' => '1980', 'release_id' => '505000'])
+        ->and(memory_get_peak_usage() - $before)->toBeLessThan(1024 * 1024);
+});
