@@ -21,20 +21,6 @@
         "text": "First day at Lantern Labs today. September 2021 will be the start of something new."
     },
     {
-        "id": "0e7a1000-0000-4000-8000-000000000104",
-        "author": "owner",
-        "visibility": "shared",
-        "created_at": "2023-06-15T20:30:00Z",
-        "text": "Moved to Ghent this month, after years in Antwerp. The boxes are still everywhere."
-    },
-    {
-        "id": "0e7a1000-0000-4000-8000-000000000105",
-        "author": "owner",
-        "visibility": "shared",
-        "created_at": "2023-04-02T20:15:00Z",
-        "text": "Dad put on a jazz record all evening. He has loved jazz since the sixties and still knows every solo."
-    },
-    {
         "id": "0e7a1000-0000-4000-8000-000000000106",
         "author": "owner",
         "visibility": "shared",
@@ -47,6 +33,20 @@
         "visibility": "shared",
         "created_at": "2021-01-10T09:00:00Z",
         "text": "I used to live in Utrecht, but since January I live in Antwerp."
+    },
+    {
+        "id": "0e7a1000-0000-4000-8000-000000000104",
+        "author": "owner",
+        "visibility": "shared",
+        "created_at": "2023-06-15T20:30:00Z",
+        "text": "Moved to Ghent this month, after years in Antwerp. The boxes are still everywhere."
+    },
+    {
+        "id": "0e7a1000-0000-4000-8000-000000000105",
+        "author": "owner",
+        "visibility": "shared",
+        "created_at": "2023-04-02T20:15:00Z",
+        "text": "Dad put on a jazz record all evening. He has loved jazz since the sixties and still knows every solo."
     },
     {
         "id": "0e7a1000-0000-4000-8000-000000000108",
