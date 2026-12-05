@@ -5,12 +5,13 @@ namespace App\Querying\Tools;
 use App\Graph\CypherRefused;
 use App\Graph\ReadOnlyCypher;
 use App\Querying\AgentTool;
+use App\Querying\QueryDataStaysLocal;
 use App\Querying\ToolArguments;
 use App\Querying\ToolContext;
 use App\Querying\ToolResult;
 
 /**
- * Lets a global admin's query model run a read-only Cypher query, cut at a row limit (ADR-013).
+ * Lets a global admin's local query model run a read-only Cypher query, cut at a row limit (ADR-013); its rows are not realm-filtered, so it never runs for an external query model.
  */
 final class RunCypher implements AgentTool
 {
@@ -20,8 +21,9 @@ final class RunCypher implements AgentTool
 
     /**
      * @param ReadOnlyCypher $cypher runs the query without ever changing the graph
+     * @param QueryDataStaysLocal $local whether the realm's query model keeps the rows on this machine
      */
-    public function __construct(private readonly ReadOnlyCypher $cypher)
+    public function __construct(private readonly ReadOnlyCypher $cypher, private readonly QueryDataStaysLocal $local)
     {
     }
 
@@ -63,6 +65,10 @@ final class RunCypher implements AgentTool
     {
         if (! $context->user->is_global_admin) {
             return ToolResult::error('run_cypher is only available to global admins.');
+        }
+
+        if (! $this->local->forRealm($context->realm)) {
+            return ToolResult::error('run_cypher is only available when the query model of this realm runs locally.');
         }
 
         $invalid = ToolArguments::validate($this->parameters(), $arguments);
