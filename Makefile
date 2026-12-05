@@ -27,7 +27,7 @@ composer: ## Run a Composer command in the app container (make composer require 
 
 ifeq ($(filter $(firstword $(MAKECMDGOALS)),$(PASSTHROUGH)),)
 
-.PHONY: help assets init-env certs build up down restart rebuild ps logs shell migrate create-admin test test-js test-filter test-lane test-lane-dbs test-down gpu backup restore models eval rebuild-notes rebuild-graph reembed reextract embed-entities duplicate-check enrich
+.PHONY: help assets init-env certs build up down restart rebuild ps logs shell migrate create-admin test test-js test-filter test-lane test-lane-dbs test-down gpu backup restore models eval rebuild-notes rebuild-graph reembed reextract embed-entities duplicate-check enrich discover
 
 help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -132,6 +132,9 @@ embed-entities: ## Embed the names and aliases of entity nodes for candidate loo
 
 duplicate-check: ## Store merge candidates for duplicate-looking nodes (REALM=<id> for one realm; also runs daily at 03:30)
 	$(APP) php artisan ithildin:duplicate-check $(REALM)
+
+discover: ## Recompute discovery suggestions and interest clusters (REALM=<id> for one realm; also runs daily at 04:00)
+	$(APP) php artisan ithildin:discover $(if $(REALM),--realm=$(REALM))
 
 reembed: ## Re-embed the notes of the realms on an embeddings model (MODEL=<name or id>)
 	@test -n "$(MODEL)" || { echo "Usage: make reembed MODEL=<provider model name or id>"; exit 1; }
