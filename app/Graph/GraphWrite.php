@@ -12,12 +12,14 @@ final readonly class GraphWrite
      * @param Provenance $provenance where the write comes from and who may see it
      * @param list<NodeWrite> $nodes nodes to merge
      * @param list<EdgeWrite> $edges edges to create
+     * @param list<string> $skipWhenMissing node ids that must be in the realm's graph; when one is not, the write is skipped instead of refused
      */
     public function __construct(
         public int $realmId,
         public Provenance $provenance,
         public array $nodes = [],
         public array $edges = [],
+        public array $skipWhenMissing = [],
     ) {
     }
 

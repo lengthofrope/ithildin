@@ -17,6 +17,8 @@ class GraphWriter
 {
     private const NOTE_LABEL = 'Note';
 
+    private const PERSON_LABEL = 'Person';
+
     private const MENTIONED_IN = 'MENTIONED_IN';
 
     private const SAME_AS = 'SAME_AS';
@@ -55,19 +57,21 @@ class GraphWriter
 
     /**
      * Write every write and apply every amendment change in order in one transaction, all or nothing; a later write sees the nodes an earlier one created.
-     * After the commit the name embedding of every realm whose names the writes may have changed is queued.
+     * After the commit the name embedding of every realm whose names the writes may have changed is queued, and outside a replay EntitiesWritten is raised per realm and author for the nodes its written origin-user writes touched.
      *
      * @param iterable<GraphWrite|EdgeClosure|AliasAddition|NodeMergeChange|SameAsLink|SameAsClosure|EdgeHiding> $writes
      * @param (callable(TransactionInterface): void)|null $prepare runs first in the same transaction, so what it changes is rolled back with a failed write
+     * @param bool $replay the writes rebuild the graph from its stored sources, so nothing is announced
      *
      * @throws UnknownOntologyType when a label, property or relationship type is not in the ontology
      * @throws GraphWriteRefused when a write breaks a rule of the write path, an edge cannot be closed or a SAME_AS has no active link between its realms
      */
-    public function writeAll(iterable $writes, ?callable $prepare = null): void
+    public function writeAll(iterable $writes, ?callable $prepare = null, bool $replay = false): void
     {
         $tx = $this->connection->client()->beginTransaction();
         $this->redirectsByRealm = [];
         $renamedRealms = [];
+        $userNodes = [];
 
         try {
             if ($prepare !== null) {
@@ -86,7 +90,7 @@ class GraphWriter
                     $write instanceof SameAsClosure => $this->closeSameAsIn($tx, $write),
                     $write instanceof AliasAddition => $this->aliasIn($tx, $write),
                     $write instanceof NodeMergeChange => $this->foldIn($tx, $write),
-                    default => $this->writeIn($tx, $write),
+                    default => $this->writeIn($tx, $write, $userNodes),
                 };
             }
 
@@ -103,6 +107,24 @@ class GraphWriter
 
         foreach (array_keys($renamedRealms) as $realmId) {
             EmbedEntityNames::dispatch($realmId);
+        }
+
+        if (! $replay) {
+            $this->announce($userNodes);
+        }
+    }
+
+    /**
+     * Raise EntitiesWritten once per realm and author for the nodes their written origin-user writes touched.
+     *
+     * @param array<int, array<int, array<string, true>>> $userNodes touched node ids keyed by realm and author
+     */
+    private function announce(array $userNodes): void
+    {
+        foreach ($userNodes as $realmId => $byAuthor) {
+            foreach ($byAuthor as $authorId => $nodeIds) {
+                EntitiesWritten::dispatch($realmId, $authorId, array_keys($nodeIds));
+            }
         }
     }
 
@@ -134,15 +156,24 @@ class GraphWriter
 
     /**
      * Resolve the ids of merged nodes to their survivors, validate the write and run its statements in the open transaction; edge and mention ids keep following from the ids the source named.
+     * A write whose skip-when-missing nodes are not all in its realm's graph is skipped; a written origin-user write adds the nodes it touched (survivors) to the announced nodes.
+     *
+     * @param array<int, array<int, array<string, true>>> $userNodes touched node ids keyed by realm and author, to announce after the commit
+     * @return bool whether the write was written rather than skipped
      */
-    private function writeIn(TransactionInterface $tx, GraphWrite $write): void
+    private function writeIn(TransactionInterface $tx, GraphWrite $write, array &$userNodes): bool
     {
+        if ($this->missesRequiredNode($tx, $write)) {
+            return false;
+        }
+
         $redirects = $this->redirectsOf($write->realmId)->resolve($write->touchedIds());
         $resolved = $this->redirected($write, $redirects);
 
         $existing = $this->existingNodes($tx, $resolved);
         $labels = $this->labelsById($resolved, $existing);
         $edges = $this->validatedEdges($write, $resolved, $labels);
+        $this->assertNoPeopleFromEnrichment($resolved, $labels);
         $this->assertNewNodesConnected($resolved, $existing);
         $this->assertMentionsAllowed($resolved, $labels);
         $this->assertNoteVisibility($resolved, $existing);
@@ -153,6 +184,30 @@ class GraphWriter
         if ($write->provenance->isNoteSourced()) {
             $this->mentionInNote($tx, $write, $redirects);
         }
+
+        if ($write->provenance->origin === 'user') {
+            foreach ($resolved->touchedIds() as $id) {
+                $userNodes[$write->realmId][$write->provenance->authorId][$id] = true;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Tell whether a skip-when-missing node of the write (or its survivor) is not in the write's realm.
+     */
+    private function missesRequiredNode(TransactionInterface $tx, GraphWrite $write): bool
+    {
+        if ($write->skipWhenMissing === []) {
+            return false;
+        }
+
+        $redirects = $this->redirectsOf($write->realmId)->resolve($write->skipWhenMissing);
+        $ids = array_values(array_unique(array_map(fn (string $id) => $redirects[$id] ?? $id, $write->skipWhenMissing)));
+        $found = $tx->run('MATCH (n {realm_id: $realmId}) WHERE n.id IN $ids AND NOT n:Note RETURN count(DISTINCT n.id) AS found', ['realmId' => $write->realmId, 'ids' => $ids])->first()->get('found');
+
+        return $found < count($ids);
     }
 
     /**
@@ -179,6 +234,7 @@ class GraphWriter
                 fn (EdgeWrite $edge) => new EdgeWrite($edge->type, $redirects[$edge->fromId] ?? $edge->fromId, $redirects[$edge->toId] ?? $edge->toId),
                 $write->edges,
             ),
+            skipWhenMissing: $write->skipWhenMissing,
         );
     }
 
@@ -409,7 +465,7 @@ class GraphWriter
             throw new GraphWriteRefused("Node {$merge->removedId} shares an open edge with node {$merge->survivorId}; close or reject it before merging.");
         }
 
-        $fill = array_diff_key($nodes[$merge->removedId]['properties'], $nodes[$merge->survivorId]['properties'], array_flip(['id', 'realm_id', 'created_by_batch']));
+        $fill = array_diff_key($nodes[$merge->removedId]['properties'], $nodes[$merge->survivorId]['properties'], array_flip(['id', 'realm_id', 'created_by_batch', 'created_by_enrichment']));
 
         if ($fill !== []) {
             $tx->run('MATCH (a {id: $survivor, realm_id: $realmId}) SET a += $fill', [...$parameters, 'fill' => array_map(fn (mixed $value) => $value instanceof CypherList ? $value->toArray() : $value, $fill)]);
@@ -543,6 +599,24 @@ class GraphWriter
     }
 
     /**
+     * For an enrichment write, refuse a Person node or an edge touching a Person, since nothing about people comes from outside.
+     *
+     * @param array<string, string> $labels
+     */
+    private function assertNoPeopleFromEnrichment(GraphWrite $write, array $labels): void
+    {
+        if (! $write->provenance->isEnrichment()) {
+            return;
+        }
+
+        foreach ($write->touchedIds() as $id) {
+            if ($labels[$id] === self::PERSON_LABEL) {
+                throw new GraphWriteRefused("Enrichment {$write->provenance->enrichmentId} touches Person {$id}; nothing about people comes from enrichment.");
+            }
+        }
+    }
+
+    /**
      * Refuse a node that is not in the graph yet and that no edge of the write connects, so the write never leaves an orphan; a note-sourced write connects every node it touches to the note through MENTIONED_IN, so only import-sourced writes need an edge for each new node.
      *
      * @param array<string, array{label: string, realm_id: mixed, visibility: mixed}> $existing
@@ -595,7 +669,7 @@ class GraphWriter
     }
 
     /**
-     * Merge the write's nodes on id, one statement per label and mode, filling nodes last; nodes an import creates remember its batch for undo,
+     * Merge the write's nodes on id, one statement per label and mode, filling nodes last; nodes an import or enrichment creates remember its batch or enrichment for undo and depth,
      * create-only nodes never change an existing node and filling nodes only add the properties an existing node lacks.
      */
     private function mergeNodes(TransactionInterface $tx, GraphWrite $write): void
@@ -616,11 +690,11 @@ class GraphWriter
             foreach ($groups[$mode] ?? [] as $label => $nodes) {
                 $tx->run(
                     sprintf(
-                        'UNWIND $nodes AS node MERGE (n:%s {id: node.id}) ON CREATE SET n.realm_id = $realmId, n.created_by_batch = $batchId%s',
+                        'UNWIND $nodes AS node MERGE (n:%s {id: node.id}) ON CREATE SET n.realm_id = $realmId, n.created_by_batch = $batchId, n.created_by_enrichment = $enrichmentId%s',
                         $this->identifier($label),
                         $set,
                     ),
-                    ['nodes' => $nodes, 'realmId' => $write->realmId, 'batchId' => $write->provenance->importBatchId],
+                    ['nodes' => $nodes, 'realmId' => $write->realmId, 'batchId' => $write->provenance->importBatchId, 'enrichmentId' => $write->provenance->enrichmentId],
                 );
             }
         }

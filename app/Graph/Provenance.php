@@ -7,7 +7,7 @@ use Carbon\CarbonImmutable;
 use DateTimeInterface;
 
 /**
- * Where a graph write comes from: exactly one source reference (a note, an import row or a realm link) plus author, visibility, origin, status, confidence and validity.
+ * Where a graph write comes from: exactly one source reference (a note, an import row, a realm link or an enrichment) plus author, visibility, origin, status, confidence and validity.
  */
 final readonly class Provenance
 {
@@ -27,8 +27,12 @@ final readonly class Provenance
      * @param DateTimeInterface|null $validFrom when the facts start to hold; now when null
      * @param DateTimeInterface|null $validTo when the facts stop holding; open when null
      * @param int|null $realmLinkId the realm link a reviewed SAME_AS edge comes from
+     * @param int|null $enrichmentId the stored enrichment the facts come from; origin `enrichment` if and only if set
+     * @param string|null $enrichmentSource the external source of the enrichment, such as `discogs`
+     * @param string|null $externalId the external id of the enriched entity at that source
+     * @param string|null $enrichedNodeId the id of the node the enrichment is about
      *
-     * @throws GraphWriteRefused when the source reference is missing, doubled or incomplete, or a value is out of range
+     * @throws GraphWriteRefused when the source reference is missing, doubled or incomplete, the origin does not match it, or a value is out of range
      */
     public function __construct(
         public int $authorId,
@@ -42,10 +46,16 @@ final readonly class Provenance
         ?DateTimeInterface $validFrom = null,
         public ?DateTimeInterface $validTo = null,
         public ?int $realmLinkId = null,
+        public ?int $enrichmentId = null,
+        public ?string $enrichmentSource = null,
+        public ?string $externalId = null,
+        public ?string $enrichedNodeId = null,
     ) {
-        if (count(array_filter([$sourceNoteId, $importRowId, $realmLinkId], fn (mixed $source) => $source !== null)) !== 1) {
-            throw new GraphWriteRefused('A graph write needs exactly one source reference: a note, an import row or a realm link.');
+        if (count(array_filter([$sourceNoteId, $importRowId, $realmLinkId, $enrichmentId], fn (mixed $source) => $source !== null)) !== 1) {
+            throw new GraphWriteRefused('A graph write needs exactly one source reference: a note, an import row, a realm link or an enrichment.');
         }
+
+        $this->assertEnrichmentComplete();
 
         if (($importRowId === null) !== ($importBatchId === null)) {
             throw new GraphWriteRefused('An import row reference needs its import batch, and only import writes carry one.');
@@ -53,6 +63,10 @@ final readonly class Provenance
 
         if (! in_array($origin, self::ORIGINS, true)) {
             throw new GraphWriteRefused("Unknown graph write origin: {$origin}");
+        }
+
+        if (($origin === 'enrichment') !== $this->isEnrichment()) {
+            throw new GraphWriteRefused('Origin enrichment goes with an enrichment source reference, and only with one.');
         }
 
         if ($confidence < 0.0 || $confidence > 1.0) {
@@ -67,23 +81,32 @@ final readonly class Provenance
     }
 
     /**
-     * The kind of source the facts come from: `note`, `row` or `link`.
+     * The kind of source the facts come from: `note`, `row`, `link` or `enrichment`.
      */
     public function sourceKind(): string
     {
         return match (true) {
             $this->isNoteSourced() => 'note',
             $this->importRowId !== null => 'row',
+            $this->isEnrichment() => 'enrichment',
             default => 'link',
         };
     }
 
     /**
-     * The id of the note, import row or realm link the facts come from.
+     * The id of the note, import row, realm link or enrichment the facts come from.
      */
     public function sourceId(): string
     {
-        return (string) ($this->sourceNoteId ?? $this->importRowId ?? $this->realmLinkId);
+        return (string) ($this->sourceNoteId ?? $this->importRowId ?? $this->realmLinkId ?? $this->enrichmentId);
+    }
+
+    /**
+     * Tell whether the facts come from an enrichment.
+     */
+    public function isEnrichment(): bool
+    {
+        return $this->enrichmentId !== null;
     }
 
     /**
@@ -106,6 +129,10 @@ final readonly class Provenance
             'import_row_id' => $this->importRowId,
             'import_batch_id' => $this->importBatchId,
             'realm_link_id' => $this->realmLinkId,
+            'enrichment_id' => $this->enrichmentId,
+            'enrichment_source' => $this->enrichmentSource,
+            'external_id' => $this->externalId,
+            'enriched_node_id' => $this->enrichedNodeId,
             'author_id' => $this->authorId,
             'visibility' => $this->visibility->value,
             'origin' => $this->origin,
@@ -114,5 +141,20 @@ final readonly class Provenance
             'valid_from' => $this->validFrom->format(DateTimeInterface::RFC3339_EXTENDED),
             'valid_to' => $this->validTo?->format(DateTimeInterface::RFC3339_EXTENDED),
         ], fn (mixed $value) => $value !== null);
+    }
+
+    /**
+     * Refuse an enrichment reference without its source, external id and enriched node, and those details on a write that is no enrichment.
+     *
+     * @throws GraphWriteRefused when the enrichment details do not match the enrichment reference
+     */
+    private function assertEnrichmentComplete(): void
+    {
+        $details = [$this->enrichmentSource, $this->externalId, $this->enrichedNodeId];
+        $given = count(array_filter($details, fn (?string $detail) => $detail !== null && $detail !== ''));
+
+        if ($this->isEnrichment() ? $given !== count($details) : $given !== 0) {
+            throw new GraphWriteRefused('An enrichment reference needs its source, external id and enriched node, and only enrichment writes carry them.');
+        }
     }
 }
