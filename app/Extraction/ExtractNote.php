@@ -17,10 +17,17 @@ class ExtractNote implements ShouldQueue
     public int $tries = 3;
 
     /**
+     * Seconds one attempt may run before the worker kills it, from `ithildin.extraction.timeout`.
+     */
+    public int $timeout;
+
+    /**
      * @param int $extractionId the queued extraction to run
      */
     public function __construct(public readonly int $extractionId)
     {
+        $this->timeout = (int) config('ithildin.extraction.timeout');
+        $this->onConnection('redis-extraction');
         $this->onQueue('extraction');
         $this->afterCommit();
     }

@@ -13,7 +13,7 @@ use Tests\Support\FakeModelDriver;
 abstract class TestCase extends BaseTestCase
 {
     /**
-     * Disable Vite, fail on stray HTTP requests and resolve every model driver to one fake driver.
+     * Disable Vite, fail on stray HTTP requests, resolve every model driver to one fake driver and run extraction jobs synchronously.
      */
     protected function setUp(): void
     {
@@ -22,6 +22,7 @@ abstract class TestCase extends BaseTestCase
         $this->withoutVite();
         Http::preventStrayRequests();
         $this->fakeModelDrivers();
+        config()->set('queue.connections.redis-extraction.driver', 'sync');
     }
 
     /**

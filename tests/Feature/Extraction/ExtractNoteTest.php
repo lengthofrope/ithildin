@@ -44,6 +44,24 @@ it('runs on the extraction queue with three tries and a growing backoff', functi
         ->and($job->middleware())->toBe([]);
 });
 
+it('runs on the dedicated extraction connection with the extraction timeout', function () {
+    $job = new ExtractNote(1);
+
+    expect($job->connection)->toBe('redis-extraction')
+        ->and($job->queue)->toBe('extraction')
+        ->and($job->timeout)->toBe(config('ithildin.extraction.timeout'))
+        ->and(config('queue.connections.redis-extraction.queue'))->toBe('extraction');
+});
+
+it('defaults the extraction timeout to two model calls plus a margin', function () {
+    expect(config('ithildin.extraction.timeout'))->toBe(2 * config('ithildin.ollama.timeout') + 30);
+});
+
+it('redelivers an extraction only after its timeout has passed', function () {
+    expect(config('queue.connections.redis-extraction.retry_after'))
+        ->toBeGreaterThan(config('ithildin.extraction.timeout'));
+});
+
 it('extracts the queued extraction when the job runs', function () {
     $extraction = queuedExtraction();
     $this->fakeModels()->replyWith('{"nodes": [], "edges": [], "new_types": []}');
@@ -81,7 +99,7 @@ it('does nothing for an extraction that no longer exists', function () {
 });
 
 it('releases a timed-out note for a later retry and goes on with the next note in the queue', function () {
-    config()->set('queue.default', 'database');
+    config()->set('queue.connections.redis-extraction', config('queue.connections.database'));
     $slow = queuedExtraction('Anna likes Björk');
     $next = queuedExtraction('Cas likes Dune');
     $this->fakeModels()->replyWith(new ModelTimeout('slow'), '{"nodes": [], "edges": [], "new_types": []}');
@@ -89,7 +107,7 @@ it('releases a timed-out note for a later retry and goes on with the next note i
     ExtractNote::dispatch($next->id);
 
     $before = now()->timestamp;
-    Artisan::call('queue:work', ['connection' => 'database', '--queue' => 'extraction', '--stop-when-empty' => true]);
+    Artisan::call('queue:work', ['connection' => 'redis-extraction', '--queue' => 'extraction', '--stop-when-empty' => true]);
 
     expect($next->fresh()->status)->toBe(ExtractionStatus::Reviewed)
         ->and($slow->fresh()->status)->toBe(ExtractionStatus::Running)

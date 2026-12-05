@@ -73,6 +73,15 @@ return [
             'after_commit' => false,
         ],
 
+        'redis-extraction' => [
+            'driver' => 'redis',
+            'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
+            'queue' => 'extraction',
+            'retry_after' => 2 * (int) env('OLLAMA_TIMEOUT', 120) + 30 + 60,
+            'block_for' => null,
+            'after_commit' => false,
+        ],
+
         'deferred' => [
             'driver' => 'deferred',
         ],
