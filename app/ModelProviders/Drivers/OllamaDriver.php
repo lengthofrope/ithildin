@@ -8,16 +8,22 @@ use App\ModelProviders\Exceptions\ModelHttpError;
 use App\ModelProviders\Exceptions\ModelResponseInvalid;
 use App\ModelProviders\Exceptions\ModelTimeout;
 use App\ModelProviders\ChatDriver;
+use App\ModelProviders\ChatMessage;
 use App\ModelProviders\EmbeddingsDriver;
+use App\ModelProviders\ToolCall;
+use App\ModelProviders\ToolChatDriver;
+use App\ModelProviders\ToolChatReply;
+use App\ModelProviders\ToolDefinition;
 use App\Models\ModelProvider;
 use App\Models\ProviderModel;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
+use stdClass;
 
 /**
  * Speaks the Ollama HTTP API: /api/tags for the connection check, /api/embed for embeddings and /api/chat for chat.
  */
-class OllamaDriver implements EmbeddingsDriver, ChatDriver
+class OllamaDriver implements EmbeddingsDriver, ChatDriver, ToolChatDriver
 {
     /**
      * Create the driver with the HTTP client and the request timeout in seconds.
@@ -60,9 +66,48 @@ class OllamaDriver implements EmbeddingsDriver, ChatDriver
             'stream' => false,
             'think' => false,
             ...($format === null ? [] : ['format' => $format]),
-            ...($model->context_size > 0 ? ['options' => ['num_ctx' => $model->context_size]] : []),
+            ...$this->options($model),
         ]);
 
+        return $this->content($body);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function chatWithTools(ProviderModel $model, array $messages, array $tools): ToolChatReply
+    {
+        $body = $this->post($model, '/api/chat', [
+            'model' => $model->name,
+            'messages' => array_map($this->message(...), $messages),
+            ...($tools === [] ? [] : ['tools' => array_map($this->tool(...), $tools)]),
+            'stream' => false,
+            'think' => false,
+            ...$this->options($model),
+        ]);
+
+        return new ToolChatReply($this->content($body), $this->toolCalls($body['message']['tool_calls'] ?? []));
+    }
+
+    /**
+     * The request options for the model: its context size as num_ctx when it has one.
+     *
+     * @return array<string, mixed>
+     */
+    private function options(ProviderModel $model): array
+    {
+        return $model->context_size > 0 ? ['options' => ['num_ctx' => $model->context_size]] : [];
+    }
+
+    /**
+     * The message content of a /api/chat reply.
+     *
+     * @param  array<string, mixed>  $body
+     *
+     * @throws ModelResponseInvalid
+     */
+    private function content(array $body): string
+    {
         $content = $body['message']['content'] ?? null;
 
         if (! is_string($content)) {
@@ -70,6 +115,50 @@ class OllamaDriver implements EmbeddingsDriver, ChatDriver
         }
 
         return $content;
+    }
+
+    /**
+     * The message in Ollama's format: tool calls on assistant messages, the tool name on tool results.
+     *
+     * @return array<string, mixed>
+     */
+    private function message(ChatMessage $message): array
+    {
+        return [
+            'role' => $message->role,
+            'content' => $message->content,
+            ...($message->toolCalls === [] ? [] : ['tool_calls' => array_map(fn (ToolCall $call) => [
+                'function' => ['name' => $call->name, 'arguments' => $call->arguments === [] ? new stdClass() : $call->arguments],
+            ], $message->toolCalls)]),
+            ...($message->role === ChatMessage::TOOL ? ['tool_name' => $message->toolName] : []),
+        ];
+    }
+
+    /**
+     * The tool in Ollama's function format.
+     *
+     * @return array<string, mixed>
+     */
+    private function tool(ToolDefinition $tool): array
+    {
+        return [
+            'type' => 'function',
+            'function' => ['name' => $tool->name, 'description' => $tool->description, 'parameters' => $tool->parameters],
+        ];
+    }
+
+    /**
+     * Map Ollama's tool calls to tool calls, keeping an id the model sends and generating one otherwise.
+     *
+     * @return list<ToolCall>
+     */
+    private function toolCalls(mixed $calls): array
+    {
+        return array_map(fn (array $call) => new ToolCall(
+            is_string($call['id'] ?? null) && $call['id'] !== '' ? $call['id'] : 'call_'.bin2hex(random_bytes(6)),
+            $call['function']['name'],
+            $call['function']['arguments'] ?? [],
+        ), $calls);
     }
 
     /**

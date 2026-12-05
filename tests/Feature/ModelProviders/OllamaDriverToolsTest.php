@@ -4,7 +4,11 @@ use App\ModelProviders\ChatDriver;
 use App\ModelProviders\Drivers\OllamaDriver;
 use App\ModelProviders\EmbeddingsDriver;
 use App\ModelProviders\Exceptions\ModelHttpError;
+use App\ModelProviders\ChatMessage;
 use App\ModelProviders\ModelDriver;
+use App\ModelProviders\ToolCall;
+use App\ModelProviders\ToolChatDriver;
+use App\ModelProviders\ToolDefinition;
 use App\Models\ModelProvider;
 use App\Models\ProviderModel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -22,7 +26,8 @@ beforeEach(function () {
 it('implements the connection check and every role interface', function () {
     expect($this->driver)->toBeInstanceOf(ModelDriver::class)
         ->toBeInstanceOf(EmbeddingsDriver::class)
-        ->toBeInstanceOf(ChatDriver::class);
+        ->toBeInstanceOf(ChatDriver::class)
+        ->toBeInstanceOf(ToolChatDriver::class);
 });
 
 it('checks the connection with GET /api/tags', function () {
@@ -39,3 +44,106 @@ it('fails the connection check on an error status', function () {
 
     $this->driver->check(ModelProvider::query()->findOrFail($this->provider->id));
 })->throws(ModelHttpError::class, 'HTTP 500');
+
+/**
+ * The find_entity tool as offered to the model.
+ */
+function findEntityTool(): ToolDefinition
+{
+    return new ToolDefinition('find_entity', 'Find an entity by name.', [
+        'type' => 'object',
+        'properties' => ['name' => ['type' => 'string']],
+        'required' => ['name'],
+    ]);
+}
+
+it('sends the tools in function format and maps two tool calls with generated ids', function () {
+    Http::fake(['ollama:11434/api/chat' => Http::response([
+        'message' => [
+            'role' => 'assistant',
+            'content' => '',
+            'tool_calls' => [
+                ['function' => ['name' => 'find_entity', 'arguments' => ['name' => 'Anna']]],
+                ['function' => ['name' => 'find_entity', 'arguments' => ['name' => 'Ben']]],
+            ],
+        ],
+    ])]);
+
+    $reply = $this->driver->chatWithTools($this->model, [ChatMessage::user('What do Anna and Ben share?')], [findEntityTool()]);
+
+    expect($reply->content)->toBe('')
+        ->and($reply->toolCalls)->toHaveCount(2)
+        ->and($reply->toolCalls[0]->name)->toBe('find_entity')
+        ->and($reply->toolCalls[0]->arguments)->toBe(['name' => 'Anna'])
+        ->and($reply->toolCalls[1]->arguments)->toBe(['name' => 'Ben'])
+        ->and($reply->toolCalls[0]->id)->not->toBe('')
+        ->and($reply->toolCalls[0]->id)->not->toBe($reply->toolCalls[1]->id);
+
+    Http::assertSent(fn (Request $request) => $request->url() === config('ithildin.ollama.base_url').'/api/chat'
+        && $request->data() === [
+            'model' => $this->model->name,
+            'messages' => [['role' => 'user', 'content' => 'What do Anna and Ben share?']],
+            'tools' => [[
+                'type' => 'function',
+                'function' => [
+                    'name' => 'find_entity',
+                    'description' => 'Find an entity by name.',
+                    'parameters' => findEntityTool()->parameters,
+                ],
+            ]],
+            'stream' => false,
+            'think' => false,
+            'options' => ['num_ctx' => $this->model->context_size],
+        ]);
+});
+
+it('returns a reply with only content and no tool calls', function () {
+    Http::fake(['*' => Http::response(['message' => ['role' => 'assistant', 'content' => 'Both like jazz.']])]);
+
+    $reply = $this->driver->chatWithTools($this->model, [ChatMessage::user('Hi')], [findEntityTool()]);
+
+    expect($reply->content)->toBe('Both like jazz.')
+        ->and($reply->toolCalls)->toBe([])
+        ->and($reply->hasToolCalls())->toBeFalse();
+});
+
+it('keeps a call id the model sends', function () {
+    Http::fake(['*' => Http::response(['message' => ['role' => 'assistant', 'content' => '', 'tool_calls' => [
+        ['id' => 'call_7', 'function' => ['name' => 'find_entity', 'arguments' => ['name' => 'Anna']]],
+    ]]])]);
+
+    $reply = $this->driver->chatWithTools($this->model, [ChatMessage::user('Hi')], [findEntityTool()]);
+
+    expect($reply->toolCalls[0]->id)->toBe('call_7');
+});
+
+it('maps system, assistant tool calls and tool results back into the request', function () {
+    Http::fake(['*' => Http::response(['message' => ['role' => 'assistant', 'content' => 'Anna is a cellist.']])]);
+
+    $this->driver->chatWithTools($this->model, [
+        ChatMessage::system('You answer from the graph.'),
+        ChatMessage::user('Who is Anna?'),
+        ChatMessage::assistant('', [new ToolCall('call_1', 'find_entity', ['name' => 'Anna'])]),
+        ChatMessage::toolResult('call_1', 'find_entity', '{"nodes":[{"id":"n1","name":"Anna"}]}'),
+    ], [findEntityTool()]);
+
+    Http::assertSent(fn (Request $request) => $request->data()['messages'] === [
+        ['role' => 'system', 'content' => 'You answer from the graph.'],
+        ['role' => 'user', 'content' => 'Who is Anna?'],
+        ['role' => 'assistant', 'content' => '', 'tool_calls' => [
+            ['function' => ['name' => 'find_entity', 'arguments' => ['name' => 'Anna']]],
+        ]],
+        ['role' => 'tool', 'content' => '{"nodes":[{"id":"n1","name":"Anna"}]}', 'tool_name' => 'find_entity'],
+    ]);
+});
+
+it('sends an empty argument list of a tool call as a JSON object', function () {
+    Http::fake(['*' => Http::response(['message' => ['role' => 'assistant', 'content' => 'Done.']])]);
+
+    $this->driver->chatWithTools($this->model, [
+        ChatMessage::assistant('', [new ToolCall('call_1', 'list_everything', [])]),
+    ], []);
+
+    Http::assertSent(fn (Request $request) => str_contains($request->body(), '"arguments":{}')
+        && ! str_contains($request->body(), '"tools"'));
+});
