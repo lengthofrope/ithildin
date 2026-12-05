@@ -80,7 +80,7 @@ class PersonFacts
         $facts = [];
 
         foreach ($rows as $row) {
-            $about = $own !== null && ($own === $nodeId || $own === $row->get('other_id'));
+            $about = $own !== null && $row->get('id') !== null && ($own === $nodeId || $own === $row->get('other_id'));
             $validTo = $row->get('valid_to');
 
             $facts[] = [

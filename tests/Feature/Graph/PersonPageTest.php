@@ -3,6 +3,7 @@
 use App\Graph\GraphAmendments;
 use App\Graph\ManualEntry;
 use App\Models\Realm;
+use App\Models\RealmMembership;
 use App\Models\User;
 use App\Notes\NoteVisibility;
 use App\Realms\ActiveRealmSwitcher;
@@ -92,4 +93,13 @@ it('reads an incoming fact from the other end to the person and an outgoing fact
     $this->actingAs($this->user)->get("/graph/people/{$jan}")->assertOk()
         ->assertSeeText('Parent of Bas')
         ->assertDontSeeText('incoming');
+});
+
+it('shows a fact written before edges had ids without correct or hide actions', function () {
+    RealmMembership::where('user_id', $this->user->id)->where('realm_id', $this->realm->id)->update(['person_node_id' => $this->bas]);
+    $this->graph()->run('MATCH ()-[r:LIVES_IN]->() REMOVE r.id');
+
+    $this->actingAs($this->user)->get("/graph/people/{$this->bas}")->assertOk()
+        ->assertSeeText('Utrecht')
+        ->assertDontSee('/graph/facts/', false);
 });
