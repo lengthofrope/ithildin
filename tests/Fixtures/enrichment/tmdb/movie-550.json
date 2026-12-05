@@ -1,0 +1,20 @@
+{
+  "id": 550,
+  "title": "Fight Club",
+  "genres": [{"id": 18, "name": "Drama"}, {"id": 53, "name": "Thriller"}, {"id": 18, "name": "Drama"}],
+  "credits": {
+    "cast": [
+      {"id": 3, "name": "Brad Pitt", "order": 1},
+      {"id": 819, "name": "Edward Norton", "order": 0},
+      {"id": 1283, "name": "Helena Bonham Carter", "order": 2},
+      {"id": 7499, "name": "Meat Loaf", "order": 3},
+      {"id": 7447, "name": "Jared Leto", "order": 4},
+      {"id": 51, "name": "Zach Grenier", "order": 5}
+    ],
+    "crew": [
+      {"id": 7467, "name": "David Fincher", "job": "Director"},
+      {"id": 7468, "name": "Jim Uhls", "job": "Screenplay"},
+      {"id": 7469, "name": "Art Linson", "job": "Producer"}
+    ]
+  }
+}
