@@ -1,6 +1,7 @@
 <?php
 
 use App\Enrichment\Enricher;
+use App\Enrichment\EnrichmentRemoval;
 use App\Enrichment\EnrichmentSettings;
 use App\Enrichment\EnrichmentSource;
 use App\Enrichment\EnrichmentStatus;
@@ -246,7 +247,7 @@ it('recreates a related node whose user source is gone from the enrichment data,
 it('leaves a removed enrichment out of the rebuild', function () {
     $work = enrichmentRebuildImport($this->realm, $this->admin)['work'];
     $enrichment = enrichmentRebuildEnrich($this->realm, $work);
-    $enrichment->update(['status' => EnrichmentStatus::Removed]);
+    app(EnrichmentRemoval::class)->remove($this->admin, $enrichment);
 
     $counts = app(GraphRebuilder::class)->rebuild($this->realm);
 
