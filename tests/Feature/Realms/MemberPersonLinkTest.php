@@ -155,6 +155,25 @@ it('creates a person named after the member and links it', function () {
         ->and(MembershipEvent::sole()->new_person_node_id)->toBe($node);
 });
 
+it('creates a new person for an already linked member, keeps the old node and logs one relink', function () {
+    [$realm, $admin, $member] = linkFixture();
+    $old = linkPersonNode($admin, $realm, 'Bas');
+    $service = app(MemberAdministration::class);
+    $service->linkPerson($admin, membershipOf($member, $realm), $old);
+
+    $service->createAndLinkPerson($admin, membershipOf($member, $realm));
+
+    $new = storedLink($member, $realm);
+    $events = MembershipEvent::where('action', MembershipAction::PersonLinked)->orderBy('id')->get();
+    $count = fn (string $id) => test()->graph()->run('MATCH (p:Person {id: $id, realm_id: $realm}) RETURN count(p) AS n', ['id' => $id, 'realm' => $realm->id])->first()->get('n');
+    expect($new)->not->toBe($old)
+        ->and($count($old))->toBe(1)
+        ->and($count($new))->toBe(1)
+        ->and($events)->toHaveCount(2)
+        ->and($events[1]->old_person_node_id)->toBe($old)
+        ->and($events[1]->new_person_node_id)->toBe($new);
+});
+
 it('looks the link up in both directions and keeps the node when the membership is removed', function () {
     [$realm, $admin, $member] = linkFixture();
     $node = linkPersonNode($admin, $realm, 'Bas');
