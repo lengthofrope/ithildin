@@ -102,6 +102,14 @@ final readonly class Provenance
     }
 
     /**
+     * The same provenance about another enriched node, such as the survivor of the node the enrichment named.
+     */
+    public function withEnrichedNodeId(string $enrichedNodeId): self
+    {
+        return clone($this, ['enrichedNodeId' => $enrichedNodeId]);
+    }
+
+    /**
      * Tell whether the facts come from an enrichment.
      */
     public function isEnrichment(): bool

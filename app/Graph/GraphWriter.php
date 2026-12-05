@@ -167,7 +167,7 @@ class GraphWriter
             return false;
         }
 
-        $redirects = $this->redirectsOf($write->realmId)->resolve($write->touchedIds());
+        $redirects = $this->redirectsOf($write->realmId)->resolve(array_values(array_filter([...$write->touchedIds(), $write->provenance->enrichedNodeId])));
         $resolved = $this->redirected($write, $redirects);
 
         $existing = $this->existingNodes($tx, $resolved);
@@ -212,7 +212,7 @@ class GraphWriter
     }
 
     /**
-     * The write with every merged node id replaced by its survivor; a node written under a merged id only fills the properties its survivor lacks.
+     * The write with every merged node id replaced by its survivor, the enriched node of an enrichment included; a node written under a merged id only fills the properties its survivor lacks.
      *
      * @param array<string, string> $redirects survivors keyed by merged id
      */
@@ -222,9 +222,11 @@ class GraphWriter
             return $write;
         }
 
+        $enrichedNodeId = $write->provenance->enrichedNodeId;
+
         return new GraphWrite(
             realmId: $write->realmId,
-            provenance: $write->provenance,
+            provenance: $enrichedNodeId !== null && isset($redirects[$enrichedNodeId]) ? $write->provenance->withEnrichedNodeId($redirects[$enrichedNodeId]) : $write->provenance,
             nodes: array_map(
                 fn (NodeWrite $node) => isset($redirects[$node->id])
                     ? new NodeWrite($node->label, $redirects[$node->id], $node->properties, $node->createOnly, fillMissing: true)
@@ -438,7 +440,7 @@ class GraphWriter
     }
 
     /**
-     * Fold the removed node into the survivor in the open transaction: fill the survivor's missing properties, move every edge (a closed edge between the two becomes a closed self-loop, a mention of a note the survivor is already mentioned in is dropped) and delete the removed node.
+     * Fold the removed node into the survivor in the open transaction: fill the survivor's missing properties, move every edge (a closed edge between the two becomes a closed self-loop, a mention of a note the survivor is already mentioned in is dropped), point the enrichment edges about the removed node at the survivor and delete the removed node.
      *
      * @throws GraphWriteRefused when a node is missing, of another realm or of another label than the other, or the two share an open edge that would point at its own node
      */
@@ -492,6 +494,7 @@ class GraphWriter
             $tx->run("MATCH (o)-[old:{$type}]->(b {id: \$removed, realm_id: \$realmId}) MATCH (a {id: \$survivor, realm_id: \$realmId}) CREATE (o)-[moved:{$type}]->(a) SET moved = properties(old) DELETE old", $parameters);
         }
 
+        $tx->run('MATCH ()-[r {enriched_node_id: $removed, realm_id: $realmId}]->() SET r.enriched_node_id = $survivor', $parameters);
         $tx->run('MATCH (b {id: $removed, realm_id: $realmId}) DETACH DELETE b', $parameters);
     }
 
