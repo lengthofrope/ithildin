@@ -584,3 +584,28 @@ it('answers 404 when a structured batch route is used on a Word batch, so a Word
     'approval' => ['POST', '/approval'],
     'proposals' => ['POST', '/proposals'],
 ]);
+
+it('renders the mapping rows from templates with the allowed endpoints and the source field only for external ids', function () {
+    $user = importMember();
+    $batch = importBatchOf($user);
+
+    $this->actingAs($user)->get("/imports/{$batch->id}")
+        ->assertOk()
+        ->assertSee('data-mapping-rows', false)
+        ->assertSee('data-row-template="edges"', false)
+        ->assertSee('data-row-template="constants"', false)
+        ->assertSee('name="edges[__INDEX__][type]"', false)
+        ->assertSee('data-node-picker', false)
+        ->assertSee('&quot;MADE&quot;:[[&quot;Artist&quot;,&quot;Work&quot;]', false)
+        ->assertSee('data-source-field hidden', false);
+});
+
+it('shows a mapping error at its row', function () {
+    $user = importMember();
+    $batch = importBatchOf($user);
+
+    $this->actingAs($user)->from("/imports/{$batch->id}")->followingRedirects()->post("/imports/{$batch->id}/proposals", [
+        'columns' => [0 => 'Artist.name', 2 => 'Work.external_ids'],
+        'edges' => [['type' => 'MADE', 'from' => 'Artist', 'to' => '']],
+    ])->assertSeeText('Choose a source for release_id.')->assertSeeText('Edge row 1 needs a from kind');
+});

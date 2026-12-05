@@ -28,6 +28,41 @@ class ImportMappingForm
     }
 
     /**
+     * The validation errors of the submitted fields by field: an external id column without a source, and edge or fixed node rows that are filled in half.
+     *
+     * @param array<string, mixed> $input the request fields
+     * @param list<string> $headers the headers of the file, by position
+     *
+     * @return array<string, string> messages keyed by `sources.{position}`, `edges.{index}` or `constants.{index}`
+     */
+    public function errors(array $input, array $headers): array
+    {
+        $errors = [];
+
+        foreach ((array) ($input['columns'] ?? []) as $position => $target) {
+            $isExternal = str_ends_with(trim((string) $target), '.'.self::EXTERNAL_IDS);
+
+            if ($isExternal && isset($headers[$position]) && trim((string) ($input['sources'][$position] ?? '')) === '') {
+                $errors["sources.{$position}"] = __('Choose a source for :column.', ['column' => $headers[$position]]);
+            }
+        }
+
+        foreach ((array) ($input['edges'] ?? []) as $index => $row) {
+            if ($this->isHalfFilled($row, ['type', 'from', 'to'], ['type', 'from', 'to'])) {
+                $errors["edges.{$index}"] = __('Edge row :row needs a from kind, a relation and a to kind.', ['row' => $index + 1]);
+            }
+        }
+
+        foreach ((array) ($input['constants'] ?? []) as $index => $row) {
+            if ($this->isHalfFilled($row, ['type', 'label', 'fixed_label', 'fixed_name', 'fixed_id'], ['type', 'label', 'fixed_label', 'fixed_name'])) {
+                $errors["constants.{$index}"] = __('Fixed node row :row needs a mapped kind, a relation, a fixed kind and a fixed node.', ['row' => $index + 1]);
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
      * The form values of a stored mapping: the choice and external source per header, the edge and constant rows and the checked labels.
      *
      * @param array<string, mixed>|null $mapping
@@ -52,6 +87,23 @@ class ImportMappingForm
             'constants' => array_map($this->constantRow(...), array_values((array) ($mapping['constants'] ?? []))),
             'check_labels' => array_values((array) ($mapping['check_labels'] ?? [])),
         ];
+    }
+
+    /**
+     * Whether a row has some of its fields filled but not all required ones; a row without any value is empty and ignored.
+     *
+     * @param list<string> $fields every field that counts as filled in
+     * @param list<string> $required the fields that must be filled when any is
+     */
+    private function isHalfFilled(mixed $row, array $fields, array $required): bool
+    {
+        if (! is_array($row)) {
+            return false;
+        }
+
+        $filled = fn (string $field): bool => trim((string) ($row[$field] ?? '')) !== '';
+
+        return array_filter($fields, $filled) !== [] && array_filter($required, $filled) !== $required;
     }
 
     /**
@@ -121,6 +173,11 @@ class ImportMappingForm
 
             $mapped = (string) ($row['label'] ?? '');
             $fixed = ['label' => (string) ($row['fixed_label'] ?? ''), 'name' => (string) ($row['fixed_name'] ?? '')];
+
+            if (trim((string) ($row['fixed_id'] ?? '')) !== '') {
+                $fixed = ['label' => $fixed['label'], 'id' => trim((string) $row['fixed_id']), 'name' => $fixed['name']];
+            }
+
             $inbound = ($row['direction'] ?? 'out') === 'in';
 
             $constants[] = ['type' => (string) $row['type'], 'from' => $inbound ? $fixed : $mapped, 'to' => $inbound ? $mapped : $fixed];
@@ -134,7 +191,7 @@ class ImportMappingForm
      *
      * @param array{type: string, from: string|array<string, string>, to: string|array<string, string>} $constant
      *
-     * @return array{type: string, label: string, direction: string, fixed_label: string, fixed_name: string}
+     * @return array{type: string, label: string, direction: string, fixed_label: string, fixed_name: string, fixed_id: string}
      */
     private function constantRow(array $constant): array
     {
@@ -147,6 +204,7 @@ class ImportMappingForm
             'direction' => $inbound ? 'in' : 'out',
             'fixed_label' => $fixed['label'],
             'fixed_name' => $fixed['name'],
+            'fixed_id' => $fixed['id'] ?? '',
         ];
     }
 }
