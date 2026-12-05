@@ -61,22 +61,6 @@ it('leaves one note node and one set of chunks when the same note is written twi
         ->and($this->graph()->run('MATCH (k:NoteChunk) RETURN count(k) AS c')->first()->get('c'))->toBe(2);
 });
 
-it('replaces the chunks of a note and leaves other notes alone', function () {
-    [$note, $other] = [Note::factory()->create(), Note::factory()->create()];
-    $writer = app(NoteGraphWriter::class);
-
-    $writer->write($other, chunkPayloads(0), 1);
-    $writer->write($note, chunkPayloads(0, 1, 2), 1);
-    $writer->write($note, chunkPayloads(0), 2);
-
-    $models = $this->graph()->run(
-        'MATCH (k:NoteChunk)-[:CHUNK_OF]->(:Note {id: $id}) RETURN k.embedding_model_id AS model',
-        ['id' => $note->id],
-    );
-    expect($models)->toHaveCount(1)->and($models->first()->get('model'))->toBe(2)
-        ->and($this->graph()->run('MATCH (k:NoteChunk) RETURN count(k) AS c')->first()->get('c'))->toBe(2);
-});
-
 it('keeps the previous graph state when the write fails', function () {
     $note = Note::factory()->create();
     $writer = app(NoteGraphWriter::class);
@@ -102,7 +86,7 @@ it('prunes in-scope notes missing from PostgreSQL and chunks without a note, and
 
     $ids = fn (string $label) => $this->graph()->run("MATCH (n:{$label}) RETURN n.id AS id ORDER BY id")->map(fn ($row) => $row->get('id'))->toArray();
     expect($ids('Note'))->toEqualCanonicalizing([$a->id, $b->id, 'ghost-b'])
-        ->and($ids('NoteChunk'))->toEqualCanonicalizing(["{$a->id}:0", "{$b->id}:0"]);
+        ->and($ids('NoteChunk'))->toEqualCanonicalizing(["{$a->id}:1:0", "{$b->id}:1:0"]);
 });
 
 it('prunes nodes of no realm only without a realm option', function () {

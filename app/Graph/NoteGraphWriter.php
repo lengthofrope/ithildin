@@ -6,7 +6,7 @@ use App\Models\Note;
 use App\Models\Realm;
 
 /**
- * Writes notes and their embedded chunks to Neo4j; text never leaves PostgreSQL, chunks only hold offsets.
+ * Writes notes and their embedded chunks to Neo4j; text never leaves PostgreSQL, chunks only hold offsets. Chunks of different embeddings models coexist, so a realm can switch models while it keeps searching the old one (ADR-024).
  */
 class NoteGraphWriter
 {
@@ -17,12 +17,12 @@ class NoteGraphWriter
             n.visibility = $note.visibility,
             n.created_at = $note.created_at
         WITH n
-        OPTIONAL MATCH (n)<-[:CHUNK_OF]-(old:NoteChunk)
+        OPTIONAL MATCH (n)<-[:CHUNK_OF]-(old:NoteChunk {embedding_model_id: $modelId})
         DETACH DELETE old
         WITH DISTINCT n
         UNWIND $chunks AS chunk
         CREATE (k:NoteChunk {
-            id: $note.id + ':' + toString(chunk.position),
+            id: $note.id + ':' + toString($modelId) + ':' + toString(chunk.position),
             note_id: $note.id,
             realm_id: $note.realm_id,
             author_id: $note.author_id,
@@ -43,7 +43,7 @@ class NoteGraphWriter
     }
 
     /**
-     * Merge the note node and replace its chunk nodes in one statement, so a failure leaves the previous state and a repeat is idempotent.
+     * Merge the note node and replace its chunk nodes of the given model in one statement, so a failure leaves the previous state, a repeat is idempotent and the chunks of other models stay.
      *
      * @param list<array{position: int, start: int, length: int, embedding: list<float>}> $chunks
      * @param int $embeddingModelId The provider model that produced the embeddings.
@@ -61,6 +61,30 @@ class NoteGraphWriter
             'chunks' => $chunks,
             'modelId' => $embeddingModelId,
         ]);
+    }
+
+    /**
+     * The ids of the realm's notes that have chunks of the model.
+     *
+     * @return list<string>
+     */
+    public function noteIdsWithChunksOf(int $realmId, int $embeddingModelId): array
+    {
+        return collect($this->connection->client()->run(
+            'MATCH (k:NoteChunk) WHERE k.realm_id = $realmId AND k.embedding_model_id = $modelId RETURN DISTINCT k.note_id AS id',
+            ['realmId' => $realmId, 'modelId' => $embeddingModelId],
+        ))->map(fn ($row): string => $row->get('id'))->values()->all();
+    }
+
+    /**
+     * Delete the realm's chunks of every model but the given one, once the realm has moved to it.
+     */
+    public function deleteChunksExcept(int $realmId, int $embeddingModelId): void
+    {
+        $this->connection->client()->run(
+            'MATCH (k:NoteChunk) WHERE k.realm_id = $realmId AND (k.embedding_model_id IS NULL OR k.embedding_model_id <> $modelId) DETACH DELETE k',
+            ['realmId' => $realmId, 'modelId' => $embeddingModelId],
+        );
     }
 
     /**
