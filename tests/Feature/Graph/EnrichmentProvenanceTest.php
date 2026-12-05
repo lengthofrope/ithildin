@@ -198,3 +198,49 @@ it('refuses an enrichment edge to an existing Person', function () {
 
     expect($this->graph()->run('MATCH (n {id: "g-1"}) RETURN n'))->toHaveCount(0);
 });
+
+it('skips a write whose skip-when-missing node is not in the graph', function () {
+    app(GraphWriter::class)->write(enrichmentWrite(skipWhenMissing: ['w-1']));
+
+    expect($this->graph()->run('MATCH (n) RETURN n'))->toHaveCount(0);
+});
+
+it('skips a write whose skip-when-missing node lives in another realm', function () {
+    seedEnrichedWork();
+
+    app(GraphWriter::class)->write(new GraphWrite(
+        realmId: 8,
+        provenance: enrichmentProvenance(),
+        nodes: [new NodeWrite('Genre', 'g-8', ['name' => 'Trip Hop'], createOnly: true)],
+        edges: [new EdgeWrite('HAS_GENRE', 'w-1', 'g-8')],
+        skipWhenMissing: ['w-1'],
+    ));
+
+    expect($this->graph()->run('MATCH (n {id: "g-8"}) RETURN n'))->toHaveCount(0);
+});
+
+it('writes a skip-when-missing write normally when its nodes are there', function () {
+    seedEnrichedWork();
+
+    app(GraphWriter::class)->write(enrichmentWrite(skipWhenMissing: ['w-1']));
+
+    expect($this->graph()->run('MATCH (:Work {id: "w-1"})-[r:HAS_GENRE]->(:Genre {id: "g-1"}) RETURN r'))->toHaveCount(1);
+});
+
+it('applies the other writes of writeAll when one is skipped', function () {
+    seedEnrichedWork();
+
+    app(GraphWriter::class)->writeAll([
+        new GraphWrite(
+            realmId: 7,
+            provenance: enrichmentProvenance(22),
+            nodes: [new NodeWrite('Genre', 'g-2', ['name' => 'Jazz'], createOnly: true)],
+            edges: [new EdgeWrite('HAS_GENRE', 'w-gone', 'g-2')],
+            skipWhenMissing: ['w-gone'],
+        ),
+        enrichmentWrite(skipWhenMissing: ['w-1']),
+    ]);
+
+    expect($this->graph()->run('MATCH (n {id: "g-2"}) RETURN n'))->toHaveCount(0)
+        ->and($this->graph()->run('MATCH (:Work {id: "w-1"})-[r:HAS_GENRE]->(:Genre {id: "g-1"}) RETURN r'))->toHaveCount(1);
+});

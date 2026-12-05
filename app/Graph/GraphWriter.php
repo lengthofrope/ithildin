@@ -136,9 +136,16 @@ class GraphWriter
 
     /**
      * Resolve the ids of merged nodes to their survivors, validate the write and run its statements in the open transaction; edge and mention ids keep following from the ids the source named.
+     * A write whose skip-when-missing nodes are not all in its realm's graph is skipped.
+     *
+     * @return bool whether the write was written rather than skipped
      */
-    private function writeIn(TransactionInterface $tx, GraphWrite $write): void
+    private function writeIn(TransactionInterface $tx, GraphWrite $write): bool
     {
+        if ($this->missesRequiredNode($tx, $write)) {
+            return false;
+        }
+
         $redirects = $this->redirectsOf($write->realmId)->resolve($write->touchedIds());
         $resolved = $this->redirected($write, $redirects);
 
@@ -156,6 +163,24 @@ class GraphWriter
         if ($write->provenance->isNoteSourced()) {
             $this->mentionInNote($tx, $write, $redirects);
         }
+
+        return true;
+    }
+
+    /**
+     * Tell whether a skip-when-missing node of the write (or its survivor) is not in the write's realm.
+     */
+    private function missesRequiredNode(TransactionInterface $tx, GraphWrite $write): bool
+    {
+        if ($write->skipWhenMissing === []) {
+            return false;
+        }
+
+        $redirects = $this->redirectsOf($write->realmId)->resolve($write->skipWhenMissing);
+        $ids = array_values(array_unique(array_map(fn (string $id) => $redirects[$id] ?? $id, $write->skipWhenMissing)));
+        $found = $tx->run('MATCH (n {realm_id: $realmId}) WHERE n.id IN $ids AND NOT n:Note RETURN count(DISTINCT n.id) AS found', ['realmId' => $write->realmId, 'ids' => $ids])->first()->get('found');
+
+        return $found < count($ids);
     }
 
     /**
@@ -182,6 +207,7 @@ class GraphWriter
                 fn (EdgeWrite $edge) => new EdgeWrite($edge->type, $redirects[$edge->fromId] ?? $edge->fromId, $redirects[$edge->toId] ?? $edge->toId),
                 $write->edges,
             ),
+            skipWhenMissing: $write->skipWhenMissing,
         );
     }
 
