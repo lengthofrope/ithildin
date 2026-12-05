@@ -180,9 +180,9 @@ flowchart LR
 - **Depends on:** Phase 4
 - **PRD criteria:** #6
 - **Specs:**
-  - [ ] `PermissionFilter::cypher()` applied to a relationship alias returns exactly the allowed edges in a table-driven test reusing the role matrix dataset: every role against edges of own shared, own private, others' shared, others' private and other-realm sources
-  - [ ] `PermissionFilter::visibleNode()` returns a node only when it is in the realm and at least one of its edges passes the edge condition; a node reached only through a private note's edges is invisible to other non-admin members and visible to its author and the admins
-  - [ ] A two-hop path query composed with both conditions returns no path through an invisible edge and nothing from another realm
+  - [x] `PermissionFilter::cypher()` applied to a relationship alias returns exactly the allowed edges in a table-driven test reusing the role matrix dataset: every role against edges of own shared, own private, others' shared, others' private and other-realm sources
+  - [x] `PermissionFilter::visibleNode()` returns a node only when it is in the realm and at least one of its edges passes the edge condition; a node reached only through a private note's edges is invisible to other non-admin members and visible to its author and the admins
+  - [x] A two-hop path query composed with both conditions returns no path through an invisible edge and nothing from another realm
 - **Files:** `app/Permissions/PermissionFilter.php`, `tests/Feature/Permissions/GraphPermissionFilterTest.php`, `tests/Datasets/RoleMatrix.php`
 
 ### Phase 7: Manual entry
@@ -355,6 +355,13 @@ The write path and the permission filter are data-integrity and security boundar
 | 40 | 4 | Shared neo4j-test | lanes share the neo4j-test container; RefreshesGraph wipes it per test | no flake seen in this lane, but parallel lanes can interfere | detail | Builder | |
 | 41 | 4 | Full suite red after merging Phase 4: the note query audit flags `GraphWriter` | Add `GraphWriter` to the audit's write-path allowlist | It is the single graph write path, not a read; rejected: moving the MENTIONED_IN match elsewhere | detail | Oracle | |
 | 42 | 4 | How to prove the GraphWriter allowlist entry is exact | Fixtures `Graph/GraphWriter.php` and `Graph/NoteNodeReader.php` under tests/Fixtures/NoteQueryAudit; with the default allowlist the writer is skipped and the `:Note` reader is still reported | catches allowlisting the whole `Graph/` directory instead of the one file | detail | Builder | |
+| 43 | 6 | Spec 1 red step | cypher() already worked on relationship aliases unchanged (as the plan predicted), so the test passed on first run; kept as a characterization test and only widened the docblock | the edge properties match the chunk properties; the admin rows prove the test is not vacuous | detail | Builder | |
+| 44 | 6 | visibleNode() inner edge alias | `{nodeAlias}_permission_edge`, undirected `(n)-[e]-()` over every relationship type, MENTIONED_IN included | MENTIONED_IN carries the same provenance as the fact edges, so it never widens visibility | detail | Builder | |
+| 45 | 6 | visibleNode() parameters | reuses cypher()'s parameter names (permission_realm_id, permission_user_id, permission_shared), so several conditions merge with array_merge without collisions | the values are identical for one user and realm | detail | Builder | |
+| 46 | 6 | visibleNode() for a non-member | `(false)` with no parameters, same as cypher() | avoids an unbound $permission_realm_id | detail | Builder | |
+| 47 | 6 | Alias validation | extracted a private assertAlias() shared by cypher() and visibleNode() | DRY; visibleNode refuses a non-identifier alias with InvalidArgumentException | detail | Builder | |
+| 48 | 6 | tests/Datasets/RoleMatrix.php | left unchanged; the existing roleMatrixScene()/roleMatrixKinds() were enough, with graph-writing helpers in the test file | no new dataset needed | detail | Builder | |
+| 49 | 6 | Spec 3 red step | passed on first run because it only composes specs 1 and 2; without the conditions it would return the private and other-realm paths | a composition test, not new behaviour | detail | Builder | |
 
 ## Amendment Log
 
