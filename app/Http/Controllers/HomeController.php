@@ -41,7 +41,7 @@ class HomeController extends Controller
             'canCapture' => $realm && $this->access->mayWrite($user, $realm),
             'maxLength' => NoteCapture::MAX_LENGTH,
             'notes' => $realm
-                ? $this->filter->notes($user, $realm)->with(['author', 'embedding'])->latest('created_at')->limit(self::RECENT_NOTES)->get()
+                ? $this->filter->notes($user, $realm)->with(['author', 'embedding'])->newestFirst()->limit(self::RECENT_NOTES)->get()
                 : collect(),
         ]);
     }
