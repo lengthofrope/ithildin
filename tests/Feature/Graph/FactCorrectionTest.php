@@ -342,3 +342,70 @@ it('reports a missing explanation, kind or replace target as errors', function (
 
     expect(Extraction::count())->toBe(0);
 });
+
+/**
+ * Replace the member's partner Jan with the given partner through a reviewed closure, returning the correction extraction after the closure is approved.
+ */
+function replacePartner(string $type, string $newPartner): Extraction
+{
+    $test = test();
+    $edge = $test->graph()->run("MATCH ({id: \$bas})-[r:`{$type}`]->({name: 'Jan'}) RETURN r.id AS id", ['bas' => ($test->id)('Bas')])->first()->get('id');
+    $extraction = app(FactCorrections::class)->correct($test->member, $test->realm, $edge, CorrectionKind::Replace, 'Not Jan any more.', target: ['id' => ($test->id)($newPartner)]);
+    app(ExtractionReview::class)->approve($test->admin, $extraction->items()->where('key', 'c1')->sole());
+
+    return $extraction;
+}
+
+it('closes the new partner\'s own open partner fact when a replacing PARTNER_OF is approved, and lists it before approval', function () {
+    $this->travelTo(CarbonImmutable::parse('2025-02-01T12:00:00Z'));
+    app(ManualEntry::class)->addFact($this->author, $this->realm, ($this->id)('Bas'), 'PARTNER_OF', ['label' => 'Person', 'name' => 'Jan']);
+    app(ManualEntry::class)->addFact($this->author, $this->realm, ($this->id)('Eva'), 'PARTNER_OF', ($this->id)('Jan'));
+    $this->travelBack();
+    $evaJan = $this->graph()->run('MATCH ({id: $eva})-[r:PARTNER_OF]->() RETURN r.id AS id', ['eva' => ($this->id)('Eva')])->first()->get('id');
+    $this->admin = correctingMember($this->realm, null, RealmRole::RealmAdmin);
+
+    $extraction = replacePartner('PARTNER_OF', 'Eva');
+    $edge = $extraction->items()->where('key', 'e1')->sole();
+
+    expect(array_column($edge->closes, 'id'))->toBe([$evaJan]);
+
+    app(ExtractionReview::class)->approve($this->admin, $edge);
+
+    $amendment = GraphAmendment::query()->where('edge_id', $evaJan)->sole();
+    expect(correctedEdge($evaJan)['valid_to'])->not->toBeNull()
+        ->and($amendment->source_note_id)->toBe($extraction->note_id)
+        ->and($this->graph()->run('MATCH ({id: $bas})-[r:PARTNER_OF]-({id: $eva}) WHERE r.valid_to IS NULL RETURN r', ['bas' => ($this->id)('Bas'), 'eva' => ($this->id)('Eva')]))->toHaveCount(1);
+});
+
+it('closes nothing extra when the replaced fact is of a type that is not single', function () {
+    $this->travelTo(CarbonImmutable::parse('2025-02-01T12:00:00Z'));
+    app(ManualEntry::class)->addFact($this->author, $this->realm, ($this->id)('Bas'), 'SIBLING_OF', ['label' => 'Person', 'name' => 'Jan']);
+    app(ManualEntry::class)->addFact($this->author, $this->realm, ($this->id)('Eva'), 'SIBLING_OF', ($this->id)('Jan'));
+    $this->travelBack();
+    $this->admin = correctingMember($this->realm, null, RealmRole::RealmAdmin);
+
+    $extraction = replacePartner('SIBLING_OF', 'Eva');
+    $edge = $extraction->items()->where('key', 'e1')->sole();
+    app(ExtractionReview::class)->approve($this->admin, $edge);
+
+    expect($edge->closes)->toBe([])
+        ->and(GraphAmendment::count())->toBe(1)
+        ->and($this->graph()->run('MATCH ({id: $eva})-[r:SIBLING_OF]->({id: $jan}) WHERE r.valid_to IS NULL RETURN r', ['eva' => ($this->id)('Eva'), 'jan' => ($this->id)('Jan')]))->toHaveCount(1);
+});
+
+it('does not close a partner fact the correcting member cannot see, even when the reviewing admin can', function () {
+    $this->travelTo(CarbonImmutable::parse('2025-02-01T12:00:00Z'));
+    app(ManualEntry::class)->addFact($this->author, $this->realm, ($this->id)('Bas'), 'PARTNER_OF', ['label' => 'Person', 'name' => 'Jan']);
+    app(ManualEntry::class)->addFact($this->author, $this->realm, ($this->id)('Eva'), 'PARTNER_OF', ($this->id)('Jan'), NoteVisibility::Private);
+    $this->travelBack();
+    $evaJan = $this->graph()->run('MATCH ({id: $eva})-[r:PARTNER_OF]->() RETURN r.id AS id', ['eva' => ($this->id)('Eva')])->first()->get('id');
+    $this->admin = correctingMember($this->realm, null, RealmRole::RealmAdmin);
+
+    $extraction = replacePartner('PARTNER_OF', 'Eva');
+    $edge = $extraction->items()->where('key', 'e1')->sole();
+    app(ExtractionReview::class)->approve($this->admin, $edge);
+
+    expect($edge->closes)->toBe([])
+        ->and(correctedEdge($evaJan)['valid_to'])->toBeNull()
+        ->and(GraphAmendment::query()->where('edge_id', $evaJan)->count())->toBe(0);
+});

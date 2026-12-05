@@ -373,11 +373,11 @@ class ExtractionReview
     }
 
     /**
-     * Approve the fact that replaces a corrected one, once its closure is approved: keep it as a note fact with its existing ends create-only (ADR-014) and a new end under the item's graph id, and write it.
+     * Approve the fact that replaces a corrected one, once its closure is approved: keep it as a note fact with its existing ends create-only (ADR-014) and a new end under the item's graph id, and write it together with the closings of the other open facts it contradicts, with the correction note as their source.
      *
      * @param array{type: string, valid_from: string, ends: array{from: array{label: string, id: string|null, name: string, new: bool}, to: array{label: string, id: string|null, name: string, new: bool}}} $proposal
      *
-     * @throws ReviewDecisionRefused when the closure of the corrected fact is not approved
+     * @throws ReviewDecisionRefused when the closure of the corrected fact is not approved or a fact it closes changed meanwhile
      */
     private function approveCorrectionEdge(User $user, ExtractionItem $item, array $proposal): void
     {
@@ -403,8 +403,32 @@ class ExtractionReview
             'confidence' => $item->confidence ?? 1.0,
             'valid_from' => $proposal['valid_from'],
         ]]];
+        $extraction = $item->extraction;
+        $closes = $this->correctionCloses($item, $proposal);
+        $write = fn (?GraphWrite $fact) => $this->closeAll($user, $extraction->realm, array_column($closes, 'id'), CarbonImmutable::parse($proposal['valid_from']), $extraction->note_id, [$fact]);
 
-        $this->decide($user, $item, ExtractionItemStatus::Approved, payload: $payload);
+        $this->decide($user, $item, ExtractionItemStatus::Approved, ['closes' => json_encode($closes, JSON_THROW_ON_ERROR)], $payload, $write);
+    }
+
+    /**
+     * The open facts, visible to the correcting member, that the fact replacing a corrected one closes from its start, such as the new partner's own partner fact for a single type; the corrected fact itself is left out, since its closure is reviewed on its own.
+     *
+     * @param array{type: string, valid_from: string, ends: array{from: array{id: string|null, new: bool}, to: array{id: string|null, new: bool}}} $proposal
+     * @return list<array{id: string, description: string}>
+     */
+    private function correctionCloses(ExtractionItem $item, array $proposal): array
+    {
+        $extraction = $item->extraction;
+        $corrected = $extraction->items()->where('kind', ExtractionItemKind::Closure->value)->first()?->proposal['edge_id'];
+        $ids = array_map(fn (array $end) => $end['new'] ? $this->nodeId($item) : $end['id'], $proposal['ends']);
+
+        try {
+            $closes = $this->contradictions->closes($extraction->note->author, $extraction->realm, $proposal['type'], $ids['from'], $ids['to'], false, CarbonImmutable::parse($proposal['valid_from']));
+        } catch (UnknownOntologyType) {
+            return [];
+        }
+
+        return array_values(array_filter($closes, fn (array $closed) => $closed['id'] !== $corrected));
     }
 
     /**
@@ -504,12 +528,12 @@ class ExtractionReview
     }
 
     /**
-     * Store on every proposed edge of the extraction the open facts it closes, now that an approval may have fixed its ends or closed one of those facts.
+     * Store on every proposed edge of the extraction the open facts it closes, now that an approval may have fixed its ends or closed one of those facts; for a correction, the facts the replacing fact closes besides the corrected one.
      */
     private function refreshCloses(Extraction $extraction): void
     {
         foreach ($extraction->items()->where('kind', 'edge')->where('status', ExtractionItemStatus::Proposed->value)->get() as $edge) {
-            $closes = $this->closesOf($extraction, $edge->edited ?? $edge->proposal);
+            $closes = $this->isCorrection($extraction) ? $this->correctionCloses($edge, $edge->proposal) : $this->closesOf($extraction, $edge->edited ?? $edge->proposal);
             ExtractionItem::query()->whereKey($edge->id)->update(['closes' => $closes === null ? null : json_encode($closes, JSON_THROW_ON_ERROR)]);
         }
     }
