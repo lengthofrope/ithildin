@@ -453,10 +453,10 @@ sequenceDiagram
 - **Depends on:** Phase 11, 12, 17
 - **PRD criteria:** #5, #7 (failed mark visible)
 - **Specs:**
-  - [ ] Routes under `admin/enrichment` (index for the active realm, retry, remove with a confirmation page, re-enrich), for realm admins of that realm and global admins; others get 403.
-  - [ ] NavigationComposer adds "Enrichment" to the `admin` group for realm admins and global admins; contributors and readers do not see it.
-  - [ ] The page uses `<x-page>`: counts per status, a list (entity name, source, external id, status, reason, when) with failed rows marked "Enrichment failed", actions per status, and `<x-empty>` when nothing was enriched.
-  - [ ] Ask answer citations from enrichment show "from Discogs" (TMDB, MusicBrainz) next to the enrichment mark. Test with a scripted agent answer.
+  - [x] Routes under `admin/enrichment` (index for the active realm, retry, remove with a confirmation page, re-enrich), for realm admins of that realm and global admins; others get 403.
+  - [x] NavigationComposer adds "Enrichment" to the `admin` group for realm admins and global admins; contributors and readers do not see it.
+  - [x] The page uses `<x-page>`: counts per status, a list (entity name, source, external id, status, reason, when) with failed rows marked "Enrichment failed", actions per status, and `<x-empty>` when nothing was enriched.
+  - [x] Ask answer citations from enrichment show "from Discogs" (TMDB, MusicBrainz) next to the enrichment mark. Test with a scripted agent answer.
 - **Files:** `app/Http/Controllers/Admin/EnrichmentController.php`, `routes/web.php`, `app/View/Composers/NavigationComposer.php`, `resources/views/admin/enrichment/`, `resources/views/ask/`, `resources/scss/_admin.scss`, `tests/Feature/Admin/EnrichmentScreenTest.php`, `tests/Feature/Ask/EnrichmentSourceTest.php`
 
 ### Phase 19: Hidden connections and the Discovery page
@@ -679,6 +679,11 @@ Still open:
 | 218 | 16 | Owned films | added as Me OWNS Work facts, plus Parasite as a Me LIKES fact | q07 needs owned films and the liked Bong film in the graph | detail | Builder | |
 | 219 | 16 | EvalGraphFixtureTest genre assertion relaxed from toBe to toContain, because enrichment adds genres |  |  | detail | Builder | |
 | 220 | 16 | Known edge: with enrichment switched ON, the QueueEnrichment listener may queue real jobs for the fixture works during loading; the rows then exist and the loader enriches them first, so the jobs find them done |  |  | detail | Builder | |
+| 221 | 18 | Entity names | read from Neo4j by node id in the controller (enrichments table has no name); falls back to node id | no stored name | detail | Builder | |
+| 222 | 18 | Retry vs re-enrich | retry for failed/skipped/not_found, "Enrich again" for removed, both call EnrichmentRemoval::reenrich; Remove hidden for running rows | matches removal rules | detail | Builder | |
+| 223 | 18 | Refused changes | EnrichmentChangeRefused becomes a validation error 'enrichment' shown on the page | typed like other admin screens | detail | Builder | |
+| 224 | 18 | AskHistory | edited app/Querying/AskHistory.php (outside Files) to store Citation::source, per live decision note from lane 12; AskHistoryTest expectation updated | needed for the Ask spec | detail | Builder | |
+| 225 | 18 | Nav item placed in the realm-admin block (with Merge candidates) | global admins with an active realm see it too | screen works on the active realm | detail | Builder | |
 
 ## Amendment Log
 
