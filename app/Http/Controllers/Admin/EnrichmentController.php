@@ -161,7 +161,7 @@ class EnrichmentController extends Controller
     }
 
     /**
-     * The names of the nodes in the realm, by node id; ids without a node are left out.
+     * The names of the nodes in the realm by node id, read from each node's naming property (a work's title, any other entity's name); ids without a node are left out.
      *
      * @param array<int, string> $nodeIds
      * @return array<string, string>
@@ -173,7 +173,7 @@ class EnrichmentController extends Controller
         }
 
         $names = [];
-        $rows = $this->connection->client()->run('MATCH (n {realm_id: $realmId}) WHERE n.id IN $ids RETURN n.id AS id, n.name AS name', ['realmId' => $realm->id, 'ids' => array_values(array_unique($nodeIds))]);
+        $rows = $this->connection->client()->run('MATCH (n {realm_id: $realmId}) WHERE n.id IN $ids RETURN n.id AS id, coalesce(n.name, n.title) AS name', ['realmId' => $realm->id, 'ids' => array_values(array_unique($nodeIds))]);
 
         foreach ($rows as $row) {
             $names[(string) $row->get('id')] = (string) $row->get('name');

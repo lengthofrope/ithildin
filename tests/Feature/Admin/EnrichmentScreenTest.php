@@ -61,6 +61,14 @@ it('lists the enrichments of the active realm with counts, names, source, id, st
         ->assertDontSeeText('777');
 });
 
+it('names a work by its title', function () {
+    app(Neo4jConnection::class)->client()->run('CREATE (:Work {id: $id, realm_id: $realm, title: $title})', ['id' => 'w-title', 'realm' => $this->realm->id, 'title' => 'Dummy']);
+    $enrichment = screenEnrichment($this->realm, 'w-title', EnrichmentStatus::Done);
+
+    $this->actingAs($this->realmAdmin)->get('/admin/enrichment')->assertOk()->assertSeeText('Dummy');
+    $this->actingAs($this->realmAdmin)->get("/admin/enrichment/{$enrichment->id}/remove")->assertOk()->assertSeeText('Remove the enrichment of Dummy?');
+});
+
 it('acts only on enrichments of the active realm, also for a global admin', function () {
     app(ActiveRealmSwitcher::class)->switch($this->global, $this->realm);
     $foreign = screenEnrichment($this->other, 'w-3', EnrichmentStatus::Failed);
