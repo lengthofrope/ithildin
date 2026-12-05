@@ -56,6 +56,12 @@ class ImportProposalController extends Controller
 
         $headers = $this->reader->headers(Storage::disk('local')->path($batch->stored_path), $batch->sheet);
 
+        $errors = $this->form->errors($request->all(), $headers);
+
+        if ($errors !== []) {
+            return $back->withInput()->withErrors($errors);
+        }
+
         try {
             $mapping = ImportMapping::fromArray($this->form->toMapping($request->all(), $headers));
         } catch (InvalidImportMapping|UnknownOntologyType $exception) {
