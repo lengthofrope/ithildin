@@ -22,7 +22,7 @@ The map of this system. Manual prose explains intent and trade-offs; fenced auto
 ## Overview
 
 <!-- anvil:auto-start:overview -->
-Laravel 13 on PHP 8.5 (FrankenPHP in Docker Compose), organised as a layered monolith: thin HTTP controllers and console commands delegate to small domain services grouped per concern under `app/`, with Eloquent models for PostgreSQL and one Neo4j connection for the graph. Eighteen modules: domain modules (`Realms`, `Invitations`, `Security`, `Imports`, `Extraction`, `Backups`, `Notes`, `Permissions`, `Retrieval`, `Eval`), every model call through `ModelProviders`, the delivery layers (`Http`, `Console`, `View`), and infrastructure (`Models`, `Graph`, `Health`, `Providers`). The frontend is server-rendered Blade with TypeScript and SCSS built by Vite into a PWA shell with offline capture.
+Laravel 13 on PHP 8.5 (FrankenPHP in Docker Compose), organised as a layered monolith: thin HTTP controllers and console commands delegate to small domain services grouped per concern under `app/`, with Eloquent models for PostgreSQL and one Neo4j connection for the graph. Nineteen modules: domain modules (`Realms`, `RealmLinks`, `Invitations`, `Security`, `Imports`, `Extraction`, `Backups`, `Notes`, `Permissions`, `Retrieval`, `Eval`), every model call through `ModelProviders`, the delivery layers (`Http`, `Console`, `View`), and infrastructure (`Models`, `Graph`, `Health`, `Providers`). The frontend is server-rendered Blade with TypeScript and SCSS built by Vite into a PWA shell with offline capture.
 <!-- anvil:auto-end -->
 
 ## Modules
@@ -31,20 +31,21 @@ Laravel 13 on PHP 8.5 (FrankenPHP in Docker Compose), organised as a layered mon
 | Module | Responsibility | Exports |
 |--------|----------------|---------|
 | Backups | Encrypts, writes, prunes and restores PostgreSQL and Neo4j backups under `BACKUP_KEY`. | 25 |
-| Console | Artisan commands for the first global admin, backup and restore, rebuilding and re-embedding notes, the graph schema and graph rebuild, listing Ollama models, and running, judging and reporting the eval. | 24 |
-| Eval | Loads the note and graph fixtures into the realm "Eval", runs the questions through `RagAnswerer`, scores recall@k and stores, judges and compares runs. | 23 |
-| Graph | The ontology with its approved additions file, the Neo4j schema, the single graph write path with provenance, manual entry, the people directory, the graph rebuild, the read-only Cypher console, and the `Note`/`NoteChunk` writer. | 59 |
-| Extraction | Extracts proposals from notes through the realm's extraction client inside the ontology (own JSON schema, candidates, prompt, parser, retries), queues the work on its own worker, and lets authors and admins review, edit, link, approve or reject items into the graph write path; ontology type governance, re-extraction and extraction metrics. | 77 |
+| Console | Artisan commands for the first global admin, backup and restore, rebuilding and re-embedding notes, the graph schema and graph rebuild, embedding entity names, the duplicate check, listing Ollama models, and running, judging and reporting the eval. | 28 |
+| Eval | Loads the note and graph fixtures into the realm "Eval", runs the questions through `RagAnswerer`, scores recall@k and entity resolution, and stores, judges and compares runs. | 30 |
+| Graph | The ontology with its approved additions file and symmetric types, the Neo4j schema, the single graph write path with deterministic edge ids and provenance, append-only graph amendments (closing, aliases, SAME_AS, hiding) and node merges with redirects, contradiction detection, fact corrections and hiding, person facts, the duplicate check, node search, manual entry, the people directory, the graph rebuild, the read-only Cypher console, and the `Note`/`NoteChunk` writer. | 134 |
+| Extraction | Extracts proposals from notes through the realm's extraction client inside the ontology (own JSON schema, name candidates by fulltext and embedding merged with RRF, relational terms, temporal fields, ambiguous options, prompt, parser, retries), queues the work on its own worker, embeds entity names, and lets authors and admins review, edit, link, approve or reject items, closures and corrections into the graph write path; ontology type governance, re-extraction and extraction metrics. | 89 |
 | Health | Checks PostgreSQL, Redis and Neo4j for the `/up` endpoint. | 3 |
-| Http | Controllers and middleware for sign-in, the second step and forced factor setup, Account › Security and Data, realm admin, Users and roles, invitations, the graph console, People and facts, imports, the realm switch, capture, notes lists and pages, Ask, last-activity tracking and the PWA manifest and service worker. | 180 |
-| Imports | Reads CSV and XLSX uploads into batches, validates column mappings and presets against the ontology, proposes rows deterministically with entity matching, and writes, reviews and undoes batches through the graph write path; splits Word documents into notes as idempotent, undoable Word batches whose undo withdraws the notes. | 88 |
+| Http | Controllers and middleware for sign-in, the second step and forced factor setup, Account › Security and Data, realm admin, Users and roles with member-person links, invitations, realm links, merge candidates, the graph console, People and facts with corrections and hiding, imports, the realm switch, capture, notes lists and pages, Ask, last-activity tracking and the PWA manifest and service worker. | 211 |
+| Imports | Reads CSV and XLSX uploads into batches with an optional owner, validates column mappings, fixed nodes and presets against the ontology, splits Discogs name lists, proposes rows deterministically with entity matching, and writes, reviews and undoes batches through the graph write path; splits Word documents into notes as idempotent, undoable Word batches whose undo withdraws the notes. | 108 |
 | Invitations | Creates, revokes and accepts single-use realm invitations stored as SHA-256 token hashes, including credentials for subject-only members. | 13 |
 | ModelProviders | Resolves a model client by role and realm, drives Ollama embeddings and chat, and logs every call in `model_calls`. | 48 |
-| Models | Eloquent models for users, realms, memberships, membership events, invitations, security records, notes, note facts, embeddings, import presets, batches and rows, providers, model calls and eval runs. | 82 |
+| Models | Eloquent models for users, realms, memberships, membership events, invitations, security records, notes, note facts, embeddings, import presets, batches and rows, providers, model calls, eval runs, graph amendments, node redirects, realm links and merge candidates. | 103 |
 | Notes | Captures immutable notes idempotently, chunks them, embeds them through the factory and tracks the embedding status. | 24 |
-| Permissions | Applies the realm, role and visibility matrix to Eloquent note queries and to graph edges and nodes as Cypher conditions, and audits `app/` for note queries outside the filter. | 11 |
+| Permissions | Applies the realm, role, visibility, validity (now, at, between) and hidden-fact matrix to Eloquent note queries and to graph edges and nodes as Cypher conditions, and audits `app/` for note queries outside the filter. | 16 |
 | Providers | Registers the Neo4j connection, the health check, the driver registry and the realm switcher view composer. | 3 |
-| Realms | Realm creation and renaming, roles and the write and manage rules, memberships with one default per user, member administration with the membership log, the members directory, and resolving and switching the active realm. | 42 |
+| RealmLinks | Links and unlinks realms by global admins, proposes SAME_AS pairs between linked realms, and approves, rejects and closes those cross-realm edges. | 14 |
+| Realms | Realm creation and renaming, roles and the write and manage rules, memberships with one default per user and a linked person node, member administration with the membership log, the members directory, and resolving and switching the active realm. | 48 |
 | Retrieval | Exact cosine search over permitted chunks of the realm's current model, and RAG answers within a context budget citing only retrieved notes. | 19 |
 | Security | Password check, login throttling, the pending second step, the second-factor policy per role, TOTP, recovery codes, WebAuthn, trusted devices and sign-in completion. | 47 |
 | View | Feeds the realm switcher with the user's realms and the navigation with the items the user may see. | 6 |
@@ -78,10 +79,12 @@ graph LR
   Extraction --> Notes
   Extraction --> Permissions
   Extraction --> Realms
+  Graph --> Extraction
   Graph --> Imports
   Graph --> Models
   Graph --> Notes
   Graph --> Permissions
+  Graph --> RealmLinks
   Graph --> Realms
   Health --> Graph
   Http --> Extraction
@@ -92,6 +95,7 @@ graph LR
   Http --> Models
   Http --> Notes
   Http --> Permissions
+  Http --> RealmLinks
   Http --> Realms
   Http --> Retrieval
   Http --> Security
@@ -99,12 +103,14 @@ graph LR
   Imports --> Graph
   Imports --> Models
   Imports --> Notes
+  Imports --> Permissions
   Imports --> Realms
   Invitations --> Models
   Invitations --> Realms
   ModelProviders --> Models
   Models --> Eval
   Models --> Extraction
+  Models --> Graph
   Models --> Imports
   Models --> ModelProviders
   Models --> Notes
@@ -117,10 +123,16 @@ graph LR
   Permissions --> Models
   Permissions --> Notes
   Permissions --> Realms
+  Providers --> Extraction
   Providers --> Graph
   Providers --> Health
   Providers --> ModelProviders
+  Providers --> Models
   Providers --> View
+  RealmLinks --> Graph
+  RealmLinks --> Imports
+  RealmLinks --> Models
+  Realms --> Graph
   Realms --> Models
   Realms --> Notes
   Realms --> Permissions
@@ -130,6 +142,7 @@ graph LR
   Retrieval --> Permissions
   Security --> Models
   Security --> Realms
+  View --> Extraction
   View --> Realms
 ```
 <!-- anvil:auto-end -->
