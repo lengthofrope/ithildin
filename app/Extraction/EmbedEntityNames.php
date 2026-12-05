@@ -10,19 +10,22 @@ use App\ModelProviders\Exceptions\ModelCapabilityMissing;
 use App\ModelProviders\Exceptions\ModelNotConfigured;
 use App\ModelProviders\ModelClientFactory;
 use App\Models\Realm;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Queued job that embeds the name and aliases of every entity node of a realm whose text or embeddings model changed since its last name embedding, for the cosine half of candidate lookup (ADR-019).
+ * Queued job, unique per realm until it starts, that embeds the name and aliases of every entity node of a realm whose text or embeddings model changed since its last name embedding, for the cosine half of candidate lookup (ADR-019).
  */
-class EmbedEntityNames implements ShouldQueue
+class EmbedEntityNames implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
 
     private const BATCH = 64;
 
     public int $tries = 3;
+
+    public int $uniqueFor = 3600;
 
     /**
      * @param int $realmId the realm whose entity names to embed
@@ -31,6 +34,14 @@ class EmbedEntityNames implements ShouldQueue
     {
         $this->onQueue('default');
         $this->afterCommit();
+    }
+
+    /**
+     * The key that keeps a second job for the same realm off the queue while one is waiting.
+     */
+    public function uniqueId(): string
+    {
+        return (string) $this->realmId;
     }
 
     /**

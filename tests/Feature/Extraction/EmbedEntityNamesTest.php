@@ -23,6 +23,7 @@ use App\Notes\NoteVisibility;
 use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\RefreshesGraph;
 
 uses(RefreshDatabase::class, RefreshesGraph::class);
@@ -159,4 +160,16 @@ it('embeds the names again after a graph rebuild', function () {
     app(GraphRebuilder::class)->rebuild($this->realm);
 
     expect(nameEmbeddingOf($jan)['text'])->toBe('Jan, dad');
+});
+
+it('queues one name embedding job per realm while one is waiting', function () {
+    Queue::fake();
+    $other = Realm::factory()->create();
+
+    EmbedEntityNames::dispatch($this->realm->id);
+    EmbedEntityNames::dispatch($this->realm->id);
+    EmbedEntityNames::dispatch($other->id);
+
+    Queue::assertPushed(EmbedEntityNames::class, 2);
+    Queue::assertPushed(EmbedEntityNames::class, fn (EmbedEntityNames $job) => $job->realmId === $this->realm->id && $job->uniqueId() === (string) $this->realm->id && $job->uniqueFor === 3600);
 });
