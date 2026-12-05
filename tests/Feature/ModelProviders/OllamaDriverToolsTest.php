@@ -2,9 +2,14 @@
 
 use App\ModelProviders\ChatDriver;
 use App\ModelProviders\Drivers\OllamaDriver;
+use App\ModelProviders\EmbeddingPurpose;
 use App\ModelProviders\EmbeddingsDriver;
+use App\ModelProviders\Exceptions\ModelAuthenticationFailed;
 use App\ModelProviders\Exceptions\ModelHttpError;
 use App\ModelProviders\Exceptions\ModelResponseInvalid;
+use App\ModelProviders\Exceptions\ModelTimeout;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Promise\Create;
 use App\ModelProviders\ChatMessage;
 use App\ModelProviders\ModelDriver;
 use App\ModelProviders\ToolCall;
@@ -175,3 +180,48 @@ it('reads a tool call without arguments as an empty argument object', function (
     expect($reply->toolCalls[0]->arguments)->toBe([])
         ->and($reply->toolCalls[1]->arguments)->toBe([]);
 });
+
+/**
+ * Every request path of the Ollama driver, as a call on the driver.
+ *
+ * @return array<string, array{Closure(OllamaDriver, ProviderModel): mixed}>
+ */
+function ollamaPaths(): array
+{
+    return [
+        'check' => [fn (OllamaDriver $driver, ProviderModel $model) => $driver->check($model->provider)],
+        'embed' => [fn (OllamaDriver $driver, ProviderModel $model) => $driver->embed($model, ['text'], EmbeddingPurpose::Document)],
+        'chat' => [fn (OllamaDriver $driver, ProviderModel $model) => $driver->chat($model, [['role' => 'user', 'content' => 'Hi']])],
+        'chatWithTools' => [fn (OllamaDriver $driver, ProviderModel $model) => $driver->chatWithTools($model, [ChatMessage::user('Hi')], [findEntityTool()])],
+    ];
+}
+
+it('raises ModelAuthenticationFailed, a ModelHttpError, for 401 and 403 on every path', function (Closure $call) {
+    Http::fake(['*' => Http::sequence()->push('unauthorized', 401)->push('forbidden', 403)]);
+
+    foreach ([401, 403] as $status) {
+        try {
+            $call($this->driver, $this->model);
+            $this->fail("HTTP {$status} did not throw.");
+        } catch (ModelAuthenticationFailed $failure) {
+            expect($failure)->toBeInstanceOf(ModelHttpError::class)
+                ->and($failure->status)->toBe($status);
+        }
+    }
+})->with(ollamaPaths());
+
+it('keeps other error statuses a plain ModelHttpError', function () {
+    Http::fake(['*' => Http::response('busy', 429)]);
+
+    expect(fn () => $this->driver->chatWithTools($this->model, [ChatMessage::user('Hi')], []))
+        ->toThrow(fn (ModelHttpError $failure) => expect($failure)->not->toBeInstanceOf(ModelAuthenticationFailed::class)
+            ->and($failure->status)->toBe(429));
+});
+
+it('raises ModelTimeout on a timeout on every path', function (Closure $call) {
+    Http::fake(['*' => fn (Request $request) => Create::rejectionFor(
+        new ConnectException('cURL error 28: Operation timed out', $request->toPsrRequest()),
+    )]);
+
+    $call($this->driver, $this->model);
+})->with(ollamaPaths())->throws(ModelTimeout::class);

@@ -3,6 +3,7 @@
 namespace App\ModelProviders\Drivers;
 
 use App\ModelProviders\EmbeddingPurpose;
+use App\ModelProviders\Exceptions\ModelAuthenticationFailed;
 use App\ModelProviders\Exceptions\ModelCallFailed;
 use App\ModelProviders\Exceptions\ModelHttpError;
 use App\ModelProviders\Exceptions\ModelResponseInvalid;
@@ -222,6 +223,10 @@ class OllamaDriver implements EmbeddingsDriver, ChatDriver, ToolChatDriver
             }
 
             throw new ModelCallFailed("Ollama could not be reached at {$url}: {$exception->getMessage()}", previous: $exception);
+        }
+
+        if (ModelAuthenticationFailed::covers($response->status())) {
+            throw new ModelAuthenticationFailed($response->status(), $response->body());
         }
 
         if (! $response->successful()) {
