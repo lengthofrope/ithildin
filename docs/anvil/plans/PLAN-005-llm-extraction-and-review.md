@@ -151,11 +151,11 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
 - **Depends on:** Phase 3
 - **PRD criteria:** #6 to #10 (screens), review queue
 - **Specs:**
-  - [ ] `/review` lists notes with open proposals in the active realm that the user may review, newest first, plus failed extractions with their reason and a re-queue button
-  - [ ] `/review/{extraction}` shows the note, proposed nodes and edges with confidence and suggested matches, and the dropped items of the report; another author's note gives 403 to a contributor
-  - [ ] Per item: approve, edit (form for label, properties, relation type, `valid_from`), link to suggested match, reject; "Approve all" per note; errors shown next to the item
-  - [ ] The navigation shows "Review" with the open count badge from `ReviewQueue`
-  - [ ] Re-queue creates a new extraction, supersedes the failed one and dispatches `ExtractNote`
+  - [x] `/review` lists notes with open proposals in the active realm that the user may review, newest first, plus failed extractions with their reason and a re-queue button
+  - [x] `/review/{extraction}` shows the note, proposed nodes and edges with confidence and suggested matches, and the dropped items of the report; another author's note gives 403 to a contributor
+  - [x] Per item: approve, edit (form for label, properties, relation type, `valid_from`), link to suggested match, reject; "Approve all" per note; errors shown next to the item
+  - [x] The navigation shows "Review" with the open count badge from `ReviewQueue`
+  - [x] Re-queue creates a new extraction, supersedes the failed one and dispatches `ExtractNote`
 - **Files:** `app/Http/Controllers/Review/`, `resources/views/review/`, `resources/views/layouts/partials/navigation.blade.php`, `app/View/`, `routes/web.php`, `resources/scss/`, `tests/Feature/Review/`
 
 ### Phase 5: Ontology governance
@@ -319,6 +319,15 @@ The review path is the gate that keeps LLM output out of the graph, and the poli
 | 67 | 3 | Note for Phase 5 (not built here) | when `OntologyGovernance` drops or releases `waiting_type` items, the extraction should be marked `reviewed` if nothing is left open; `ExtractionReview::closeIfDone()` is private today, so Phase 5 needs either its own check or that method made public | otherwise an extraction whose last open item was dropped by a type rejection stays `proposed` | detail | Builder | |
 | 68 | 3 | Test environment | lanes share the `neo4j-test` container: other lanes' `RefreshesGraph` wipes and node ids collide (`artist-bjork`, realm ids from separate lane databases), causing random failures and deadlocks; my graph assertions are scoped to the test realm and use unique node ids, and every suite named here passed in two consecutive full runs (202 tests: `GraphRebuilder/ManualEntryTest/Extraction/GraphWriterTest`), plus `NoteQueryAuditTest/RealmColumn/ReviewQueueTest` | worth an orchestrator follow-up: one Neo4j database per lane, or no parallel graph tests | detail | Builder | |
 | 69 | 3 | Style | `vendor/bin/pint --test` is not configured and fails on existing files the same way (`! $x`, empty bodies); new files follow the codebase's style | no pint.json in the repo | detail | Builder | |
+| 70 | 4 | Failed list query | ReviewQueue::failed() next to extractions(), both through one private reviewable() | one permission rule for both lists | detail | Builder | |
+| 71 | 4 | Re-queue logic | new App\Extraction\ExtractionRequeue (policy check, only failed extractions, withdrawn notes refused, old one superseded in a transaction, Extractor::queue() for the new one) | the controller stays thin and the logic is tested; the plan's Files list names no class for it | detail | Builder | |
+| 72 | 4 | Item errors | refusals redirect back with an error keyed item_{id}, rendered inside the item's article | spec says errors next to the item | detail | Builder | |
+| 73 | 4 | Show visibility | show() also requires the note to pass PermissionFilter::notes() for the extraction's realm, 403 otherwise | a global admin must not read private notes outside their reach | detail | Builder | |
+| 74 | 4 | Edit form | node: label select plus one input per ontology property of the current label (blank values dropped); edge: relation type select plus valid_from; a label change with properties the new label disallows is refused and shown | no JavaScript needed | detail | Builder | |
+| 75 | 4 | Routes | review.index, review.show, review.approve-all, review.requeue, review.items.{approve,edit,link,reject} with scoped bindings | plan silent | detail | Builder | |
+| 76 | 4 | Nav badge | NavigationComposer binds openReviews; badge hidden at 0 | plan silent | detail | Builder | |
+| 77 | 4 | Test support | tests/Support/ReviewScreens.php static builders | Pest global helper functions collide across files | detail | Builder | |
+| 78 | 4 | Commit trailer | omitted the Co-Authored-By line the harness suggested | your global CLAUDE.md forbids AI attribution | detail | Builder | |
 
 ## Amendment Log
 
