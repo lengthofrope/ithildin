@@ -140,7 +140,7 @@ it('refuses an invitation that gives a subject-only member credentials and leave
     $realm = Realm::factory()->create();
     $admin = User::factory()->globalAdmin()->create();
     $subject = app(MemberAdministration::class)->addSubject($admin, $realm, 'Oma Jansen', 'grandmother');
-    $token = app(Invitations::class)->createForSubject($admin, $subject, $realm, RealmRole::ReaderAll);
+    $token = app(Invitations::class)->createForSubject($admin, $subject, $realm);
     $user = signedInMemberElsewhere();
     $before = accountAcceptSnapshot();
 

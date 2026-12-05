@@ -9,6 +9,7 @@ use App\Models\RealmMembership;
 use App\Models\User;
 use App\Realms\MemberAdministration;
 use App\Realms\MembershipAction;
+use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -31,21 +32,31 @@ it('invites a subject-only member with their own name and relation and logs it w
     MembershipEvent::query()->delete();
     $admin = User::factory()->globalAdmin()->create();
 
-    $token = app(Invitations::class)->createForSubject($admin, $subject, $realm, RealmRole::Contributor);
+    $token = app(Invitations::class)->createForSubject($admin, $subject, $realm);
 
     $invitation = Invitation::sole();
     $event = MembershipEvent::sole();
     expect($invitation->token_hash)->toBe(hash('sha256', $token))
         ->and($invitation->realm_id)->toBe($realm->id)
         ->and($invitation->subject_id)->toBe($subject->id)
-        ->and($invitation->role)->toBe(RealmRole::Contributor)
+        ->and($invitation->role)->toBe(RealmRole::ReaderOwn)
         ->and($invitation->name)->toBe('Mila')
         ->and($invitation->relation)->toBe('daughter')
         ->and($invitation->inviter_id)->toBe($admin->id)
         ->and($event->action)->toBe(MembershipAction::Invited)
         ->and($event->subject_id)->toBe($subject->id)
         ->and($event->invitation_id)->toBe($invitation->id)
-        ->and($event->new_role)->toBe(RealmRole::Contributor);
+        ->and($event->new_role)->toBe(RealmRole::ReaderOwn);
+});
+
+it('invites a subject-only member with the role their membership has now', function () {
+    $realm = Realm::factory()->create();
+    $subject = subjectOnlyMember($realm);
+    app(MembershipManager::class)->changeRole($subject, $realm, RealmRole::Contributor);
+
+    app(Invitations::class)->createForSubject(User::factory()->globalAdmin()->create(), $subject, $realm);
+
+    expect(Invitation::sole()->role)->toBe(RealmRole::Contributor);
 });
 
 it('refuses to invite a user who already signs in or is not a member of the realm as a subject, and stores nothing', function (Closure $makeUser) {
@@ -53,7 +64,7 @@ it('refuses to invite a user who already signs in or is not a member of the real
     $user = $makeUser($realm);
     MembershipEvent::query()->delete();
 
-    expect(fn () => app(Invitations::class)->createForSubject(User::factory()->globalAdmin()->create(), $user, $realm, RealmRole::Contributor))
+    expect(fn () => app(Invitations::class)->createForSubject(User::factory()->globalAdmin()->create(), $user, $realm))
         ->toThrow(AuthorizationException::class);
 
     expect(Invitation::count())->toBe(0)
@@ -69,11 +80,11 @@ it('refuses to invite a user who already signs in or is not a member of the real
 ]);
 
 /**
- * Invite the subject-only member to sign in as contributor through a global admin, remove the events so far, and return the plain token.
+ * Invite the subject-only member to sign in through a global admin, remove the events so far, and return the plain token.
  */
 function subjectInvitationToken(User $subject, Realm $realm): string
 {
-    $token = app(Invitations::class)->createForSubject(User::factory()->globalAdmin()->create(), $subject, $realm, RealmRole::Contributor);
+    $token = app(Invitations::class)->createForSubject(User::factory()->globalAdmin()->create(), $subject, $realm);
     MembershipEvent::query()->delete();
 
     return $token;
@@ -95,7 +106,7 @@ it('gives the subject-only member the chosen credentials and the invited role in
         ->and(Hash::check('correct horse battery', $subject->password))->toBeTrue()
         ->and($subject->name)->toBe('Mila')
         ->and($membership->realm_id)->toBe($realm->id)
-        ->and($membership->role)->toBe(RealmRole::Contributor)
+        ->and($membership->role)->toBe(RealmRole::ReaderOwn)
         ->and($membership->relation)->toBe('daughter');
 });
 
@@ -115,7 +126,7 @@ it('marks the subject invitation accepted by the subject and logs joined from th
         ->and($event->subject_id)->toBe($subject->id)
         ->and($event->invitation_id)->toBe($invitation->id)
         ->and($event->old_role)->toBe(RealmRole::ReaderOwn)
-        ->and($event->new_role)->toBe(RealmRole::Contributor);
+        ->and($event->new_role)->toBe(RealmRole::ReaderOwn);
 });
 
 it('refuses a second subject invitation once the member has credentials and keeps their password', function () {

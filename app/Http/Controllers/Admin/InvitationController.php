@@ -57,9 +57,7 @@ class InvitationController extends Controller
     public function storeForSubject(Request $request, User $member): RedirectResponse
     {
         $realm = $this->managedRealm($request, $this->resolver);
-        $role = $request->validate(['role' => ['required', Rule::enum(RealmRole::class)]])['role'];
-
-        $token = $this->invitations->createForSubject($request->user(), $member, $realm, RealmRole::from($role));
+        $token = $this->invitations->createForSubject($request->user(), $member, $realm);
 
         return $this->shown($token);
     }

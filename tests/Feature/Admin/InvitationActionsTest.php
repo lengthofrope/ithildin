@@ -59,13 +59,13 @@ it('invites a subject-only member to sign in', function () {
     app(MembershipManager::class)->add($rose, $realm, RealmRole::ReaderOwn, 'grandmother');
 
     $this->actingAs($admin)
-        ->post("/admin/users/members/{$rose->id}/invitation", ['role' => 'reader_all'])
+        ->post("/admin/users/members/{$rose->id}/invitation", ['role' => 'realm_admin'])
         ->assertRedirect('/admin/users');
 
     $invitation = Invitation::firstOrFail();
     expect($invitation->subject_id)->toBe($rose->id)
         ->and($invitation->relation)->toBe('grandmother')
-        ->and($invitation->role)->toBe(RealmRole::ReaderAll);
+        ->and($invitation->role)->toBe(RealmRole::ReaderOwn);
     expect(session('invitationLink'))->toStartWith(url('/invitations/'));
 });
 
@@ -74,7 +74,7 @@ it('refuses inviting a member who already has a login to sign in with 403', func
     $sam = User::factory()->create();
     app(MembershipManager::class)->add($sam, $realm, RealmRole::Contributor);
 
-    $this->actingAs($admin)->post("/admin/users/members/{$sam->id}/invitation", ['role' => 'reader_all'])->assertForbidden();
+    $this->actingAs($admin)->post("/admin/users/members/{$sam->id}/invitation")->assertForbidden();
 
     expect(Invitation::count())->toBe(0);
 });
@@ -84,7 +84,7 @@ it('refuses a subject invitation by a contributor with 403', function () {
     $rose = User::create(['name' => 'Rose']);
     app(MembershipManager::class)->add($rose, $realm, RealmRole::ReaderOwn);
 
-    $this->actingAs($contributor)->post("/admin/users/members/{$rose->id}/invitation", ['role' => 'reader_all'])->assertForbidden();
+    $this->actingAs($contributor)->post("/admin/users/members/{$rose->id}/invitation")->assertForbidden();
 
     expect(Invitation::count())->toBe(0);
 });

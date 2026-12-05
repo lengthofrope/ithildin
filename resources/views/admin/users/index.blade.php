@@ -53,7 +53,6 @@
                                     @if ($member->canBeInvited)
                                         <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.invite', $member->id) }}">
                                             @csrf
-                                            <input type="hidden" name="role" value="{{ \App\Realms\RealmRole::ReaderAll->value }}">
                                             <button class="button" type="submit">{{ __('Invite to sign in') }}</button>
                                         </form>
                                     @endif

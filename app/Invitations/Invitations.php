@@ -54,13 +54,13 @@ class Invitations
     }
 
     /**
-     * Invite a subject-only member of the realm to sign in with a role, named and related as their membership says, log it,
-     * and return the plain token; accepting gives that same user credentials.
+     * Invite a subject-only member of the realm to sign in with the role their membership has now, named and related as it says, log it,
+     * and return the plain token; accepting gives that same user credentials and leaves the role as it is.
      *
      * @throws AuthorizationException when the actor may not manage the members of the realm, or the user already has credentials
      *     or is not a member of the realm
      */
-    public function createForSubject(User $actor, User $subject, Realm $realm, RealmRole $role): string
+    public function createForSubject(User $actor, User $subject, Realm $realm): string
     {
         $this->authoriseInviting($actor, $realm);
 
@@ -70,7 +70,7 @@ class Invitations
             throw new AuthorizationException('Only a member without a login can be invited to sign in.');
         }
 
-        return $this->issue($actor, $realm, $role, $subject->name, $membership->relation, $subject);
+        return $this->issue($actor, $realm, $membership->role, $subject->name, $membership->relation, $subject);
     }
 
     /**
