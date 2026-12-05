@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Notes\NoteCapture;
 use App\Notes\NoteOrigin;
 use App\Notes\NoteVisibility;
+use App\Permissions\PermissionFilter;
 use App\Realms\RealmAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ class ManualEntry
      * @param GraphWriter $writer the single write path of the graph
      * @param Ontology $ontology the only reader of the ontology config
      * @param Neo4jConnection $connection the app's Neo4j client binding
+     * @param PermissionFilter $permissions the one permission rule for graph reads
      */
     public function __construct(
         private readonly RealmAccess $access,
@@ -33,6 +35,7 @@ class ManualEntry
         private readonly GraphWriter $writer,
         private readonly Ontology $ontology,
         private readonly Neo4jConnection $connection,
+        private readonly PermissionFilter $permissions,
     ) {
     }
 
@@ -62,14 +65,14 @@ class ManualEntry
      *
      * @throws AuthorizationException when the user may not write in the realm
      * @throws UnknownOntologyType when a label or the relationship type is unknown or the ontology does not allow the pair
-     * @throws GraphWriteRefused when an existing node is not in the realm
+     * @throws GraphWriteRefused when an existing node is not in the realm, not visible to the user or a Note
      */
     public function addFact(User $user, Realm $realm, string|array $subject, string $type, string|array $object, NoteVisibility $visibility = NoteVisibility::Shared): NoteFact
     {
         $this->assertMayWrite($user, $realm);
 
-        $from = $this->resolve($realm, $subject);
-        $to = $this->resolve($realm, $object);
+        $from = $this->resolve($user, $realm, $subject);
+        $to = $this->resolve($user, $realm, $object);
         $canonical = $this->ontology->assertRelationship($type, $from['label'], $to['label']);
 
         $payload = [
@@ -81,36 +84,37 @@ class ManualEntry
     }
 
     /**
-     * Capture the manual note, keep the fact and write it to the graph.
+     * Capture the manual note, keep the fact and write it to the graph in one database transaction, so a refused graph write leaves no note or fact behind.
      *
      * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, string>>} $payload
      */
     private function store(User $user, Realm $realm, string $text, NoteVisibility $visibility, array $payload): NoteFact
     {
-        $note = $this->capture->capture($user, $realm, $text, $visibility, origin: NoteOrigin::Manual)->note;
+        return DB::transaction(function () use ($user, $realm, $text, $visibility, $payload): NoteFact {
+            $note = $this->capture->capture($user, $realm, $text, $visibility, origin: NoteOrigin::Manual)->note;
+            $fact = NoteFact::create(['note_id' => $note->id, 'realm_id' => $realm->id, 'payload' => $payload]);
 
-        $fact = DB::transaction(fn (): NoteFact => NoteFact::create(['note_id' => $note->id, 'realm_id' => $realm->id, 'payload' => $payload]));
+            $this->writer->write(new GraphWrite(
+                realmId: $realm->id,
+                provenance: new Provenance(authorId: $user->id, visibility: $visibility, sourceNoteId: $note->id),
+                nodes: array_map(fn (array $node) => new NodeWrite($node['label'], $node['id'], $node['properties']), $payload['nodes']),
+                edges: array_map(fn (array $edge) => new EdgeWrite($edge['type'], $edge['from'], $edge['to']), $payload['edges']),
+            ));
 
-        $this->writer->write(new GraphWrite(
-            realmId: $realm->id,
-            provenance: new Provenance(authorId: $user->id, visibility: $visibility, sourceNoteId: $note->id),
-            nodes: array_map(fn (array $node) => new NodeWrite($node['label'], $node['id'], $node['properties']), $payload['nodes']),
-            edges: array_map(fn (array $edge) => new EdgeWrite($edge['type'], $edge['from'], $edge['to']), $payload['edges']),
-        ));
-
-        return $fact;
+            return $fact;
+        });
     }
 
     /**
-     * Turn one end of a fact into its id, label, name and properties, looking existing nodes up in the realm.
+     * Turn one end of a fact into its id, label, name and properties, looking existing nodes up among those the user may see in the realm.
      *
      * @param string|array{label: string, name: string} $end
      * @return array{id: string, label: string, name: string, properties: array<string, mixed>, new: bool}
      */
-    private function resolve(Realm $realm, string|array $end): array
+    private function resolve(User $user, Realm $realm, string|array $end): array
     {
         if (is_string($end)) {
-            return $this->existing($realm, $end);
+            return $this->existing($user, $realm, $end);
         }
 
         if ($end['label'] === self::NOTE_LABEL) {
@@ -129,22 +133,30 @@ class ManualEntry
     }
 
     /**
-     * Look up an existing node of the realm by id.
+     * Look up an existing node of the realm by id that the user may see; a Note is never an end of a fact.
      *
      * @return array{id: string, label: string, name: string, properties: array<string, mixed>, new: bool}
      */
-    private function existing(Realm $realm, string $id): array
+    private function existing(User $user, Realm $realm, string $id): array
     {
-        $rows = $this->connection->client()
-            ->run('MATCH (n {id: $id, realm_id: $realm}) RETURN labels(n) AS labels, coalesce(n.name, n.title) AS name', ['id' => $id, 'realm' => $realm->id]);
+        $visible = $this->permissions->visibleNode($user, $realm, 'n');
+        $rows = $this->connection->client()->run(
+            "MATCH (n {id: \$id}) WHERE {$visible->where} RETURN labels(n) AS labels, coalesce(n.name, n.title) AS name",
+            [...$visible->parameters, 'id' => $id],
+        );
 
         if ($rows->isEmpty()) {
-            throw new GraphWriteRefused("Node {$id} is not in realm {$realm->id}.");
+            throw new GraphWriteRefused("Node {$id} is not a visible node of realm {$realm->id}.");
         }
 
         $row = $rows->first();
+        $label = $row->get('labels')->first();
 
-        return ['id' => $id, 'label' => $row->get('labels')->first(), 'name' => (string) $row->get('name'), 'properties' => [], 'new' => false];
+        if ($label === self::NOTE_LABEL) {
+            throw new GraphWriteRefused('A fact cannot name a Note node.');
+        }
+
+        return ['id' => $id, 'label' => $label, 'name' => (string) $row->get('name'), 'properties' => [], 'new' => false];
     }
 
     /**

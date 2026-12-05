@@ -142,3 +142,33 @@ it('refuses an existing node of another realm', function () {
 
     expect(Note::where('realm_id', $realm->id)->count())->toBe(0);
 });
+
+it('stores no note and no fact when the graph write is refused', function () {
+    [$user, $realm] = manualEntryMember();
+
+    expect(fn () => app(ManualEntry::class)->addPerson($user, $realm, 'Anna', [['nested']]))->toThrow(GraphWriteRefused::class);
+
+    expect(Note::count())->toBe(0)->and(NoteFact::count())->toBe(0)
+        ->and(manualEntryRows('MATCH (n) RETURN n'))->toBe([]);
+});
+
+it('refuses an existing node the user may not see without revealing its name', function () {
+    [$owner, $realm] = manualEntryMember();
+    $user = User::factory()->create();
+    app(MembershipManager::class)->add($user, $realm, RealmRole::Contributor);
+    $hidden = app(ManualEntry::class)->addPerson($owner, $realm, 'Secret', visibility: NoteVisibility::Private)->payload['nodes'][0]['id'];
+
+    expect(fn () => app(ManualEntry::class)->addFact($user, $realm, ['label' => 'Person', 'name' => 'Bas'], 'PARENT_OF', $hidden))->toThrow(GraphWriteRefused::class);
+
+    expect(Note::where('author_id', $user->id)->count())->toBe(0);
+});
+
+it('refuses an existing Note node as an end of a fact', function () {
+    [$user, $realm] = manualEntryMember();
+    $entry = app(ManualEntry::class);
+    $person = $entry->addPerson($user, $realm, 'Bas');
+
+    expect(fn () => $entry->addFact($user, $realm, $person->payload['nodes'][0]['id'], 'MENTIONED_IN', $person->note_id))->toThrow(GraphWriteRefused::class);
+
+    expect(Note::count())->toBe(1)->and(NoteFact::count())->toBe(1);
+});
