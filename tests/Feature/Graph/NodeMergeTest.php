@@ -1,6 +1,7 @@
 <?php
 
 use App\Graph\EdgeWrite;
+use App\Graph\GraphAmendments;
 use App\Graph\GraphAmendmentKind;
 use App\Graph\GraphRebuilder;
 use App\Graph\GraphWrite;
@@ -22,7 +23,9 @@ use App\Realms\MembershipAction;
 use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\RefreshesGraph;
 
 uses(RefreshDatabase::class, RefreshesGraph::class);
@@ -52,6 +55,44 @@ function mergeEdges(int $realmId): array
         ['r' => $realmId],
     ))->map(fn ($row) => implode('|', [$row->get('t'), $row->get('a'), $row->get('b'), $row->get('id'), $row->get('n')]))->sort()->values()->all();
 }
+
+/**
+ * Hold the node lock of graph amendments on a second database connection, as a concurrent alias amendment of the node does, while the callback runs with a short lock timeout.
+ */
+function whileNodeLockHeld(string $nodeId, callable $callback): void
+{
+    config(['database.connections.concurrent' => config('database.connections.'.config('database.default'))]);
+    $concurrent = DB::connection('concurrent');
+    expect($concurrent->selectOne('SELECT pg_try_advisory_lock(hashtext(?)) AS locked', [GraphAmendments::nodeLock($nodeId)])->locked)->toBeTrue();
+    DB::statement("SET lock_timeout = '200ms'");
+
+    try {
+        $callback();
+    } finally {
+        $concurrent->select('SELECT pg_advisory_unlock_all()');
+        DB::purge('concurrent');
+    }
+}
+
+it('waits for a concurrent alias amendment of either node before it reads the names to merge', function (string $locked) {
+    whileNodeLockHeld($this->{$locked}, fn () => expect(fn () => app(NodeMerge::class)->merge($this->admin, $this->realm, $this->jan, $this->jantje))
+        ->toThrow(QueryException::class, 'lock timeout'));
+
+    expect($this->graph()->run('MATCH (n {id: $id}) RETURN count(n) AS c', ['id' => $this->jantje])->first()->get('c'))->toBe(1);
+})->with(['the survivor' => 'jan', 'the removed node' => 'jantje']);
+
+it('makes an alias amendment wait for the lock a merge of its node takes', function () {
+    whileNodeLockHeld($this->jantje, fn () => expect(fn () => app(GraphAmendments::class)->alias($this->admin, $this->realm, $this->jantje, ['JdV']))
+        ->toThrow(QueryException::class, 'lock timeout'));
+});
+
+it('makes an alias amendment of a merged-away node wait for the lock of its survivor', function () {
+    $merge = GraphAmendment::create(['realm_id' => $this->realm->id, 'kind' => GraphAmendmentKind::Alias, 'node_ids' => [$this->jan, 'merged-away'], 'payload' => ['names' => []], 'actor_id' => $this->admin->id]);
+    NodeRedirect::create(['realm_id' => $this->realm->id, 'from_id' => 'merged-away', 'to_id' => $this->jan, 'amendment_id' => $merge->id]);
+
+    whileNodeLockHeld($this->jan, fn () => expect(fn () => app(GraphAmendments::class)->alias($this->admin, $this->realm, 'merged-away', ['JdV']))
+        ->toThrow(QueryException::class, 'lock timeout'));
+});
 
 it('moves every edge of the removed node onto the survivor with its id and provenance and deletes the removed node', function () {
     $before = mergeEdges($this->realm->id);

@@ -33,7 +33,7 @@ class NodeMerge
     }
 
     /**
-     * Merge the removed node into the survivor.
+     * Merge the removed node into the survivor; the names of the removed node are read after taking the node locks of both nodes, so an alias amendment of either that runs meanwhile is never lost.
      *
      * @throws AuthorizationException when the actor is neither a realm admin of the realm nor a global admin
      * @throws GraphWriteRefused when the nodes are the same, not both in the realm, of different labels, share an edge or are both linked to a member
@@ -46,14 +46,16 @@ class NodeMerge
             throw new GraphWriteRefused('A node cannot be merged into itself.');
         }
 
-        $survivor = $this->node($realm, $survivorId);
-        $removed = $this->node($realm, $removedId);
+        return DB::transaction(function () use ($actor, $realm, $survivorId, $removedId): GraphAmendment {
+            $this->amendments->lockNodes([$survivorId, $removedId]);
 
-        if ($survivor['label'] !== $removed['label']) {
-            throw new GraphWriteRefused("A {$removed['label']} cannot be merged into a {$survivor['label']}.");
-        }
+            $survivor = $this->node($realm, $survivorId);
+            $removed = $this->node($realm, $removedId);
 
-        return DB::transaction(function () use ($actor, $realm, $survivorId, $removedId, $removed): GraphAmendment {
+            if ($survivor['label'] !== $removed['label']) {
+                throw new GraphWriteRefused("A {$removed['label']} cannot be merged into a {$survivor['label']}.");
+            }
+
             $this->moveMemberLink($actor, $realm, $survivorId, $removedId);
 
             return $this->amendments->merge($actor, $realm, $survivorId, $removedId, [$removed['name'], ...$removed['aliases']]);

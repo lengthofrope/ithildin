@@ -18,9 +18,11 @@ class GraphAmendments
 {
     /**
      * @param GraphWriter $writer the single write path of the graph
+     * @param NodeRedirects $redirects where merged nodes of a realm live on
      */
     public function __construct(
         private readonly GraphWriter $writer,
+        private readonly NodeRedirects $redirects,
     ) {
     }
 
@@ -45,12 +47,13 @@ class GraphAmendments
             'edge_id' => $edgeId,
             'payload' => ['valid_to' => $validTo->format(DateTimeInterface::RFC3339_EXTENDED)],
             'source_note_id' => $sourceNoteId,
-        ], "graph-amendment:{$edgeId}");
+        ], ["graph-amendment:{$edgeId}"]);
     }
 
     /**
      * Add names to the aliases of a node of the realm: record the amendment and add every name the node does not carry yet (normalised) as name or alias, all or nothing;
-     * writes that belong with the alias, such as the fact of a review link, go first in the same graph transaction, so a refused alias leaves none of them behind.
+     * writes that belong with the alias, such as the fact of a review link, go first in the same graph transaction, so a refused alias leaves none of them behind;
+     * it takes the node lock of the node and of the survivor it was merged into, so a merge of that node waits for it and reads its names afterwards.
      *
      * @param User $actor who adds the names
      * @param string $nodeId the id of the node
@@ -62,11 +65,13 @@ class GraphAmendments
      */
     public function alias(User $actor, Realm $realm, string $nodeId, array $names, array $writes = []): GraphAmendment
     {
-        return $this->record($realm, $actor, GraphAmendmentKind::Alias, ['node_ids' => [$nodeId], 'payload' => ['names' => array_values($names)]], self::nodeLock($nodeId), $writes);
+        $locks = $this->nodeLocks([$nodeId, ...array_values($this->redirects->resolve($realm->id, [$nodeId]))]);
+
+        return $this->record($realm, $actor, GraphAmendmentKind::Alias, ['node_ids' => [$nodeId], 'payload' => ['names' => array_values($names)]], $locks, $writes);
     }
 
     /**
-     * Fold the removed node into the survivor: record an alias amendment with the removed node's names and the redirect of its id, move its edges onto the survivor, delete it and add its names to the survivor's aliases, all or nothing.
+     * Fold the removed node into the survivor, inside the caller's transaction after lockNodes() of both: record an alias amendment with the removed node's names and the redirect of its id, move its edges onto the survivor, delete it and add its names to the survivor's aliases, all or nothing.
      *
      * @param User $actor who merges the nodes
      * @param string $survivorId the node that stays
@@ -97,7 +102,17 @@ class GraphAmendments
     }
 
     /**
-     * The name of the advisory lock that every amendment of the node takes, so amendments and merges of one node run one after the other.
+     * Take the node locks of the nodes until the surrounding database transaction ends, so alias amendments and merges of them run one after the other; call it inside a transaction.
+     *
+     * @param list<string> $nodeIds
+     */
+    public function lockNodes(array $nodeIds): void
+    {
+        $this->takeLocks($this->nodeLocks($nodeIds));
+    }
+
+    /**
+     * The name of the advisory lock that every alias amendment and merge of the node takes.
      */
     public static function nodeLock(string $nodeId): string
     {
@@ -105,16 +120,42 @@ class GraphAmendments
     }
 
     /**
+     * The node locks of the nodes, each once and in a fixed order, so two callers locking the same nodes cannot deadlock.
+     *
+     * @param list<string> $nodeIds
+     * @return list<string>
+     */
+    private function nodeLocks(array $nodeIds): array
+    {
+        $locks = array_unique(array_map(self::nodeLock(...), $nodeIds));
+        sort($locks);
+
+        return $locks;
+    }
+
+    /**
+     * Take the advisory locks in the given order until the surrounding database transaction ends.
+     *
+     * @param list<string> $locks
+     */
+    private function takeLocks(array $locks): void
+    {
+        foreach ($locks as $lock) {
+            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', [$lock]);
+        }
+    }
+
+    /**
      * Record an amendment and apply its graph change in one database transaction; amendments of the same edge or node wait for each other.
      *
      * @param array<string, mixed> $attributes the columns of the amendment besides realm, kind and actor
-     * @param string $lock the advisory lock of what the amendment touches, so concurrent amendments of it run one after the other
+     * @param list<string> $locks the advisory locks of what the amendment touches, in a fixed order, so concurrent amendments of it run one after the other
      * @param list<GraphWrite> $writes facts written before the amendment's change in the same graph transaction
      */
-    private function record(Realm $realm, User $actor, GraphAmendmentKind $kind, array $attributes, string $lock, array $writes = []): GraphAmendment
+    private function record(Realm $realm, User $actor, GraphAmendmentKind $kind, array $attributes, array $locks, array $writes = []): GraphAmendment
     {
-        return DB::transaction(function () use ($realm, $actor, $kind, $attributes, $lock, $writes): GraphAmendment {
-            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', [$lock]);
+        return DB::transaction(function () use ($realm, $actor, $kind, $attributes, $locks, $writes): GraphAmendment {
+            $this->takeLocks($locks);
 
             $amendment = GraphAmendment::create([...$attributes, 'realm_id' => $realm->id, 'kind' => $kind, 'actor_id' => $actor->id]);
 
