@@ -14,3 +14,4 @@ This directory contains PRDs for the project. Each PRD captures the *what* and *
 | [PRD-006](PRD-006-entity-resolution-and-temporal-edges.md) | Entity resolution, temporal edges and realm links | Approved | 2026-12-04 |
 | [PRD-007](PRD-007-agentic-querying-and-model-providers.md) | Agentic querying and model providers | Approved | 2026-12-04 |
 | [PRD-008](PRD-008-enrichment-and-discovery.md) | Enrichment and discovery | Approved | 2026-12-04 |
+| [PRD-009](PRD-009-layout-and-spacing.md) | Layout and spacing | Approved | 2026-12-05 |
