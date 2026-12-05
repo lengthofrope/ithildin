@@ -165,7 +165,7 @@ The canonical glossary for this project. Every role and every team member uses t
 
 **Slug:** `enrichment`
 **Aliases:** none
-**Definition:** A depth-1 lookup of entities related to a work or artist in Discogs, TMDB or MusicBrainz, sending only titles and external IDs. Its edges carry `origin` enrichment.
+**Definition:** A depth-1 lookup of entities related to a work or artist in Discogs, TMDB or MusicBrainz, sending only external ids (ADR-028). Its edges carry `origin` enrichment and enrichment provenance.
 **Related:** [[origin]], [[provenance]]
 
 
