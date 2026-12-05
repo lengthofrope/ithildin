@@ -48,6 +48,6 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(DiagnosingHealth::class, ServiceHealthCheck::class);
         Gate::policy(Extraction::class, ExtractionPolicy::class);
         View::composer('layouts.partials.realm-switcher', RealmSwitcherComposer::class);
-        View::composer('layouts.partials.navigation', NavigationComposer::class);
+        View::composer(['layouts.partials.navigation', 'layouts.partials.tabbar', 'menu'], NavigationComposer::class);
     }
 }

@@ -39,6 +39,90 @@
         overflow-wrap: anywhere;
     }
 
+    @media (min-width: 48rem) {
+        &__table {
+            table-layout: fixed;
+
+            th:nth-child(2) {
+                width: 9rem;
+            }
+
+            th:nth-child(3) {
+                width: 8rem;
+            }
+
+            th:nth-child(4) {
+                width: 8rem;
+            }
+        }
+
+        &__text {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        &__link {
+            max-width: 100%;
+        }
+
+        button.notes__link {
+            display: block;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    @media (max-width: 47.9375rem) {
+        overflow-x: visible;
+        border: 0;
+        background: none;
+
+        &__table {
+            display: block;
+
+            thead {
+                position: absolute;
+                width: 0.0625rem;
+                height: 0.0625rem;
+                overflow: hidden;
+                clip-path: inset(50%);
+            }
+
+            tbody,
+            tr,
+            td {
+                display: block;
+            }
+
+            tr {
+                margin-bottom: var(--space-3);
+                padding: var(--space-3);
+                border: 0.0625rem solid var(--border-default);
+                border-radius: var(--radius-2xl);
+                background: var(--surface-card);
+            }
+
+            td {
+                padding: var(--space-1) 0;
+                border-bottom: 0;
+            }
+
+            td[data-label] {
+                display: flex;
+                gap: var(--space-2);
+                justify-content: space-between;
+                font-size: 0.8125rem;
+            }
+
+            td[data-label]::before {
+                content: attr(data-label);
+                color: var(--text-secondary);
+            }
+        }
+    }
+
     &__link {
         padding: 0;
         border: 0;
@@ -57,21 +141,6 @@
         &:focus-visible {
             outline: 0.125rem solid var(--focus-ring);
             outline-offset: 0.125rem;
-        }
-    }
-
-    &__status {
-        font-size: 0.8125rem;
-        white-space: nowrap;
-        color: var(--text-secondary);
-
-        &--embedded {
-            color: var(--text-primary);
-        }
-
-        &--failed {
-            color: var(--status-danger-fg);
-            font-weight: 600;
         }
     }
 

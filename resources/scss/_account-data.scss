@@ -13,3 +13,34 @@
         color: var(--text-strong);
     }
 }
+
+.account-card {
+    margin-bottom: var(--space-4);
+    padding: var(--space-4);
+    border: 0.0625rem solid var(--border-default);
+    border-radius: var(--radius-2xl);
+    background: var(--surface-card);
+
+    .account__heading {
+        margin: 0 0 var(--space-3);
+        font-family: var(--font-heading);
+        font-size: 1.125rem;
+        color: var(--text-strong);
+    }
+
+    .account__list {
+        display: grid;
+        gap: var(--space-2);
+        margin: 0 0 var(--space-3);
+        padding: 0;
+        list-style: none;
+    }
+
+    .account__item {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+    }
+}

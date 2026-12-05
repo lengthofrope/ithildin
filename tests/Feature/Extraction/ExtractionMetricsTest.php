@@ -142,7 +142,7 @@ it('shows the metrics on the review list', function () {
     app(\App\Realms\ActiveRealmSwitcher::class)->switch($this->user, $this->realm);
 
     $this->actingAs($this->user->refresh())->get(route('review.index'))
-        ->assertOk()->assertSee('50% approved without edits')->assertSee('1 duplicate');
+        ->assertOk()->assertSeeText('50% approved without edits')->assertSeeText('1 duplicate');
 });
 
 it('shows the metrics on the Word batch page', function () {
@@ -150,5 +150,5 @@ it('shows the metrics on the Word batch page', function () {
     metricsExtraction($this->realm, $this->user, [[ExtractionItemStatus::Approved, null, false]], $batch->id);
 
     $this->actingAs($this->user)->get(route('imports.word.show', $batch))
-        ->assertOk()->assertSee('100% approved without edits')->assertSee('0 duplicates');
+        ->assertOk()->assertSeeText('100% approved without edits')->assertSeeText('0 duplicates');
 });

@@ -3,10 +3,7 @@
 @section('title', __('Ontology').' · '.config('app.name'))
 
 @section('content')
-    <div class="account admin-ontology">
-        <h1 class="account__title">{{ __('Ontology') }}</h1>
-        <p class="account__lede">{{ __('Types the extraction model proposed that are not in the ontology yet. Approving one adds it for every realm; rejecting it drops the proposals that used it.') }}</p>
-
+    <x-page class="admin-ontology page--stack" :title="__('Ontology')" :lede="__('Types the extraction model proposed that are not in the ontology yet. Approving one adds it for every realm; rejecting it drops the proposals that used it.')">
         @if (session('status') === 'type-approved')
             <p class="account__notice" role="status">{{ __('Type approved and added to the ontology.') }}</p>
         @elseif (session('status') === 'type-rejected')
@@ -18,7 +15,7 @@
         @enderror
 
         @if ($proposals->isEmpty())
-            <p class="account__lede">{{ __('No proposed types are waiting.') }}</p>
+            <x-empty :title="__('No proposed types are waiting')">{{ __('Node labels and relationship types appear here when the extraction model proposes one that is not in the ontology yet.') }}</x-empty>
         @else
             <ul class="account__list">
                 @foreach ($proposals as $entry)
@@ -69,5 +66,5 @@
                 @endforeach
             </ul>
         @endif
-    </div>
+    </x-page>
 @endsection

@@ -87,7 +87,8 @@ it('reads an incoming fact from the other end to the person and an outgoing fact
     $jan = $this->graph()->run("MATCH (n {name: 'Jan'}) RETURN n.id AS id")->first()->get('id');
 
     $this->actingAs($this->user)->get("/graph/people/{$this->bas}")->assertOk()
-        ->assertSeeInOrder(['Jan', 'Parent of', 'Bas'])
+        ->assertSeeText('Jan, parent of Bas')
+        ->assertDontSeeText('Jan ·')->assertDontSeeText('· Parent')->assertDontSeeText('· parent')
         ->assertDontSeeText('incoming')
         ->assertDontSeeText('Parent of Jan');
     $this->actingAs($this->user)->get("/graph/people/{$jan}")->assertOk()

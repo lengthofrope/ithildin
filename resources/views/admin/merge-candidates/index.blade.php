@@ -3,10 +3,7 @@
 @section('title', __('Merge candidates').' · '.config('app.name'))
 
 @section('content')
-    <div class="account">
-        <h1 class="account__title">{{ __('Merge candidates') }}</h1>
-        <p class="account__lede">{{ __('A nightly check lists nodes of one kind that share a name or an alias. Merging folds the second node into the first: its facts and names move over. Dismissing keeps both nodes for good.') }}</p>
-
+    <x-page class="page--stack" :title="__('Merge candidates')" :lede="__('A nightly check lists nodes of one kind that share a name or an alias. Merging folds the second node into the first: its facts and names move over. Dismissing keeps both nodes for good.')">
         @if (session('status') === 'merged')
             <p class="account__notice" role="status">{{ __('Nodes merged.') }}</p>
         @elseif (session('status') === 'dismissed')
@@ -38,7 +35,7 @@
                 </ul>
             </section>
         @empty
-            <p class="account__lede">{{ __('No merge candidates.') }}</p>
+            <x-empty :title="__('No merge candidates')">{{ __('Pairs of nodes that share a name or an alias appear here after the nightly check.') }}</x-empty>
         @endforelse
 
         @if ($rareTypes->isNotEmpty())
@@ -55,5 +52,5 @@
                 @endforeach
             </section>
         @endif
-    </div>
+    </x-page>
 @endsection

@@ -3,10 +3,7 @@
 @section('title', __('Graph console').' · '.config('app.name'))
 
 @section('content')
-    <div class="account admin-graph">
-        <h1 class="account__title">{{ __('Graph console') }}</h1>
-        <p class="account__lede">{{ __('Read-only Cypher. Queries that would change the graph are refused.') }}</p>
-
+    <x-page class="admin-graph page--stack" :title="__('Graph console')" :lede="__('Read-only Cypher. Queries that would change the graph are refused.')">
         <form class="form" method="POST" action="{{ route('admin.graph.run') }}">
             @csrf
             <div class="form__field">
@@ -25,7 +22,7 @@
 
         @if ($result !== null)
             @if ($result->rows === [])
-                <p class="account__lede">{{ __('No rows.') }}</p>
+                <x-empty>{{ __('No rows. The query ran, but nothing matched; results appear here when it returns rows.') }}</x-empty>
             @else
                 <div class="admin-graph__scroll">
                     <table class="admin-graph__table">
@@ -52,5 +49,5 @@
                 @endif
             @endif
         @endif
-    </div>
+    </x-page>
 @endsection

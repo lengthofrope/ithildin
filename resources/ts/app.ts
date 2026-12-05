@@ -5,6 +5,7 @@ import { SecurityKeySetup } from './auth/SecurityKeySetup';
 import { NodePicker } from './graph/NodePicker';
 import { ImportMappingRows } from './imports/ImportMappingRows';
 import { ImportProgress } from './imports/ImportProgress';
+import { MoreSheet } from './shell/MoreSheet';
 import { CaptureForm } from './notes/CaptureForm';
 import { NoteSync } from './notes/NoteSync';
 import { OfflineCaptureQueue } from './notes/OfflineCaptureQueue';
@@ -13,6 +14,14 @@ import { ServiceWorkerRegistrar } from './pwa/ServiceWorkerRegistrar';
 new ServiceWorkerRegistrar(navigator).register(window);
 
 const csrfToken = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
+
+const moreTemplate = document.querySelector<HTMLTemplateElement>('template[data-more-sheet]');
+
+document.querySelectorAll<HTMLElement>('[data-more-trigger]').forEach((trigger) => {
+    if (moreTemplate !== null) {
+        new MoreSheet(trigger, moreTemplate, document).bind();
+    }
+});
 
 document.querySelectorAll<HTMLElement>('[data-security-key-sign-in]').forEach((root) => {
     new SecurityKeySignIn(root, csrfToken, window).bind();

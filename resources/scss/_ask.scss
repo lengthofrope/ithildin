@@ -1,7 +1,6 @@
 .ask {
     display: grid;
     gap: var(--space-3);
-    max-width: 40rem;
     padding: var(--space-5, 1.25rem);
     border: 0.0625rem solid var(--border-default);
     border-radius: var(--radius-2xl);
@@ -27,7 +26,6 @@
 
     &__state,
     &__answer {
-        max-width: 40rem;
         margin-top: var(--space-5, 1.25rem);
         color: var(--text-body);
     }
@@ -65,4 +63,17 @@
         text-decoration: none;
         overflow-wrap: anywhere;
     }
+}
+
+.ask__suggestions {
+    margin-top: var(--space-5);
+}
+
+.ask__hints {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--text-secondary);
 }

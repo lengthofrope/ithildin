@@ -3,9 +3,10 @@
 @section('title', __('Users and roles').' · '.config('app.name'))
 
 @section('content')
-    <div class="account admin-users">
-        <h1 class="account__title">{{ __('Users and roles') }}</h1>
-        <p class="account__lede">{{ $realm->name }}</p>
+    <x-page class="page--stack" :title="__('Users and roles')" :lede="$realm->name">
+        <x-slot:actions>
+            <a class="button button--primary" href="#invite-title">{{ __('Invite member') }}</a>
+        </x-slot:actions>
 
         @if (session('status') === 'role-changed')
             <p class="account__notice" role="status">{{ __('Role changed.') }}</p>
@@ -24,13 +25,10 @@
             <table class="admin-users__table">
                 <thead>
                     <tr>
-                        <th scope="col">{{ __('Name') }}</th>
-                        <th scope="col">{{ __('Relation') }}</th>
+                        <th scope="col">{{ __('Member') }}</th>
                         <th scope="col">{{ __('Role') }}</th>
                         <th scope="col">{{ __('Person') }}</th>
                         <th scope="col">{{ __('Sign-in') }}</th>
-                        <th scope="col">{{ __('Shared notes') }}</th>
-                        <th scope="col">{{ __('Private notes') }}</th>
                         <th scope="col">{{ __('Last active') }}</th>
                         <th scope="col"><span class="admin-users__sr">{{ __('Actions') }}</span></th>
                     </tr>
@@ -38,15 +36,19 @@
                 <tbody>
                     @foreach ($members as $member)
                         <tr>
-                            <th scope="row">{{ $member->name }}</th>
-                            <td>{{ $member->relation }}</td>
-                            <td>
+                            <th scope="row" data-label="{{ __('Member') }}">
+                                <span class="admin-users__name">{{ $member->name }}</span>
+                                @if ($member->relation)
+                                    <span class="admin-users__relation">{{ $member->relation }}</span>
+                                @endif
+                            </th>
+                            <td data-label="{{ __('Role') }}">
                                 @if ($member->changeable)
                                     <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.update', $member->id) }}">
                                         @csrf
                                         @method('PATCH')
                                         <label class="admin-users__sr" for="role-{{ $member->id }}">{{ __('Role for :name', ['name' => $member->name]) }}</label>
-                                        <select id="role-{{ $member->id }}" name="role">
+                                        <select class="form__input" id="role-{{ $member->id }}" name="role">
                                             @foreach ($roles as $role)
                                                 <option value="{{ $role->value }}" @selected($role === $member->role)>{{ $role->label() }}</option>
                                             @endforeach
@@ -57,14 +59,14 @@
                                     {{ $member->role->label() }}
                                 @endif
                             </td>
-                            <td>
+                            <td data-label="{{ __('Person') }}">
                                 @if ($member->changeable)
                                     @php($personErrors = $errors->getBag('person-'.$member->id))
                                     <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.update', $member->id) }}">
                                         @csrf
                                         @method('PATCH')
                                         <label class="admin-users__sr" for="person-{{ $member->id }}">{{ __('Person for :name', ['name' => $member->name]) }}</label>
-                                        <select id="person-{{ $member->id }}" name="person" @if ($personErrors->has('person')) aria-invalid="true" aria-describedby="person-error-{{ $member->id }}" @endif>
+                                        <select class="form__input" id="person-{{ $member->id }}" name="person" @if ($personErrors->has('person')) aria-invalid="true" aria-describedby="person-error-{{ $member->id }}" @endif>
                                             <option value="" @selected($member->personNodeId === null)>{{ __('None') }}</option>
                                             <option value="new">{{ __('New person with this name') }}</option>
                                             @foreach ($people as $person)
@@ -80,11 +82,9 @@
                                     {{ $member->personName ?? __('None') }}
                                 @endif
                             </td>
-                            <td>{{ $member->signIn }}</td>
-                            <td>{{ $member->sharedNotes }}</td>
-                            <td>{{ $member->privateNotes }}</td>
-                            <td>{{ $member->lastActiveAt?->diffForHumans() ?? __('Never') }}</td>
-                            <td>
+                            <td data-label="{{ __('Sign-in') }}">{{ $member->signIn }}</td>
+                            <td data-label="{{ __('Last active') }}">{{ $member->lastActiveAt?->diffForHumans() ?? __('Never') }}</td>
+                            <td class="admin-users__actions">
                                 @if ($member->changeable)
                                     @if ($member->canBeInvited)
                                         <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.invite', $member->id) }}">
@@ -101,8 +101,10 @@
             </table>
         </div>
 
+        <div class="admin-users__forms">
+        <section>
         <h2 class="admin-users__heading">{{ __('Add a person without a login') }}</h2>
-        <form class="form" method="POST" action="{{ route('admin.users.members.store') }}">
+        <form class="form form-grid" method="POST" action="{{ route('admin.users.members.store') }}">
             @csrf
             <div class="form__field">
                 <label class="form__label" for="subject-name">{{ __('Name') }}</label>
@@ -121,14 +123,17 @@
             <button class="button" type="submit">{{ __('Add person') }}</button>
         </form>
 
-        <h2 class="admin-users__heading">{{ __('Invite someone') }}</h2>
+        </section>
+
+        <section>
+        <h2 class="admin-users__heading" id="invite-title">{{ __('Invite someone') }}</h2>
         @if (session('invitationLink'))
             <div class="admin-users__link" role="status">
                 <p>{{ __('Share this link with the invitee. It is shown only once.') }}</p>
                 <input type="text" readonly value="{{ session('invitationLink') }}" aria-label="{{ __('Invitation link') }}">
             </div>
         @endif
-        <form class="form" method="POST" action="{{ route('admin.users.invitations.store') }}">
+        <form class="form form-grid" method="POST" action="{{ route('admin.users.invitations.store') }}">
             @csrf
             <div class="form__field">
                 <label class="form__label" for="invite-name">{{ __('Name') }}</label>
@@ -157,6 +162,8 @@
             </div>
             <button class="button" type="submit">{{ __('Create invitation') }}</button>
         </form>
+        </section>
+        </div>
 
         <h2 class="admin-users__heading">{{ __('Pending invitations') }}</h2>
         @forelse ($invitations as $invitation)
@@ -173,16 +180,6 @@
         @empty
             <p>{{ __('No pending invitations.') }}</p>
         @endforelse
-
-        <h2 class="admin-users__heading">{{ __('What each role allows') }}</h2>
-        <dl class="admin-users__roles">
-            @foreach ($roles as $role)
-                <dt>{{ $role->label() }}</dt>
-                <dd>{{ $role->description() }}</dd>
-            @endforeach
-            <dt>{{ __('Admin (global)') }}</dt>
-            <dd>{{ __('All realms. Creates and links realms, manages users, settings and model providers.') }}</dd>
-        </dl>
 
         <h2 class="admin-users__heading">{{ __('Recent membership events') }}</h2>
         @if ($events->isEmpty())
@@ -211,5 +208,19 @@
                 </table>
             </div>
         @endif
-    </div>
+
+        <x-slot:aside>
+            <div class="admin-users__roles-card">
+            <h2 class="admin-users__aside-heading">{{ __('What each role allows') }}</h2>
+            <dl class="admin-users__roles">
+                @foreach ($roles as $role)
+                    <dt>{{ $role->label() }}</dt>
+                    <dd>{{ $role->description() }}</dd>
+                @endforeach
+                <dt>{{ __('Admin (global)') }}</dt>
+                <dd>{{ __('All realms. Creates and links realms, manages users, settings and model providers.') }}</dd>
+            </dl>
+            </div>
+        </x-slot:aside>
+    </x-page>
 @endsection

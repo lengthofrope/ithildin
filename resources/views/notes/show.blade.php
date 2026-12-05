@@ -3,9 +3,7 @@
 @section('title', __('Note').' · '.config('app.name'))
 
 @section('content')
-    <h1 class="shell__title">{{ __('Note') }}</h1>
-    <p class="shell__lede">{{ __(':realm realm', ['realm' => $realm->name]) }}</p>
-
+    <x-page :title="__('Note')" :lede="__(':realm realm', ['realm' => $realm->name])">
     <article class="note">
         <p class="note__text">
             @if ($note->visibility === \App\Notes\NoteVisibility::Private)
@@ -20,4 +18,5 @@
     </article>
 
     <a class="button" href="{{ route('notes.index') }}">{{ __('Back to notes') }}</a>
+    </x-page>
 @endsection

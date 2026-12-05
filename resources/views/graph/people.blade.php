@@ -3,12 +3,8 @@
 @section('title', __('People and facts').' · '.config('app.name'))
 
 @section('content')
-    <h1 class="shell__title">{{ __('People and facts') }}</h1>
-
-    @if ($realm === null)
-        <p class="shell__lede">{{ __('Choose a realm to see its people.') }}</p>
-    @else
-        <p class="shell__lede">{{ __(':realm realm', ['realm' => $realm->name]) }}</p>
+    <x-page :title="__('People and facts')" :lede="$realm === null ? __('Choose a realm to see its people.') : __(':realm realm', ['realm' => $realm->name])">
+    @if ($realm !== null)
 
         @if (session('status'))
             <p class="capture__notice" role="status">{{ session('status') }}</p>
@@ -19,7 +15,7 @@
         @endif
 
         @if ($people === [])
-            <p class="shell__lede">{{ __('No people in :realm yet.', ['realm' => $realm->name]) }}</p>
+            <x-empty>{{ __('No people in :realm yet.', ['realm' => $realm->name]) }}</x-empty>
         @else
             <ul class="graph__people">
                 @foreach ($people as $person)
@@ -40,4 +36,5 @@
             </ul>
         @endif
     @endif
+    </x-page>
 @endsection
