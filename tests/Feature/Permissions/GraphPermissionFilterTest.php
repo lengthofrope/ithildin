@@ -135,3 +135,56 @@ it('refuses a node alias that is not a plain identifier', function () {
 
     app(PermissionFilter::class)->visibleNode($scene['users']['author'], $scene['realm'], 'n) OR (true');
 })->throws(InvalidArgumentException::class);
+
+/**
+ * Write `person LIKES artist` sourced from the note, creating either node when it does not exist yet.
+ */
+function writeLike(Note $note, string $person, string $artist): void
+{
+    app(GraphWriter::class)->write(new GraphWrite(
+        realmId: $note->realm_id,
+        provenance: new Provenance(authorId: $note->author_id, visibility: $note->visibility, sourceNoteId: $note->id),
+        nodes: [new NodeWrite('Person', $person, ['name' => $person]), new NodeWrite('Artist', $artist, ['name' => $artist])],
+        edges: [new EdgeWrite('LIKES', $person, $artist)],
+    ));
+}
+
+it('returns no two-hop path through an invisible edge and nothing from another realm', function (string $viewer, array $expected) {
+    $realm = Realm::factory()->create();
+    $elsewhere = Realm::factory()->create();
+    $author = User::factory()->create();
+    $reader = User::factory()->create();
+    app(MembershipManager::class)->add($author, $realm, RealmRole::Contributor);
+    app(MembershipManager::class)->add($reader, $realm, RealmRole::ReaderAll);
+    app(MembershipManager::class)->add($reader, $elsewhere, RealmRole::Contributor);
+    $shared = Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $author->id]);
+    $private = Note::factory()->private()->create(['realm_id' => $realm->id, 'author_id' => $author->id]);
+    $abroad = Note::factory()->create(['realm_id' => $elsewhere->id, 'author_id' => $reader->id]);
+    writeLike($shared, 'anna', 'miles');
+    writeLike($shared, 'dirk', 'miles');
+    writeLike($private, 'carl', 'miles');
+    writeLike($abroad, 'xena', 'coltrane');
+    writeLike($abroad, 'yves', 'coltrane');
+    $user = ['author' => $author, 'reader' => $reader][$viewer];
+    $filter = app(PermissionFilter::class);
+    $conditions = [
+        $filter->cypher($user, $realm, 'r1'),
+        $filter->cypher($user, $realm, 'r2'),
+        $filter->visibleNode($user, $realm, 'a'),
+        $filter->visibleNode($user, $realm, 'b'),
+        $filter->visibleNode($user, $realm, 'c'),
+    ];
+    $where = collect($conditions)->map(fn ($condition) => $condition->where)->implode(' AND ');
+    $parameters = array_merge(...array_map(fn ($condition) => $condition->parameters, $conditions));
+
+    $paths = graphColumn(
+        "MATCH (a:Person)-[r1:LIKES]->(b:Artist)<-[r2:LIKES]-(c:Person) WHERE {$where} RETURN a.id + '>' + c.id AS path",
+        $parameters,
+        'path',
+    );
+
+    expect($paths)->toBe(collect($expected)->sort()->values()->all());
+})->with([
+    'the author of the private note' => ['author', ['anna>carl', 'anna>dirk', 'carl>anna', 'carl>dirk', 'dirk>anna', 'dirk>carl']],
+    'a reader of the realm who is a member of the other realm' => ['reader', ['anna>dirk', 'dirk>anna']],
+]);
