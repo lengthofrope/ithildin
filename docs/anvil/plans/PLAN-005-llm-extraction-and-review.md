@@ -195,7 +195,7 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
   - [x] `NoteEmbedder::embed()` re-reads the note with a share lock (`whereNull('withdrawn_at')->sharedLock()->value('id')`) inside a transaction around `NoteGraphWriter::write()` and the status record, so an embed racing an undo never writes a withdrawn note back; docblocks on `embed()` and `WordImportUndo::undo()` state the ordering; a test passes a stale withdrawn note and finds no Note/NoteChunk node and no Embedded status (decision 38)
   - [x] `WordImportResult::$rejected` is a list of `{file, reason}` in upload order; the view and flash follow; two rejected uploads with the same name both show their message
   - [x] `config/ithildin.php` and `docs/operations/` document that changing `word_import.max_chars` re-chunks documents, so re-importing an imported document adds notes (undo the old batch first)
-  - [ ] The structured import test helpers `writtenBatch` and `reviewableBatch` no longer write the same node id, so `ImportUndoTest` "keeps undo from contributors…" passes in any order
+  - [x] The structured import test helpers `writtenBatch` and `reviewableBatch` no longer write the same node id, so `ImportUndoTest` "keeps undo from contributors…" passes in any order
 - **Files:** `composer.json`, `composer.lock`, `config/ithildin.php`, `app/Imports/Word/`, `app/Http/Controllers/Imports/WordImportController.php`, `app/Notes/NoteEmbedder.php`, `app/Notes/RealmEmbedder.php`, `app/Graph/NoteGraphWriter.php`, `resources/views/imports/word/`, `routes/web.php`, `tests/Feature/Imports/Word/`, `tests/Fixtures/word/`
 
 ### Phase 7: Re-extraction and metrics
