@@ -155,7 +155,7 @@ No data changes. The Home counters reuse existing queries:
   - [x] The add-a-person and invite forms on Users and roles sit side by side on desktop via `.form-grid`.
   - [x] Realms is a compact list: name with an inline rename form, a default badge or Make default, and the create form in the aside. Existing RealmAdminTest passes.
   - [x] Realm links, Merge candidates, Ontology and Graph console use the wide layout. Their empty states use `<x-empty>` with a sentence on when items appear. The graph console results table scrolls inside its own container.
-  - [ ] Users and roles: the role and person selects use the app's select styling (same height and font as other form controls) with Change role and Save person inline to their right on desktop; the add-a-person and invite forms sit side by side on desktop (two columns from 64rem) and stack on a phone; field names and routes unchanged; existing Users tests pass.
+  - [x] Users and roles: the role and person selects use the app's select styling (same height and font as other form controls) with Change role and Save person inline to their right on desktop; the add-a-person and invite forms sit side by side on desktop (two columns from 64rem) and stack on a phone; field names and routes unchanged; existing Users tests pass.
 - **Files:** `resources/views/admin/`, `resources/scss/_admin.scss`, `tests/Feature/Admin/AdminLayoutTest.php`
 
 ### Phase 6: People and facts, person page, correction

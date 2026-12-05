@@ -48,7 +48,7 @@
                                         @csrf
                                         @method('PATCH')
                                         <label class="admin-users__sr" for="role-{{ $member->id }}">{{ __('Role for :name', ['name' => $member->name]) }}</label>
-                                        <select id="role-{{ $member->id }}" name="role">
+                                        <select class="form__input" id="role-{{ $member->id }}" name="role">
                                             @foreach ($roles as $role)
                                                 <option value="{{ $role->value }}" @selected($role === $member->role)>{{ $role->label() }}</option>
                                             @endforeach
@@ -66,7 +66,7 @@
                                         @csrf
                                         @method('PATCH')
                                         <label class="admin-users__sr" for="person-{{ $member->id }}">{{ __('Person for :name', ['name' => $member->name]) }}</label>
-                                        <select id="person-{{ $member->id }}" name="person" @if ($personErrors->has('person')) aria-invalid="true" aria-describedby="person-error-{{ $member->id }}" @endif>
+                                        <select class="form__input" id="person-{{ $member->id }}" name="person" @if ($personErrors->has('person')) aria-invalid="true" aria-describedby="person-error-{{ $member->id }}" @endif>
                                             <option value="" @selected($member->personNodeId === null)>{{ __('None') }}</option>
                                             <option value="new">{{ __('New person with this name') }}</option>
                                             @foreach ($people as $person)
@@ -101,6 +101,8 @@
             </table>
         </div>
 
+        <div class="admin-users__forms">
+        <section>
         <h2 class="admin-users__heading">{{ __('Add a person without a login') }}</h2>
         <form class="form form-grid" method="POST" action="{{ route('admin.users.members.store') }}">
             @csrf
@@ -121,6 +123,9 @@
             <button class="button" type="submit">{{ __('Add person') }}</button>
         </form>
 
+        </section>
+
+        <section>
         <h2 class="admin-users__heading" id="invite-title">{{ __('Invite someone') }}</h2>
         @if (session('invitationLink'))
             <div class="admin-users__link" role="status">
@@ -157,6 +162,8 @@
             </div>
             <button class="button" type="submit">{{ __('Create invitation') }}</button>
         </form>
+        </section>
+        </div>
 
         <h2 class="admin-users__heading">{{ __('Pending invitations') }}</h2>
         @forelse ($invitations as $invitation)

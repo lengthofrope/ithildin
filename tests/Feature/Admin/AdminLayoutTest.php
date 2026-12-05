@@ -72,3 +72,25 @@ it('uses the wide page layout and an empty state on every admin list screen', fu
 it('wraps the graph console in the wide page and scrolls results inside their own container', function () {
     $this->actingAs(adminLayoutAdmin())->get('/admin/graph')->assertOk()->assertSee('class="page', false);
 });
+
+it('styles the role and person selects of each member with the form input class', function () {
+    $realm = Realm::factory()->create(['name' => 'Home']);
+    $admin = User::factory()->globalAdmin()->create();
+    $member = User::factory()->create();
+    app(MembershipManager::class)->add($admin, $realm, RealmRole::RealmAdmin);
+    app(MembershipManager::class)->add($member, $realm, RealmRole::Contributor);
+
+    $html = $this->actingAs($admin)->get('/admin/users')->assertOk()->getContent();
+
+    expect($html)->toContain('<select class="form__input" id="role-'.$member->id.'"')
+        ->and($html)->toMatch('/<select class="form__input" id="person-'.$member->id.'"/');
+});
+
+it('puts the add-person and invite sections of Users and roles in one two-column wrapper', function () {
+    $html = $this->actingAs(adminLayoutAdmin())->get('/admin/users')->assertOk()->getContent();
+
+    expect($html)->toContain('admin-users__forms');
+    $wrapper = substr($html, strpos($html, 'admin-users__forms'));
+    expect(strpos($wrapper, 'id="invite-title"'))->toBeInt()
+        ->and(strpos($wrapper, 'Add a person without a login'))->toBeInt();
+});
