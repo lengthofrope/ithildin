@@ -5,6 +5,7 @@ namespace App\Enrichment;
 use App\Enrichment\Exceptions\SourceFailure;
 use App\Graph\GraphWriter;
 use App\Graph\Neo4jConnection;
+use App\Graph\NodeRedirects;
 use App\Models\Enrichment;
 use Carbon\CarbonImmutable;
 
@@ -20,6 +21,7 @@ class Enricher
      * @param  EnrichmentWrites  $writes  the graph write of a stored enrichment
      * @param  GraphWriter  $writer  the single write path
      * @param  Neo4jConnection  $connection  the app's Neo4j client binding
+     * @param  NodeRedirects  $redirects  where merged nodes live on
      */
     public function __construct(
         private readonly EnrichmentSources $sources,
@@ -28,17 +30,28 @@ class Enricher
         private readonly EnrichmentWrites $writes,
         private readonly GraphWriter $writer,
         private readonly Neo4jConnection $connection,
+        private readonly NodeRedirects $redirects,
     ) {
     }
 
     /**
-     * Enrich the entity of the row and mark it done.
+     * Enrich the entity of the row (its survivor when it was merged) and mark it done; a row that is not queued or running is left alone, a missing entity or one created by enrichment is skipped.
      *
      * @throws SourceFailure when the source is inactive, rate limited, unknown about the id or gave no usable answer; the row and the graph are left as they were
      */
     public function enrich(Enrichment $enrichment): void
     {
+        if (! in_array($enrichment->status, [EnrichmentStatus::Queued, EnrichmentStatus::Running], true)) {
+            return;
+        }
+
         $node = $this->node($enrichment);
+
+        if ($node === null) {
+            $this->skip($enrichment, 'entity_missing');
+
+            return;
+        }
 
         if ($node['created_by_enrichment'] !== null) {
             $this->skip($enrichment, 'depth');
@@ -69,16 +82,23 @@ class Enricher
     }
 
     /**
-     * The label and kind of the enriched node and the enrichment that created it, if one did.
+     * The label and kind of the enriched node, or of its survivor when it was merged, and the enrichment that created it, if one did; null when the node is not in the realm's graph.
      *
-     * @return array{label: string, kind: string|null, created_by_enrichment: int|null}
+     * @return array{label: string, kind: string|null, created_by_enrichment: int|null}|null
      */
-    private function node(Enrichment $enrichment): array
+    private function node(Enrichment $enrichment): ?array
     {
-        $row = $this->connection->client()->run(
+        $id = $this->redirects->resolve($enrichment->realm_id, [$enrichment->node_id])[$enrichment->node_id] ?? $enrichment->node_id;
+        $rows = $this->connection->client()->run(
             'MATCH (n {id: $id, realm_id: $realmId}) WHERE NOT n:Note RETURN labels(n)[0] AS label, n.kind AS kind, n.created_by_enrichment AS created_by_enrichment',
-            ['id' => $enrichment->node_id, 'realmId' => $enrichment->realm_id],
-        )->first();
+            ['id' => $id, 'realmId' => $enrichment->realm_id],
+        );
+
+        if ($rows->isEmpty()) {
+            return null;
+        }
+
+        $row = $rows->first();
 
         return ['label' => $row->get('label'), 'kind' => $row->get('kind'), 'created_by_enrichment' => $row->get('created_by_enrichment')];
     }

@@ -5,12 +5,14 @@ use App\Enrichment\EnrichmentSettings;
 use App\Enrichment\EnrichmentSource;
 use App\Enrichment\EnrichmentSources;
 use App\Enrichment\EnrichmentStatus;
+use App\Enrichment\EnrichmentWrites;
 use App\Enrichment\Sources\DiscogsClient;
 use App\Enrichment\Sources\MusicBrainzClient;
 use App\Enrichment\Sources\TmdbClient;
 use App\Graph\EdgeWrite;
 use App\Graph\GraphWrite;
 use App\Graph\GraphWriter;
+use App\Graph\NodeMerge;
 use App\Graph\NodeWrite;
 use App\Graph\Provenance;
 use App\Models\Enrichment;
@@ -200,4 +202,67 @@ it('reuses an existing genre from a note by its name', function () {
 
     expect(test()->graph()->run('MATCH (g:Genre) WHERE toLower(g.name) = "trip-hop" RETURN collect(g.id) AS ids')->first()->get('ids')->toArray())->toBe(['g-note'])
         ->and(enricherNeighbours('w-mezz', 'HAS_GENRE', 'Genre'))->toBe(['Electronic', 'Trip-hop']);
+});
+
+/**
+ * Every node and edge of the test graph with its properties, for comparing the graph before and after.
+ *
+ * @return array<string, mixed>
+ */
+function enricherSnapshot(): array
+{
+    return [
+        'nodes' => test()->graph()->run('MATCH (n) RETURN n.id AS id, labels(n) AS labels, properties(n) AS p ORDER BY id')->map(fn ($row) => json_encode([$row->get('id'), $row->get('labels'), $row->get('p')]))->toArray(),
+        'edges' => test()->graph()->run('MATCH ()-[r]->() RETURN r.id AS id, type(r) AS type, properties(r) AS p ORDER BY id, type')->map(fn ($row) => json_encode([$row->get('id'), $row->get('type'), $row->get('p')]))->toArray(),
+    ];
+}
+
+it('builds the same graph write from the stored row every time', function () {
+    enricherWork($this->realm->id, 'w-mezz', 'Mezzanine', ['discogs:1234']);
+    $enrichment = enricherRow($this->realm, 'w-mezz', EnrichmentSource::Discogs, '1234');
+    app(Enricher::class)->enrich($enrichment);
+
+    $writes = app(EnrichmentWrites::class);
+
+    expect($writes->forEnrichment(Enrichment::find($enrichment->id)))->toEqual($writes->forEnrichment(Enrichment::find($enrichment->id)))
+        ->and($writes->forEnrichment(Enrichment::find($enrichment->id))->skipWhenMissing)->toBe(['w-mezz']);
+});
+
+it('sends nothing and changes nothing when a done row is enriched again', function () {
+    enricherWork($this->realm->id, 'w-mezz', 'Mezzanine', ['discogs:1234']);
+    $enrichment = enricherRow($this->realm, 'w-mezz', EnrichmentSource::Discogs, '1234');
+    app(Enricher::class)->enrich($enrichment);
+    $before = enricherSnapshot();
+    $row = Enrichment::find($enrichment->id)->getAttributes();
+
+    app(Enricher::class)->enrich(Enrichment::find($enrichment->id));
+
+    expect(enricherSnapshot())->toBe($before)
+        ->and(Enrichment::find($enrichment->id)->getAttributes())->toBe($row);
+
+    Http::assertSentCount(1);
+});
+
+it('enriches an entity merged meanwhile under its survivor', function () {
+    enricherWork($this->realm->id, 'w-old', 'Mezzanine (old)', ['discogs:1234']);
+    enricherWork($this->realm->id, 'w-survivor', 'Mezzanine', []);
+    $enrichment = enricherRow($this->realm, 'w-old', EnrichmentSource::Discogs, '1234');
+    app(NodeMerge::class)->merge($this->admin, $this->realm, 'w-survivor', 'w-old');
+
+    app(Enricher::class)->enrich($enrichment);
+
+    expect($enrichment->fresh()->status)->toBe(EnrichmentStatus::Done)
+        ->and(enricherNeighbours('w-survivor', 'RELEASED', 'Organization'))->toBe(['Virgin'])
+        ->and(test()->graph()->run('MATCH ()-[r {enrichment_id: $id}]-() RETURN collect(DISTINCT r.enriched_node_id) AS ids', ['id' => $enrichment->id])->first()->get('ids')->toArray())->toBe(['w-survivor']);
+});
+
+it('skips an entity that was deleted without asking the source', function () {
+    $enrichment = enricherRow($this->realm, 'w-gone', EnrichmentSource::Discogs, '1234');
+
+    app(Enricher::class)->enrich($enrichment);
+
+    expect($enrichment->fresh()->status)->toBe(EnrichmentStatus::Skipped)
+        ->and($enrichment->fresh()->reason)->toBe('entity_missing');
+
+    Http::assertNothingSent();
 });
