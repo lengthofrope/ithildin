@@ -1,0 +1,72 @@
+.imports {
+    &__batches {
+        display: grid;
+        gap: var(--space-3);
+        max-width: 40rem;
+        padding: 0;
+        margin: 0;
+        list-style: none;
+    }
+
+    &__batch,
+    &__progress,
+    &__summary,
+    &__preview {
+        padding: var(--space-4, 1rem);
+        margin-block: var(--space-3);
+        border: 0.0625rem solid var(--border-default);
+        border-radius: var(--radius-2xl);
+        background: var(--surface-card);
+    }
+
+    &__name {
+        margin: 0;
+    }
+
+    &__meta {
+        margin: var(--space-1, 0.25rem) 0 0;
+        color: var(--text-secondary);
+    }
+
+    &__table-wrap {
+        overflow-x: auto;
+    }
+
+    &__table {
+        width: 100%;
+        border-collapse: collapse;
+
+        th,
+        td {
+            padding: var(--space-2, 0.5rem);
+            text-align: left;
+            white-space: nowrap;
+            border-bottom: 0.0625rem solid var(--border-default);
+        }
+    }
+
+    &__fieldset {
+        display: grid;
+        gap: var(--space-3);
+        padding: 0;
+        border: 0;
+    }
+
+    &__row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+        gap: var(--space-2, 0.5rem);
+    }
+
+    &__check {
+        display: inline-flex;
+        gap: var(--space-2, 0.5rem);
+        align-items: center;
+    }
+
+    &__items {
+        display: grid;
+        gap: var(--space-3);
+        margin-block: var(--space-4, 1rem);
+    }
+}

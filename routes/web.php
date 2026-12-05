@@ -27,6 +27,13 @@ use App\Http\Controllers\Graph\PeopleController;
 use App\Http\Controllers\Graph\PersonController;
 use App\Http\Controllers\Graph\RelationController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\Imports\ImportBatchController;
+use App\Http\Controllers\Imports\ImportController;
+use App\Http\Controllers\Imports\ImportPresetController;
+use App\Http\Controllers\Imports\ImportProgressController;
+use App\Http\Controllers\Imports\ImportProposalController;
+use App\Http\Controllers\Imports\ImportReviewController;
+use App\Http\Controllers\Imports\ImportUndoController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\Notes\NoteController;
 use App\Http\Controllers\Notes\NoteListController;
@@ -68,6 +75,21 @@ Route::middleware('auth')->prefix('graph')->name('graph.')->group(function () {
     Route::post('/people', [PersonController::class, 'store'])->name('people.store');
     Route::post('/relations', [RelationController::class, 'store'])->name('relations.store');
     Route::post('/facts', [FactController::class, 'store'])->name('facts.store');
+});
+
+Route::middleware('auth')->prefix('imports')->name('imports.')->group(function () {
+    Route::get('/', [ImportController::class, 'index'])->name('index');
+    Route::post('/', [ImportController::class, 'store'])->name('store');
+    Route::get('/{batch}', [ImportBatchController::class, 'show'])->whereNumber('batch')->name('show');
+    Route::post('/{batch}/proposals', [ImportProposalController::class, 'store'])->whereNumber('batch')->name('proposals.store');
+    Route::get('/{batch}/progress', [ImportProgressController::class, 'show'])->whereNumber('batch')->name('progress');
+    Route::get('/{batch}/review', [ImportReviewController::class, 'show'])->whereNumber('batch')->name('review');
+    Route::post('/{batch}/decisions', [ImportReviewController::class, 'decide'])->whereNumber('batch')->name('decisions.store');
+    Route::post('/{batch}/approval', [ImportReviewController::class, 'approve'])->whereNumber('batch')->name('approval.store');
+    Route::get('/{batch}/undo', [ImportUndoController::class, 'confirm'])->whereNumber('batch')->name('undo.confirm');
+    Route::delete('/{batch}/undo', [ImportUndoController::class, 'destroy'])->whereNumber('batch')->name('undo.destroy');
+    Route::post('/{batch}/presets', [ImportPresetController::class, 'store'])->whereNumber('batch')->name('presets.store');
+    Route::post('/{batch}/preset', [ImportPresetController::class, 'apply'])->whereNumber('batch')->name('presets.apply');
 });
 
 Route::post('/realm', [RealmSwitchController::class, 'store'])->middleware('auth')->name('realm.switch');

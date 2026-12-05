@@ -25,7 +25,7 @@ class NavigationComposer
     }
 
     /**
-     * Bind whether the Users and roles item is shown: global admins and realm admins of the active realm, never without one.
+     * Bind whether the Users and roles item is shown (global admins and realm admins of the active realm) and whether the Import item is shown (everyone who may write in it); neither without a realm.
      */
     public function compose(View $view): void
     {
@@ -33,5 +33,6 @@ class NavigationComposer
         $realm = $user === null ? null : $this->resolver->resolve($user);
 
         $view->with('mayManageMembers', $realm !== null && $this->access->mayManageMembers($user, $realm));
+        $view->with('mayImport', $realm !== null && $this->access->mayWrite($user, $realm));
     }
 }
