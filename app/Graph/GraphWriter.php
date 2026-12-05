@@ -30,21 +30,24 @@ class GraphWriter
      */
     public function write(GraphWrite $write): void
     {
+        $this->writeAll([$write]);
+    }
+
+    /**
+     * Write every write in order in one transaction, all or nothing; a later write sees the nodes an earlier one created.
+     *
+     * @param iterable<GraphWrite> $writes
+     *
+     * @throws UnknownOntologyType when a label, property or relationship type is not in the ontology
+     * @throws GraphWriteRefused when a write breaks a rule of the write path
+     */
+    public function writeAll(iterable $writes): void
+    {
         $tx = $this->connection->client()->beginTransaction();
 
         try {
-            $existing = $this->existingNodes($tx, $write);
-            $labels = $this->labelsById($write, $existing);
-            $edges = $this->validatedEdges($write, $labels);
-            $this->assertNewNodesConnected($write, $existing);
-            $this->assertMentionsAllowed($write, $labels);
-            $this->assertNoteVisibility($write, $existing);
-
-            $this->mergeNodes($tx, $write);
-            $this->createEdges($tx, $write, $edges);
-
-            if ($write->provenance->isNoteSourced()) {
-                $this->mentionInNote($tx, $write);
+            foreach ($writes as $write) {
+                $this->writeIn($tx, $write);
             }
 
             $tx->commit();
@@ -54,6 +57,26 @@ class GraphWriter
             }
 
             throw $e;
+        }
+    }
+
+    /**
+     * Validate one write and run its statements in the open transaction.
+     */
+    private function writeIn(TransactionInterface $tx, GraphWrite $write): void
+    {
+        $existing = $this->existingNodes($tx, $write);
+        $labels = $this->labelsById($write, $existing);
+        $edges = $this->validatedEdges($write, $labels);
+        $this->assertNewNodesConnected($write, $existing);
+        $this->assertMentionsAllowed($write, $labels);
+        $this->assertNoteVisibility($write, $existing);
+
+        $this->mergeNodes($tx, $write);
+        $this->createEdges($tx, $write, $edges);
+
+        if ($write->provenance->isNoteSourced()) {
+            $this->mentionInNote($tx, $write);
         }
     }
 

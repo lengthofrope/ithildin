@@ -354,3 +354,48 @@ it('writes a lone new node of a note-sourced write and links it to the note', fu
 
     expect($rows->first()->get('c'))->toBe(1)->and(graphCounts())->toBe(['nodes' => 2, 'edges' => 1]);
 });
+
+it('writes several writes in one call, each edge with its own import row', function () {
+    app(GraphWriter::class)->writeAll([
+        new GraphWrite(7, importProvenance(11), [new NodeWrite('Person', 'p-1', ['name' => 'Bas']), new NodeWrite('Artist', 'a-1', ['name' => 'Nova'])], [new EdgeWrite('LIKES', 'p-1', 'a-1')]),
+        new GraphWrite(7, importProvenance(12), [new NodeWrite('Artist', 'a-2', ['name' => 'Delta Moth'])], [new EdgeWrite('LIKES', 'p-1', 'a-2')]),
+    ]);
+
+    $rows = [];
+
+    foreach ($this->graph()->run('MATCH (:Person)-[r:LIKES]->(a:Artist) RETURN a.id AS artist, r.import_row_id AS row ORDER BY artist') as $row) {
+        $rows[] = $row->toArray();
+    }
+
+    expect($rows)->toBe([['artist' => 'a-1', 'row' => 11], ['artist' => 'a-2', 'row' => 12]]);
+});
+
+it('writes nothing of any write when a later write is refused', function (GraphWrite $refused) {
+    $this->graph()->run("CREATE (:Artist {id: 'other-realm', realm_id: 8, name: 'Elsewhere'})");
+    $writes = [
+        new GraphWrite(7, importProvenance(11), [new NodeWrite('Person', 'p-1', ['name' => 'Bas']), new NodeWrite('Artist', 'a-1', ['name' => 'Nova'])], [new EdgeWrite('LIKES', 'p-1', 'a-1')]),
+        $refused,
+    ];
+
+    expect(fn () => app(GraphWriter::class)->writeAll($writes))->toThrow(Exception::class);
+
+    expect(graphCounts())->toBe(['nodes' => 1, 'edges' => 0]);
+})->with([
+    'unknown type' => fn () => new GraphWrite(7, importProvenance(12), [], [new EdgeWrite('ADORES', 'p-1', 'a-1')]),
+    'endpoint in another realm' => fn () => new GraphWrite(7, importProvenance(12), [], [new EdgeWrite('LIKES', 'p-1', 'other-realm')]),
+]);
+
+it('lets a later write refer to a node an earlier write of the same call created', function () {
+    app(GraphWriter::class)->writeAll([
+        new GraphWrite(7, importProvenance(11), [new NodeWrite('Person', 'p-1', ['name' => 'Bas']), new NodeWrite('Artist', 'a-1', ['name' => 'Nova'])], [new EdgeWrite('LIKES', 'p-1', 'a-1')]),
+        new GraphWrite(7, importProvenance(12), [new NodeWrite('Work', 'w-1', ['title' => 'Night Signals'])], [new EdgeWrite('MADE', 'a-1', 'w-1')]),
+    ]);
+
+    expect(graphCounts())->toBe(['nodes' => 3, 'edges' => 2]);
+});
+
+it('writes nothing for an empty list of writes', function () {
+    app(GraphWriter::class)->writeAll([]);
+
+    expect(graphCounts())->toBe(['nodes' => 0, 'edges' => 0]);
+});
