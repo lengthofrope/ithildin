@@ -43,13 +43,14 @@ class EnrichEntity implements ShouldQueue
     }
 
     /**
-     * Claim the row (queued to running; any other status means another job has it or it is finished) and enrich it.
+     * Claim the row (queued to running; a running row only when the queue delivers this job again after its worker died, any other status means another job has it or it is finished) and enrich it.
      */
     public function handle(Enricher $enricher): void
     {
+        $claimable = $this->attempts() > 1 ? [EnrichmentStatus::Queued, EnrichmentStatus::Running] : [EnrichmentStatus::Queued];
         $claimed = Enrichment::query()
             ->whereKey($this->enrichmentId)
-            ->where('status', EnrichmentStatus::Queued)
+            ->whereIn('status', $claimable)
             ->update(['status' => EnrichmentStatus::Running]);
 
         if ($claimed === 0) {

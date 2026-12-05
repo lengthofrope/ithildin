@@ -187,6 +187,18 @@ it('exits without a request when another job already claimed the row or it is do
     Http::assertNothingSent();
 })->with([EnrichmentStatus::Running, EnrichmentStatus::Done, EnrichmentStatus::Removed]);
 
+it('takes the running row over when the queue delivers the same job again after its worker died', function () {
+    Http::fake(['api.discogs.com/releases/1234' => Http::response(enrichJobRelease())]);
+    $this->row->update(['status' => EnrichmentStatus::Running]);
+    $job = (new EnrichEntity($this->row->id))->withFakeQueueInteractions();
+    $job->job->attempts = 2;
+
+    app()->call([$job, 'handle']);
+
+    expect($this->row->fresh()->status)->toBe(EnrichmentStatus::Done);
+    Http::assertSentCount(1);
+});
+
 it('lets only the first of two jobs for one row run', function () {
     Http::fake(['api.discogs.com/releases/1234' => Http::response(enrichJobRelease())]);
 
