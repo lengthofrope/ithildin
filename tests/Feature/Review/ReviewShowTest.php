@@ -1,0 +1,82 @@
+<?php
+
+use App\Extraction\ExtractionItemStatus;
+use App\Extraction\ExtractionStatus;
+use App\Models\Realm;
+use App\Realms\RealmRole;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\ReviewScreens;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->withoutVite();
+    $this->realm = Realm::factory()->create();
+    $this->author = ReviewScreens::member($this->realm);
+});
+
+it('shows the note with its proposed nodes and edges, confidence and the suggested match', function () {
+    $extraction = ReviewScreens::likes(ReviewScreens::extraction($this->author, $this->realm, text: 'Bas loves Björk'), ['id' => 'artist-1', 'label' => 'Artist', 'name' => 'Björk Guðmundsdóttir']);
+
+    $this->actingAs($this->author)->get(route('review.show', $extraction))
+        ->assertOk()
+        ->assertSee('Bas loves Björk')
+        ->assertSee('Person')
+        ->assertSee('Björk')
+        ->assertSee('LIKES')
+        ->assertSee('0.80')
+        ->assertSee('Björk Guðmundsdóttir')
+        ->assertSee(route('review.items.link', [$extraction, $extraction->items()->where('key', 'bjork')->first()]), false)
+        ->assertSee(route('review.approve-all', $extraction), false);
+});
+
+it('shows the edited version of an item and lists the dropped items of the report with their reason', function () {
+    $extraction = ReviewScreens::likes(ReviewScreens::extraction($this->author, $this->realm));
+    $extraction->items()->where('key', 'bjork')->update(['edited' => json_encode(['label' => 'Artist', 'properties' => ['name' => 'Björk G.']])]);
+    $extraction->update(['report' => ['dropped' => [['kind' => 'edge', 'key' => 'x', 'reason' => 'Unknown relationship type "EATS"', 'item' => []]]]]);
+
+    $this->actingAs($this->author)->get(route('review.show', $extraction))
+        ->assertOk()
+        ->assertSee('Björk G.')
+        ->assertSee('Unknown relationship type');
+});
+
+it('shows the decision of decided items without decision buttons', function () {
+    $extraction = ReviewScreens::likes(ReviewScreens::extraction($this->author, $this->realm));
+    $extraction->items()->where('key', 'me')->update(['status' => ExtractionItemStatus::Rejected]);
+
+    $page = $this->actingAs($this->author)->get(route('review.show', $extraction))->assertOk();
+
+    $page->assertSee('rejected');
+    $page->assertDontSee(route('review.items.approve', [$extraction, $extraction->items()->where('key', 'me')->first()]), false);
+});
+
+it('gives a contributor 403 on the proposals of another author', function () {
+    $other = ReviewScreens::member($this->realm);
+    $extraction = ReviewScreens::likes(ReviewScreens::extraction($other, $this->realm));
+
+    $this->actingAs($this->author)->get(route('review.show', $extraction))->assertForbidden();
+});
+
+it('lets the realm admin and a global admin open the proposals of another author', function () {
+    $extraction = ReviewScreens::likes(ReviewScreens::extraction($this->author, $this->realm, text: 'Bas loves Björk'));
+    $admin = ReviewScreens::member($this->realm, RealmRole::RealmAdmin);
+    $global = ReviewScreens::member($this->realm);
+    $global->forceFill(['is_global_admin' => true])->save();
+
+    $this->actingAs($admin)->get(route('review.show', $extraction))->assertOk()->assertSee('Bas loves Björk');
+    $this->actingAs($global)->get(route('review.show', $extraction))->assertOk();
+});
+
+it('gives 403 once the user lost write access to the realm', function () {
+    $extraction = ReviewScreens::likes(ReviewScreens::extraction($this->author, $this->realm));
+    app(App\Realms\MembershipManager::class)->changeRole($this->author, $this->realm, RealmRole::ReaderAll);
+
+    $this->actingAs($this->author)->get(route('review.show', $extraction))->assertForbidden();
+});
+
+it('tells the reviewer when the extraction is no longer open', function () {
+    $extraction = ReviewScreens::likes(ReviewScreens::extraction($this->author, $this->realm, ExtractionStatus::Reviewed));
+
+    $this->actingAs($this->author)->get(route('review.show', $extraction))->assertOk()->assertSee('no longer open');
+});

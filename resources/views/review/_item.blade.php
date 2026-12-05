@@ -1,0 +1,75 @@
+@php
+    $version = $item->edited ?? $item->proposal;
+    $errorKey = 'item_'.$item->id;
+    $decide = $open && $item->status === \App\Extraction\ExtractionItemStatus::Proposed;
+@endphp
+<article class="review__item review__item--{{ $item->status->value }}" id="item-{{ $item->id }}">
+    <h3 class="review__item-title">
+        @if ($item->kind === 'node')
+            {{ $version['label'] }}: {{ $names[$item->key] ?? $item->key }}
+        @else
+            {{ $names[$version['from']] ?? $version['from'] }} {{ $version['type'] }} {{ $names[$version['to']] ?? $version['to'] }}
+        @endif
+    </h3>
+    <p class="review__meta">
+        <span class="review__status">{{ $item->status->value }}</span>
+        @if ($item->confidence !== null) · {{ __('confidence :value', ['value' => number_format($item->confidence, 2)]) }} @endif
+        @if ($item->kind === 'edge' && ($version['valid_from'] ?? null)) · {{ __('from :date', ['date' => $version['valid_from']]) }} @endif
+        @if ($item->edited !== null) · {{ __('edited') }} @endif
+        @if ($item->duplicate_of_existing) · {{ __('duplicates an existing name') }} @endif
+    </p>
+    @if ($item->kind === 'node' && $item->suggested_match)
+        <p class="review__meta">{{ __('Suggested match: :name', ['name' => $item->suggested_match['name']]) }}</p>
+    @endif
+    @if ($item->status === \App\Extraction\ExtractionItemStatus::WaitingType)
+        <p class="review__meta">{{ __('Waiting for the proposed ontology type to be approved.') }}</p>
+    @endif
+    @error($errorKey)<p class="capture__error" role="alert">{{ $message }}</p>@enderror
+
+    @if ($decide)
+        <div class="review__actions">
+            <form method="POST" action="{{ route('review.items.approve', [$extraction, $item]) }}">
+                @csrf
+                <button class="button button--primary" type="submit">{{ __('Approve') }}</button>
+            </form>
+            @if ($item->kind === 'node' && $item->suggested_match)
+                <form method="POST" action="{{ route('review.items.link', [$extraction, $item]) }}">
+                    @csrf
+                    <button class="button" type="submit">{{ __('Link to :name', ['name' => $item->suggested_match['name']]) }}</button>
+                </form>
+            @endif
+            <form method="POST" action="{{ route('review.items.reject', [$extraction, $item]) }}">
+                @csrf
+                <button class="button" type="submit">{{ __('Reject') }}</button>
+            </form>
+        </div>
+        <details class="review__edit">
+            <summary>{{ __('Edit') }}</summary>
+            <form class="graph__form" method="POST" action="{{ route('review.items.edit', [$extraction, $item]) }}">
+                @csrf
+                @if ($item->kind === 'node')
+                    <label class="capture__label" for="label-{{ $item->id }}">{{ __('Label') }}</label>
+                    <select class="capture__text" id="label-{{ $item->id }}" name="label">
+                        @foreach ($labels as $label)
+                            <option value="{{ $label }}" @selected($label === $version['label'])>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    @foreach ($properties[$version['label']] ?? [] as $property)
+                        <label class="capture__label" for="prop-{{ $item->id }}-{{ $property }}">{{ $property }}</label>
+                        <input class="capture__text" id="prop-{{ $item->id }}-{{ $property }}" name="properties[{{ $property }}]" type="text" value="{{ $version['properties'][$property] ?? '' }}">
+                    @endforeach
+                @else
+                    <label class="capture__label" for="type-{{ $item->id }}">{{ __('Relation type') }}</label>
+                    <select class="capture__text" id="type-{{ $item->id }}" name="type">
+                        @foreach ($relationshipTypes as $type)
+                            <option value="{{ $type }}" @selected($type === $version['type'])>{{ $type }}</option>
+                        @endforeach
+                    </select>
+                    <label class="capture__label" for="from-{{ $item->id }}">{{ __('Valid from (2019, 2019-06 or 2019-06-03)') }}</label>
+                    <input class="capture__text" id="from-{{ $item->id }}" name="valid_from" type="text" value="{{ $version['valid_from'] ?? '' }}">
+                @endif
+                <button class="button" type="submit">{{ __('Save and approve') }}</button>
+            </form>
+        </details>
+    @endif
+</article>
