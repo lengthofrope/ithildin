@@ -4,6 +4,7 @@ namespace App\Enrichment;
 
 use App\Enrichment\Exceptions\ExternalIdMalformed;
 use App\Enrichment\Exceptions\ExternalIdUnknown;
+use App\Enrichment\Exceptions\LocalBudgetSpent;
 use App\Enrichment\Exceptions\SourceFailure;
 use App\Enrichment\Exceptions\SourceInactive;
 use App\Enrichment\Exceptions\SourceRateLimited;
@@ -139,7 +140,7 @@ class SourceGateway
      * and checking are one atomic increment, so concurrent workers cannot all pass a check before any of them counts;
      * RateLimiter::attempt() checks first and counts after, which leaves that gap open.
      *
-     * @throws SourceRateLimited
+     * @throws LocalBudgetSpent
      * @throws RuntimeException when the source has no complete rate config
      */
     private function spendBudget(EnrichmentSource $source): void
@@ -150,7 +151,7 @@ class SourceGateway
         if ($this->limiter->hit($key, $seconds) > $attempts) {
             $wait = max(1, $this->limiter->availableIn($key));
 
-            throw new SourceRateLimited("The local {$source->label()} budget is spent; wait {$wait} seconds.", $wait);
+            throw new LocalBudgetSpent("The local {$source->label()} budget is spent; wait {$wait} seconds.", $wait);
         }
     }
 
