@@ -126,7 +126,7 @@ flowchart LR
   - [x] `ReadOnlyCypher::run()` refuses `CREATE`, `MERGE`, `SET`, `DELETE` and a write procedure through Neo4j's read access mode with a `CypherRefused` error, and the graph is unchanged afterwards
   - [x] `/admin/graph` shows a query form and the result table to global admins; every other role, realm admins included, gets 403; a refused or invalid query shows the error message
   - [x] The navigation shows "Graph console" to global admins only
-  - [ ] The console result table prints booleans as `true` / `false` and null as `null` through one cell formatter (on `CypherResult` or a view helper); a GraphConsoleTest case for `RETURN true AS a, false AS b, null AS c` asserts all three appear
+  - [x] The console result table prints booleans as `true` / `false` and null as `null` through one cell formatter (on `CypherResult` or a view helper); a GraphConsoleTest case for `RETURN true AS a, false AS b, null AS c` asserts all three appear
 - **Files:** `app/Graph/ReadOnlyCypher.php`, `app/Graph/CypherRefused.php`, `app/Http/Controllers/Admin/GraphConsoleController.php`, `resources/views/admin/graph/`, `app/View/Composers/NavigationComposer.php`, `routes/web.php`, `resources/scss/_admin.scss`, `tests/Feature/Graph/ReadOnlyCypherTest.php`, `tests/Feature/Admin/GraphConsoleTest.php`
 
 ### Phase 3: Graph schema
