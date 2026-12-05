@@ -415,9 +415,9 @@ sequenceDiagram
 - **Depends on:** Phase 10, 13, 14
 - **PRD criteria:** #10, #11
 - **Specs:**
-  - [ ] `ithildin:discover {--realm=}` computes suggestions and clusters per realm and replaces the realm's rows in one transaction; a failure in one realm leaves its old rows and the other realms run.
-  - [ ] `routes/console.php` schedules it daily at 04:00 (schedule test lists the event).
-  - [ ] `make discover` (`REALM=3`) runs it; CLAUDE.md gains the row; `docs/operations/enrichment-and-discovery.md` gains the discovery section.
+  - [x] `ithildin:discover {--realm=}` computes suggestions and clusters per realm and replaces the realm's rows in one transaction; a failure in one realm leaves its old rows and the other realms run.
+  - [x] `routes/console.php` schedules it daily at 04:00 (schedule test lists the event).
+  - [x] `make discover` (`REALM=3`) runs it; CLAUDE.md gains the row; `docs/operations/enrichment-and-discovery.md` gains the discovery section.
 - **Files:** `app/Console/Commands/DiscoverCommand.php`, `app/Discovery/Discovery.php`, `routes/console.php`, `Makefile`, `CLAUDE.md`, `docs/operations/enrichment-and-discovery.md`, `tests/Feature/Discovery/DiscoverCommandTest.php`
 
 ### Phase 16: Eval for enrichment and discovery
@@ -669,6 +669,8 @@ Still open:
 | 208 | 12 | Source display name | Citation::source uses EnrichmentSource::label() via tryFrom; an unknown stored value gives null | reuses the one source enum | detail | Builder | |
 | 209 | 12 | Edge shape keys | enrichment_source and external_id are optional in the ToolResult/CitationLedger docblocks and read with ?? null | existing tests and tools that omit them stay valid | detail | Builder | |
 | 210 | 12 | CommonNeighbors and ShortestPath | no edit needed; they use GraphTraversal::edgeMap (edited per Oracle answer 1) |  | detail | Builder | |
+| 211 | 15 | Failure injection | the test swaps InterestClusters in the container with a subclass that throws for one realm | no other way to force a Neo4j failure | detail | Builder | |
+| 212 | 15 | Output and exit | prints "{realm}: N suggestions, M clusters"; exit failure if any realm failed or the realm is unknown/non-numeric | mirrors duplicate-check | detail | Builder | |
 
 ## Amendment Log
 
