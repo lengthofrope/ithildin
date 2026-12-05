@@ -58,7 +58,19 @@ it('allows an allow-listed procedure', function () {
     expect($result->rows)->toBe([['Probe']]);
 });
 
+it('prints temporal values as ISO strings', function () {
+    $result = app(ReadOnlyCypher::class)->run("RETURN date('2026-12-05') AS d, datetime('2026-12-05T10:30:00Z') AS dt");
+
+    expect($result->rows[0][0])->toBe('2026-12-05')
+        ->and($result->rows[0][1])->toStartWith('2026-12-05T10:30:00');
+});
+
 it('refuses invalid cypher with the server message', function () {
     expect(fn () => app(ReadOnlyCypher::class)->run('MATCH (n RETURN n'))
         ->toThrow(CypherRefused::class);
+});
+
+it('keeps the server message of a runtime error', function () {
+    expect(fn () => app(ReadOnlyCypher::class)->run('UNWIND [1, 0] AS x RETURN 1 / x AS y'))
+        ->toThrow(CypherRefused::class, '/ by zero');
 });

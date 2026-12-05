@@ -62,7 +62,7 @@ it('requires a query', function () {
 
 it('shows the Graph console navigation item to global admins only', function () {
     $admin = User::factory()->globalAdmin()->create();
-    $this->actingAs($admin)->get('/admin/graph')->assertSee('Graph console');
+    $this->actingAs($admin)->get('/')->assertSee('Graph console');
 
     $user = User::factory()->create();
     app(MembershipManager::class)->add($user, Realm::factory()->create(), RealmRole::RealmAdmin);
