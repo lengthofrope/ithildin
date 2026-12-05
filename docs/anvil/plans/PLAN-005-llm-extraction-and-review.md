@@ -350,10 +350,10 @@ The review path is the gate that keeps LLM output out of the graph, and the poli
 | 91 | 3 | Simulated failures | a database failure while recording the approval is an `OntologyTypeProposal::updating` listener that throws; a withdrawal during embedding is a `NoteEmbedding::saved` listener that sets `withdrawn_at` | no mocks of app classes; model events hit the real code paths | detail | Builder | |
 | 92 | 4 | Phase check 4 | Verdict fix: array properties crash the review page, label change across naming properties, refused edit keeps input; three fix specs | Found by the phase check in the user's place | detail | Oracle | |
 | 93 | 4 | Naming property move | done in `ExtractionReview::edit()` (private `carryNamingProperty`), not the controller: the old naming key is removed and its value moves to the new label's naming key unless that key was submitted non-empty; other disallowed keys stay refused by `assertProperties` | the logic lives in the tested review class; blank dropping stays in the controller | detail | Builder | |
+| 94 | 5 | Proving the governance tests red | each test was run once with its fix undone by hand in the working tree (not committed): the unvalidated approve, the missing reviewed update in `markDropped`, the removed `queue:restart` and the removed lock all failed it | the spec asks for tests that fail before their fix | detail | Builder | |
 
 ## Amendment Log
 
 | Date | Phase | Change | Reason | ADR |
 |------|-------|--------|--------|-----|
 | 2026-12-05 | 6 | Undo spec also proves search invisibility; new spec for embedders and prune skipping withdrawn notes | Decision 3 | |
-| 94 | 5 | Proving the governance tests red | each test was run once with its fix undone by hand in the working tree (not committed): the unvalidated approve, the missing reviewed update in `markDropped`, the removed `queue:restart` and the removed lock all failed it | the spec asks for tests that fail before their fix | detail | Builder | |
