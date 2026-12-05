@@ -407,3 +407,15 @@ it('refuses to retry a switch that did not fail or that a newer switch replaced'
     expect(fn () => $switches->retry($first->fresh()))->toThrow(EmbeddingSwitchRefused::class, 'newer switch');
     Queue::assertPushed(SwitchRealmEmbeddings::class, 2);
 });
+
+it('marks the switch failed when the job stops on an unexpected error', function () {
+    $realm = Realm::factory()->create();
+    DB::table('realms')->where('id', $realm->id)->update(['local_models_only' => true]);
+    $switch = switchOpenFor($realm, switchTargetModel('cloud-embed', 'eu'), EmbeddingSwitchStatus::Queued);
+
+    expect(fn () => SwitchRealmEmbeddings::dispatchSync($switch->id))->toThrow(ExternalModelRefused::class);
+
+    expect($switch->fresh()->status)->toBe(EmbeddingSwitchStatus::Failed)
+        ->and($switch->fresh()->error)->toContain('only allows local models')
+        ->and(app(ModelClientFactory::class)->embeddings($realm)->model()->is(switchCurrentModel()))->toBeTrue();
+});
