@@ -20,6 +20,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'cited_note_ids',
     'recall',
     'judgement',
+    'mode_used',
+    'fallback_reason',
+    'tool_calls',
 ])]
 class EvalAnswer extends Model
 {
@@ -44,6 +47,7 @@ class EvalAnswer extends Model
             'retrieved_note_ids' => 'array',
             'cited_note_ids' => 'array',
             'recall' => 'float',
+            'tool_calls' => 'array',
             'judgement' => EvalJudgement::class,
         ];
     }

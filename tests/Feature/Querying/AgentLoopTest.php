@@ -156,8 +156,8 @@ it('runs the tools the model calls with the caller context and answers with mode
         ->and($answer->fallbackReason)->toBeNull()
         ->and(array_map(fn (Citation $citation): string => $citation->id, $answer->citations))->toBe(['a-ph'])
         ->and($answer->toolLog)->toBe([
-            ['name' => 'find_entity', 'arguments' => ['name' => 'Bas'], 'nodes' => 1, 'edges' => 0, 'notes' => 0, 'error' => null],
-            ['name' => 'common_neighbors', 'arguments' => ['a' => 'p-bas', 'b' => 'p-eva'], 'nodes' => 3, 'edges' => 2, 'notes' => 0, 'error' => null],
+            ['name' => 'find_entity', 'arguments' => ['name' => 'Bas'], 'nodes' => 1, 'edges' => 0, 'notes' => 0, 'note_ids' => [], 'error' => null],
+            ['name' => 'common_neighbors', 'arguments' => ['a' => 'p-bas', 'b' => 'p-eva'], 'nodes' => 3, 'edges' => 2, 'notes' => 0, 'note_ids' => [], 'error' => null],
         ])
         ->and($requests)->toHaveCount(3)
         ->and(array_map(fn (ChatMessage $message): string => $message->toolName, $toolResults))->toBe(['find_entity', 'common_neighbors'])

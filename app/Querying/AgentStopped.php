@@ -12,7 +12,7 @@ final class AgentStopped extends RuntimeException
 {
     /**
      * @param FallbackReason $reason why the loop stopped
-     * @param list<array{name: string, arguments: array<mixed>, nodes: int, edges: int, notes: int, error: string|null}> $toolLog the tool calls the loop made
+     * @param list<array{name: string, arguments: array<mixed>, nodes: int, edges: int, notes: int, note_ids: list<string>, error: string|null}> $toolLog the tool calls the loop made
      * @param Throwable|null $previous the failed model call, if any
      */
     public function __construct(public readonly FallbackReason $reason, public readonly array $toolLog, ?Throwable $previous = null)

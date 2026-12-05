@@ -59,7 +59,7 @@ class FallbackPipeline
     /**
      * Answer the question without the agent loop; with nothing found it says so without a chat call.
      *
-     * @param list<array{name: string, arguments: array<mixed>, nodes: int, edges: int, notes: int, error: string|null}> $toolLog the calls the agent made before it stopped
+     * @param list<array{name: string, arguments: array<mixed>, nodes: int, edges: int, notes: int, note_ids: list<string>, error: string|null}> $toolLog the calls the agent made before it stopped
      *
      * @throws CouldNotAnswer when the chat call fails or its reply holds no answer
      */
