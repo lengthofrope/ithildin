@@ -19,7 +19,7 @@ $groups = [
                             {!! $icon($item['icon']) !!}
                             <span>{{ $item['label'] }}</span>
                             @if ($item['badge'] > 0)
-                                <span class="shell__badge">{{ $item['badge'] }}</span>
+                                <span class="shell__badge" aria-label="{{ __(':count open', ['count' => $item['badge']]) }}">{{ $item['badge'] }}</span>
                             @endif
                         </a>
                     </li>
