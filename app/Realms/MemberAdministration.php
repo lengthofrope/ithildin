@@ -108,10 +108,9 @@ class MemberAdministration
     }
 
     /**
-     * Create a person named after the member through the manual entry path and link it.
+     * Create a person named after the member through the manual entry path and link it, replacing a link the member already has.
      *
      * @throws AuthorizationException when the actor may not change this member's membership
-     * @throws ValidationException when the member already has a linked person
      */
     public function createAndLinkPerson(User $actor, RealmMembership $membership): void
     {
