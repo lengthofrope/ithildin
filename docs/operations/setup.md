@@ -57,6 +57,8 @@ make migrate
 make ps
 ```
 
+`make migrate` runs the PostgreSQL migrations and then `php artisan ithildin:graph-schema`, which creates the Neo4j uniqueness constraints, `realm_id` indexes and the `entity_names` fulltext index from the ontology; it is idempotent, so run `make migrate` again after changing `config/ontology.php`.
+
 `make assets` runs `npm ci` and the Vite build inside the app container and writes `public/build`; `/`, `/offline` and `/sw.js` need it (without it `/` fails on the missing Vite manifest and `/sw.js` returns 404). Run it again after changing anything under `resources/`.
 
 All of `app`, `queue`, `scheduler`, `postgres`, `redis`, `neo4j` and `ollama` should show `healthy`. `make gpu` should list the RTX A1000. Open `https://<APP_HOSTNAME>/up`: it answers 200 only while PostgreSQL, Redis and Neo4j answer. `https://<APP_HOSTNAME>/` renders the app shell. Plain HTTP redirects to HTTPS.

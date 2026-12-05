@@ -66,8 +66,9 @@ logs: ## Follow the logs (S=<service> for one service)
 shell: ## Open a shell in the app container
 	$(APP) bash
 
-migrate: ## Run the database migrations
+migrate: ## Run the database migrations, then apply the Neo4j graph schema
 	$(APP) php artisan migrate --force
+	$(APP) php artisan ithildin:graph-schema
 
 create-admin: ## Create a global admin (asks username and password; FORCE=1 when one exists)
 	$(APP) php artisan ithildin:create-admin $(if $(FORCE),--force)
