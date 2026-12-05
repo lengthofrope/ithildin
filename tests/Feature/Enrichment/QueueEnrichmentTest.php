@@ -7,10 +7,13 @@ use App\Enrichment\EnrichmentStatus;
 use App\Extraction\ExtractionItemStatus;
 use App\Extraction\ExtractionReview;
 use App\Extraction\ExtractionStatus;
+use App\Enrichment\QueueEnrichment;
 use App\Graph\EdgeWrite;
+use App\Graph\EntitiesWritten;
 use App\Graph\GraphWrite;
 use App\Graph\GraphWriter;
 use App\Graph\ManualEntry;
+use App\Graph\NodeMerge;
 use App\Graph\NodeWrite;
 use App\Graph\Provenance;
 use App\Imports\ImportBatches;
@@ -166,3 +169,42 @@ it('queues nothing for a node created by enrichment that a user write links to',
     expect(queuedRows())->toBe([]);
     Queue::assertNothingPushed();
 });
+
+it('queues only the new source when a later write adds an external id, and nothing when the same entity is written again', function () {
+    queueWrite([new NodeWrite('Work', 'w-mezz', ['title' => 'Mezzanine', 'external_ids' => ['discogs:1234']])]);
+    queueWrite([new NodeWrite('Work', 'w-mezz', ['title' => 'Mezzanine', 'external_ids' => ['discogs:1234', 'tmdb:movie/550']])], rowId: 12);
+    queueWrite([new NodeWrite('Work', 'w-mezz', ['title' => 'Mezzanine', 'external_ids' => ['discogs:1234', 'tmdb:movie/550']])], rowId: 13);
+
+    expect(queuedRows())->toBe(['w-mezz discogs:1234 queued', 'w-mezz tmdb:movie/550 queued']);
+    Queue::assertPushedTimes(EnrichEntity::class, 2);
+});
+
+it('queues the survivor of a node a later merge removed', function () {
+    $settings = app(EnrichmentSettings::class);
+    $settings->disable($this->admin);
+    queueWrite([
+        new NodeWrite('Work', 'w-old', ['title' => 'Mezzanine', 'external_ids' => ['discogs:1234']]),
+        new NodeWrite('Work', 'w-survivor', ['title' => 'Mezzanine', 'external_ids' => ['discogs:5678']]),
+    ]);
+    app(NodeMerge::class)->merge($this->admin, $this->realm, 'w-survivor', 'w-old');
+    $settings->enable($this->admin);
+
+    app(QueueEnrichment::class)->handle(new EntitiesWritten($this->realm->id, $this->user->id, ['w-old']));
+
+    expect(Enrichment::query()->pluck('node_id')->unique()->values()->all())->toBe(['w-survivor'])
+        ->and(Enrichment::query()->pluck('external_id')->all())->toContain('5678');
+});
+
+it('queues nothing while enrichment is switched off globally or for the source, and sends nothing', function (Closure $switchOff) {
+    $switchOff(app(EnrichmentSettings::class), $this->admin);
+
+    queueWrite([new NodeWrite('Work', 'w-mezz', ['title' => 'Mezzanine', 'external_ids' => ['discogs:1234']])]);
+
+    expect(queuedRows())->toBe([]);
+    Queue::assertNothingPushed();
+    Http::assertNothingSent();
+})->with([
+    'globally' => [fn (EnrichmentSettings $settings, User $admin) => $settings->disable($admin)],
+    'the source' => [fn (EnrichmentSettings $settings, User $admin) => $settings->disableSource($admin, EnrichmentSource::Discogs)],
+    'the key removed' => [fn (EnrichmentSettings $settings, User $admin) => $settings->removeKey($admin, EnrichmentSource::Discogs)],
+]);
