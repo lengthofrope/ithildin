@@ -7,7 +7,7 @@ use App\Models\ProviderModel;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Tells why a provider or model is in use: role defaults, realm settings and history in model_calls, note_embeddings and eval_runs.
+ * Tells why a provider or model is in use: role defaults, realm settings, open embedding switches and history in model_calls, note_embeddings and eval_runs.
  */
 class ProviderUsage
 {
@@ -46,6 +46,7 @@ class ProviderUsage
         return [
             ...$this->roleDefaults($modelIds),
             ...$this->realmSettings($modelIds),
+            ...$this->openSwitches($modelIds),
             ...$this->historyReasons($modelIds),
         ];
     }
@@ -91,6 +92,27 @@ class ProviderUsage
             ->orderBy('realm_model_settings.role')
             ->get(['realms.name', 'realm_model_settings.role'])
             ->map(fn (object $row) => "Model for the {$row->role} role in realm \"{$row->name}\".")
+            ->all();
+    }
+
+    /**
+     * The queued or running embedding switches that move a realm from or to one of the models.
+     *
+     * @param  list<int>  $modelIds
+     * @return list<string>
+     */
+    private function openSwitches(array $modelIds): array
+    {
+        return DB::table('embedding_switches')
+            ->join('realms', 'realms.id', '=', 'embedding_switches.realm_id')
+            ->whereIn('embedding_switches.status', EmbeddingSwitchStatus::openValues())
+            ->where(fn ($query) => $query
+                ->whereIn('embedding_switches.from_provider_model_id', $modelIds)
+                ->orWhereIn('embedding_switches.to_provider_model_id', $modelIds))
+            ->orderBy('realms.name')
+            ->distinct()
+            ->pluck('realms.name')
+            ->map(fn (string $name) => "Open embedding switch in realm \"{$name}\".")
             ->all();
     }
 
