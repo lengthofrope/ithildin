@@ -10,14 +10,14 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Creates and changes model providers and their models for global admins, keeping keys encrypted and providers in use intact.
+ * Creates, changes and deletes model providers and their models for global admins, keeping keys encrypted and providers in use intact.
  */
 class ProviderAdministration
 {
     /**
-     * Create the administration on top of the registered drivers.
+     * Create the administration on top of the registered drivers and the usage check.
      */
-    public function __construct(private readonly DriverRegistry $drivers)
+    public function __construct(private readonly DriverRegistry $drivers, private readonly ProviderUsage $usage)
     {
     }
 
@@ -65,6 +65,24 @@ class ProviderAdministration
         $provider->update($fields);
 
         return $provider;
+    }
+
+    /**
+     * Delete a provider that was never used, with its models and checks.
+     *
+     * @throws AuthorizationException
+     * @throws ProviderChangeRefused when the provider is in use
+     */
+    public function delete(User $actor, ModelProvider $provider): void
+    {
+        $this->authorize($actor);
+        $reasons = $this->usage->reasons($provider);
+
+        if ($reasons !== []) {
+            throw ProviderChangeRefused::because("\"{$provider->name}\" is in use and can only be disabled:", $reasons);
+        }
+
+        $provider->delete();
     }
 
     /**
