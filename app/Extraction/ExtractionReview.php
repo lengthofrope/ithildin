@@ -66,11 +66,12 @@ class ExtractionReview
      * Approve a proposed item as it stands (its edit when it has one) and write it to the graph.
      *
      * @throws AuthorizationException when the user may not decide on the extraction
-     * @throws ReviewDecisionRefused when the item no longer fits the ontology, is no longer proposed or an edge endpoint is not approved yet
+     * @throws ReviewDecisionRefused when the item no longer fits the ontology, is no longer proposed, is a node with options or an edge endpoint is not approved yet
      */
     public function approve(User $user, ExtractionItem $item): void
     {
         $this->authorize($user, $item->extraction);
+        $this->assertNotAmbiguous($item);
 
         $this->approveAs($user, $item, $item->edited ?? $item->proposal);
     }
@@ -81,11 +82,12 @@ class ExtractionReview
      * @param array<string, mixed> $changes the fields to change
      *
      * @throws AuthorizationException when the user may not decide on the extraction
-     * @throws ReviewDecisionRefused when the edit leaves the ontology, the item is no longer proposed or an edge endpoint is not approved yet
+     * @throws ReviewDecisionRefused when the edit leaves the ontology, the item is no longer proposed, is a node with options or an edge endpoint is not approved yet
      */
     public function edit(User $user, ExtractionItem $item, array $changes): void
     {
         $this->authorize($user, $item->extraction);
+        $this->assertNotAmbiguous($item);
 
         $fields = $item->kind === 'node' ? self::NODE_FIELDS : self::EDGE_FIELDS;
         $unknown = array_diff(array_keys($changes), $fields);
@@ -211,7 +213,7 @@ class ExtractionReview
     }
 
     /**
-     * Approve every proposed item of the extraction, nodes before edges; items waiting for a new type stay as they are.
+     * Approve every proposed item of the extraction, nodes before edges; items waiting for a new type, nodes with options and the edges of those nodes stay as they are.
      *
      * @return int the number of approved items
      *
@@ -223,17 +225,38 @@ class ExtractionReview
         $this->authorize($user, $extraction);
 
         $approved = 0;
+        $skipped = [];
 
         foreach (['node', 'edge'] as $kind) {
             $items = $extraction->items()->where('kind', $kind)->where('status', ExtractionItemStatus::Proposed->value)->orderBy('id')->get();
 
             foreach ($items as $item) {
-                $this->approveAs($user, $item, $item->edited ?? $item->proposal);
+                $version = $item->edited ?? $item->proposal;
+
+                if (($item->kind === 'node' && $item->options) || ($item->kind === 'edge' && (isset($skipped[$version['from']]) || isset($skipped[$version['to']])))) {
+                    $skipped[$item->key] = true;
+
+                    continue;
+                }
+
+                $this->approveAs($user, $item, $version);
                 $approved++;
             }
         }
 
         return $approved;
+    }
+
+    /**
+     * Refuse a plain decision on a node whose ambiguous phrase offers options: the reviewer links it or rejects it.
+     *
+     * @throws ReviewDecisionRefused when the item is a node with options
+     */
+    private function assertNotAmbiguous(ExtractionItem $item): void
+    {
+        if ($item->kind === 'node' && $item->options) {
+            throw new ReviewDecisionRefused("Item {$item->key} is ambiguous; link it to one of its options or reject it.");
+        }
     }
 
     /**

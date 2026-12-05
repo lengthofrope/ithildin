@@ -58,6 +58,7 @@ class ExtractionItem extends Model
             'proposal' => 'array',
             'edited' => 'array',
             'suggested_match' => 'array',
+            'options' => 'array',
             'confidence' => 'float',
             'duplicate_of_existing' => 'boolean',
             'decided_at' => 'datetime',

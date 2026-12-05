@@ -19,10 +19,10 @@ class ExtractionParser
     }
 
     /**
-     * Parse the response against the candidates that were offered to the model.
+     * Parse the response against the candidates that were offered to the model; a node that names a candidate of an ambiguous relational phrase gets every candidate of that phrase as options and no suggested match.
      *
      * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>, new_types: list<array<string, mixed>>} $response
-     * @param list<array{id: string, label: string, name: string}> $candidates
+     * @param list<array{id: string, label: string, name: string, phrase?: string|null, ambiguous?: bool}> $candidates
      */
     public function parse(array $response, array $candidates): ParsedExtraction
     {
@@ -33,9 +33,10 @@ class ExtractionParser
         }
 
         $candidatesById = array_column($candidates, null, 'id');
+        $options = $this->ambiguousOptions($candidates);
 
         foreach ($response['nodes'] as $node) {
-            $this->node($run, $node, $candidatesById);
+            $this->node($run, $node, $candidatesById, $options);
         }
 
         foreach ($response['edges'] as $edge) {
@@ -96,8 +97,9 @@ class ExtractionParser
      *
      * @param array{key: string, id?: string|null, label: string, properties: array<string, mixed>, confidence?: float|int} $node
      * @param array<string, array{id: string, label: string, name: string}> $candidates
+     * @param array<string, list<array{id: string, label: string, name: string}>> $options the options of an ambiguous phrase, keyed by each of its candidate ids
      */
-    private function node(ParserRun $run, array $node, array $candidates): void
+    private function node(ParserRun $run, array $node, array $candidates, array $options): void
     {
         $key = $node['key'];
         $label = $this->existingLabel($this->canonicalLabel($node['label'])) ?? $node['label'];
@@ -127,7 +129,47 @@ class ExtractionParser
 
         $properties = $waiting ? $node['properties'] : $this->allowedProperties($run, $key, $label, $node['properties']);
         $run->nodeLabels[$key] = ['label' => $label, 'waiting' => $waiting];
-        $run->keep('node', $key, ['label' => $label, 'properties' => $properties], $id === null ? null : $candidates[$id], isset($node['confidence']) ? (float) $node['confidence'] : null, $waiting);
+        $ambiguous = $id === null ? null : ($options[$id] ?? null);
+        $suggested = $id === null || $ambiguous !== null ? null : $this->match($candidates[$id]);
+        $run->keep('node', $key, ['label' => $label, 'properties' => $properties], $suggested, isset($node['confidence']) ? (float) $node['confidence'] : null, $waiting, $ambiguous);
+    }
+
+    /**
+     * The candidates of each ambiguous relational phrase as id, label and name, keyed by every candidate id of that phrase.
+     *
+     * @param list<array{id: string, label: string, name: string, phrase?: string|null, ambiguous?: bool}> $candidates
+     * @return array<string, list<array{id: string, label: string, name: string}>>
+     */
+    private function ambiguousOptions(array $candidates): array
+    {
+        $phrases = [];
+
+        foreach ($candidates as $candidate) {
+            if (($candidate['ambiguous'] ?? false) && isset($candidate['phrase'])) {
+                $phrases[$candidate['phrase']][] = $this->match($candidate);
+            }
+        }
+
+        $options = [];
+
+        foreach ($phrases as $group) {
+            foreach ($group as $candidate) {
+                $options[$candidate['id']] = $group;
+            }
+        }
+
+        return $options;
+    }
+
+    /**
+     * The candidate as the id, label and name a stored match keeps.
+     *
+     * @param array{id: string, label: string, name: string} $candidate
+     * @return array{id: string, label: string, name: string}
+     */
+    private function match(array $candidate): array
+    {
+        return ['id' => $candidate['id'], 'label' => $candidate['label'], 'name' => $candidate['name']];
     }
 
     /**
