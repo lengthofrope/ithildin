@@ -77,4 +77,36 @@ return [
         'fallback_context_size' => 8192,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Entity resolution
+    |--------------------------------------------------------------------------
+    |
+    | Relational terms in a note resolve through the family edges of the
+    | author's linked person. Direction "in" follows an edge that ends at that
+    | person ("dad": the parent points at the author), "out" one that starts
+    | there and "both" either way.
+    |
+    */
+
+    'resolution' => [
+        'relations' => [
+            'sister' => ['type' => 'SIBLING_OF', 'direction' => 'both'],
+            'brother' => ['type' => 'SIBLING_OF', 'direction' => 'both'],
+            'sibling' => ['type' => 'SIBLING_OF', 'direction' => 'both'],
+            'dad' => ['type' => 'PARENT_OF', 'direction' => 'in'],
+            'mum' => ['type' => 'PARENT_OF', 'direction' => 'in'],
+            'father' => ['type' => 'PARENT_OF', 'direction' => 'in'],
+            'mother' => ['type' => 'PARENT_OF', 'direction' => 'in'],
+            'parent' => ['type' => 'PARENT_OF', 'direction' => 'in'],
+            'son' => ['type' => 'PARENT_OF', 'direction' => 'out'],
+            'daughter' => ['type' => 'PARENT_OF', 'direction' => 'out'],
+            'child' => ['type' => 'PARENT_OF', 'direction' => 'out'],
+            'kid' => ['type' => 'PARENT_OF', 'direction' => 'out'],
+            'partner' => ['type' => 'PARTNER_OF', 'direction' => 'both'],
+            'wife' => ['type' => 'PARTNER_OF', 'direction' => 'both'],
+            'husband' => ['type' => 'PARTNER_OF', 'direction' => 'both'],
+        ],
+    ],
+
 ];

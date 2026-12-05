@@ -4,6 +4,7 @@
     $refused = $errors->has($errorKey);
     $input = fn (string $key, mixed $current) => $refused ? old($key, $current) : $current;
     $decide = $open && $item->status === \App\Extraction\ExtractionItemStatus::Proposed;
+    $ambiguous = $item->kind === 'node' && ! empty($item->options);
 @endphp
 <article class="review__item review__item--{{ $item->status->value }}" id="item-{{ $item->id }}">
     <h3 class="review__item-title">
@@ -28,12 +29,29 @@
     @endif
     @error($errorKey)<p class="capture__error" role="alert">{{ $message }}</p>@enderror
 
+    @if ($ambiguous)
+        <p class="review__meta">{{ __('Ambiguous: pick who is meant') }}</p>
+    @endif
+
     @if ($decide)
+        @if ($ambiguous)
+            <div class="review__actions">
+                @foreach ($item->options as $option)
+                    <form method="POST" action="{{ route('review.items.link', [$extraction, $item]) }}">
+                        @csrf
+                        <input type="hidden" name="node_id" value="{{ $option['id'] }}">
+                        <button class="button button--primary" type="submit">{{ $option['name'] }}</button>
+                    </form>
+                @endforeach
+            </div>
+        @endif
         <div class="review__actions">
-            <form method="POST" action="{{ route('review.items.approve', [$extraction, $item]) }}">
-                @csrf
-                <button class="button button--primary" type="submit">{{ __('Approve') }}</button>
-            </form>
+            @unless ($ambiguous)
+                <form method="POST" action="{{ route('review.items.approve', [$extraction, $item]) }}">
+                    @csrf
+                    <button class="button button--primary" type="submit">{{ __('Approve') }}</button>
+                </form>
+            @endunless
             @if ($item->kind === 'node' && $item->suggested_match)
                 <form method="POST" action="{{ route('review.items.link', [$extraction, $item]) }}">
                     @csrf
@@ -60,6 +78,7 @@
                 </form>
             </details>
         @endif
+        @unless ($ambiguous)
         <details class="review__edit"{{ $refused ? ' open' : '' }}>
             <summary>{{ __('Edit') }}</summary>
             <form class="graph__form" method="POST" action="{{ route('review.items.edit', [$extraction, $item]) }}">
@@ -98,5 +117,6 @@
                 <button class="button" type="submit">{{ __('Save and approve') }}</button>
             </form>
         </details>
+        @endunless
     @endif
 </article>
