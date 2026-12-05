@@ -2,6 +2,7 @@
 
 namespace App\Notes;
 
+use App\Models\ImportBatch;
 use App\Models\Note;
 use App\Models\Realm;
 use App\Models\User;
@@ -11,6 +12,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -34,6 +36,7 @@ class NoteCapture
      *
      * @throws AuthorizationException when the user may not write notes in the realm
      * @throws ValidationException when the text is empty or too long
+     * @throws InvalidArgumentException when the import batch is not one of the realm
      */
     public function capture(
         User $author,
@@ -50,6 +53,8 @@ class NoteCapture
         }
 
         Validator::make(['text' => $text], ['text' => ['required', 'string', 'max:'.self::MAX_LENGTH]])->validate();
+
+        $this->assertBatchInRealm($importBatchId, $realm);
 
         $existing = $this->existing($author, $clientId);
 
@@ -80,6 +85,18 @@ class NoteCapture
         $this->dispatchEmbedding($note);
 
         return new CaptureResult($note, true);
+    }
+
+    /**
+     * Refuse an import batch that does not belong to the realm, so a note never links to a batch across realms.
+     *
+     * @throws InvalidArgumentException when the batch is missing or lives in another realm
+     */
+    private function assertBatchInRealm(?int $importBatchId, Realm $realm): void
+    {
+        if ($importBatchId !== null && ! ImportBatch::query()->whereKey($importBatchId)->where('realm_id', $realm->id)->exists()) {
+            throw new InvalidArgumentException("Import batch [{$importBatchId}] is not in realm [{$realm->id}].");
+        }
     }
 
     /**

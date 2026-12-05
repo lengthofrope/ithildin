@@ -189,3 +189,18 @@ it('leaves the import batch id and metadata empty for a plain capture', function
 
     expect($note->import_batch_id)->toBeNull()->and($note->metadata)->toBeNull();
 });
+
+it('refuses an import batch of another realm and stores no note', function () {
+    [$user, $realm] = memberWithRealm();
+    $foreign = App\Models\ImportBatch::factory()->create();
+
+    expect(fn () => app(NoteCapture::class)->capture(
+        $user,
+        $realm,
+        'A paragraph from the Word file.',
+        origin: NoteOrigin::Import,
+        importBatchId: $foreign->id,
+    ))->toThrow(InvalidArgumentException::class);
+
+    expect(Note::query()->count())->toBe(0);
+});
