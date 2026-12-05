@@ -4,6 +4,8 @@ use App\Graph\GraphRebuilder;
 use App\Graph\GraphWriteRefused;
 use App\Graph\ManualEntry;
 use App\Imports\ImportBatches;
+use App\Imports\ImportDecision;
+use App\Imports\ImportProposer;
 use App\Imports\ImportReview;
 use App\Imports\ImportUndo;
 use App\Imports\ProposeImportBatch;
@@ -169,4 +171,42 @@ it('keeps the original valid_from of replayed import edges', function () {
 
 it('fails the command for a realm argument that is not a number, without querying it', function () {
     $this->artisan('ithildin:rebuild-graph', ['realm' => 'abc'])->expectsOutputToContain('Realm abc does not exist.')->assertFailed();
+});
+
+/**
+ * Upload and propose a CSV with the artist conflict mapping, leaving the batch in review.
+ */
+function rebuildConflictBatch(string $csv, Realm $realm, User $admin): ImportBatch
+{
+    $path = tempnam(sys_get_temp_dir(), 'rebuild');
+    file_put_contents($path, $csv);
+    $batch = app(ImportBatches::class)->upload($admin, $realm, new UploadedFile($path, 'export.csv', null, null, true), NoteVisibility::Shared);
+
+    ProposeImportBatch::dispatch($batch->id, [
+        'columns' => ['artist_id' => 'Artist.external_ids.discogs', 'Artist' => 'Artist.name', 'Title' => 'Work.title'],
+        'edges' => [['type' => 'MADE', 'from' => 'Artist', 'to' => 'Work']],
+        'check_labels' => ['Artist'],
+    ]);
+
+    return $batch->fresh();
+}
+
+it('rebuilds a pick of a node whose creating batch was undone and lets the picking batch undo remove it', function () {
+    $a = rebuildConflictBatch("artist_id,Artist,Title\n501,Nova,Night Signals\n502,Nova,Lunar Static\n", $this->realm, $this->admin);
+    app(ImportReview::class)->approve($this->admin, $a);
+    $x = ImportProposer::nodeId($this->realm->id, 'Artist', 'discogs:501');
+
+    $b = rebuildConflictBatch("artist_id,Artist,Title\n,Nova,Daybreak Tapes\n", $this->realm, $this->admin);
+    app(ImportReview::class)->decide($this->admin, $b, 'Artist|name:nova', ImportDecision::pick($x));
+    app(ImportReview::class)->approve($this->admin, $b);
+    app(ImportUndo::class)->undo($this->admin, $a->fresh());
+
+    app(GraphRebuilder::class)->rebuild($this->realm);
+
+    $recreated = test()->graph()->run('MATCH (a:Artist {id: $id})-[:MADE]->(w:Work) RETURN a.name AS name, a.created_by_batch AS batch, w.title AS title', ['id' => $x])->map(fn ($row) => $row->toArray())->toArray();
+    expect($recreated)->toBe([['name' => 'Nova', 'batch' => $b->id, 'title' => 'Daybreak Tapes']]);
+
+    app(ImportUndo::class)->undo($this->admin, $b->fresh());
+
+    expect(rebuildSnapshot($this->realm->id)['nodes'])->toBe([]);
 });

@@ -25,7 +25,7 @@ class ImportRowWrites
     }
 
     /**
-     * The graph write of the row: a picked graph candidate is only linked, a picked in-batch entity is written as that entity,
+     * The graph write of the row: a picked graph candidate is linked and written create-only so a rebuild recreates it when its creating batch was undone, a picked in-batch entity is written as that entity,
      * a rejected entity is left out with its edges and the new nodes only those edges connected; null when nothing is left.
      *
      * @param DateTimeInterface|null $validFrom when the row's facts start to hold; now when null, the original write time on a rebuild
@@ -57,9 +57,12 @@ class ImportRowWrites
                 }
                 $ids[$node['id']] = $candidate['id'];
 
-                if ($candidate['in_batch'] ?? false) {
-                    $nodes[$candidate['id']] = new NodeWrite($node['label'], $candidate['id'], $this->candidateProperties($node['label'], $candidate));
-                }
+                $nodes[$candidate['id']] = new NodeWrite(
+                    $node['label'],
+                    $candidate['id'],
+                    $this->candidateProperties($node['label'], $candidate),
+                    createOnly: ! ($candidate['in_batch'] ?? false),
+                );
 
                 continue;
             }
