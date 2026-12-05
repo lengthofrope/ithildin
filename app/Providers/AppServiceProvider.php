@@ -2,6 +2,11 @@
 
 namespace App\Providers;
 
+use App\Enrichment\EnrichmentSource;
+use App\Enrichment\EnrichmentSources;
+use App\Enrichment\Sources\DiscogsClient;
+use App\Enrichment\Sources\MusicBrainzClient;
+use App\Enrichment\Sources\TmdbClient;
 use App\Extraction\ExtractionPolicy;
 use App\Graph\Neo4jConnection;
 use App\Health\ServiceHealthCheck;
@@ -39,6 +44,12 @@ class AppServiceProvider extends ServiceProvider
             'ollama' => OllamaDriver::class,
             'openai_compatible' => OpenAiCompatibleDriver::class,
             'anthropic' => AnthropicDriver::class,
+        ]));
+
+        $this->app->singleton(EnrichmentSources::class, fn ($app) => new EnrichmentSources($app, [
+            EnrichmentSource::Discogs->value => DiscogsClient::class,
+            EnrichmentSource::Tmdb->value => TmdbClient::class,
+            EnrichmentSource::MusicBrainz->value => MusicBrainzClient::class,
         ]));
 
         $this->app->when(OllamaDriver::class)->needs('$timeoutSeconds')->giveConfig('ithildin.ollama.timeout');
