@@ -147,3 +147,18 @@ it('drops people and genres whose name is not text instead of failing', function
     expect(collect($result->related)->pluck('name')->all())->toBe(['Edward Norton', 'Drama'])
         ->and($result->dropped)->toHaveCount(2);
 });
+
+it('keeps a person listed twice in the same role once', function () {
+    Http::fake(['api.themoviedb.org/*' => Http::response([
+        'id' => 550,
+        'credits' => [
+            'crew' => [['id' => 7467, 'job' => 'Director', 'name' => 'David Fincher'], ['id' => 7467, 'job' => 'Director', 'name' => 'David Fincher']],
+            'cast' => [['id' => 819, 'name' => 'Edward Norton', 'order' => 0], ['id' => 819, 'name' => 'Edward Norton', 'order' => 3]],
+        ],
+    ])]);
+
+    $result = app(TmdbClient::class)->lookup(Realm::factory()->create(), 'Work', 'movie/550');
+
+    expect(collect($result->related)->map(fn (RelatedEntity $entity) => "{$entity->relationshipType}:{$entity->name}")->all())
+        ->toBe(['MADE:David Fincher', 'APPEARS_IN:Edward Norton']);
+});

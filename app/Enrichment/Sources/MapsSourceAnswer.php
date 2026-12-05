@@ -18,7 +18,7 @@ trait MapsSourceAnswer
     }
 
     /**
-     * Add the entity to the related list, or a reason to the dropped list when it has no usable id and name.
+     * Add the entity to the related list unless the same one is already there, or a reason to the dropped list when it has no usable id and name.
      *
      * @param  list<RelatedEntity>  $related
      * @param  list<string>  $dropped
@@ -31,6 +31,24 @@ trait MapsSourceAnswer
             return;
         }
 
+        foreach ($related as $known) {
+            if ($this->sameEntity($known, $entity)) {
+                return;
+            }
+        }
+
         $related[] = $entity;
+    }
+
+    /**
+     * Whether both name the same entity in the same role: same label, relationship type, direction, external ids and name.
+     */
+    private function sameEntity(RelatedEntity $a, RelatedEntity $b): bool
+    {
+        return $a->label === $b->label
+            && $a->relationshipType === $b->relationshipType
+            && $a->direction === $b->direction
+            && $a->externalIds === $b->externalIds
+            && $a->name === $b->name;
     }
 }
