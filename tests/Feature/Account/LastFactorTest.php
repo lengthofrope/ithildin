@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\RealmMembership;
 use App\Models\User;
+use App\Realms\RealmRole;
 use App\Models\WebAuthnCredential;
 use App\Security\TotpFactor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -74,4 +76,42 @@ it('leaves the user model on the stored TOTP after a refused reset', function ()
     expect(fn () => app(TotpFactor::class)->setUp($admin))->toThrow(ValidationException::class)
         ->and($admin->totp_secret)->toBe($secret)
         ->and($admin->totp_confirmed_at)->not->toBeNull();
+});
+
+it('refuses to remove the only security key of a realm admin', function () {
+    $user = User::factory()->create();
+    RealmMembership::factory()->create(['user_id' => $user->id, 'role' => RealmRole::RealmAdmin]);
+    $this->actingAs($user);
+    $key = registeredCredential($user);
+
+    $this->deleteJson("/account/security/webauthn/{$key->id}")
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('credential');
+
+    expect(WebAuthnCredential::query()->whereKey($key->id)->exists())->toBeTrue();
+});
+
+it('refuses to reset TOTP when it is the only confirmed factor of a realm admin', function () {
+    $user = User::factory()->create();
+    RealmMembership::factory()->create(['user_id' => $user->id, 'role' => RealmRole::RealmAdmin]);
+    $secret = app(TotpFactor::class)->setUp($user);
+    app(TotpFactor::class)->confirm($user, totpCode($secret));
+
+    $this->actingAs($user)
+        ->from('/account/security/totp')
+        ->post('/account/security/totp')
+        ->assertSessionHasErrors('totp');
+
+    expect($user->refresh()->totp_secret)->toBe($secret);
+});
+
+it('removes the only security key of a contributor', function () {
+    $user = User::factory()->create();
+    RealmMembership::factory()->create(['user_id' => $user->id, 'role' => RealmRole::Contributor]);
+    $this->actingAs($user);
+    $key = registeredCredential($user);
+
+    $this->deleteJson("/account/security/webauthn/{$key->id}")->assertNoContent();
+
+    expect(WebAuthnCredential::query()->whereKey($key->id)->exists())->toBeFalse();
 });

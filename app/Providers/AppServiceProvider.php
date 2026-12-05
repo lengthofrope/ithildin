@@ -6,6 +6,7 @@ use App\Graph\Neo4jConnection;
 use App\Health\ServiceHealthCheck;
 use App\ModelProviders\DriverRegistry;
 use App\ModelProviders\Drivers\OllamaDriver;
+use App\View\Composers\NavigationComposer;
 use App\View\Composers\RealmSwitcherComposer;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Support\Facades\Event;
@@ -43,5 +44,6 @@ class AppServiceProvider extends ServiceProvider
     {
         Event::listen(DiagnosingHealth::class, ServiceHealthCheck::class);
         View::composer('layouts.partials.realm-switcher', RealmSwitcherComposer::class);
+        View::composer('layouts.partials.navigation', NavigationComposer::class);
     }
 }

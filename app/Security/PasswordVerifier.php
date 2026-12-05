@@ -17,12 +17,15 @@ class PasswordVerifier
     /**
      * Return the user the credentials belong to, or null when they do not match.
      *
-     * An unknown username is checked against a dummy hash, so its response time
-     * cannot tell it apart from a wrong password.
+     * An unknown username, or a user without a password, is checked against a
+     * dummy hash, so its response time cannot tell it apart from a wrong password.
      */
     public function verify(string $username, string $password): ?User
     {
-        $user = User::query()->where('username', $username)->first();
+        $user = User::query()
+            ->where('username', $username)
+            ->whereNotNull('password')
+            ->first();
 
         if ($user === null) {
             Hash::check($password, $this->dummyHash());

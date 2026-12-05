@@ -4,7 +4,9 @@
 @use 'auth';
 @use 'capture';
 @use 'notes';
+@use 'account-data';
 @use 'ask';
+@use 'admin';
 
 *,
 *::before,

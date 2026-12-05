@@ -16,6 +16,7 @@ This directory contains ADRs for the project. Each ADR captures a significant ar
 | [ADR-008](ADR-008-rebuild-notes-by-re-embedding-then-pruning.md) | data | Rebuild the note graph by re-embedding first, then pruning | PLAN-002 Phase 4 | Accepted | 2026-12-04 |
 | [ADR-009](ADR-009-exact-cosine-search-instead-of-a-vector-index.md) | data | Exact cosine search over permitted chunks instead of a vector index | PLAN-002 Phase 5 | Accepted | 2026-12-04 |
 | [ADR-010](ADR-010-context-budget-for-rag-answers.md) | perf | A context budget for RAG answers | PLAN-002 Phase 5 | Accepted | 2026-12-04 |
+| [ADR-011](ADR-011-invitation-events-without-a-subject-user.md) | data | Invitation events without a subject user | PLAN-003 Phase 6 | Accepted | 2026-12-05 |
 
 ## Tags
 

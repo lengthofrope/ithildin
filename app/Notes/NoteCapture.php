@@ -14,14 +14,14 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * The single write path for captured notes: validates, checks realm access and is idempotent per author and client id.
+ * The single write path for captured notes: validates, checks the write right in the realm and is idempotent per author and client id.
  */
 class NoteCapture
 {
     public const MAX_LENGTH = 20000;
 
     /**
-     * @param RealmAccess $access the rule for who may be in which realm
+     * @param RealmAccess $access the rule for who may be in and write to which realm
      */
     public function __construct(private readonly RealmAccess $access)
     {
@@ -30,7 +30,7 @@ class NoteCapture
     /**
      * Create a note in the realm, or return the author's existing note for a known client id.
      *
-     * @throws AuthorizationException when the user may not be in the realm
+     * @throws AuthorizationException when the user may not write notes in the realm
      * @throws ValidationException when the text is empty or too long
      */
     public function capture(
@@ -40,8 +40,8 @@ class NoteCapture
         NoteVisibility $visibility = NoteVisibility::Shared,
         ?string $clientId = null,
     ): CaptureResult {
-        if (! $this->access->allows($author, $realm)) {
-            throw new AuthorizationException('You are not a member of this realm.');
+        if (! $this->access->mayWrite($author, $realm)) {
+            throw new AuthorizationException('You may not write notes in this realm.');
         }
 
         Validator::make(['text' => $text], ['text' => ['required', 'string', 'max:'.self::MAX_LENGTH]])->validate();

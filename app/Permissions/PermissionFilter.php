@@ -7,10 +7,12 @@ use App\Models\Realm;
 use App\Models\User;
 use App\Notes\NoteVisibility;
 use App\Realms\RealmAccess;
+use App\Realms\RealmRole;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * The single rule for which notes a user may see: realm access first, then shared notes, own private notes, and everything for global admins.
+ * The single rule for which notes a user may see in a realm: nothing without realm access, only own notes for `reader_own`,
+ * shared plus own notes for `reader_all` and `contributor`, and every note for realm admins and global admins.
  */
 class PermissionFilter
 {
@@ -40,9 +42,10 @@ class PermissionFilter
     public function apply(Builder $query, User $user, Realm $realm): Builder
     {
         $allowed = $this->access->allows($user, $realm);
+        $role = $this->access->role($user, $realm);
 
-        return $query->withGlobalScope(self::class, function (Builder $scoped) use ($allowed, $user, $realm): void {
-            $this->constrain($scoped, $allowed, $user, $realm);
+        return $query->withGlobalScope(self::class, function (Builder $scoped) use ($allowed, $role, $user, $realm): void {
+            $this->constrain($scoped, $allowed, $role, $user, $realm);
         });
     }
 
@@ -61,14 +64,24 @@ class PermissionFilter
             return new CypherCondition('(false)', []);
         }
 
-        if ($user->is_global_admin) {
-            return new CypherCondition("({$alias}.realm_id = \$permission_realm_id)", [
+        $realmOnly = "{$alias}.realm_id = \$permission_realm_id";
+        $role = $this->access->role($user, $realm);
+
+        if ($user->is_global_admin || $role === RealmRole::RealmAdmin) {
+            return new CypherCondition("({$realmOnly})", [
                 'permission_realm_id' => $realm->id,
             ]);
         }
 
+        if ($role === RealmRole::ReaderOwn) {
+            return new CypherCondition("({$realmOnly} AND {$alias}.author_id = \$permission_user_id)", [
+                'permission_realm_id' => $realm->id,
+                'permission_user_id' => $user->id,
+            ]);
+        }
+
         return new CypherCondition(
-            "({$alias}.realm_id = \$permission_realm_id AND ({$alias}.visibility = \$permission_shared OR {$alias}.author_id = \$permission_user_id))",
+            "({$realmOnly} AND ({$alias}.visibility = \$permission_shared OR {$alias}.author_id = \$permission_user_id))",
             [
                 'permission_realm_id' => $realm->id,
                 'permission_shared' => NoteVisibility::Shared->value,
@@ -78,11 +91,11 @@ class PermissionFilter
     }
 
     /**
-     * Add the realm and visibility constraints, or match nothing when the user may not be in the realm.
+     * Add the realm and role constraints, or match nothing when the user may not be in the realm.
      *
      * @param Builder<Note> $query
      */
-    private function constrain(Builder $query, bool $allowed, User $user, Realm $realm): void
+    private function constrain(Builder $query, bool $allowed, ?RealmRole $role, User $user, Realm $realm): void
     {
         if (! $allowed) {
             $query->whereRaw('1 = 0');
@@ -92,7 +105,13 @@ class PermissionFilter
 
         $query->where('notes.realm_id', $realm->id);
 
-        if ($user->is_global_admin) {
+        if ($user->is_global_admin || $role === RealmRole::RealmAdmin) {
+            return;
+        }
+
+        if ($role === RealmRole::ReaderOwn) {
+            $query->where('notes.author_id', $user->id);
+
             return;
         }
 

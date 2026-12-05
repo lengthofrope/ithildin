@@ -52,7 +52,7 @@ it('does not count an unconfirmed TOTP secret as a factor', function () {
     ]);
 
     $this->post('/login', ['username' => 'frodo', 'password' => 'password'])
-        ->assertRedirect('/')
+        ->assertRedirect('/account/security')
         ->assertSessionMissing(PendingSecondStep::SESSION_KEY);
 
     $this->assertAuthenticatedAs($user);

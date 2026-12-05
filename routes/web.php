@@ -1,11 +1,15 @@
 <?php
 
+use App\Http\Controllers\Account\DataController;
 use App\Http\Controllers\Account\RecoveryCodeController;
 use App\Http\Controllers\Account\SecurityController;
 use App\Http\Controllers\Account\TotpController;
 use App\Http\Controllers\Account\TrustedDeviceController;
 use App\Http\Controllers\Account\WebAuthnCredentialController;
+use App\Http\Controllers\Admin\InvitationController as AdminInvitationController;
+use App\Http\Controllers\Admin\MemberController;
 use App\Http\Controllers\Admin\RealmController;
+use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AskController;
 use App\Http\Controllers\Auth\FactorSetupController;
 use App\Http\Controllers\Auth\LoginController;
@@ -18,6 +22,7 @@ use App\Http\Controllers\Auth\WebAuthnSetupController;
 use App\Http\Controllers\Auth\WebAuthnVerificationController;
 use App\Http\Controllers\DefaultRealmController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\Notes\NoteController;
 use App\Http\Controllers\Notes\NoteListController;
 use App\Http\Controllers\Notes\NoteShowController;
@@ -62,7 +67,25 @@ Route::middleware('auth')->prefix('admin/realms')->name('admin.realms.')->group(
     Route::patch('/{realm}', [RealmController::class, 'update'])->whereNumber('realm')->name('update');
 });
 
+Route::middleware('auth')->prefix('admin/users')->name('admin.users.')->group(function () {
+    Route::get('/', [UserController::class, 'index'])->name('index');
+    Route::post('/members', [MemberController::class, 'store'])->name('members.store');
+    Route::patch('/members/{member}', [MemberController::class, 'update'])->whereNumber('member')->name('members.update');
+    Route::get('/members/{member}/remove', [MemberController::class, 'confirmRemoval'])->whereNumber('member')->name('members.confirm-removal');
+    Route::delete('/members/{member}', [MemberController::class, 'destroy'])->whereNumber('member')->name('members.destroy');
+    Route::post('/members/{member}/invitation', [AdminInvitationController::class, 'storeForSubject'])->whereNumber('member')->name('members.invite');
+    Route::post('/invitations', [AdminInvitationController::class, 'store'])->name('invitations.store');
+    Route::delete('/invitations/{invitation}', [AdminInvitationController::class, 'destroy'])->whereNumber('invitation')->name('invitations.destroy');
+});
+
+Route::middleware('throttle:20,1')->prefix('invitations')->name('invitations.')->group(function () {
+    Route::get('/{token}', [InvitationController::class, 'show'])->name('show');
+    Route::post('/{token}', [InvitationController::class, 'store'])->name('store');
+});
+
 Route::post('/logout', [LogoutController::class, 'destroy'])->name('logout');
+
+Route::middleware('auth')->get('/account/data', [DataController::class, 'show'])->name('account.data.show');
 
 Route::middleware('auth')->prefix('account/security')->name('account.')->group(function () {
     Route::get('/', [SecurityController::class, 'show'])->name('security.show');

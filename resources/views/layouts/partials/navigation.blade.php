@@ -5,8 +5,13 @@
         ['label' => __('Review'), 'route' => null, 'icon' => '<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>'],
         ['label' => __('Ask'), 'route' => 'ask.show', 'match' => 'ask.*', 'icon' => '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>'],
         ['label' => __('Import'), 'route' => null, 'icon' => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>'],
-        ['label' => __('Security'), 'route' => 'account.security.show', 'match' => 'account.*', 'icon' => '<path d="M20 13c0 5-3.5 7.5-7.7 8.9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1Z"/>'],
+        ['label' => __('Data'), 'route' => 'account.data.show', 'match' => 'account.data.*', 'icon' => '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>'],
+        ['label' => __('Security'), 'route' => 'account.security.show', 'match' => ['account.security.*', 'account.totp.*', 'account.recovery-codes.*', 'account.webauthn.*', 'account.trusted-devices.*'], 'icon' => '<path d="M20 13c0 5-3.5 7.5-7.7 8.9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1Z"/>'],
     ];
+
+    if ($mayManageMembers ?? false) {
+        $items[] = ['label' => __('Users and roles'), 'route' => 'admin.users.index', 'match' => 'admin.users.*', 'icon' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/>'];
+    }
 
     if (auth()->user()?->is_global_admin) {
         $items[] = ['label' => __('Realms'), 'route' => 'admin.realms.index', 'match' => 'admin.realms.*', 'icon' => '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>'];
@@ -15,7 +20,7 @@
 <nav class="shell__nav" aria-label="{{ __('Main') }}">
     @foreach ($items as $item)
         @if ($item['route'])
-            <a class="shell__nav-item" href="{{ route($item['route']) }}" @if (request()->routeIs($item['match'] ?? $item['route'])) aria-current="page" @endif>
+            <a class="shell__nav-item" href="{{ route($item['route']) }}" @if (request()->routeIs(...\Illuminate\Support\Arr::wrap($item['match'] ?? $item['route']))) aria-current="page" @endif>
                 {!! $icon($item['icon']) !!}
                 <span>{{ $item['label'] }}</span>
             </a>

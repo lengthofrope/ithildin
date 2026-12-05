@@ -81,3 +81,11 @@ it('does not let an orWhere already on the query escape the realm or visibility'
 
     expect($ids)->toBe([]);
 });
+
+it('returns exactly the notes the role may see in the realm', function (?RealmRole $role, bool $globalAdmin, array $expected) {
+    $scene = roleMatrixScene($role, $globalAdmin);
+
+    $visible = roleMatrixKinds($scene['notes'], visibleNoteIds($scene['user'], $scene['realm']));
+
+    expect($visible)->toBe(collect($expected)->sort()->values()->all());
+})->with('role matrix');

@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Hash;
 
 uses(RefreshDatabase::class);
 
-it('creates a global admin with a hashed password', function () {
+it('creates a global admin with a hashed password, named after their username', function () {
     $this->artisan('ithildin:create-admin')
         ->expectsQuestion('Username', 'frodo')
         ->expectsQuestion('Password (min 12 characters)', 'a-long-secret-1')
@@ -15,6 +15,7 @@ it('creates a global admin with a hashed password', function () {
 
     $user = User::where('username', 'frodo')->sole();
     expect($user->is_global_admin)->toBeTrue();
+    expect($user->name)->toBe('frodo');
     expect(Hash::check('a-long-secret-1', $user->password))->toBeTrue();
 });
 

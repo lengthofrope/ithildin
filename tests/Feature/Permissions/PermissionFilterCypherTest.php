@@ -65,22 +65,6 @@ function permissionScene(): array
     return ['realm' => $realm, 'member' => $member, 'other' => $other];
 }
 
-it('lets the same chunks through as the Eloquent rule lets notes through', function (string $who) {
-    $scene = permissionScene();
-    $user = $who === 'admin' ? User::factory()->globalAdmin()->create() : $scene[$who];
-
-    $eloquent = app(PermissionFilter::class)->notes($user, $scene['realm'])->pluck('id')->sort()->values()->all();
-
-    expect($eloquent)->not->toBe([])
-        ->and(cypherVisibleNoteIds($user, $scene['realm']))->toBe($eloquent);
-})->with(['member', 'other', 'admin']);
-
-it('matches no chunk for a user who may not be in the realm', function () {
-    $scene = permissionScene();
-
-    expect(cypherVisibleNoteIds(User::factory()->create(), $scene['realm']))->toBe([]);
-});
-
 it('applies the condition to the alias it is given', function () {
     $scene = permissionScene();
 
@@ -93,3 +77,14 @@ it('refuses an alias that is not a plain identifier', function () {
 
     app(PermissionFilter::class)->cypher($scene['member'], $scene['realm'], 'chunk) OR (true');
 })->throws(InvalidArgumentException::class);
+
+it('lets exactly the chunks through that the Eloquent rule lets notes through for every role', function (?RealmRole $role, bool $globalAdmin, array $expected) {
+    $scene = roleMatrixScene($role, $globalAdmin);
+    writeChunksFor(...array_values($scene['notes']));
+    $eloquent = app(PermissionFilter::class)->notes($scene['user'], $scene['realm'])->pluck('id')->sort()->values()->all();
+
+    $cypher = cypherVisibleNoteIds($scene['user'], $scene['realm']);
+
+    expect($cypher)->toBe($eloquent)
+        ->and(roleMatrixKinds($scene['notes'], $cypher))->toBe(collect($expected)->sort()->values()->all());
+})->with('role matrix');

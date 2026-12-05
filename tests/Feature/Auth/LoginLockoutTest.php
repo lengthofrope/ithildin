@@ -48,7 +48,7 @@ it('still accepts a correct password after 4 failures', function () {
         attemptLogin('frodo', 'not-the-password', $ip);
     }
 
-    attemptLogin('frodo', 'password', '10.0.0.4')->assertRedirect('/');
+    attemptLogin('frodo', 'password', '10.0.0.4')->assertRedirect('/account/security');
 
     $this->assertAuthenticatedAs($this->frodo);
 });
@@ -64,14 +64,14 @@ it('keeps the lockout after the one-minute counting window until the lockout per
     $this->assertGuest();
 
     $this->travel(1)->seconds();
-    attemptLogin('frodo', 'password', '10.0.0.9')->assertRedirect('/');
+    attemptLogin('frodo', 'password', '10.0.0.9')->assertRedirect('/account/security');
     $this->assertAuthenticatedAs($this->frodo);
 });
 
 it('does not lock a username out after one failure for a username that ends in the lockout suffix', function () {
     attemptLogin('frodo:lockout', 'not-the-password', '10.0.0.5');
 
-    attemptLogin('frodo', 'password', '10.0.0.9')->assertRedirect('/');
+    attemptLogin('frodo', 'password', '10.0.0.9')->assertRedirect('/account/security');
 
     $this->assertAuthenticatedAs($this->frodo);
 });

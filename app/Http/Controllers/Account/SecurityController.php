@@ -29,6 +29,7 @@ class SecurityController extends Controller
         return view('account.security', [
             'securityKeys' => $user->webAuthnCredentials()->get(['id', 'name', 'created_at', 'last_used_at']),
             'totpConfirmed' => $user->totp_confirmed_at !== null,
+            'factorPromptSkipUrl' => $request->session()->get('factorPromptSkipUrl'),
             'remainingRecoveryCodes' => $this->recoveryCodes->remaining($user),
         ]);
     }

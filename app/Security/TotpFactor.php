@@ -33,7 +33,7 @@ class TotpFactor
      */
     public function setUp(User $user): string
     {
-        return $this->secondFactors->keepingOneForGlobalAdmin($user, 'totp', function () use ($user) {
+        return $this->secondFactors->keepingOneWhenRequired($user, 'totp', function () use ($user) {
             $secret = $this->google2fa->generateSecretKey();
 
             $user->forceFill([
