@@ -35,12 +35,13 @@ class GraphWriter
             $labels = $this->labelsById($write, $existing);
             $edges = $this->validatedEdges($write, $labels);
             $this->assertNewNodesConnected($write, $existing);
+            $this->assertMentionsAllowed($write, $labels);
 
             $this->mergeNodes($tx, $write);
             $this->createEdges($tx, $write, $edges);
 
             if ($write->provenance->isNoteSourced()) {
-                $this->mentionInNote($tx, $write, $labels);
+                $this->mentionInNote($tx, $write);
             }
 
             $tx->commit();
@@ -160,6 +161,22 @@ class GraphWriter
     }
 
     /**
+     * For a note-sourced write, check that the ontology allows MENTIONED_IN from every touched node to the note.
+     *
+     * @param array<string, string> $labels
+     */
+    private function assertMentionsAllowed(GraphWrite $write, array $labels): void
+    {
+        if (! $write->provenance->isNoteSourced()) {
+            return;
+        }
+
+        foreach ($write->touchedIds() as $id) {
+            $this->ontology->assertRelationship('MENTIONED_IN', $labels[$id], 'Note');
+        }
+    }
+
+    /**
      * Merge the write's nodes on id, one statement per label; nodes an import creates remember its batch for undo.
      */
     private function mergeNodes(TransactionInterface $tx, GraphWrite $write): void
@@ -208,16 +225,10 @@ class GraphWriter
     /**
      * Link every touched node to the source note with MENTIONED_IN, once per node and note, creating the note node in the realm when the graph does not hold it yet.
      *
-     * @param array<string, string> $labels
      */
-    private function mentionInNote(TransactionInterface $tx, GraphWrite $write, array $labels): void
+    private function mentionInNote(TransactionInterface $tx, GraphWrite $write): void
     {
         $ids = $write->touchedIds();
-
-        foreach ($ids as $id) {
-            $this->ontology->assertRelationship('MENTIONED_IN', $labels[$id], 'Note');
-        }
-
         $provenance = $write->provenance;
 
         $tx->run(
