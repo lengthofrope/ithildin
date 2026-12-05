@@ -46,6 +46,7 @@ class ImportBatchController extends Controller
         $batch = $this->visibleBatch($request, $this->resolver, $batch);
         $path = Storage::disk('local')->path($batch->stored_path);
         $labels = array_values(array_diff($this->ontology->labels(), ['Note']));
+        $relationshipTypes = array_values(array_diff($this->ontology->relationshipTypes(), ['MENTIONED_IN', 'SAME_AS']));
         $mayWrite = $this->access->mayWrite($request->user(), $batch->realm);
 
         return view('imports.show', [
@@ -58,9 +59,34 @@ class ImportBatchController extends Controller
             'presets' => ImportPreset::query()->where('realm_id', $batch->realm_id)->orderBy('name')->get(),
             'labels' => $labels,
             'targets' => $this->targets($labels),
-            'relationshipTypes' => array_values(array_diff($this->ontology->relationshipTypes(), ['MENTIONED_IN', 'SAME_AS'])),
+            'relationshipTypes' => $relationshipTypes,
+            'endpoints' => $this->endpoints($relationshipTypes),
             'values' => $this->formValues($request, $batch),
         ]);
+    }
+
+    /**
+     * The allowed kind pairs of every relationship type, for the mapping form to filter the relation choices with.
+     *
+     * @param list<string> $types
+     *
+     * @return array<string, list<array{string, string}>>
+     */
+    private function endpoints(array $types): array
+    {
+        $pairs = [];
+
+        foreach ($types as $type) {
+            $ends = $this->ontology->endpoints($type);
+
+            foreach ($ends['from'] as $from) {
+                foreach ($ends['to'] as $to) {
+                    $pairs[$type][] = [$from, $to];
+                }
+            }
+        }
+
+        return $pairs;
     }
 
     /**
