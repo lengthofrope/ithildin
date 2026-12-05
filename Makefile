@@ -48,8 +48,8 @@ up: ## Start the stack in the background
 down: ## Stop the stack, test containers included
 	$(COMPOSE) --profile test down
 
-restart: ## Restart the app, queue and scheduler
-	$(COMPOSE) restart app queue scheduler
+restart: ## Restart the app, the queue workers and the scheduler
+	$(COMPOSE) restart app queue queue-extraction scheduler
 
 rebuild: ## Stop the stack if it runs, rebuild the image, start it healthy and run the migrations
 	@if [ -n "$$($(COMPOSE) ps -q)" ]; then $(MAKE) --no-print-directory down; fi
@@ -57,7 +57,7 @@ rebuild: ## Stop the stack if it runs, rebuild the image, start it healthy and r
 	$(COMPOSE) up -d --wait
 	$(MAKE) --no-print-directory migrate
 
-ps: ## Show service status and health
+ps: ## Show service status and health (app, queue, queue-extraction, scheduler, databases)
 	$(COMPOSE) ps
 
 logs: ## Follow the logs (S=<service> for one service)
