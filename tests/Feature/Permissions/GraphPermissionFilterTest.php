@@ -7,7 +7,11 @@ use App\Graph\Neo4jConnection;
 use App\Graph\NodeWrite;
 use App\Graph\Provenance;
 use App\Models\Note;
+use App\Models\Realm;
+use App\Models\User;
 use App\Permissions\PermissionFilter;
+use App\Realms\MembershipManager;
+use App\Realms\RealmRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\RefreshesGraph;
 
@@ -44,7 +48,7 @@ function graphColumn(string $cypher, array $parameters, string $column): array
     return collect($rows)->map(fn ($row) => $row->get($column))->sort()->values()->all();
 }
 
-it('lets exactly the edges through whose source note the role may see', function (?\App\Realms\RealmRole $role, bool $globalAdmin, array $expected) {
+it('lets exactly the edges through whose source note the role may see', function (?RealmRole $role, bool $globalAdmin, array $expected) {
     $scene = roleMatrixScene($role, $globalAdmin);
     writeLikesFor(...array_values($scene['notes']));
     $condition = app(PermissionFilter::class)->cypher($scene['user'], $scene['realm'], 'r');
@@ -57,3 +61,77 @@ it('lets exactly the edges through whose source note the role may see', function
 
     expect(roleMatrixKinds($scene['notes'], $sources))->toBe(collect($expected)->sort()->values()->all());
 })->with('role matrix');
+
+/**
+ * A realm with an author, another member, a realm admin and a global admin; a private note of the author, a shared
+ * note of the realm admin, and a shared note of the author in a second realm, each with its own LIKES fact.
+ *
+ * @return array{realm: Realm, users: array<string, User>, notes: array<string, Note>}
+ */
+function visibleNodeScene(): array
+{
+    $realm = Realm::factory()->create();
+    $elsewhere = Realm::factory()->create();
+    $users = [
+        'author' => User::factory()->create(),
+        'other member' => User::factory()->create(),
+        'realm admin' => User::factory()->create(),
+        'global admin' => User::factory()->create(['is_global_admin' => true]),
+    ];
+    app(MembershipManager::class)->add($users['author'], $realm, RealmRole::Contributor);
+    app(MembershipManager::class)->add($users['author'], $elsewhere, RealmRole::Contributor);
+    app(MembershipManager::class)->add($users['other member'], $realm, RealmRole::ReaderAll);
+    app(MembershipManager::class)->add($users['realm admin'], $realm, RealmRole::RealmAdmin);
+
+    $notes = [
+        'private' => Note::factory()->private()->create(['realm_id' => $realm->id, 'author_id' => $users['author']->id]),
+        'shared' => Note::factory()->create(['realm_id' => $realm->id, 'author_id' => $users['realm admin']->id]),
+        'other realm' => Note::factory()->create(['realm_id' => $elsewhere->id, 'author_id' => $users['author']->id]),
+    ];
+    writeLikesFor(...array_values($notes));
+
+    return ['realm' => $realm, 'users' => $users, 'notes' => $notes];
+}
+
+it('returns a node only when it is in the realm and one of its edges is visible', function (string $viewer, array $expected) {
+    $scene = visibleNodeScene();
+    $condition = app(PermissionFilter::class)->visibleNode($scene['users'][$viewer], $scene['realm'], 'n');
+
+    $ids = graphColumn("MATCH (n:Person) WHERE {$condition->where} RETURN n.id AS id", $condition->parameters, 'id');
+
+    expect($ids)->toBe(collect($expected)->map(fn (string $kind) => "person-{$scene['notes'][$kind]->id}")->sort()->values()->all());
+})->with([
+    'the author of the private note' => ['author', ['private', 'shared']],
+    'another member' => ['other member', ['shared']],
+    'a realm admin' => ['realm admin', ['private', 'shared']],
+    'a global admin without membership' => ['global admin', ['private', 'shared']],
+]);
+
+it('keeps a node visible to other members when a shared edge also reaches it', function () {
+    $scene = visibleNodeScene();
+    $private = $scene['notes']['private'];
+    $shared = $scene['notes']['shared'];
+    app(GraphWriter::class)->write(new GraphWrite(
+        realmId: $shared->realm_id,
+        provenance: new Provenance(authorId: $shared->author_id, visibility: $shared->visibility, sourceNoteId: $shared->id),
+        edges: [new EdgeWrite('LIKES', "person-{$shared->id}", "artist-{$private->id}")],
+    ));
+    $condition = app(PermissionFilter::class)->visibleNode($scene['users']['other member'], $scene['realm'], 'n');
+
+    $ids = graphColumn("MATCH (n:Artist) WHERE {$condition->where} RETURN n.id AS id", $condition->parameters, 'id');
+
+    expect($ids)->toBe(collect(["artist-{$private->id}", "artist-{$shared->id}"])->sort()->values()->all());
+});
+
+it('returns no node to a non-member', function () {
+    $scene = visibleNodeScene();
+    $condition = app(PermissionFilter::class)->visibleNode(User::factory()->create(), $scene['realm'], 'n');
+
+    expect(graphColumn("MATCH (n) WHERE {$condition->where} RETURN n.id AS id", $condition->parameters, 'id'))->toBe([]);
+});
+
+it('refuses a node alias that is not a plain identifier', function () {
+    $scene = visibleNodeScene();
+
+    app(PermissionFilter::class)->visibleNode($scene['users']['author'], $scene['realm'], 'n) OR (true');
+})->throws(InvalidArgumentException::class);
