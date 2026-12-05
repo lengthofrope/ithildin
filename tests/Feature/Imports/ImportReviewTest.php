@@ -7,6 +7,7 @@ use App\Imports\ImportMapping;
 use App\Imports\ImportProposer;
 use App\Imports\ImportReview;
 use App\Imports\ImportReviewRefused;
+use App\Imports\WriteImportBatch;
 use App\Models\ImportBatch;
 use App\Models\Realm;
 use App\Models\User;
@@ -16,6 +17,7 @@ use App\Realms\RealmRole;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\RefreshesGraph;
 
@@ -154,3 +156,67 @@ it('lets only realm admins and global admins decide', function (string $who, boo
     'reader' => ['reader', false],
     'outsider' => ['outsider', false],
 ]);
+
+it('refuses to approve while a conflict is undecided', function () {
+    Queue::fake();
+    reviewTwoNovas($this->realm);
+    $batch = reviewBatch("Artist,Title,release_id\nNova,Night Signals,100007\n", $this->realm, $this->admin);
+
+    expect(fn () => app(ImportReview::class)->approve($this->admin, $batch))->toThrow(ImportReviewRefused::class, 'Artist|name:nova');
+
+    expect($batch->fresh()->status)->toBe(ImportBatchStatus::Review);
+    Queue::assertNothingPushed();
+});
+
+it('approves once every conflict is decided, leaving checked new entities accepted by default, and queues the write', function () {
+    Queue::fake();
+    reviewTwoNovas($this->realm);
+    $batch = reviewBatch("Artist,Title,release_id\nNova,Night Signals,100007\nDelta Moth,Album 4,100004\n", $this->realm, $this->admin);
+    app(ImportReview::class)->decide($this->admin, $batch, 'Artist|name:nova', ImportDecision::keepBoth());
+
+    app(ImportReview::class)->approve($this->admin, $batch);
+
+    expect($batch->fresh()->status)->toBe(ImportBatchStatus::Writing);
+    Queue::assertPushed(WriteImportBatch::class, fn (WriteImportBatch $job) => $job->batchId === $batch->id);
+});
+
+it('approves a batch whose write failed again', function () {
+    Queue::fake();
+    $batch = reviewBatch("Artist,Title,release_id\nNova,Night Signals,100007\n", $this->realm, $this->admin);
+    $batch->update(['status' => ImportBatchStatus::Failed, 'error' => 'Neo4j went away']);
+
+    app(ImportReview::class)->approve($this->admin, $batch);
+
+    expect($batch->fresh()->status)->toBe(ImportBatchStatus::Writing);
+    Queue::assertPushed(WriteImportBatch::class);
+});
+
+it('refuses to approve a batch that is not in review', function (ImportBatchStatus $status, bool $proposed) {
+    Queue::fake();
+    $batch = reviewBatch("Artist,Title,release_id\nNova,Night Signals,100007\n", $this->realm, $this->admin);
+    $batch->update(['status' => $status, 'counts' => $proposed ? $batch->counts : null]);
+
+    expect(fn () => app(ImportReview::class)->approve($this->admin, $batch))->toThrow(ImportReviewRefused::class);
+
+    expect($batch->fresh()->status)->toBe($status);
+    Queue::assertNothingPushed();
+})->with([
+    'uploaded' => [ImportBatchStatus::Uploaded, false],
+    'proposing' => [ImportBatchStatus::Proposing, false],
+    'failed while proposing' => [ImportBatchStatus::Failed, false],
+    'writing' => [ImportBatchStatus::Writing, true],
+    'done' => [ImportBatchStatus::Done, true],
+    'undone' => [ImportBatchStatus::Undone, true],
+]);
+
+it('lets only realm admins and global admins approve', function () {
+    Queue::fake();
+    $batch = reviewBatch("Artist,Title,release_id\nNova,Night Signals,100007\n", $this->realm, $this->admin);
+    $contributor = User::factory()->create();
+    app(MembershipManager::class)->add($contributor, $this->realm, RealmRole::Contributor);
+
+    expect(fn () => app(ImportReview::class)->approve($contributor, $batch))->toThrow(AuthorizationException::class);
+
+    expect($batch->fresh()->status)->toBe(ImportBatchStatus::Review);
+    Queue::assertNothingPushed();
+});

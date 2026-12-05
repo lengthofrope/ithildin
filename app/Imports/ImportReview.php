@@ -33,7 +33,7 @@ class ImportReview
         $this->authorize($user, $batch);
         $this->assertReviewable($batch);
 
-        $rows = $this->rowsProposing($batch, $item)->get();
+        $rows = $this->rowsProposing($batch, ['key' => $item])->get();
         $node = $rows->isEmpty() ? null : collect($rows->first()->proposal['nodes'])->firstWhere('key', $item);
 
         if ($node === null) {
@@ -45,6 +45,58 @@ class ImportReview
         foreach ($rows as $row) {
             $row->update(['decision' => [...($row->decision ?? []), $item => $decision->toArray()]]);
         }
+    }
+
+    /**
+     * Approve the reviewed batch: move it to writing and queue its write.
+     *
+     * @throws AuthorizationException when the user is neither a realm admin of the batch's realm nor a global admin
+     * @throws ImportReviewRefused when the batch is not in review or a conflict is undecided
+     */
+    public function approve(User $user, ImportBatch $batch): void
+    {
+        $this->authorize($user, $batch);
+        $this->assertReviewable($batch);
+
+        $undecided = $this->undecidedConflicts($batch);
+
+        if ($undecided !== []) {
+            throw new ImportReviewRefused('Decide every conflict before approving: '.implode(', ', $undecided).'.');
+        }
+
+        $claimed = ImportBatch::query()
+            ->whereKey($batch->id)
+            ->where('status', $batch->status->value)
+            ->update(['status' => ImportBatchStatus::Writing->value, 'error' => null, 'processed_rows' => 0]);
+
+        if ($claimed !== 1) {
+            throw new ImportReviewRefused("Batch {$batch->id} changed while it was being approved.");
+        }
+
+        $batch->refresh();
+        WriteImportBatch::dispatch($batch->id);
+    }
+
+    /**
+     * The keys of the conflicts the batch proposes that have no decision yet.
+     *
+     * @return list<string>
+     */
+    private function undecidedConflicts(ImportBatch $batch): array
+    {
+        $undecided = [];
+
+        $this->rowsProposing($batch, ['match' => MatchStatus::Conflict->value])->chunk(500, function ($rows) use (&$undecided): void {
+                foreach ($rows as $row) {
+                    foreach ($row->proposal['nodes'] as $node) {
+                        if ($node['match'] === MatchStatus::Conflict->value && ! isset($row->decision[$node['key']])) {
+                            $undecided[$node['key']] = true;
+                        }
+                    }
+                }
+            });
+
+        return array_keys($undecided);
     }
 
     /**
@@ -74,15 +126,16 @@ class ImportReview
     }
 
     /**
-     * The proposed rows of the batch whose proposal holds a node with the key.
+     * The proposed rows of the batch, in row order, whose proposal holds a node with these field values.
      *
+     * @param array<string, string> $fields
      * @return Builder<ImportRow>
      */
-    private function rowsProposing(ImportBatch $batch, string $item): Builder
+    private function rowsProposing(ImportBatch $batch, array $fields): Builder
     {
         return $batch->rows()->getQuery()
             ->where('status', ImportRowStatus::Proposed->value)
-            ->whereRaw("(proposal::jsonb -> 'nodes') @> ?::jsonb", [json_encode([['key' => $item]], JSON_THROW_ON_ERROR)])
+            ->whereRaw("(proposal::jsonb -> 'nodes') @> ?::jsonb", [json_encode([$fields], JSON_THROW_ON_ERROR)])
             ->orderBy('row_number');
     }
 
