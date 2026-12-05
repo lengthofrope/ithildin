@@ -5,7 +5,9 @@ use App\Models\Realm;
 use App\Realms\RealmRole;
 use App\Extraction\ExtractNote;
 use App\Models\Extraction;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\ReviewScreens;
 
@@ -71,6 +73,21 @@ it('re-queues a failed extraction: a new queued extraction, the failed one super
     $new = Extraction::query()->where('note_id', $failed->note_id)->where('id', '!=', $failed->id)->sole();
     expect($new->status)->toBe(ExtractionStatus::Queued);
     Queue::assertPushed(ExtractNote::class, fn (ExtractNote $job) => $job->extractionId === $new->id);
+});
+
+it('keeps a re-queue whose dispatch fails listed as failed with the reason', function () {
+    Exceptions::fake();
+    $user = ReviewScreens::member($this->realm);
+    $failed = ReviewScreens::extraction($user, $this->realm, ExtractionStatus::Failed, error: 'The model timed out');
+    $this->mock(Dispatcher::class)->shouldReceive('dispatch')->andThrow(new RuntimeException('redis down'));
+
+    $this->actingAs($user)->post(route('review.requeue', $failed))->assertRedirect(route('review.index'));
+
+    $new = Extraction::query()->where('note_id', $failed->note_id)->where('id', '!=', $failed->id)->sole();
+    expect($failed->refresh()->status)->toBe(ExtractionStatus::Superseded)
+        ->and($new->status)->toBe(ExtractionStatus::Failed)
+        ->and($new->error)->toBe('redis down');
+    Exceptions::assertReported(RuntimeException::class);
 });
 
 it('refuses to re-queue the failed extraction of another author or one that is not failed', function () {
