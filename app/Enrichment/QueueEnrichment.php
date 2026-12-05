@@ -31,6 +31,10 @@ class QueueEnrichment
      */
     public function handle(EntitiesWritten $event): void
     {
+        if (! $this->settings->isEnabled()) {
+            return;
+        }
+
         $redirects = $this->redirects->resolve($event->realmId, $event->nodeIds);
         $nodeIds = array_values(array_unique(array_map(fn (string $id) => $redirects[$id] ?? $id, $event->nodeIds)));
 
