@@ -150,3 +150,31 @@ it('keeps the link and the alias after a rebuild', function () {
     expect(linkedAliases($this->jan))->toBe(['dad', 'Jantje'])
         ->and($this->graph()->run('MATCH (p:Person {realm_id: $r}) RETURN collect(p.name) AS n', ['r' => $this->realm->id])->first()->get('n')->toArray())->toBe(['Jan']);
 });
+
+it('links to the node picked on the review screen', function () {
+    $this->actingAs($this->author)
+        ->post(route('review.items.link', [$this->extraction, linkItem($this->extraction, 'p')]), ['node_id' => $this->jan])
+        ->assertRedirect(route('review.show', $this->extraction));
+
+    expect(linkItem($this->extraction, 'p')->linked_node_id)->toBe($this->jan);
+});
+
+it('shows a refused pick next to the item', function () {
+    $this->actingAs($this->author)->followingRedirects()
+        ->post(route('review.items.link', [$this->extraction, linkItem($this->extraction, 'p')]), ['node_id' => 'no-such-node'])
+        ->assertOk()
+        ->assertSee('is not a node you can see in this realm');
+
+    expect(linkItem($this->extraction, 'p')->status)->toBe(ExtractionItemStatus::Proposed);
+});
+
+it('offers a node picker of the item label to link to another node', function () {
+    $item = linkItem($this->extraction, 'p');
+
+    $this->actingAs($this->author)->get(route('review.show', $this->extraction))
+        ->assertOk()
+        ->assertSee('Link to another node')
+        ->assertSee('data-node-picker data-url="'.route('graph.nodes').'" data-label="Person"', false)
+        ->assertSee('name="node_id"', false)
+        ->assertSee(route('review.items.link', [$this->extraction, $item]), false);
+});
