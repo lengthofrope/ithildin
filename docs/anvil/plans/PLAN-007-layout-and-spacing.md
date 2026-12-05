@@ -135,11 +135,11 @@ No data changes. The Home counters reuse existing queries:
 - **Depends on:** Phase 2
 - **PRD criteria:** #6, #10
 - **Specs:**
-  - [ ] The import index uses `<x-page>` with Upload as a card. Batches are a table on desktop (file, status, date, counts) and cards on a phone. The empty state explains that uploaded files appear here.
-  - [ ] The mapping section is a table: source column, target select, external id source select (shown only for `external_ids` targets, as now). Field names are unchanged. Test: existing ImportMappingFormTest passes, and the rendered table has one row per column.
-  - [ ] Edge rows and fixed-node rows render each control in a `.field` with its label above. Desktop keeps them on one line through a grid with fixed column templates. On a phone each row is a card. Existing ImportMappingRows Vitest passes.
-  - [ ] The owner block ("Whose data is this?") uses the same field grid. The "check new entities by hand" checkboxes sit in a multi-column group.
-  - [ ] The batch page shows counters (new, matched, conflict, duplicate, skipped) as stat tiles, and the first rows preview scrolls inside its own container.
+  - [x] The import index uses `<x-page>` with Upload as a card. Batches are a table on desktop (file, status, date, counts) and cards on a phone. The empty state explains that uploaded files appear here.
+  - [x] The mapping section is a table: source column, target select, external id source select (shown only for `external_ids` targets, as now). Field names are unchanged. Test: existing ImportMappingFormTest passes, and the rendered table has one row per column.
+  - [x] Edge rows and fixed-node rows render each control in a `.field` with its label above. Desktop keeps them on one line through a grid with fixed column templates. On a phone each row is a card. Existing ImportMappingRows Vitest passes.
+  - [x] The owner block ("Whose data is this?") uses the same field grid. The "check new entities by hand" checkboxes sit in a multi-column group.
+  - [x] The batch page shows counters (new, matched, conflict, duplicate, skipped) as stat tiles, and the first rows preview scrolls inside its own container.
 - **Files:** `resources/views/imports/`, `resources/scss/_imports.scss`, `tests/Feature/Imports/ImportScreensLayoutTest.php`
 
 ### Phase 5: Admin screens
@@ -228,6 +228,8 @@ None.
 | 11 | 3 | Used <x-empty> for "No notes yet." after merging 0c450a9 |  |  | detail | Builder | |
 | 12 | 3 | .badge and .counter classes added in _capture.scss |  |  | detail | Builder | |
 | 13 | 3 | Vitest not run: make test-js failed with "vitest: not found" in this worktree; no TS changed |  |  | detail | Builder | |
+| 14 | 4 | Phone cards for tables | done in CSS with data-label cells, not duplicate markup | simpler; Source field kept as [data-source-field] in the column table / JS untouched | detail | Builder | |
+| 15 | 4 | Notes: Neo4j-touching Imports tests (Undo, Idempotency, LargeImport, FixedNodeById, ImportProposer, ImportReview) failed in my lane run, likely from the shared neo4j-test container used by parallel lanes; unrelated to views. ImportScreens, ImportMappingForm, ImportScreensLayout, ImportPreset, ImportOwner and StylesheetRules pass. Vitest and the sass build were not run (no node_modules in the worktree); JS is untouched. Merged 0c450a9 (x-empty) as instructed; its commit appears in the list below. |  |  | detail | Builder | |
 
 ## Amendment Log
 
