@@ -4,6 +4,8 @@ use App\Graph\Ontology;
 use App\Graph\OntologyAdditionRefused;
 use App\Graph\OntologyAdditions;
 use App\Graph\UnknownOntologyType;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Return the path of a fresh additions file holding an empty document.
@@ -160,4 +162,22 @@ it('leaves no temporary file and keeps the old content when a write is refused',
 
 it('does not make unknown types known', function () {
     expect(fn () => (new Ontology())->canonicalRelationship('NEVER_ADDED'))->toThrow(UnknownOntologyType::class);
+});
+
+it('holds the additions lock while writing, so a concurrent addition waits instead of overwriting', function () {
+    $path = emptyAdditionsFile();
+    $lock = Cache::lock('ontology-additions', 30);
+    $lock->get();
+
+    try {
+        expect(fn () => (new OntologyAdditions($path))->add('label', 'Pet', 'A pet animal'))->toThrow(LockTimeoutException::class);
+        expect(json_decode(file_get_contents($path), true)['labels'])->toBe([]);
+    } finally {
+        $lock->release();
+    }
+
+    (new OntologyAdditions($path))->add('label', 'Pet', 'A pet animal');
+    expect(json_decode(file_get_contents($path), true)['labels'])->toHaveKey('Pet');
+
+    unlink($path);
 });
