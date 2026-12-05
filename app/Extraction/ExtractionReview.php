@@ -6,7 +6,9 @@ use App\Graph\EdgeWrite;
 use App\Graph\GraphWrite;
 use App\Graph\GraphWriter;
 use App\Graph\NodeWrite;
+use App\Graph\Ontology;
 use App\Graph\Provenance;
+use App\Graph\UnknownOntologyType;
 use App\Models\Extraction;
 use App\Models\ExtractionItem;
 use App\Models\NoteFact;
@@ -25,11 +27,20 @@ class ExtractionReview
 {
     private const NAMESPACE = '4c0f6f53-6d1e-4f43-9a55-2a8f3c1d7e90';
 
+    private const NODE_FIELDS = ['label', 'properties'];
+
+    private const EDGE_FIELDS = ['type', 'valid_from'];
+
     /**
      * @param GraphWriter $writer the single write path of the graph
+     * @param Ontology $ontology the only reader of the ontology config
+     * @param ExtractableTypes $types the labels and relationship types an extraction may propose
      */
-    public function __construct(private readonly GraphWriter $writer)
-    {
+    public function __construct(
+        private readonly GraphWriter $writer,
+        private readonly Ontology $ontology,
+        private readonly ExtractableTypes $types,
+    ) {
     }
 
     /**
@@ -42,10 +53,32 @@ class ExtractionReview
     {
         $this->authorize($user, $item->extraction);
 
-        $proposal = $item->edited ?? $item->proposal;
-        $payload = $item->kind === 'node' ? $this->nodePayload($item, $proposal) : $this->edgePayload($item, $proposal);
+        $this->approveAs($user, $item, $item->edited ?? $item->proposal);
+    }
 
-        $this->decide($user, $item, ExtractionItemStatus::Approved, [], $payload);
+    /**
+     * Edit a proposed item (label and properties of a node, relation type and valid_from of an edge), keep the edit next to the untouched proposal and approve the edited version.
+     *
+     * @param array<string, mixed> $changes the fields to change
+     *
+     * @throws AuthorizationException when the user may not decide on the extraction
+     * @throws ReviewDecisionRefused when the edit leaves the ontology, the item is no longer proposed or an edge endpoint is not approved yet
+     */
+    public function edit(User $user, ExtractionItem $item, array $changes): void
+    {
+        $this->authorize($user, $item->extraction);
+
+        $fields = $item->kind === 'node' ? self::NODE_FIELDS : self::EDGE_FIELDS;
+        $unknown = array_diff(array_keys($changes), $fields);
+
+        if ($unknown !== []) {
+            throw new ReviewDecisionRefused('A '.$item->kind.' edit cannot change '.implode(', ', $unknown).'.');
+        }
+
+        $edited = [...$item->proposal, ...$changes];
+        $edited = $item->kind === 'node' ? $this->validNode($edited) : $this->validEdge($item->extraction, $edited);
+
+        $this->approveAs($user, $item, $edited, ['edited' => json_encode($edited, JSON_THROW_ON_ERROR)]);
     }
 
     /**
@@ -59,6 +92,107 @@ class ExtractionReview
         $this->authorize($user, $item->extraction);
 
         $this->decide($user, $item, ExtractionItemStatus::Rejected);
+    }
+
+    /**
+     * Approve the item with the given version and write it.
+     *
+     * @param array<string, mixed> $proposal the version to write
+     * @param array<string, mixed> $attributes further columns to set with the decision
+     */
+    private function approveAs(User $user, ExtractionItem $item, array $proposal, array $attributes = []): void
+    {
+        $payload = $item->kind === 'node' ? $this->nodePayload($item, $proposal) : $this->edgePayload($item, $proposal);
+
+        $this->decide($user, $item, ExtractionItemStatus::Approved, $attributes, $payload);
+    }
+
+    /**
+     * The edited node when its label may be proposed by extraction, its properties are allowed and it keeps a name.
+     *
+     * @param array<string, mixed> $node
+     * @return array{label: string, properties: array<string, mixed>}
+     *
+     * @throws ReviewDecisionRefused
+     */
+    private function validNode(array $node): array
+    {
+        $label = $node['label'];
+
+        if (! is_string($label) || ! $this->types->allowsLabel($label)) {
+            throw new ReviewDecisionRefused('Unknown label '.json_encode($label, JSON_UNESCAPED_UNICODE).'.');
+        }
+
+        if (! is_array($node['properties'])) {
+            throw new ReviewDecisionRefused('Properties must be a list of names and values.');
+        }
+
+        try {
+            $this->ontology->assertProperties($label, $node['properties']);
+        } catch (UnknownOntologyType $unknown) {
+            throw new ReviewDecisionRefused($unknown->getMessage(), previous: $unknown);
+        }
+
+        $naming = $this->ontology->namingProperty($label);
+        $name = $node['properties'][$naming] ?? null;
+
+        if (! is_string($name) || trim($name) === '') {
+            throw new ReviewDecisionRefused("A {$label} needs its naming property \"{$naming}\".");
+        }
+
+        return ['label' => $label, 'properties' => $node['properties']];
+    }
+
+    /**
+     * The edited edge with its canonical type, when extraction may propose the type, it fits the labels of its endpoints and its valid_from is a year, month or day.
+     *
+     * @param array<string, mixed> $edge
+     * @return array{from: string, type: string, to: string, valid_from: string|null}
+     *
+     * @throws ReviewDecisionRefused
+     */
+    private function validEdge(Extraction $extraction, array $edge): array
+    {
+        $validFrom = $edge['valid_from'];
+
+        if ($validFrom !== null && (! is_string($validFrom) || preg_match('/'.ExtractionSchema::VALID_FROM_PATTERN.'/', $validFrom) !== 1)) {
+            throw new ReviewDecisionRefused('valid_from must be a year, month or day like 2019, 2019-06 or 2019-06-03.');
+        }
+
+        try {
+            $type = $this->ontology->canonicalRelationship((string) $edge['type']);
+
+            if (! $this->types->allowsRelationship($type)) {
+                throw new ReviewDecisionRefused("Relationship type {$type} cannot be proposed by extraction.");
+            }
+
+            $this->ontology->assertRelationship($type, $this->endpointLabel($extraction, $edge['from']), $this->endpointLabel($extraction, $edge['to']));
+        } catch (UnknownOntologyType $unknown) {
+            throw new ReviewDecisionRefused($unknown->getMessage(), previous: $unknown);
+        }
+
+        return ['from' => $edge['from'], 'type' => $type, 'to' => $edge['to'], 'valid_from' => $validFrom];
+    }
+
+    /**
+     * The label a node item of the extraction is written with: its edit, else its proposal.
+     */
+    private function endpointLabel(Extraction $extraction, string $key): string
+    {
+        $node = $this->nodeItem($extraction, $key);
+
+        return ($node->edited ?? $node->proposal)['label'];
+    }
+
+    /**
+     * The node item of the extraction with the key.
+     *
+     * @throws ReviewDecisionRefused when the extraction holds no such node
+     */
+    private function nodeItem(Extraction $extraction, string $key): ExtractionItem
+    {
+        return $extraction->items()->where('kind', 'node')->where('key', $key)->first()
+            ?? throw new ReviewDecisionRefused("The extraction proposes no node {$key}.");
     }
 
     /**
@@ -175,9 +309,9 @@ class ExtractionReview
      */
     private function endpointId(Extraction $extraction, string $key): string
     {
-        $node = $extraction->items()->where('kind', 'node')->where('key', $key)->first();
+        $node = $this->nodeItem($extraction, $key);
 
-        if ($node?->status !== ExtractionItemStatus::Approved) {
+        if ($node->status !== ExtractionItemStatus::Approved) {
             throw new ReviewDecisionRefused("Approve or link node {$key} before its edges.");
         }
 

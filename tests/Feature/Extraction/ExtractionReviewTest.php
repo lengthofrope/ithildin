@@ -3,6 +3,7 @@
 use App\Extraction\ExtractionItemStatus;
 use App\Extraction\ExtractionReview;
 use App\Extraction\ExtractionStatus;
+use App\Extraction\ReviewDecisionRefused;
 use App\Models\Extraction;
 use App\Models\ExtractionItem;
 use App\Models\Note;
@@ -216,3 +217,63 @@ it('refuses decisions of a user who may not review the note and writes nothing',
         ->and(reviewItem($extraction, 'me')->status)->toBe(ExtractionItemStatus::Proposed)
         ->and(reviewRows('MATCH (n) RETURN n'))->toBe([]);
 });
+
+it('writes the edited relation type and valid_from of an edge and keeps the proposal untouched', function () {
+    $extraction = reviewExtraction($this->author, $this->realm, likesItems(0.7));
+    approveKeys($this->author, $extraction, 'me', 'bjork');
+    $edge = reviewItem($extraction, 'me-LIKES->bjork');
+
+    app(ExtractionReview::class)->edit($this->author, $edge, ['type' => 'LISTENED_TO', 'valid_from' => '2001']);
+
+    $rows = reviewRows('MATCH (:Person)-[r]->(:Artist) WHERE type(r) <> "MENTIONED_IN" RETURN type(r) AS type, toString(r.valid_from) AS valid_from');
+    $edge->refresh();
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0]['type'])->toBe('LISTENS_TO')
+        ->and(CarbonImmutable::parse($rows[0]['valid_from'])->toDateString())->toBe('2001-01-01')
+        ->and($edge->status)->toBe(ExtractionItemStatus::Approved)
+        ->and($edge->proposal)->toBe(['from' => 'me', 'type' => 'LIKES', 'to' => 'bjork', 'valid_from' => null])
+        ->and($edge->edited)->toBe(['from' => 'me', 'type' => 'LISTENS_TO', 'to' => 'bjork', 'valid_from' => '2001']);
+});
+
+it('writes the edited label and properties of a node and keeps the proposal untouched', function () {
+    $extraction = reviewExtraction($this->author, $this->realm, likesItems());
+    $node = reviewItem($extraction, 'bjork');
+
+    app(ExtractionReview::class)->edit($this->author, $node, ['label' => 'Person', 'properties' => ['name' => 'Björk Guðmundsdóttir', 'birth_year' => 1965]]);
+
+    $rows = reviewRows('MATCH (p:Person) RETURN p.name AS name, p.birth_year AS year, p.id AS id');
+    $node->refresh();
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0])->toMatchArray(['name' => 'Björk Guðmundsdóttir', 'year' => 1965, 'id' => app(ExtractionReview::class)->nodeId($node)])
+        ->and(reviewRows('MATCH (a:Artist) RETURN a'))->toBe([])
+        ->and($node->proposal)->toBe(['label' => 'Artist', 'properties' => ['name' => 'Björk']])
+        ->and($node->edited)->toBe(['label' => 'Person', 'properties' => ['name' => 'Björk Guðmundsdóttir', 'birth_year' => 1965]]);
+});
+
+dataset('refused edits', [
+    'an unknown relationship type' => ['me-LIKES->bjork', ['type' => 'WORSHIPS']],
+    'a type extraction may not propose' => ['me-LIKES->bjork', ['type' => 'SAME_AS']],
+    'a type the endpoints do not allow' => ['me-LIKES->bjork', ['type' => 'PARENT_OF']],
+    'a malformed valid_from' => ['me-LIKES->bjork', ['valid_from' => 'last summer']],
+    'a node field on an edge' => ['me-LIKES->bjork', ['label' => 'Person']],
+    'an unknown label' => ['bjork', ['label' => 'Band']],
+    'the Note label' => ['bjork', ['label' => 'Note']],
+    'a property the label does not allow' => ['bjork', ['properties' => ['name' => 'Björk', 'country' => 'Iceland']]],
+    'a missing naming property' => ['bjork', ['properties' => ['aliases' => ['Bjork']]]],
+    'an edge field on a node' => ['bjork', ['type' => 'LIKES']],
+]);
+
+it('refuses an edit outside the ontology and leaves the item proposed', function (string $key, array $changes) {
+    $extraction = reviewExtraction($this->author, $this->realm, likesItems());
+
+    if (str_contains($key, '->')) {
+        approveKeys($this->author, $extraction, 'me', 'bjork');
+    }
+
+    expect(fn () => app(ExtractionReview::class)->edit($this->author, reviewItem($extraction, $key), $changes))->toThrow(ReviewDecisionRefused::class);
+
+    $item = reviewItem($extraction, $key);
+    expect($item->status)->toBe(ExtractionItemStatus::Proposed)
+        ->and($item->edited)->toBeNull()
+        ->and(reviewRows('MATCH ()-[r]->() WHERE type(r) <> "MENTIONED_IN" RETURN r'))->toBe([]);
+})->with('refused edits');
