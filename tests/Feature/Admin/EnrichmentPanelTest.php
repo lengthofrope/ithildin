@@ -94,6 +94,14 @@ it('keeps the stored key when the key field is blank', function () {
     expect(sourceRecord(EnrichmentSource::Tmdb)->api_key)->toBe('tmdb-key-1234');
 });
 
+it('keeps the stored key when the key field is not text', function () {
+    sourceRecord(EnrichmentSource::Tmdb)->update(['api_key' => 'tmdb-key-1234']);
+
+    $this->actingAs($this->admin)->patch('/admin/enrichment/settings/sources/tmdb', ['api_key' => ['nested']])->assertRedirect();
+
+    expect(sourceRecord(EnrichmentSource::Tmdb)->api_key)->toBe('tmdb-key-1234');
+});
+
 it('removes the key and switches the source off with the remove-key checkbox', function () {
     sourceRecord(EnrichmentSource::Tmdb)->update(['api_key' => 'tmdb-key-1234', 'enabled' => true]);
 

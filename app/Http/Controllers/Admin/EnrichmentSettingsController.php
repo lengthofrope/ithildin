@@ -71,7 +71,7 @@ class EnrichmentSettingsController extends Controller
         if ($request->boolean('remove_key')) {
             $this->settings->removeKey($user, $source);
         } else {
-            $this->settings->setKey($user, $source, $request->input('api_key'));
+            $this->settings->setKey($user, $source, is_string($request->input('api_key')) ? $request->input('api_key') : null);
         }
 
         if (! $request->has('enabled')) {
