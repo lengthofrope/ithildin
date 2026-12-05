@@ -295,7 +295,7 @@ flowchart LR
   - [x] `evals/fixtures/graph/` holds a Discogs-style CSV with a preset mapping and a manual facts JSON (people, relations, likes) that support the existing collection, path and shared taste questions
   - [x] `EvalFixtureLoader` loads the graph fixtures into the Eval realm through `ManualEntry` and the import pipeline (auto-approved, no conflicts), idempotently on a second run
   - [x] Questions of those three types gain `expected_nodes` (label and name); `ithildin:eval-report` shows the per-type results next to the baseline run as before
-  - [ ] `EvalRunner::run()` loads the note fixtures, runs both model checks, then loads the graph fixtures (`loadGraph`) and embeds missing notes (including the manual notes) before the questions; an eval run leaves the expected nodes in the Eval realm, a second run adds no duplicates, and a misconfigured run still makes no embedding call and no graph write
+  - [x] `EvalRunner::run()` loads the note fixtures, runs both model checks, then loads the graph fixtures (`loadGraph`) and embeds missing notes (including the manual notes) before the questions; an eval run leaves the expected nodes in the Eval realm, a second run adds no duplicates, and a misconfigured run still makes no embedding call and no graph write
 - **Files:** `evals/`, `app/Eval/`, `tests/Feature/Eval/EvalGraphFixtureTest.php`, `app/Eval/EvalRunner.php`, `tests/Feature/Eval/EvalCommandTest.php`
 
 ## Parallelization

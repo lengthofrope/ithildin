@@ -13,11 +13,17 @@ use App\Models\Realm;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use App\Notes\EmbedNote;
+use App\Notes\NoteOrigin;
 use Tests\Support\RefreshesGraph;
 
 uses(RefreshDatabase::class, RefreshesGraph::class);
 
 beforeEach(function () {
+    Storage::fake('local');
+    Queue::fake([EmbedNote::class]);
     config()->set('ithildin.retrieval.top_k', 5);
     config()->set('ithildin.retrieval.min_similarity', 0.1);
     $this->owner = User::factory()->globalAdmin()->create();
@@ -301,4 +307,44 @@ it('removes the unfinished run when a question fails with an unexpected error', 
     expect(fn () => Artisan::call('ithildin:eval'))->toThrow(RuntimeException::class, 'Graph went away.')
         ->and(EvalRun::count())->toBe(0)
         ->and(EvalAnswer::count())->toBe(0);
+});
+
+/**
+ * The number of nodes in the realm "Eval" graph, zero when the realm does not exist.
+ */
+function evalRealmNodeCount(): int
+{
+    $realm = Realm::where('name', EvalFixtureLoader::REALM_NAME)->first();
+
+    if ($realm === null) {
+        return 0;
+    }
+
+    return test()->graph()->run('MATCH (n {realm_id: $realm}) RETURN count(n) AS nodes', ['realm' => $realm->id])->first()->get('nodes');
+}
+
+it('leaves the expected graph nodes in the Eval realm, embeds the manual notes and adds no duplicates on a second run', function () {
+    scriptEvalReplies();
+    $this->artisan('ithildin:eval')->assertSuccessful();
+    $realm = Realm::where('name', EvalFixtureLoader::REALM_NAME)->sole();
+    $nodes = evalRealmNodeCount();
+    $notes = Note::where('realm_id', $realm->id)->count();
+    scriptEvalReplies();
+
+    $this->artisan('ithildin:eval')->assertSuccessful();
+
+    expect($nodes)->toBeGreaterThan(0)
+        ->and(evalRealmNodeCount())->toBe($nodes)
+        ->and(Note::where('realm_id', $realm->id)->count())->toBe($notes)
+        ->and(Note::where('realm_id', $realm->id)->where('origin', NoteOrigin::Manual->value)->exists())->toBeTrue()
+        ->and(Note::where('realm_id', $realm->id)->whereDoesntHave('embedding')->count())->toBe(0);
+});
+
+it('writes nothing to the graph and embeds nothing when no query model is enabled', function () {
+    ModelRoleDefault::where('role', ModelRole::Query)->delete();
+
+    $this->artisan('ithildin:eval')->assertFailed();
+
+    expect(evalRealmNodeCount())->toBe(0)
+        ->and($this->fakeModels()->embedRequests())->toBe([]);
 });
