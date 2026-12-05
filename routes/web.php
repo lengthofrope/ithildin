@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\InvitationController as AdminInvitationController
 use App\Http\Controllers\Admin\MemberController;
 use App\Http\Controllers\Admin\OntologyController;
 use App\Http\Controllers\Admin\RealmController;
+use App\Http\Controllers\Admin\RealmLinkController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AskController;
 use App\Http\Controllers\Auth\FactorSetupController;
@@ -126,6 +127,14 @@ Route::middleware('auth')->prefix('admin/realms')->name('admin.realms.')->group(
     Route::get('/', [RealmController::class, 'index'])->name('index');
     Route::post('/', [RealmController::class, 'store'])->name('store');
     Route::patch('/{realm}', [RealmController::class, 'update'])->whereNumber('realm')->name('update');
+});
+
+Route::middleware('auth')->prefix('admin/realm-links')->name('admin.realm-links.')->group(function () {
+    Route::get('/', [RealmLinkController::class, 'index'])->name('index');
+    Route::post('/', [RealmLinkController::class, 'store'])->name('store');
+    Route::delete('/{link}', [RealmLinkController::class, 'destroy'])->whereNumber('link')->name('destroy');
+    Route::post('/proposals/{proposal}/approve', [RealmLinkController::class, 'approve'])->whereNumber('proposal')->name('approve');
+    Route::post('/proposals/{proposal}/reject', [RealmLinkController::class, 'reject'])->whereNumber('proposal')->name('reject');
 });
 
 Route::middleware('auth')->prefix('admin/graph')->name('admin.graph.')->group(function () {

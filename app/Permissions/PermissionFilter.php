@@ -54,7 +54,8 @@ class PermissionFilter
      * The same rule as a Cypher condition on a node or relationship alias that carries `realm_id`, `visibility` and `author_id`,
      * such as a note chunk or a graph edge, which inherits them from its source note or import batch; an alias with a
      * `withdrawn_at` is hidden, and so is one not valid at the asked moment or period (default now). An alias with a
-     * `hidden_for` is visible only to that user and to realm and global admins.
+     * `hidden_for` is visible only to that user and to realm and global admins. A cross-realm edge (one with `linked_realm_id`)
+     * never passes; only code that crosses on purpose, such as `PersonFacts`, follows it with its own checks.
      *
      * @param Validity|null $validity the moment or period the read asks about; now when null
      *
@@ -100,19 +101,19 @@ class PermissionFilter
     }
 
     /**
-     * The realm, role and hidden-edge part of {@see cypher()} for a user with access to the realm.
+     * The realm, role, cross-realm and hidden-edge part of {@see cypher()} for a user with access to the realm.
      */
     private function roleCondition(User $user, Realm $realm, string $alias): CypherCondition
     {
         $role = $this->access->role($user, $realm);
 
         if ($user->is_global_admin || $role === RealmRole::RealmAdmin) {
-            return new CypherCondition("({$alias}.realm_id = \$permission_realm_id AND {$alias}.withdrawn_at IS NULL)", [
+            return new CypherCondition("({$alias}.realm_id = \$permission_realm_id AND {$alias}.withdrawn_at IS NULL AND {$alias}.linked_realm_id IS NULL)", [
                 'permission_realm_id' => $realm->id,
             ]);
         }
 
-        $realmOnly = "{$alias}.realm_id = \$permission_realm_id AND {$alias}.withdrawn_at IS NULL"
+        $realmOnly = "{$alias}.realm_id = \$permission_realm_id AND {$alias}.withdrawn_at IS NULL AND {$alias}.linked_realm_id IS NULL"
             ." AND coalesce({$alias}.hidden_for, \$permission_user_id) = \$permission_user_id";
 
         if ($role === RealmRole::ReaderOwn) {

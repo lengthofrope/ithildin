@@ -9,12 +9,13 @@ use App\Models\GraphAmendment;
 use App\Models\ImportRow;
 use App\Models\NoteFact;
 use App\Models\Realm;
+use App\Models\RealmLink;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Laudis\Neo4j\Contracts\TransactionInterface;
 
 /**
- * Rebuilds the ontology part of a realm's graph from its sources: stored facts of notes that were not withdrawn and approved, not undone structured import rows and the recorded graph amendments, replayed by time through the single graph write path.
+ * Rebuilds the ontology part of a realm's graph from its sources: stored facts of notes that were not withdrawn and approved, not undone structured import rows and the recorded graph amendments (also the SAME_AS and unlink amendments of links whose second realm it is, since deleting its nodes drops those edges), replayed by time through the single graph write path.
  */
 class GraphRebuilder
 {
@@ -65,7 +66,13 @@ class GraphRebuilder
             }
         }
 
-        $amendments = GraphAmendment::query()->where('realm_id', $realm->id)->orderBy('id')->get();
+        $amendments = GraphAmendment::query()
+            ->where('realm_id', $realm->id)
+            ->orWhere(fn ($query) => $query
+                ->whereIn('kind', [GraphAmendmentKind::SameAs->value, GraphAmendmentKind::Unlink->value])
+                ->whereIn('payload->realm_link_id', RealmLink::query()->where('realm_b_id', $realm->id)->pluck('id')->map(fn (int $id) => (string) $id)->all()))
+            ->orderBy('id')
+            ->get();
 
         foreach ($amendments as $amendment) {
             $timed[] = [$amendment->created_at->getTimestamp(), 2, $amendment->id, $this->amendments->change($amendment, replay: true)];

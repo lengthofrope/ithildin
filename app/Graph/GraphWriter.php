@@ -4,6 +4,7 @@ namespace App\Graph;
 
 use App\Extraction\EmbedEntityNames;
 use App\Imports\NameNormaliser;
+use App\RealmLinks\ActiveRealmLinks;
 use DateTimeInterface;
 use Laudis\Neo4j\Contracts\TransactionInterface;
 use Laudis\Neo4j\Types\CypherList;
@@ -18,6 +19,8 @@ class GraphWriter
 
     private const MENTIONED_IN = 'MENTIONED_IN';
 
+    private const SAME_AS = 'SAME_AS';
+
     /**
      * @var array<int, RealmRedirects> the redirects of every realm the running writeAll() call touched, keyed by realm id
      */
@@ -28,12 +31,14 @@ class GraphWriter
      * @param Ontology $ontology the only reader of the ontology config
      * @param NodeRedirects $redirects where merged nodes of a realm live on
      * @param NameNormaliser $normaliser the form names are compared in
+     * @param ActiveRealmLinks $realmLinks tells whether a realm link joins two realms
      */
     public function __construct(
         private readonly Neo4jConnection $connection,
         private readonly Ontology $ontology,
         private readonly NodeRedirects $redirects,
         private readonly NameNormaliser $normaliser,
+        private readonly ActiveRealmLinks $realmLinks,
     ) {
     }
 
@@ -43,7 +48,7 @@ class GraphWriter
      * @throws UnknownOntologyType when a label, property or relationship type is not in the ontology
      * @throws GraphWriteRefused when the write breaks a rule of the write path
      */
-    public function write(GraphWrite $write): void
+    public function write(GraphWrite|SameAsLink $write): void
     {
         $this->writeAll([$write]);
     }
@@ -52,11 +57,11 @@ class GraphWriter
      * Write every write and apply every amendment change in order in one transaction, all or nothing; a later write sees the nodes an earlier one created.
      * After the commit the name embedding of every realm whose names the writes may have changed is queued.
      *
-     * @param iterable<GraphWrite|EdgeClosure|AliasAddition|NodeMergeChange> $writes
+     * @param iterable<GraphWrite|EdgeClosure|AliasAddition|NodeMergeChange|SameAsLink|SameAsClosure> $writes
      * @param (callable(TransactionInterface): void)|null $prepare runs first in the same transaction, so what it changes is rolled back with a failed write
      *
      * @throws UnknownOntologyType when a label, property or relationship type is not in the ontology
-     * @throws GraphWriteRefused when a write breaks a rule of the write path or an edge cannot be closed
+     * @throws GraphWriteRefused when a write breaks a rule of the write path, an edge cannot be closed or a SAME_AS has no active link between its realms
      */
     public function writeAll(iterable $writes, ?callable $prepare = null): void
     {
@@ -70,12 +75,14 @@ class GraphWriter
             }
 
             foreach ($writes as $write) {
-                if (! $write instanceof EdgeClosure) {
+                if ($write instanceof GraphWrite || $write instanceof AliasAddition || $write instanceof NodeMergeChange) {
                     $renamedRealms[$write->realmId] = true;
                 }
 
                 match (true) {
                     $write instanceof EdgeClosure => $this->closeIn($tx, $write),
+                    $write instanceof SameAsLink => $this->sameAsIn($tx, $write),
+                    $write instanceof SameAsClosure => $this->closeSameAsIn($tx, $write),
                     $write instanceof AliasAddition => $this->aliasIn($tx, $write),
                     $write instanceof NodeMergeChange => $this->foldIn($tx, $write),
                     default => $this->writeIn($tx, $write),
@@ -212,6 +219,78 @@ class GraphWriter
             'MATCH ()-[r]->() WHERE r.id = $id AND r.realm_id = $realmId SET r.valid_to = datetime($validTo), r.closed_by_amendment = $amendmentId',
             [
                 'id' => $closure->edgeId,
+                'realmId' => $closure->realmId,
+                'validTo' => $closure->validTo->format(DateTimeInterface::RFC3339_EXTENDED),
+                'amendmentId' => $closure->amendmentId,
+            ],
+        );
+    }
+
+    /**
+     * Merge a reviewed SAME_AS edge from a node of the link's first realm to a node of the same label in its second realm, on its deterministic id with the link as source and `linked_realm_id`; the only edge that crosses realms.
+     *
+     * @throws GraphWriteRefused when the link does not join the realms in this order or is not active (outside a replay), or an end is missing (outside a replay), in the wrong realm, a Note or of another label than the other
+     */
+    private function sameAsIn(TransactionInterface $tx, SameAsLink $link): void
+    {
+        if (! $this->realmLinks->joins($link->realmLinkId, $link->realmId, $link->linkedRealmId, activeOnly: ! $link->replay)) {
+            throw new GraphWriteRefused("Realm link {$link->realmLinkId} is not an active link from realm {$link->realmId} to realm {$link->linkedRealmId}.");
+        }
+
+        $fromId = $this->redirectsOf($link->realmId)->resolve([$link->fromId])[$link->fromId] ?? $link->fromId;
+        $toId = $this->redirectsOf($link->linkedRealmId)->resolve([$link->toId])[$link->toId] ?? $link->toId;
+        $nodes = [];
+
+        foreach ($tx->run('MATCH (n) WHERE n.id IN $ids RETURN n.id AS id, n.realm_id AS realm_id, labels(n) AS labels', ['ids' => [$fromId, $toId]]) as $row) {
+            $nodes[$row->get('id')] = ['realm_id' => $row->get('realm_id'), 'labels' => $row->get('labels')->toArray()];
+        }
+
+        if (! isset($nodes[$fromId], $nodes[$toId])) {
+            if ($link->replay) {
+                return;
+            }
+
+            throw new GraphWriteRefused("A node of SAME_AS {$link->fromId} -> {$link->toId} is not in the graph.");
+        }
+
+        if ($nodes[$fromId]['realm_id'] !== $link->realmId || $nodes[$toId]['realm_id'] !== $link->linkedRealmId) {
+            throw new GraphWriteRefused("SAME_AS {$link->fromId} -> {$link->toId} must run from realm {$link->realmId} to realm {$link->linkedRealmId}.");
+        }
+
+        $label = $nodes[$fromId]['labels'][0];
+
+        if ($nodes[$toId]['labels'] !== $nodes[$fromId]['labels'] || $label === self::NOTE_LABEL) {
+            throw new GraphWriteRefused("SAME_AS {$link->fromId} -> {$link->toId} must join two entity nodes of one label.");
+        }
+
+        $this->ontology->assertRelationship(self::SAME_AS, $label, $label);
+        $provenance = $link->provenance();
+
+        $tx->run(
+            'MATCH (a {id: $from, realm_id: $realmId}), (b {id: $to, realm_id: $linkedRealmId}) '
+            .'MERGE (a)-[r:SAME_AS {id: $id}]->(b) '
+            .'ON CREATE SET r = $provenance, r.id = $id, r.realm_id = $realmId, r.linked_realm_id = $linkedRealmId, r.same_as_amendment = $amendmentId, r.valid_from = datetime($provenance.valid_from)',
+            [
+                'from' => $fromId,
+                'to' => $toId,
+                'realmId' => $link->realmId,
+                'linkedRealmId' => $link->linkedRealmId,
+                'id' => EdgeWrite::idOf($link->realmId, $provenance->sourceKind(), $provenance->sourceId(), self::SAME_AS, $link->fromId, $link->toId),
+                'provenance' => $provenance->edgeProperties(),
+                'amendmentId' => $link->amendmentId,
+            ],
+        );
+    }
+
+    /**
+     * Close every open SAME_AS edge of the realm link in the open transaction: set `valid_to` and `closed_by_amendment` and nothing else.
+     */
+    private function closeSameAsIn(TransactionInterface $tx, SameAsClosure $closure): void
+    {
+        $tx->run(
+            'MATCH ()-[r:SAME_AS {realm_link_id: $linkId, realm_id: $realmId}]->() WHERE r.valid_to IS NULL SET r.valid_to = datetime($validTo), r.closed_by_amendment = $amendmentId',
+            [
+                'linkId' => $closure->realmLinkId,
                 'realmId' => $closure->realmId,
                 'validTo' => $closure->validTo->format(DateTimeInterface::RFC3339_EXTENDED),
                 'amendmentId' => $closure->amendmentId,
@@ -411,6 +490,10 @@ class GraphWriter
             }
 
             $type = $this->ontology->assertRelationship($edge->type, $labels[$edge->fromId], $labels[$edge->toId]);
+
+            if ($type === self::SAME_AS) {
+                throw new GraphWriteRefused('A SAME_AS edge comes only from a reviewed proposal of an active realm link.');
+            }
 
             return [
                 'id' => $named->id($write->realmId, $write->provenance, $type),
