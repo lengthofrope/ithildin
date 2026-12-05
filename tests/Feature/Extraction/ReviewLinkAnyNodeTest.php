@@ -168,6 +168,19 @@ it('shows a refused pick next to the item', function () {
     expect(linkItem($this->extraction, 'p')->status)->toBe(ExtractionItemStatus::Proposed);
 });
 
+it('refuses an empty pick instead of linking to the suggested match', function () {
+    $piet = app(ManualEntry::class)->addPerson($this->author, $this->realm, 'Piet')->payload['nodes'][0]['id'];
+    linkItem($this->extraction, 'p')->update(['suggested_match' => ['id' => $piet, 'label' => 'Person', 'name' => 'Piet']]);
+
+    $this->actingAs($this->author)->followingRedirects()
+        ->post(route('review.items.link', [$this->extraction, linkItem($this->extraction, 'p')]), ['node_id' => ''])
+        ->assertOk()
+        ->assertSee('Pick a node to link to.');
+
+    expect(linkItem($this->extraction, 'p')->status)->toBe(ExtractionItemStatus::Proposed)
+        ->and(linkItem($this->extraction, 'p')->linked_node_id)->toBeNull();
+});
+
 it('offers a node picker of the item label to link to another node', function () {
     $item = linkItem($this->extraction, 'p');
 

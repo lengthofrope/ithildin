@@ -87,12 +87,16 @@ class ItemDecisionController extends Controller
     }
 
     /**
-     * Link the node to the picked existing node, else to its suggested match.
+     * Link the node to the picked existing node, or to its suggested match when no picker was submitted; a submitted picker without a pick is refused.
      */
     public function link(Request $request, Extraction $extraction, ExtractionItem $item): RedirectResponse
     {
         $data = $request->validate(['node_id' => ['nullable', 'string', 'max:200']]);
         $nodeId = trim((string) ($data['node_id'] ?? ''));
+
+        if ($request->exists('node_id') && $nodeId === '') {
+            return redirect()->route('review.show', $extraction)->withErrors([$this->errorKey($item) => __('Pick a node to link to.')]);
+        }
 
         return $this->decide($extraction, $item, fn () => $this->review->link($request->user(), $item, $nodeId === '' ? null : $nodeId));
     }
