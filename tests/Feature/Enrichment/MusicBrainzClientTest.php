@@ -154,3 +154,42 @@ it('supports works and artists', function () {
         ->and($client->supports('Organization'))->toBeFalse()
         ->and($client->supports('Genre'))->toBeFalse();
 });
+
+it('drops credits and labels with a name that is not text or an id that is no mbid, with a reason', function () {
+    Http::fake(['musicbrainz.org/*' => Http::response([
+        'id' => MB_RELEASE,
+        'artist-credit' => [
+            ['artist' => ['id' => MB_ARTIST, 'name' => ['a']]],
+            ['artist' => ['id' => '', 'name' => 'Nobody']],
+            ['artist' => ['id' => MB_ARTIST, 'name' => 'Massive Attack']],
+        ],
+        'label-info' => [
+            ['label' => ['id' => 'not-a-uuid', 'name' => 'Fake']],
+            ['label' => ['id' => '44444444-4444-4444-8444-444444444444', 'name' => []]],
+        ],
+        'genres' => [['name' => ['x']], ['name' => 'trip hop']],
+    ])]);
+
+    $result = app(MusicBrainzClient::class)->lookup(Realm::factory()->create(), 'Work', MB_RELEASE, 'album');
+
+    expect(collect($result->related)->pluck('name')->all())->toBe(['Massive Attack', 'trip hop'])
+        ->and($result->dropped)->toBe([
+            'artist without an id or name',
+            'artist without an id or name',
+            'label without an id or name',
+            'label without an id or name',
+        ]);
+});
+
+it('keeps a label that a release lists with several catalog numbers once', function () {
+    $label = ['id' => '44444444-4444-4444-8444-444444444444', 'name' => 'Virgin'];
+    Http::fake(['musicbrainz.org/*' => Http::response([
+        'id' => MB_RELEASE,
+        'label-info' => [['catalog-number' => 'CDV2800', 'label' => $label], ['catalog-number' => '7243 8 45599 2 6', 'label' => $label]],
+        'genres' => [['name' => 'trip hop'], ['name' => 'trip hop']],
+    ])]);
+
+    $result = app(MusicBrainzClient::class)->lookup(Realm::factory()->create(), 'Work', MB_RELEASE, 'album');
+
+    expect(collect($result->related)->pluck('name')->all())->toBe(['Virgin', 'trip hop']);
+});

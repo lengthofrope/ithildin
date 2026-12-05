@@ -17,6 +17,8 @@ use Illuminate\Support\Str;
  */
 class MusicBrainzClient implements EnrichmentSourceClient
 {
+    use MapsSourceAnswer;
+
     private const string SOURCE = 'musicbrainz';
 
     /**
@@ -44,7 +46,10 @@ class MusicBrainzClient implements EnrichmentSourceClient
         }
 
         if ($label === 'Artist') {
-            return new SourceResult($this->genres($this->fetch($realm, 'artist', 'artist', $externalId, 'genres')), []);
+            $related = [];
+            $this->genres($related, $this->fetch($realm, 'artist', 'artist', $externalId, 'genres'));
+
+            return new SourceResult($related);
         }
 
         return $kind === 'album' ? $this->release($realm, $externalId) : $this->recording($realm, $externalId);
@@ -56,8 +61,14 @@ class MusicBrainzClient implements EnrichmentSourceClient
     private function release(Realm $realm, string $mbid): SourceResult
     {
         $release = $this->fetch($realm, 'release', 'release', $mbid, 'artist-credits+labels+genres');
+        $related = [];
+        $dropped = [];
 
-        return new SourceResult([...$this->artists($release), ...$this->labels($release), ...$this->genres($release)], []);
+        $this->artists($related, $dropped, $release);
+        $this->labels($related, $dropped, $release);
+        $this->genres($related, $release);
+
+        return new SourceResult($related, $dropped);
     }
 
     /**
@@ -66,14 +77,19 @@ class MusicBrainzClient implements EnrichmentSourceClient
     private function recording(Realm $realm, string $mbid): SourceResult
     {
         $recording = $this->fetch($realm, 'recording', 'recording', $mbid, 'artist-credits+releases+genres');
-        $releaseId = $recording['releases'][0]['id'] ?? null;
-        $labels = [];
+        $releaseId = $this->text($recording['releases'][0] ?? null, 'id');
+        $related = [];
+        $dropped = [];
 
-        if (is_string($releaseId) && Str::isUuid($releaseId)) {
-            $labels = $this->labels($this->fetch($realm, 'release', 'release', $releaseId, 'labels'));
+        $this->artists($related, $dropped, $recording);
+
+        if ($this->isMbid($releaseId)) {
+            $this->labels($related, $dropped, $this->fetch($realm, 'release', 'release', $releaseId, 'labels'));
         }
 
-        return new SourceResult([...$this->artists($recording), ...$labels, ...$this->genres($recording)], []);
+        $this->genres($related, $recording);
+
+        return new SourceResult($related, $dropped);
     }
 
     /**
@@ -100,67 +116,68 @@ class MusicBrainzClient implements EnrichmentSourceClient
     }
 
     /**
-     * The credited artists as Artist entities with MADE.
-     *
-     * @param  array<mixed>  $answer
-     * @return list<RelatedEntity>
+     * Whether the value is an MBID in the format the gateway accepts.
      */
-    private function artists(array $answer): array
+    private function isMbid(string $value): bool
     {
-        $artists = [];
+        return preg_match(EnrichmentSource::MusicBrainz->idPattern(), $value) === 1;
+    }
 
+    /**
+     * Add the credited artists as Artist entities with MADE.
+     *
+     * @param  list<RelatedEntity>  $related
+     * @param  list<string>  $dropped
+     * @param  array<mixed>  $answer
+     */
+    private function artists(array &$related, array &$dropped, array $answer): void
+    {
         foreach ((array) ($answer['artist-credit'] ?? []) as $credit) {
-            $id = $credit['artist']['id'] ?? null;
-            $name = trim((string) ($credit['artist']['name'] ?? ''));
-
-            if (is_string($id) && $name !== '') {
-                $artists[] = new RelatedEntity('Artist', $name, null, [self::SOURCE => $id], 'MADE', RelatedEntity::FROM_RELATED);
-            }
+            $this->collect($related, $dropped, $this->identified(is_array($credit) ? ($credit['artist'] ?? null) : null, 'Artist', null, 'MADE'), 'artist');
         }
-
-        return $artists;
     }
 
     /**
-     * The labels of a release as Organization entities of kind label with RELEASED.
+     * Add the labels of a release as Organization entities of kind label with RELEASED.
      *
+     * @param  list<RelatedEntity>  $related
+     * @param  list<string>  $dropped
      * @param  array<mixed>  $release
-     * @return list<RelatedEntity>
      */
-    private function labels(array $release): array
+    private function labels(array &$related, array &$dropped, array $release): void
     {
-        $labels = [];
-
         foreach ((array) ($release['label-info'] ?? []) as $info) {
-            $id = $info['label']['id'] ?? null;
-            $name = trim((string) ($info['label']['name'] ?? ''));
-
-            if (is_string($id) && $name !== '') {
-                $labels[] = new RelatedEntity('Organization', $name, 'label', [self::SOURCE => $id], 'RELEASED', RelatedEntity::FROM_RELATED);
-            }
+            $this->collect($related, $dropped, $this->identified(is_array($info) ? ($info['label'] ?? null) : null, 'Organization', 'label', 'RELEASED'), 'label');
         }
-
-        return $labels;
     }
 
     /**
-     * The genres of an answer as Genre entities with HAS_GENRE.
-     *
-     * @param  array<mixed>  $answer
-     * @return list<RelatedEntity>
+     * An entity pointing at the work with its MBID, or null when the item has no MBID or no name.
      */
-    private function genres(array $answer): array
+    private function identified(mixed $item, string $label, ?string $kind, string $type): ?RelatedEntity
     {
-        $genres = [];
+        $id = $this->text($item, 'id');
+        $name = $this->text($item, 'name');
 
-        foreach ((array) ($answer['genres'] ?? []) as $genre) {
-            $name = trim((string) ($genre['name'] ?? ''));
-
-            if ($name !== '') {
-                $genres[] = new RelatedEntity('Genre', $name, null, [], 'HAS_GENRE', RelatedEntity::TO_RELATED);
-            }
+        if (! $this->isMbid($id) || $name === '') {
+            return null;
         }
 
-        return $genres;
+        return new RelatedEntity($label, $name, $kind, [self::SOURCE => $id], $type, RelatedEntity::FROM_RELATED);
+    }
+
+    /**
+     * Add the genres of an answer as Genre entities with HAS_GENRE, each name once; genres without a name are skipped.
+     *
+     * @param  list<RelatedEntity>  $related
+     * @param  array<mixed>  $answer
+     */
+    private function genres(array &$related, array $answer): void
+    {
+        $names = array_unique(array_map(fn (mixed $genre): string => $this->text($genre, 'name'), (array) ($answer['genres'] ?? [])));
+
+        foreach (array_filter($names, fn (string $name): bool => $name !== '') as $name) {
+            $related[] = new RelatedEntity('Genre', $name, null, [], 'HAS_GENRE', RelatedEntity::TO_RELATED);
+        }
     }
 }
