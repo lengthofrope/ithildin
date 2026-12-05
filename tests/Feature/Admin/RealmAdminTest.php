@@ -132,7 +132,8 @@ it('shows an empty state instead of an empty list when a global admin has no rea
 
     $this->actingAs($admin)->get('/admin/realms')
         ->assertOk()
-        ->assertSeeText('No realms yet. Create the first one below.')
+        ->assertSeeText('No realms yet')
+        ->assertSeeText('Create the first one with the form beside this list')
         ->assertDontSee('account__list', false)
         ->assertSeeText('Create a realm');
 });

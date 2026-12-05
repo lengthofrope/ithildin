@@ -3,10 +3,7 @@
 @section('title', __('Realm links').' · '.config('app.name'))
 
 @section('content')
-    <div class="account">
-        <h1 class="account__title">{{ __('Realm links') }}</h1>
-        <p class="account__lede">{{ __('Linking two realms proposes SAME_AS links between nodes that describe the same thing. Nothing is linked until you approve it, and members only see the other realm when they are a member there too.') }}</p>
-
+    <x-page :title="__('Realm links')" :lede="__('Linking two realms proposes SAME_AS links between nodes that describe the same thing. Nothing is linked until you approve it, and members only see the other realm when they are a member there too.')">
         @if (session('status') === 'realms-linked')
             <p class="account__notice" role="status">{{ __('Realms linked. Proposals appear below once they are found.') }}</p>
         @elseif (session('status') === 'realms-unlinked')
@@ -26,7 +23,7 @@
         @endforeach
 
         @if ($active->isEmpty())
-            <p class="account__lede">{{ __('No realms are linked.') }}</p>
+            <x-empty :title="__('No realms are linked')">{{ __('Realms you link together appear here, with the proposed SAME_AS links between them. Link two realms with the form below.') }}</x-empty>
         @else
             <ul class="account__list">
                 @foreach ($active as $link)
@@ -36,7 +33,7 @@
 
                         @php($open = $proposals->get($link->id, collect()))
                         @if ($open->isEmpty())
-                            <p class="form__hint">{{ __('No open proposals.') }}</p>
+                            <x-empty>{{ __('No open proposals. New ones appear here when matching nodes are found in both realms.') }}</x-empty>
                         @else
                             <ul class="account__list" aria-label="{{ __('Proposals of :a and :b', ['a' => $link->realmA->name, 'b' => $link->realmB->name]) }}">
                                 @foreach ($open as $proposal)
@@ -68,7 +65,7 @@
 
         <section class="account__section" aria-labelledby="new-link-title">
             <h2 class="account__heading" id="new-link-title">{{ __('Link two realms') }}</h2>
-            <form class="form" method="POST" action="{{ route('admin.realm-links.store') }}">
+            <form class="form form-grid" method="POST" action="{{ route('admin.realm-links.store') }}">
                 @csrf
                 @foreach (['realm_a' => __('First realm'), 'realm_b' => __('Second realm')] as $field => $label)
                     <div class="form__field">
@@ -100,5 +97,5 @@
                 </ul>
             </section>
         @endif
-    </div>
+    </x-page>
 @endsection
