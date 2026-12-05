@@ -18,7 +18,7 @@ beforeEach(function () {
  */
 function menuItems(string $html): string
 {
-    preg_match('/<div class="menu".*?<!-- \/menu -->/s', $html, $menu);
+    preg_match('/<main class="shell__content">.*?<div class="menu">.*?<\/div>/s', $html, $menu);
 
     return strip_tags($menu[0] ?? '');
 }

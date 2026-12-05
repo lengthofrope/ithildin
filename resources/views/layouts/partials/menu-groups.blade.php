@@ -36,4 +36,3 @@ $groups = [
         </section>
     @endforeach
 </div>
-<!-- /menu -->
