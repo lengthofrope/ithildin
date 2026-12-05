@@ -14,6 +14,7 @@ use App\Graph\GraphWriteRefused;
 use App\Graph\ManualEntry;
 use App\Models\Extraction;
 use App\Models\GraphAmendment;
+use App\Models\Note;
 use App\Models\Realm;
 use App\Models\RealmMembership;
 use App\Models\User;
@@ -137,6 +138,7 @@ it('gives the correction note the visibility of the corrected fact', function ()
     app(ManualEntry::class)->addFact($contributor, $this->realm, ($this->id)('Eva'), 'LIKES', ['label' => 'Genre', 'name' => 'Trip-hop'], NoteVisibility::Private);
     $likes = $this->graph()->run('MATCH ()-[r:LIKES]->() RETURN r.id AS id')->first()->get('id');
 
+    $this->travel(1)->minutes();
     $extraction = app(FactCorrections::class)->correct($contributor, $this->realm, $likes, CorrectionKind::End, 'Not any more.');
 
     expect($extraction->note->visibility)->toBe(NoteVisibility::Private);
@@ -152,6 +154,17 @@ it('refuses a closed fact', function () {
 
 it('refuses an end date at or before the start of the fact', function () {
     expect(fn () => app(FactCorrections::class)->correct($this->member, $this->realm, ($this->edge)('Bas'), CorrectionKind::End, 'Gone.', CarbonImmutable::parse('1990-01-01')))->toThrow(GraphWriteRefused::class);
+});
+
+it('refuses a future-dated fact corrected without a date and keeps no correction note or extraction', function () {
+    $this->travelTo(CarbonImmutable::now()->addYears(2));
+    app(ManualEntry::class)->addFact($this->author, $this->realm, ($this->id)('Bas'), 'LIKES', ['label' => 'Genre', 'name' => 'Trip-hop']);
+    $this->travelBack();
+    $likes = $this->graph()->run('MATCH ()-[r:LIKES]->() RETURN r.id AS id')->first()->get('id');
+
+    expect(fn () => app(FactCorrections::class)->correct($this->member, $this->realm, $likes, CorrectionKind::End, 'Not yet.'))->toThrow(GraphWriteRefused::class)
+        ->and(Note::where('origin', NoteOrigin::Correction)->count())->toBe(0)
+        ->and(Extraction::count())->toBe(0);
 });
 
 it('refuses with 403 a fact not about the member, also for admins, and a member without a linked person', function () {

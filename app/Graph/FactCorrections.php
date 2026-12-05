@@ -58,10 +58,6 @@ class FactCorrections
 
         $end = $validTo === null ? null : CarbonImmutable::parse($validTo->format('Y-m-d'), 'UTC')->startOfDay();
 
-        if ($end !== null && $end <= CarbonImmutable::parse($fact['valid_from'])) {
-            throw new GraphWriteRefused('The fact can only end after it started ('.CarbonImmutable::parse($fact['valid_from'])->toDateString().').');
-        }
-
         $ends = $kind === CorrectionKind::Replace ? $this->replacedEnds($member, $realm, $fact, $target) : null;
 
         return DB::transaction(function () use ($member, $realm, $fact, $text, $end, $ends): Extraction {
@@ -73,7 +69,14 @@ class FactCorrections
                 NoteVisibility::from($fact['visibility']),
                 origin: NoteOrigin::Correction,
             )->note->refresh();
-            $moment = ($end ?? CarbonImmutable::instance($note->created_at))->format(DateTimeInterface::RFC3339_EXTENDED);
+            $closing = $end ?? CarbonImmutable::instance($note->created_at);
+            $start = CarbonImmutable::parse($fact['valid_from']);
+
+            if ($closing <= $start) {
+                throw new GraphWriteRefused('The fact can only end after it started ('.$start->toDateString().').');
+            }
+
+            $moment = $closing->format(DateTimeInterface::RFC3339_EXTENDED);
             $extraction = Extraction::create(['note_id' => $note->id, 'realm_id' => $realm->id, 'status' => ExtractionStatus::Proposed]);
 
             $this->item($extraction, ExtractionItemKind::Closure, 'c1', ['edge_id' => $fact['id'], 'description' => $description, 'valid_to' => $moment]);
