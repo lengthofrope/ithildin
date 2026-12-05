@@ -255,3 +255,91 @@ it('does not mark rows duplicate that only share the external id of another labe
     expect($rows->pluck('status')->all())->toBe([ImportRowStatus::Proposed, ImportRowStatus::Proposed])
         ->and($rows->pluck('external_id')->all())->toBe(['discogs:501|discogs:100007', 'discogs:501|discogs:100023']);
 });
+
+/**
+ * The record mapping with the artist's Discogs id, optionally with constant edges.
+ *
+ * @param list<array<string, mixed>> $constants
+ */
+function artistIdMapping(array $constants = []): ImportMapping
+{
+    return ImportMapping::fromArray([
+        'columns' => ['artist_id' => 'Artist.external_ids.discogs', 'Artist' => 'Artist.name', 'Title' => 'Work.title', 'release_id' => 'Work.external_ids.discogs'],
+        'edges' => [['type' => 'MADE', 'from' => 'Artist', 'to' => 'Work']],
+        'constants' => $constants,
+    ]);
+}
+
+/**
+ * The proposed nodes of the given label per row, in row order.
+ *
+ * @return list<array<string, mixed>>
+ */
+function proposedNodes(ImportBatch $batch, string $label): array
+{
+    return $batch->rows()->orderBy('row_number')->get()
+        ->map(fn ($row) => collect($row->proposal['nodes'])->firstWhere('label', $label))
+        ->all();
+}
+
+it('joins a name-only entity onto the one in-batch entity of that name with external ids, in either row order', function (string $csv) {
+    $batch = proposerBatch($csv, $this->realm, $this->user);
+
+    $summary = app(ImportProposer::class)->propose($batch, artistIdMapping());
+
+    $artists = proposedNodes($batch, 'Artist');
+
+    expect(array_unique(array_column($artists, 'id')))->toBe([ImportProposer::nodeId($this->realm->id, 'Artist', 'discogs:501')])
+        ->and(array_unique(array_column($artists, 'key')))->toBe(['Artist|discogs:501'])
+        ->and(array_column(array_column($artists, 'properties'), 'external_ids'))->toBe([['discogs:501'], ['discogs:501']])
+        ->and($summary->toArray())->toBe(['new' => 3, 'matched' => 0, 'conflict' => 0, 'duplicate' => 0, 'skipped' => 0]);
+})->with([
+    'external row first' => "artist_id,Artist,Title,release_id\n501,Nova,Night Signals,100007\n,NOVA,Daybreak Tapes,100023\n",
+    'name-only row first' => "artist_id,Artist,Title,release_id\n,NOVA,Daybreak Tapes,100023\n501,Nova,Night Signals,100007\n",
+]);
+
+it('marks a name-only entity a conflict listing the in-batch entities when two of that name have external ids', function () {
+    $batch = proposerBatch("artist_id,Artist,Title,release_id\n,Nova,Daybreak Tapes,100023\n502,Nova,Night Signals,100007\n501,Nova,Lunar Static,100031\n", $this->realm, $this->user);
+
+    $summary = app(ImportProposer::class)->propose($batch, artistIdMapping());
+
+    $artists = proposedNodes($batch, 'Artist');
+
+    expect($artists[0])->toMatchArray([
+        'key' => 'Artist|name:nova',
+        'id' => ImportProposer::nodeId($this->realm->id, 'Artist', 'name:nova'),
+        'match' => 'conflict',
+        'check' => false,
+        'candidates' => [
+            ['id' => ImportProposer::nodeId($this->realm->id, 'Artist', 'discogs:501'), 'name' => 'Nova', 'aliases' => [], 'external_ids' => ['discogs:501'], 'in_batch' => true],
+            ['id' => ImportProposer::nodeId($this->realm->id, 'Artist', 'discogs:502'), 'name' => 'Nova', 'aliases' => [], 'external_ids' => ['discogs:502'], 'in_batch' => true],
+        ],
+    ])
+        ->and(array_column(array_slice($artists, 1), 'match'))->toBe(['new', 'new'])
+        ->and($summary->toArray())->toBe(['new' => 5, 'matched' => 0, 'conflict' => 1, 'duplicate' => 0, 'skipped' => 0]);
+});
+
+it('joins a fixed constant end onto the in-batch entity of that name with external ids', function () {
+    $mapping = artistIdMapping([['type' => 'APPEARS_IN', 'from' => ['label' => 'Artist', 'name' => 'Nova'], 'to' => 'Work']]);
+    $batch = proposerBatch("artist_id,Artist,Title,release_id\n501,Nova,Night Signals,100007\n", $this->realm, $this->user);
+
+    app(ImportProposer::class)->propose($batch, $mapping);
+
+    $proposal = $batch->rows()->first()->proposal;
+    $novaId = ImportProposer::nodeId($this->realm->id, 'Artist', 'discogs:501');
+
+    expect(collect($proposal['nodes'])->where('label', 'Artist')->pluck('id')->all())->toBe([$novaId])
+        ->and(array_column($proposal['edges'], 'from'))->toBe([$novaId, $novaId]);
+});
+
+it('gives a file with a joined name-only entity identical proposals in two empty realms', function () {
+    $csv = "artist_id,Artist,Title,release_id\n,NOVA,Daybreak Tapes,100023\n501,Nova,Night Signals,100007\n";
+    $first = proposerBatch($csv, $this->realm, $this->user);
+    $second = proposerBatch($csv, proposerRealm($this->user), $this->user);
+
+    app(ImportProposer::class)->propose($first, artistIdMapping());
+    app(ImportProposer::class)->propose($second, artistIdMapping());
+
+    expect(proposalsByKey($first))->toBe(proposalsByKey($second))
+        ->and(array_unique(array_column(proposedNodes($first, 'Artist'), 'key')))->toBe(['Artist|discogs:501']);
+});

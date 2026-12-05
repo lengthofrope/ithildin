@@ -40,6 +40,13 @@ class ImportProposer
     private array $imported = [];
 
     /**
+     * The batch's entities with external ids per "Label|normalised name", keyed by their identity, each with its sorted external ids and its first seen name and aliases.
+     *
+     * @var array<string, array<string, array{external_ids: array<string, string>, name: string, aliases: list<string>}>>
+     */
+    private array $inBatch = [];
+
+    /**
      * @param EntityMatcher $matcher matches entities to the realm's nodes
      * @param NameNormaliser $normaliser the form names are compared in
      * @param Ontology $ontology the only reader of the ontology config
@@ -70,6 +77,7 @@ class ImportProposer
         $this->rowCounts = [];
         $this->imported = [];
         $this->matcher->forget();
+        $this->indexInBatch($batch, $mapping);
         $processed = 0;
 
         $batch->update(['processed_rows' => 0]);
@@ -89,6 +97,40 @@ class ImportProposer
         $batch->update(['counts' => $summary->toArray()]);
 
         return $summary;
+    }
+
+    /**
+     * Index every entity of the batch that has external ids by label and normalised name, reading the rows in chunks.
+     */
+    private function indexInBatch(ImportBatch $batch, ImportMapping $mapping): void
+    {
+        $this->inBatch = [];
+
+        $batch->rows()->orderBy('row_number')->select(['id', 'row_number', 'data'])->chunk($this->chunkSize, function ($rows) use ($mapping): void {
+            foreach ($rows as $row) {
+                [$properties, $externalIds] = $this->readRow($row->data, $mapping);
+
+                foreach ($externalIds as $label => $ids) {
+                    $name = (string) ($properties[$label][$this->ontology->namingProperty($label)] ?? '');
+
+                    if ($name === '') {
+                        continue;
+                    }
+
+                    ksort($ids);
+                    $this->inBatch[$label.'|'.$this->normaliser->normalise($name)][$this->matcher->externalKeys($ids)[0]] ??= [
+                        'external_ids' => $ids,
+                        'name' => $name,
+                        'aliases' => $properties[$label]['aliases'] ?? [],
+                    ];
+                }
+            }
+        });
+
+        foreach ($this->inBatch as $name => $entities) {
+            ksort($entities);
+            $this->inBatch[$name] = $entities;
+        }
     }
 
     /**
@@ -242,6 +284,16 @@ class ImportProposer
      */
     private function entity(ImportBatch $batch, ImportMapping $mapping, string $label, string $name, array $externalIds, array $properties): array
     {
+        $joinable = $externalIds === [] ? ($this->inBatch[$label.'|'.$this->normaliser->normalise($name)] ?? []) : [];
+
+        if (count($joinable) > 1) {
+            return $this->inBatchConflict($batch, $label, $name, $properties, $joinable);
+        }
+
+        if ($joinable !== []) {
+            $externalIds = reset($joinable)['external_ids'];
+        }
+
         ksort($externalIds);
         $keys = $this->matcher->externalKeys($externalIds);
         $identity = $keys[0] ?? 'name:'.$this->normaliser->normalise($name);
@@ -269,6 +321,47 @@ class ImportProposer
             'match' => $match->status->value,
             'candidates' => $match->candidates,
             'check' => $match->status === MatchStatus::New && in_array($label, $mapping->checkLabels(), true),
+        ];
+    }
+
+    /**
+     * Return the proposed node of a name-only entity that two or more in-batch entities with external ids share its name with:
+     * a conflict with its name identity, listing those entities as candidates.
+     *
+     * @param array<string, mixed> $properties
+     * @param array<string, array{external_ids: array<string, string>, name: string, aliases: list<string>}> $joinable
+     * @return array{key: string, label: string, id: string, properties: array<string, mixed>, match: string, candidates: list<array<string, mixed>>, check: bool}
+     */
+    private function inBatchConflict(ImportBatch $batch, string $label, string $name, array $properties, array $joinable): array
+    {
+        $identity = 'name:'.$this->normaliser->normalise($name);
+        $key = $label.'|'.$identity;
+
+        if (isset($this->entities[$key])) {
+            return $this->entities[$key];
+        }
+
+        $candidates = [];
+
+        foreach ($joinable as $externalIdentity => $entity) {
+            $match = $this->matcher->match($batch->realm_id, $label, $entity['name'], $entity['external_ids']);
+            $candidates[] = [
+                'id' => $match->id() ?? self::nodeId($batch->realm_id, $label, $externalIdentity),
+                'name' => $entity['name'],
+                'aliases' => $entity['aliases'],
+                'external_ids' => $this->matcher->externalKeys($entity['external_ids']),
+                'in_batch' => true,
+            ];
+        }
+
+        return $this->entities[$key] = [
+            'key' => $key,
+            'label' => $label,
+            'id' => self::nodeId($batch->realm_id, $label, $identity),
+            'properties' => $properties,
+            'match' => MatchStatus::Conflict->value,
+            'candidates' => $candidates,
+            'check' => false,
         ];
     }
 
