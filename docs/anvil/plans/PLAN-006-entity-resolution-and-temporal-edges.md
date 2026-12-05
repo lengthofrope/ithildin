@@ -113,12 +113,13 @@ flowchart LR
 - **Depends on:** none
 - **PRD criteria:** #6, #7 (foundation), constraints
 - **Specs:**
-  - [ ] `EdgeWrite` carries a deterministic id (uuid5 of realm, source kind, source id, type, from, to); `GraphWriter` writes edges by `MERGE` on it, so writing the same source twice gives one edge; note facts, extraction approvals and import rows all produce ids.
-  - [ ] `GraphSchema` creates a range index on `id` for every relationship type of the ontology, idempotently.
-  - [ ] Migration `graph_amendments` (realm, kind, edge_id, node ids, payload JSON, actor, source_note_id, created_at) with model and `GraphAmendmentKind` (`close` for now).
-  - [ ] `GraphAmendments::close(actor, realm, edgeId, validTo, ?sourceNoteId)` records the row and sets `valid_to` (and `closed_by_amendment`) on the edge in one transaction; closing a closed edge, an unknown edge or an edge of another realm is refused; no other property changes.
-  - [ ] `GraphRebuilder` replays amendments interleaved by time with note facts and import rows; after a rebuild closed edges are closed again with the same ids, and edges without ids from before this plan get ids.
-  - [ ] ADR-018 (edge ids and graph amendments) and the upgrade note in `docs/operations/` (run `make rebuild-graph` once).
+  - [x] `EdgeWrite` carries a deterministic id (uuid5 of realm, source kind, source id, type, from, to); `GraphWriter` writes edges by `MERGE` on it, so writing the same source twice gives one edge; note facts, extraction approvals and import rows all produce ids.
+  - [x] `GraphSchema` creates a range index on `id` for every relationship type of the ontology, idempotently.
+  - [x] Migration `graph_amendments` (realm, kind, edge_id, node ids, payload JSON, actor, source_note_id, created_at) with model and `GraphAmendmentKind` (`close` for now).
+  - [x] `GraphAmendments::close(actor, realm, edgeId, validTo, ?sourceNoteId)` records the row and sets `valid_to` (and `closed_by_amendment`) on the edge in one transaction; closing a closed edge, an unknown edge or an edge of another realm is refused; no other property changes.
+  - [x] `GraphRebuilder` replays amendments interleaved by time with note facts and import rows; after a rebuild closed edges are closed again with the same ids, and edges without ids from before this plan get ids.
+  - [x] ADR-018 (edge ids and graph amendments) and the upgrade note in `docs/operations/` (run `make rebuild-graph` once).
+  - [ ] Make the full suite green after merging Phase 1: NoteQueryAuditTest reports Graph/GraphAmendments.php (Note::query() to check the source note realm) and Models/GraphAmendment.php (belongsTo Note); allowlist the model relation as relation-only like the other models and move the realm check of the source note behind an allowlisted path or a Note-free query, keeping the audit strict.
 - **Files:** `app/Graph/GraphWriter.php`, `app/Graph/EdgeWrite.php`, `app/Graph/Provenance.php`, `app/Graph/GraphSchema.php`, `app/Graph/GraphRebuilder.php`, `app/Graph/GraphAmendments.php`, `app/Graph/GraphAmendmentKind.php`, `app/Models/GraphAmendment.php`, `app/Extraction/ExtractionReview.php`, `app/Imports/ImportRowWrites.php`, `app/Graph/ManualEntry.php`, `database/migrations/2026_12_05_900000_create_graph_amendments_table.php`, `docs/anvil/adrs/ADR-018-edge-ids-and-graph-amendments.md`, `docs/anvil/adrs/README.md`, `docs/operations/upgrades.md`, `tests/Feature/Graph/EdgeIdTest.php`, `tests/Feature/Graph/GraphAmendmentsTest.php`, `tests/Feature/Graph/GraphRebuilderAmendmentsTest.php`
 
 ### Phase 2: Member-person links
@@ -333,6 +334,21 @@ The write path, the permission filter and the amendments are data-integrity and 
 | 5 | 2 | Member row for non-changeable viewers shows the linked person name read-only |  |  | detail | Builder | |
 | 6 | 2 | MemberRow/MemberDirectory now depend on PeopleDirectory (visible people names) |  |  | detail | Builder | |
 | 7 | 2 | Test flakiness | lanes share the neo4j-test container, so graph tests run in parallel with other lanes can fail spuriously (graph wiped by another lane); my runs passed when rerun alone |  | detail | Builder | |
+| 8 | 1 | Where the edge id is computed | `EdgeWrite::id(realmId, provenance, canonicalType)`, called by `GraphWriter` after the type is resolved; callers (ManualEntry, ExtractionReview, ImportRowWrites, GraphRebuilder) are unchanged | the id needs the realm, the source and the canonical type, which only the write path has together; a synonym (LOVES) and its canonical type (LIKES) give the same id | detail | Builder | |
+| 9 | 1 | uuid5 namespace | fixed constant `EdgeWrite::ID_NAMESPACE = 6f1d2c4e-8b3a-5f7d-9e21-4c0a7b5d3e18`, name `realm/kind/sourceId/TYPE/from/to` | ids must be stable across installs and rebuilds; changing it would orphan every amendment | detail | Builder | |
+| 10 | 1 | Source kind and id | `Provenance::sourceKind()` (`note`/`row`) and `sourceId()`; `link` is left for Phase 10 | only notes and rows exist now | detail | Builder | |
+| 11 | 1 | MERGE on an existing edge | `ON CREATE SET` only; an edge already in the graph keeps every property | facts are never updated in place, and rewriting a source must not reopen an edge an amendment closed (tested) | detail | Builder | |
+| 12 | 1 | MENTIONED_IN ids | also get a deterministic id (`EdgeWrite::idOf(realm, 'note', noteId, 'MENTIONED_IN', node, noteId)`), set with `coalesce` on the existing MERGE on `source_note_id` | "every ontology edge" includes MENTIONED_IN; keeping the MERGE key avoids doubling pre-plan mentions before the one-time rebuild | detail | Builder | |
+| 13 | 1 | `Provenance::validTo` | nullable constructor argument, written as `valid_to` on new edges; refused when not after `valid_from` | the plan names the field; the check stops edges that are never valid | detail | Builder | |
+| 14 | 1 | Closing as a write-path operation | new value object `app/Graph/EdgeClosure.php`; `GraphWriter::writeAll()` accepts `GraphWrite/EdgeClosure` in order in one transaction | keeps the one write path and lets the rebuild interleave closures with fact writes in its single transaction | detail | Builder | |
+| 15 | 1 | Close before the start | refused (`valid_to` at or before the edge's `valid_from`) | a closure that makes a fact never valid is a mistake, not a fact change | detail | Builder | |
+| 16 | 1 | `sourceNoteId` of another realm | refused before anything is recorded | provenance must stay inside the realm | detail | Builder | |
+| 17 | 1 | Amendment whose edge is gone on rebuild (note withdrawn, batch undone) | skipped (`EdgeClosure::replay`), still counted; a realm mismatch or an already closed edge still refuses | withdrawing a note must not make the graph unrebuildable | detail | Builder | |
+| 18 | 1 | Order in the rebuild | sort key (second, source order, id) with facts 0, rows 1, amendments 2 | an amendment follows the fact it closes even in the same second (`created_at` has second precision like `note_facts`) | detail | Builder | |
+| 19 | 1 | Rebuild return value | `['facts', 'rows', 'amendments']`; `WithdrawnRebuildTest` updated for the new key | the count is useful and cheap; `RebuildGraphCommand` still prints only facts and rows (not in this phase's files) | detail | Builder | |
+| 20 | 1 | Edge lookup for a closure | `MATCH ()-[r]->() WHERE r.id = $id`, untyped | the amendment knows only the edge id; the typed range indexes do not serve an untyped match, which is fine at personal-graph size. A later phase could store the type in the amendment payload if that becomes slow | detail | Builder | |
+| 21 | 1 | Actor authorisation in `close` | not checked; `close` records the actor | callers (review, merge, corrections in later phases) authorise; Phase 1 has no caller with a user-facing route | detail | Builder | |
+| 22 | 1 | NoteQueryAudit flags the new amendment files after the Phase 1 merge | Fix spec at the end of Phase 1 | The full suite must be green before the next merge; rejected: skip the audit test | detail | Oracle | |
 
 ## Amendment Log
 

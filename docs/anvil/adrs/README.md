@@ -23,6 +23,7 @@ This directory contains ADRs for the project. Each ADR captures a significant ar
 | [ADR-015](ADR-015-approved-ontology-types-in-a-version-controlled-additions-file.md) | data | Approved ontology types in a version-controlled additions file | PLAN-005 Phase 5 | Proposed | 2026-12-05 |
 | [ADR-016](ADR-016-dedicated-queue-connection-and-worker-for-extraction.md) | stack | Dedicated queue connection and worker for extraction | PLAN-005 Phase 2 | Accepted | 2026-12-05 |
 | [ADR-017](ADR-017-re-extraction-skips-notes-with-open-work.md) | data | Re-extraction skips notes with open extraction work | PLAN-005 Phase 7 | Accepted | 2026-12-05 |
+| [ADR-018](ADR-018-edge-ids-and-graph-amendments.md) | data | Edge ids and graph amendments | PLAN-006 Phase 1 | Accepted | 2026-12-05 |
 
 ## Tags
 
