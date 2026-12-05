@@ -3,6 +3,7 @@
 use App\Graph\GraphSchema;
 use App\Graph\NodeSearch;
 use App\Querying\ToolContext;
+use App\Querying\Tools\CommonNeighbors;
 use App\Querying\Tools\FindEntity;
 use App\Querying\Tools\GetNeighbors;
 use App\Querying\Tools\ShortestPath;
@@ -245,4 +246,64 @@ it('gives not found when either end is unknown', function () {
 
     expect(app(ShortestPath::class)->run($scene['context'], ['a' => 'p-bas', 'b' => 'nobody'])->payload)->toContain('not found')
         ->and(app(ShortestPath::class)->run($scene['context'], ['a' => 'nobody', 'b' => 'p-bas'])->payload)->toContain('not found');
+});
+
+/**
+ * Bas and Eva both like Portishead and both own Dummy, only Bas likes Massive Attack, and Eva dislikes Dummy too.
+ */
+function queryingSharedTasteScene(): ToolContext
+{
+    $scene = queryingContributor();
+    queryingWrite($scene['note'], [
+        'p-bas' => ['Person', 'Bas'],
+        'p-eva' => ['Person', 'Eva'],
+        'a-ph' => ['Artist', 'Portishead'],
+        'a-ma' => ['Artist', 'Massive Attack'],
+        'w-dummy' => ['Work', 'Dummy'],
+    ], [
+        ['LIKES', 'p-bas', 'a-ph'], ['LIKES', 'p-eva', 'a-ph'], ['LIKES', 'p-bas', 'a-ma'],
+        ['OWNS', 'p-bas', 'w-dummy'], ['OWNS', 'p-eva', 'w-dummy'], ['DISLIKES', 'p-eva', 'w-dummy'],
+    ]);
+
+    return new ToolContext($scene['user'], $scene['realm']);
+}
+
+it('describes common_neighbors with two ids and an optional type', function () {
+    $parameters = app(CommonNeighbors::class)->parameters();
+
+    expect(app(CommonNeighbors::class)->name())->toBe('common_neighbors')
+        ->and($parameters['required'])->toBe(['a', 'b'])
+        ->and($parameters['properties'])->toHaveKey('type');
+});
+
+it('returns the nodes linked to both with the edges on each side and cites them', function () {
+    $context = queryingSharedTasteScene();
+
+    $result = app(CommonNeighbors::class)->run($context, ['a' => 'p-bas', 'b' => 'p-eva']);
+    $payload = queryingPayload($result);
+    $dummy = collect($payload['neighbours'])->firstWhere('id', 'w-dummy');
+
+    expect($result->error)->toBeFalse()
+        ->and(collect($payload['neighbours'])->pluck('id')->all())->toBe(['w-dummy', 'a-ph'])
+        ->and(collect($dummy['edges_a'])->pluck('type')->all())->toBe(['OWNS'])
+        ->and(collect($dummy['edges_b'])->pluck('type')->sort()->values()->all())->toBe(['DISLIKES', 'OWNS'])
+        ->and(collect($result->nodes)->pluck('id')->sort()->values()->all())->toBe(['a-ph', 'p-bas', 'p-eva', 'w-dummy'])
+        ->and($result->edges)->toHaveCount(5);
+});
+
+it('uses the type on both edges', function () {
+    $context = queryingSharedTasteScene();
+
+    $payload = queryingPayload(app(CommonNeighbors::class)->run($context, ['a' => 'p-bas', 'b' => 'p-eva', 'type' => 'likes']));
+
+    expect(collect($payload['neighbours'])->pluck('id')->all())->toBe(['a-ph']);
+});
+
+it('refuses an unknown type and equal ids, and gives not found for an unknown id', function () {
+    $context = queryingSharedTasteScene();
+    $tool = app(CommonNeighbors::class);
+
+    expect($tool->run($context, ['a' => 'p-bas', 'b' => 'p-eva', 'type' => 'KNOWS_ABOUT'])->error)->toBeTrue()
+        ->and($tool->run($context, ['a' => 'p-bas', 'b' => 'p-bas'])->error)->toBeTrue()
+        ->and($tool->run($context, ['a' => 'p-bas', 'b' => 'nobody'])->payload)->toContain('not found');
 });
