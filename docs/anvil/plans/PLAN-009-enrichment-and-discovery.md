@@ -310,11 +310,11 @@ sequenceDiagram
 - **Depends on:** Phase 6
 - **PRD criteria:** #1, #9
 - **Specs:**
-  - [ ] A recording (Work of any kind but `album`) asks `GET /ws/2/recording/{mbid}?inc=artist-credits+releases+genres&fmt=json`, then `GET /ws/2/release/{first release mbid}?inc=labels&fmt=json`; it returns the credited artists `MADE`, the label (Organization kind `label`, `musicbrainz` id) `RELEASED` and the genres `HAS_GENRE`.
-  - [ ] A Work of kind `album` asks one `GET /ws/2/release/{mbid}?inc=artist-credits+labels+genres&fmt=json`.
-  - [ ] An Artist asks `GET /ws/2/artist/{mbid}?inc=genres&fmt=json` and returns its genres as `HAS_GENRE`.
-  - [ ] Privacy test: every request has only `inc` and `fmt` as query keys, the user agent with the configured contact, no body, and no data of the Work or Artist but the MBID; a recording without releases returns no label and makes one request.
-  - [ ] An id that is not a UUID throws `ExternalIdUnknown` without a request.
+  - [x] A recording (Work of any kind but `album`) asks `GET /ws/2/recording/{mbid}?inc=artist-credits+releases+genres&fmt=json`, then `GET /ws/2/release/{first release mbid}?inc=labels&fmt=json`; it returns the credited artists `MADE`, the label (Organization kind `label`, `musicbrainz` id) `RELEASED` and the genres `HAS_GENRE`.
+  - [x] A Work of kind `album` asks one `GET /ws/2/release/{mbid}?inc=artist-credits+labels+genres&fmt=json`.
+  - [x] An Artist asks `GET /ws/2/artist/{mbid}?inc=genres&fmt=json` and returns its genres as `HAS_GENRE`.
+  - [x] Privacy test: every request has only `inc` and `fmt` as query keys, the user agent with the configured contact, no body, and no data of the Work or Artist but the MBID; a recording without releases returns no label and makes one request.
+  - [x] An id that is not a UUID throws `ExternalIdUnknown` without a request.
 - **Files:** `app/Enrichment/Sources/MusicBrainzClient.php`, `tests/Feature/Enrichment/MusicBrainzClientTest.php`, `tests/Fixtures/enrichment/musicbrainz/`
 
 ### Phase 9: Enrichment pipeline and stored results
@@ -619,6 +619,8 @@ Still open:
 | 158 | 7 | Items without an integer id or name | dropped with a reason, not thrown | same as DiscogsClient | detail | Builder | |
 | 159 | 7 | Genres | deduplicated by name | same as Discogs | detail | Builder | |
 | 160 | 7 | Gateway operation label | "movie" or "tv" | plain operation string for the call log | detail | Builder | |
+| 161 | 8 | Release id from a recording is also UUID-checked | skipped silently if not UUID | defensive, no request with a bad id | detail | Builder | |
+| 162 | 8 | Test raises the musicbrainz rate budget | the recording lookup makes two requests and the default 1/s budget would block the second | tests only; note for Phase 10: a real recording lookup spends two budget hits and may be released by SourceRateLimited between them (cache keeps the first answer, so the retry is cheap) | detail | Builder | |
 
 ## Amendment Log
 
