@@ -159,7 +159,7 @@ function recordMappingFields(): array
 /**
  * A batch of the user's realm from a CSV, uploaded through the screen.
  */
-function importBatchOf(User $user, string $csv = "Artist,Title,release_id\nNova,Night Signals,100007\nDelta Moth,Album 4,100004\n", ?string $secondNovaAlias = null): ImportBatch
+function importBatchOf(User $user, string $csv = "Artist,Title,release_id\nNova,Night Signals,100007\nDelta Moth,Album 4,100004\n"): ImportBatch
 {
     test()->actingAs($user)->post('/imports', ['file' => importCsv($csv), 'visibility' => 'shared']);
 
