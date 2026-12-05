@@ -2,8 +2,10 @@
 
 namespace Tests\Support;
 
+use App\ModelProviders\ChatDriver;
 use App\ModelProviders\EmbeddingPurpose;
-use App\ModelProviders\ModelDriver;
+use App\ModelProviders\EmbeddingsDriver;
+use App\Models\ModelProvider;
 use App\Models\ProviderModel;
 use LogicException;
 use Throwable;
@@ -11,7 +13,7 @@ use Throwable;
 /**
  * Stands in for every model driver in the test suite: token-hash embeddings and scripted chat replies, never a network call.
  */
-class FakeModelDriver implements ModelDriver
+class FakeModelDriver implements EmbeddingsDriver, ChatDriver
 {
     /** @var list<string|Throwable> */
     private array $replies = [];
@@ -77,6 +79,13 @@ class FakeModelDriver implements ModelDriver
     public function embedRequests(): array
     {
         return $this->embedRequests;
+    }
+
+    /**
+     * Pass every connection check.
+     */
+    public function check(ModelProvider $provider): void
+    {
     }
 
     /**

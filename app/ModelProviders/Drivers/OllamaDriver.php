@@ -7,21 +7,31 @@ use App\ModelProviders\Exceptions\ModelCallFailed;
 use App\ModelProviders\Exceptions\ModelHttpError;
 use App\ModelProviders\Exceptions\ModelResponseInvalid;
 use App\ModelProviders\Exceptions\ModelTimeout;
-use App\ModelProviders\ModelDriver;
+use App\ModelProviders\ChatDriver;
+use App\ModelProviders\EmbeddingsDriver;
+use App\Models\ModelProvider;
 use App\Models\ProviderModel;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
 
 /**
- * Speaks the Ollama HTTP API: /api/embed for embeddings and /api/chat for chat.
+ * Speaks the Ollama HTTP API: /api/tags for the connection check, /api/embed for embeddings and /api/chat for chat.
  */
-class OllamaDriver implements ModelDriver
+class OllamaDriver implements EmbeddingsDriver, ChatDriver
 {
     /**
      * Create the driver with the HTTP client and the request timeout in seconds.
      */
     public function __construct(private readonly HttpFactory $http, private readonly int $timeoutSeconds)
     {
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function check(ModelProvider $provider): void
+    {
+        $this->send('get', $provider, '/api/tags');
     }
 
     /**
@@ -63,7 +73,7 @@ class OllamaDriver implements ModelDriver
     }
 
     /**
-     * Post the payload to the provider's endpoint and return the decoded JSON body.
+     * Post the payload to the model's provider and return the decoded JSON body.
      *
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
@@ -72,10 +82,25 @@ class OllamaDriver implements ModelDriver
      */
     private function post(ProviderModel $model, string $path, array $payload): array
     {
-        $url = rtrim($model->provider->base_url, '/').$path;
+        return $this->send('post', $model->provider, $path, $payload);
+    }
+
+    /**
+     * Send a GET or POST request to the provider's endpoint and return the decoded JSON body.
+     *
+     * @param  'get'|'post'  $method
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     *
+     * @throws ModelCallFailed
+     */
+    private function send(string $method, ModelProvider $provider, string $path, array $payload = []): array
+    {
+        $url = rtrim($provider->base_url, '/').$path;
 
         try {
-            $response = $this->http->timeout($this->timeoutSeconds)->acceptJson()->asJson()->post($url, $payload);
+            $request = $this->http->timeout($this->timeoutSeconds)->acceptJson()->asJson();
+            $response = $method === 'get' ? $request->get($url) : $request->post($url, $payload);
         } catch (ConnectionException $exception) {
             if (str_contains($exception->getMessage(), 'cURL error 28')) {
                 throw new ModelTimeout("Ollama did not answer within {$this->timeoutSeconds} seconds at {$url}.", previous: $exception);

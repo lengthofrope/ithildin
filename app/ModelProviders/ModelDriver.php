@@ -3,30 +3,17 @@
 namespace App\ModelProviders;
 
 use App\ModelProviders\Exceptions\ModelCallFailed;
-use App\Models\ProviderModel;
+use App\Models\ModelProvider;
 
 /**
- * Speaks one kind of model API; the provider and model records say where and what to call.
+ * Speaks one kind of model API; the provider and model records say where and what to call. A driver also implements the role interfaces its API allows.
  */
 interface ModelDriver
 {
     /**
-     * Embed the inputs with the model, applying its prefix for the purpose, and return one vector per input.
-     *
-     * @param  list<string>  $inputs
-     * @return list<list<float>>
+     * Check that the provider answers with the configured address and key.
      *
      * @throws ModelCallFailed
      */
-    public function embed(ProviderModel $model, array $inputs, EmbeddingPurpose $purpose): array;
-
-    /**
-     * Send the messages to the model and return the content of its reply, constrained to the JSON schema when one is given.
-     *
-     * @param  list<array{role: string, content: string}>  $messages
-     * @param  array<string, mixed>|null  $format
-     *
-     * @throws ModelCallFailed
-     */
-    public function chat(ProviderModel $model, array $messages, ?array $format = null): string;
+    public function check(ModelProvider $provider): void;
 }
