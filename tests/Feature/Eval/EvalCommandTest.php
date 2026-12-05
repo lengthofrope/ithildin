@@ -1,6 +1,7 @@
 <?php
 
 use App\Eval\EvalFixtureLoader;
+use App\Extraction\EmbedEntityNames;
 use App\Eval\RecallAtK;
 use App\ModelProviders\EmbeddingPurpose;
 use App\ModelProviders\Exceptions\ModelTimeout;
@@ -23,7 +24,7 @@ uses(RefreshDatabase::class, RefreshesGraph::class);
 
 beforeEach(function () {
     Storage::fake('local');
-    Queue::fake([EmbedNote::class]);
+    Queue::fake([EmbedNote::class, EmbedEntityNames::class]);
     config()->set('ithildin.retrieval.top_k', 5);
     config()->set('ithildin.retrieval.min_similarity', 0.1);
     $this->owner = User::factory()->globalAdmin()->create();

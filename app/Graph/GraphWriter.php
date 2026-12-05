@@ -2,6 +2,7 @@
 
 namespace App\Graph;
 
+use App\Extraction\EmbedEntityNames;
 use App\Imports\NameNormaliser;
 use DateTimeInterface;
 use Laudis\Neo4j\Contracts\TransactionInterface;
@@ -44,6 +45,7 @@ class GraphWriter
 
     /**
      * Write every write and apply every amendment change in order in one transaction, all or nothing; a later write sees the nodes an earlier one created.
+     * After the commit the name embedding of every realm whose names the writes may have changed is queued.
      *
      * @param iterable<GraphWrite|EdgeClosure|AliasAddition|NodeMergeChange> $writes
      * @param (callable(TransactionInterface): void)|null $prepare runs first in the same transaction, so what it changes is rolled back with a failed write
@@ -54,6 +56,7 @@ class GraphWriter
     public function writeAll(iterable $writes, ?callable $prepare = null): void
     {
         $tx = $this->connection->client()->beginTransaction();
+        $renamedRealms = [];
 
         try {
             if ($prepare !== null) {
@@ -61,6 +64,10 @@ class GraphWriter
             }
 
             foreach ($writes as $write) {
+                if (! $write instanceof EdgeClosure) {
+                    $renamedRealms[$write->realmId] = true;
+                }
+
                 match (true) {
                     $write instanceof EdgeClosure => $this->closeIn($tx, $write),
                     $write instanceof AliasAddition => $this->aliasIn($tx, $write),
@@ -77,6 +84,28 @@ class GraphWriter
 
             throw $e;
         }
+
+        foreach (array_keys($renamedRealms) as $realmId) {
+            EmbedEntityNames::dispatch($realmId);
+        }
+    }
+
+    /**
+     * Store the name embedding, the model that made it and the text it was made from on entity nodes of the realm; ids of other realms, of notes or of nodes no longer in the graph are skipped.
+     *
+     * @param list<array{id: string, text: string, embedding: list<float>}> $embeddings
+     */
+    public function setNameEmbeddings(int $realmId, int $modelId, array $embeddings): void
+    {
+        if ($embeddings === []) {
+            return;
+        }
+
+        $this->connection->client()->run(
+            'UNWIND $embeddings AS embedding MATCH (n {id: embedding.id, realm_id: $realmId}) WHERE NOT n:Note '
+            .'SET n.name_embedding = embedding.embedding, n.name_embedding_text = embedding.text, n.name_embedding_model_id = $modelId',
+            ['embeddings' => $embeddings, 'realmId' => $realmId, 'modelId' => $modelId],
+        );
     }
 
     /**

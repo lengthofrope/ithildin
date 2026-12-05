@@ -53,7 +53,16 @@ make reembed MODEL=nomic-embed-text
 make reembed MODEL=7
 ```
 
-Vectors from different embedding models cannot be compared, so search only uses chunks of the realm's current embeddings model. After pointing a realm at another embeddings model in the admin, run `make reembed MODEL=<name or id>` (`ithildin:reembed`) with the provider model's name or numeric id: it re-embeds the notes of every realm whose embeddings client resolves to that model and skips the others. Failing notes are marked failed and the command exits non-zero. Until it has run, the notes of those realms are not searchable. Pull a new Ollama model with `make models` first.
+Vectors from different embedding models cannot be compared, so search only uses chunks of the realm's current embeddings model. After pointing a realm at another embeddings model in the admin, run `make reembed MODEL=<name or id>` (`ithildin:reembed`) with the provider model's name or numeric id: it re-embeds the notes of every realm whose embeddings client resolves to that model and skips the others. Failing notes are marked failed and the command exits non-zero. Until it has run, the notes of those realms are not searchable. Pull a new Ollama model with `make models` first. Then run `make embed-entities` for those realms too (see below), or entity names only get cosine candidates again after the next graph write.
+
+## Embed entity names
+
+```sh
+make embed-entities
+make embed-entities REALM=3
+```
+
+Candidate lookup before extraction compares the note with the names and aliases of the realm's entity nodes by exact cosine similarity (ADR-019), next to the fulltext index. Each entity node carries `name_embedding`, `name_embedding_model_id` and `name_embedding_text` (its name and aliases, comma separated). After every graph write, including a rebuild, the `EmbedEntityNames` job on the default `queue` worker embeds the nodes of the realm whose text or embeddings model changed. `make embed-entities` (`ithildin:embed-entities`) does the same at once for one realm or every realm and prints how many names it embedded per realm; run it once after upgrading to this version and after changing a realm's embeddings model. A realm without an embeddings model is skipped; a failing realm is reported and the command exits non-zero after the others.
 
 ## Run the eval
 
