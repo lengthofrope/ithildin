@@ -50,7 +50,8 @@ class PermissionFilter
     }
 
     /**
-     * The same rule as a Cypher condition on a node alias that carries `realm_id`, `visibility` and `author_id`, such as a note chunk.
+     * The same rule as a Cypher condition on a node or relationship alias that carries `realm_id`, `visibility` and `author_id`,
+     * such as a note chunk or a graph edge, which inherits them from its source note or import batch.
      *
      * @throws \InvalidArgumentException when the alias is not a plain identifier, since it is written into the query text
      */
