@@ -296,3 +296,50 @@ it('skips an entity the source does not enrich', function () {
 
     Http::assertNothingSent();
 });
+
+it('writes the director, main cast and genres of a TMDB film', function () {
+    Http::fake(['api.themoviedb.org/*' => Http::response(enricherFixture('tmdb/movie-550'))]);
+    $settings = app(EnrichmentSettings::class);
+    $settings->setKey($this->admin, EnrichmentSource::Tmdb, 'tmdb-secret-3333');
+    $settings->enableSource($this->admin, EnrichmentSource::Tmdb);
+    enricherWork($this->realm->id, 'w-fc', 'Fight Club', ['tmdb:movie/550'], 'film');
+    $enrichment = enricherRow($this->realm, 'w-fc', EnrichmentSource::Tmdb, 'movie/550');
+
+    app(Enricher::class)->enrich($enrichment);
+
+    $director = test()->graph()->run("MATCH (a:Artist)-[:MADE]->(:Work {id: 'w-fc'}) RETURN a.name AS name, a.kind AS kind, a.external_ids AS ids")->first();
+
+    expect($enrichment->fresh()->status)->toBe(EnrichmentStatus::Done)
+        ->and($director->get('name'))->toBe('David Fincher')
+        ->and($director->get('kind'))->toBe('director')
+        ->and($director->get('ids')->toArray())->toBe(['tmdb:person/7467'])
+        ->and(enricherNeighbours('w-fc', 'APPEARS_IN', 'Artist'))->toBe(['Brad Pitt', 'Edward Norton', 'Helena Bonham Carter', 'Jared Leto', 'Meat Loaf'])
+        ->and(enricherNeighbours('w-fc', 'HAS_GENRE', 'Genre'))->toBe(['Drama', 'Thriller'])
+        ->and(test()->graph()->run("MATCH ()-[r]->() WHERE r.enrichment_id = \$id RETURN collect(DISTINCT r.enrichment_source) AS sources, collect(DISTINCT r.external_id) AS ids", ['id' => $enrichment->id])->first()->get('ids')->toArray())->toBe(['movie/550']);
+});
+
+it('writes the artists, label and genres of a MusicBrainz recording and reuses what Discogs added by name', function () {
+    config([
+        'ithildin.enrichment.contact' => 'contact@example.test',
+        'ithildin.enrichment.rate.musicbrainz' => ['attempts' => 100, 'seconds' => 1],
+    ]);
+    Http::fake([
+        'musicbrainz.org/ws/2/recording/*' => Http::response(enricherFixture('musicbrainz/recording')),
+        'musicbrainz.org/ws/2/release/*' => Http::response(enricherFixture('musicbrainz/release-labels')),
+    ]);
+    app(EnrichmentSettings::class)->enableSource($this->admin, EnrichmentSource::MusicBrainz);
+    enricherWork($this->realm->id, 'w-mezz', 'Mezzanine', ['discogs:1234'], 'album');
+    enricherWork($this->realm->id, 'w-tear', 'Teardrop', ['musicbrainz:11111111-1111-4111-8111-111111111111'], 'song');
+    app(Enricher::class)->enrich(enricherRow($this->realm, 'w-mezz', EnrichmentSource::Discogs, '1234'));
+    $enrichment = enricherRow($this->realm, 'w-tear', EnrichmentSource::MusicBrainz, '11111111-1111-4111-8111-111111111111');
+
+    app(Enricher::class)->enrich($enrichment);
+
+    expect($enrichment->fresh()->status)->toBe(EnrichmentStatus::Done)
+        ->and(enricherNeighbours('w-tear', 'MADE', 'Artist'))->toBe(['Massive Attack'])
+        ->and(enricherNeighbours('w-tear', 'RELEASED', 'Organization'))->toBe(['Virgin'])
+        ->and(enricherNeighbours('w-tear', 'HAS_GENRE', 'Genre'))->toBe(['Electronic', 'trip hop'])
+        ->and(test()->graph()->run('MATCH (a:Artist) RETURN count(a) AS n')->first()->get('n'))->toBe(1)
+        ->and(test()->graph()->run('MATCH (o:Organization) RETURN count(o) AS n')->first()->get('n'))->toBe(1)
+        ->and(collect($enrichment->fresh()->result)->where('new', true)->pluck('name')->all())->toBe(['trip hop']);
+});
