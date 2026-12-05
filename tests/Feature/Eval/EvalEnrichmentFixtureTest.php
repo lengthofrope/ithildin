@@ -1,5 +1,7 @@
 <?php
 
+use App\Enrichment\EnrichmentSettings;
+use App\Enrichment\EnrichmentSource;
 use App\Eval\EvalFixtureLoader;
 use App\Models\Enrichment;
 use App\Models\User;
@@ -47,6 +49,22 @@ it('enriches the Eval works from recorded answers with enrichment switched off a
 
     expect(array_column($rows, 'title'))->toBe(['Geogaddi', 'Selected Ambient Works Volume II'])
         ->and(Enrichment::where('realm_id', $this->realm->id)->where('status', 'done')->count())->toBe(Enrichment::where('realm_id', $this->realm->id)->count())
+        ->and(Enrichment::where('realm_id', $this->realm->id)->count())->toBe(14);
+});
+
+it('sends nothing with enrichment and its sources switched on', function () {
+    $settings = app(EnrichmentSettings::class);
+    $settings->enable($this->owner);
+    $settings->setKey($this->owner, EnrichmentSource::Discogs, 'discogs-secret-4444');
+    $settings->enableSource($this->owner, EnrichmentSource::Discogs);
+    $settings->setKey($this->owner, EnrichmentSource::Tmdb, 'tmdb-secret-5555');
+    $settings->enableSource($this->owner, EnrichmentSource::Tmdb);
+
+    $this->loader->loadGraph($this->owner, $this->realm);
+
+    Http::assertNothingSent();
+
+    expect(Enrichment::where('realm_id', $this->realm->id)->where('status', 'done')->count())->toBe(14)
         ->and(Enrichment::where('realm_id', $this->realm->id)->count())->toBe(14);
 });
 

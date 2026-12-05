@@ -6,16 +6,16 @@ use App\Enrichment\EnrichmentSettings;
 use App\Enrichment\EnrichmentSource;
 
 /**
- * Settings under which the eval enriches from recorded answers: every source counts as active, because nothing is sent and no key is needed.
+ * Settings under which the eval loads its fixtures: the global switch reads as off, so no write queues a live enrichment job, and every source counts as active, because the eval reads each from its recordings and sends nothing.
  */
 class EvalEnrichmentSettings extends EnrichmentSettings
 {
     /**
-     * The eval enriches whatever the global switch says.
+     * Writes during the eval load never queue a live enrichment job, whatever the global switch says.
      */
     public function isEnabled(): bool
     {
-        return true;
+        return false;
     }
 
     /**

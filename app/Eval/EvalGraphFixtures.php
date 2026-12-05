@@ -2,6 +2,7 @@
 
 namespace App\Eval;
 
+use App\Enrichment\EnrichmentSettings;
 use App\Graph\ManualEntry;
 use App\Graph\Neo4jConnection;
 use App\Graph\Ontology;
@@ -52,16 +53,22 @@ class EvalGraphFixtures
     }
 
     /**
-     * Import the CSV and enter the manual facts into the realm as the owner.
+     * Import the CSV, enter the manual facts and enrich the works from recordings into the realm as the owner, with enrichment read as switched off so no write queues a live job that would send a request.
      *
      * @throws \JsonException when a fixture file is not valid JSON
      * @throws InvalidArgumentException when the import proposes conflicts, which an auto-approved fixture must not have
      */
     public function load(User $owner, Realm $realm): void
     {
-        $this->importCollection($owner, $realm);
-        $this->enterFacts($owner, $realm);
-        $this->enrichment->enrich($realm);
+        app()->instance(EnrichmentSettings::class, app(EvalEnrichmentSettings::class));
+
+        try {
+            $this->importCollection($owner, $realm);
+            $this->enterFacts($owner, $realm);
+            $this->enrichment->enrich($realm);
+        } finally {
+            app()->forgetInstance(EnrichmentSettings::class);
+        }
     }
 
     /**
