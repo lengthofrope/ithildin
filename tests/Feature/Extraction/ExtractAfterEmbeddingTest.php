@@ -6,6 +6,7 @@ use App\Graph\GraphSchema;
 use App\ModelProviders\Exceptions\ModelHttpError;
 use App\Models\Extraction;
 use App\Models\Note;
+use App\Models\NoteEmbedding;
 use App\Models\Realm;
 use App\Models\User;
 use App\Notes\EmbeddingStatus;
@@ -117,6 +118,17 @@ it('does not queue an extraction for a withdrawn note', function () {
     Queue::fake();
     $note = noteWithOrigin(NoteOrigin::Capture);
     Note::query()->whereKey($note->id)->update(['withdrawn_at' => now()]);
+
+    (new EmbedNote($note->id))->handle(app(NoteEmbedder::class));
+
+    expect(Extraction::count())->toBe(0);
+    Queue::assertNotPushed(ExtractNote::class);
+});
+
+it('does not queue an extraction for a note withdrawn while it was being embedded', function () {
+    Queue::fake();
+    $note = noteWithOrigin(NoteOrigin::Capture);
+    NoteEmbedding::saved(fn (NoteEmbedding $embedding) => Note::query()->whereKey($embedding->note_id)->update(['withdrawn_at' => now()]));
 
     (new EmbedNote($note->id))->handle(app(NoteEmbedder::class));
 
