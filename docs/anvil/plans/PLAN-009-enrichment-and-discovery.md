@@ -466,9 +466,9 @@ sequenceDiagram
 - **Depends on:** Phase 15, 18
 - **PRD criteria:** #10, #11 (screens)
 - **Specs:**
-  - [ ] Home's aside gains "Hidden connections" (design Desktop-Home): up to three visible suggestions ("Sam might like Severance: Alex, who shares 3 series with Sam, likes it") and clusters ("A cluster of 3 people around making music"), with "Found overnight" or the computed date and a link to the Discovery page; hidden when there is nothing to show.
-  - [ ] `GET /discovery` (`discovery`, auth, active realm) lists every visible cluster with members and shared interests and every visible suggestion, with `<x-empty>` when the job has not run; people link to their person page.
-  - [ ] Test: a reader who may not see one basis edge does not see that suggestion on Home or the page; a user without the realm sees nothing.
+  - [x] Home's aside gains "Hidden connections" (design Desktop-Home): up to three visible suggestions ("Sam might like Severance: Alex, who shares 3 series with Sam, likes it") and clusters ("A cluster of 3 people around making music"), with "Found overnight" or the computed date and a link to the Discovery page; hidden when there is nothing to show.
+  - [x] `GET /discovery` (`discovery`, auth, active realm) lists every visible cluster with members and shared interests and every visible suggestion, with `<x-empty>` when the job has not run; people link to their person page.
+  - [x] Test: a reader who may not see one basis edge does not see that suggestion on Home or the page; a user without the realm sees nothing.
 - **Files:** `app/Http/Controllers/DiscoveryController.php`, `app/Http/Controllers/HomeController.php`, `routes/web.php`, `resources/views/home.blade.php`, `resources/views/home/`, `resources/views/discovery/`, `resources/scss/_discovery.scss`, `resources/scss/app.scss`, `tests/Feature/Discovery/DiscoveryScreensTest.php`
 
 ## Parallelization
@@ -684,6 +684,10 @@ Still open:
 | 223 | 18 | Refused changes | EnrichmentChangeRefused becomes a validation error 'enrichment' shown on the page | typed like other admin screens | detail | Builder | |
 | 224 | 18 | AskHistory | edited app/Querying/AskHistory.php (outside Files) to store Citation::source, per live decision note from lane 12; AskHistoryTest expectation updated | needed for the Ask spec | detail | Builder | |
 | 225 | 18 | Nav item placed in the realm-admin block (with Merge candidates) | global admins with an active realm see it too | screen works on the active realm | detail | Builder | |
+| 226 | 19 | Names for suggestions | new DiscoveryOverview class resolves person and item names with one Cypher read | suggestions store only ids | detail | Builder | |
+| 227 | 19 | Sentence wording | "{for} might like {item}: {via}, who shares {n} interests with {for}, likes it" | score counts mixed taste types, not only series | detail | Builder | |
+| 228 | 19 | Home limit | 3 suggestions and 3 clusters | spec says up to three | detail | Builder | |
+| 229 | 19 | Extra files | app/Discovery/DiscoveryOverview.php, resources/views/home/_hidden-connections.blade.php, resources/views/discovery/_suggestion.blade.php | planned directories | detail | Builder | |
 
 ## Amendment Log
 
