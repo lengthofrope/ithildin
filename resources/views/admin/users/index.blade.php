@@ -66,12 +66,16 @@
         </div>
 
         <h2 class="admin-users__heading">{{ __('Add a person without a login') }}</h2>
-        <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.store') }}">
+        <form class="form" method="POST" action="{{ route('admin.users.members.store') }}">
             @csrf
-            <label for="subject-name">{{ __('Name') }}</label>
-            <input id="subject-name" name="name" type="text" required>
-            <label for="subject-relation">{{ __('Relation') }}</label>
-            <input id="subject-relation" name="relation" type="text">
+            <div class="form__field">
+                <label class="form__label" for="subject-name">{{ __('Name') }}</label>
+                <input class="form__input" id="subject-name" name="name" type="text" required>
+            </div>
+            <div class="form__field">
+                <label class="form__label" for="subject-relation">{{ __('Relation') }}</label>
+                <input class="form__input" id="subject-relation" name="relation" type="text">
+            </div>
             <button class="button" type="submit">{{ __('Add person') }}</button>
         </form>
 
@@ -82,18 +86,24 @@
                 <input type="text" readonly value="{{ session('invitationLink') }}" aria-label="{{ __('Invitation link') }}">
             </div>
         @endif
-        <form class="admin-users__form" method="POST" action="{{ route('admin.users.invitations.store') }}">
+        <form class="form" method="POST" action="{{ route('admin.users.invitations.store') }}">
             @csrf
-            <label for="invite-name">{{ __('Name') }}</label>
-            <input id="invite-name" name="name" type="text" required>
-            <label for="invite-relation">{{ __('Relation') }}</label>
-            <input id="invite-relation" name="relation" type="text">
-            <label for="invite-role">{{ __('Role') }}</label>
-            <select id="invite-role" name="role">
-                @foreach ($roles as $role)
-                    <option value="{{ $role->value }}">{{ $role->label() }}</option>
-                @endforeach
-            </select>
+            <div class="form__field">
+                <label class="form__label" for="invite-name">{{ __('Name') }}</label>
+                <input class="form__input" id="invite-name" name="name" type="text" required>
+            </div>
+            <div class="form__field">
+                <label class="form__label" for="invite-relation">{{ __('Relation') }}</label>
+                <input class="form__input" id="invite-relation" name="relation" type="text">
+            </div>
+            <div class="form__field">
+                <label class="form__label" for="invite-role">{{ __('Role') }}</label>
+                <select class="form__input" id="invite-role" name="role">
+                    @foreach ($roles as $role)
+                        <option value="{{ $role->value }}">{{ $role->label() }}</option>
+                    @endforeach
+                </select>
+            </div>
             <button class="button" type="submit">{{ __('Create invitation') }}</button>
         </form>
 
