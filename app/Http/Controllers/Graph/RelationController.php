@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Graph;
 
 use App\Graph\GraphWriteRefused;
 use App\Graph\ManualEntry;
+use App\Graph\UnknownOntologyType;
 use App\Http\Controllers\Controller;
 use App\Notes\NoteVisibility;
 use App\Realms\ActiveRealmResolver;
@@ -61,7 +62,7 @@ class RelationController extends Controller
                 $other,
                 NoteVisibility::from($data['visibility'] ?? NoteVisibility::Shared->value),
             );
-        } catch (GraphWriteRefused) {
+        } catch (GraphWriteRefused|UnknownOntologyType) {
             throw ValidationException::withMessages(['person_id' => __('Choose a person from the list.')]);
         }
 
