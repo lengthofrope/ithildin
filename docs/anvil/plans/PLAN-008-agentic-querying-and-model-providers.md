@@ -220,12 +220,12 @@ sequenceDiagram
 - **Depends on:** Phase 1
 - **PRD criteria:** #8
 - **Specs:**
-  - [ ] `check()` calls `GET {base}/models` with `Authorization: Bearer {key}`.
-  - [ ] `embed()` posts `{model, input}` to `/embeddings` with the model's prefixes and validates count and dimension like `OllamaDriver`.
-  - [ ] `chat()` posts to `/chat/completions`; with a format it sends `response_format` `{type: json_schema, json_schema: {name, schema, strict: true}}` and returns `choices[0].message.content`.
-  - [ ] `chatWithTools()` maps `ToolDefinition`s to `tools` of type `function`, parses `tool_calls` (arguments as a JSON string) into `ToolCall`s, and maps assistant tool calls and tool results (role `tool`, `tool_call_id`) back; invalid argument JSON raises `ModelResponseInvalid`.
-  - [ ] 401 raises `ModelAuthenticationFailed`, 429 and 5xx raise `ModelHttpError` with the status, a cURL timeout raises `ModelTimeout`, a body without `choices` raises `ModelResponseInvalid`; all against `Http::fake`.
-  - [ ] No request ever sends the key in the URL or a request body.
+  - [x] `check()` calls `GET {base}/models` with `Authorization: Bearer {key}`.
+  - [x] `embed()` posts `{model, input}` to `/embeddings` with the model's prefixes and validates count and dimension like `OllamaDriver`.
+  - [x] `chat()` posts to `/chat/completions`; with a format it sends `response_format` `{type: json_schema, json_schema: {name, schema, strict: true}}` and returns `choices[0].message.content`.
+  - [x] `chatWithTools()` maps `ToolDefinition`s to `tools` of type `function`, parses `tool_calls` (arguments as a JSON string) into `ToolCall`s, and maps assistant tool calls and tool results (role `tool`, `tool_call_id`) back; invalid argument JSON raises `ModelResponseInvalid`.
+  - [x] 401 raises `ModelAuthenticationFailed`, 429 and 5xx raise `ModelHttpError` with the status, a cURL timeout raises `ModelTimeout`, a body without `choices` raises `ModelResponseInvalid`; all against `Http::fake`.
+  - [x] No request ever sends the key in the URL or a request body.
 - **Files:** `app/ModelProviders/Drivers/OpenAiCompatibleDriver.php`, `tests/Feature/ModelProviders/OpenAiCompatibleDriverTest.php`
 
 ### Phase 4: anthropic driver
@@ -493,6 +493,13 @@ All questions below were settled at planning on 2026-12-05 by the orchestrator o
 | 24 | 2 | Extra test file | `tests/Feature/Querying/ToolResultTest.php` for payload encoding and truncation | planned directory; keeps ToolArgumentsTest about validation | detail | Builder | |
 | 25 | 2 | Code style | followed the existing project style (`! $x`, multi-line empty constructor bodies); `vendor/bin/pint` default rules disagree with the whole codebase (ReadOnlyCypher fails too), so pint was not applied | no pint.json in the project | detail | Builder | |
 | 26 | 2, 7 | Wave 1 review: run_cypher rows are not realm-filtered, so with an external query model other realms' and private notes could leave the machine | run_cypher only with a local query provider: left out of the offered tools and refused in the tool otherwise (fix spec in Phase 7) | Raw Cypher is an admin learning tool; data leaving the machine must never depend on the query an admin types; rejected: realm-filtering arbitrary Cypher rows (not reliable for paths and aggregates) | scope | Oracle | |
+| 27 | 3 | Embedding order | restore input order by each item's "index" | OpenAI-compatible APIs may return data out of order | detail | Builder | |
+| 28 | 3 | Empty tool call arguments | sent as the JSON string "{}"; an empty or missing arguments string reads as {} | mirrors Ollama decisions 6 and 7 | detail | Builder | |
+| 29 | 3 | Response format name | json_schema name is the fixed string "response" | the API requires a name; the plan gives none | detail | Builder | |
+| 30 | 3 | Tool call ids | keep the id the service sends, else generate call_ + 12 hex | same as Ollama decision 5 | detail | Builder | |
+| 31 | 3 | Driver construction | constructor (HttpFactory, int $timeoutSeconds) like OllamaDriver; registration and the providers.timeout binding are Phase 8 | per plan | detail | Builder | |
+| 32 | 3 | Tool result name | ChatMessage tool name is not sent (OpenAI matches by tool_call_id) | API has no field for it | detail | Builder | |
+| 33 | 3 | Test setup | tests build their own openai_compatible provider and model records, not seeded ones | seeded records are Ollama only | detail | Builder | |
 
 ## Amendment Log
 
