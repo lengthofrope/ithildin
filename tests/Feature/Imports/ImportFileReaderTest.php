@@ -1,0 +1,77 @@
+<?php
+
+use App\Imports\ImportFileReader;
+
+/**
+ * Write a temporary file with the given contents and return its path.
+ */
+function tempImportFile(string $name, string $contents): string
+{
+    $path = sys_get_temp_dir().'/'.uniqid('import-', true).'-'.$name;
+    file_put_contents($path, $contents);
+
+    return $path;
+}
+
+it('reads headers and the first ten rows of the Discogs fixture', function () {
+    $reader = new ImportFileReader();
+    $path = base_path('tests/Fixtures/imports/discogs-collection.csv');
+
+    expect($reader->headers($path))->toHaveCount(13)
+        ->and($reader->headers($path)[1])->toBe('Artist')
+        ->and($reader->preview($path))->toHaveCount(10)
+        ->and($reader->preview($path)[0]['Artist'])->toBe('Aurora Vale')
+        ->and($reader->preview($path)[0]['release_id'])->toBe('100001');
+});
+
+it('iterates every data row with its row number', function () {
+    $rows = iterator_to_array((new ImportFileReader())->rows(base_path('tests/Fixtures/imports/discogs-collection.csv')));
+
+    expect($rows)->toHaveCount(40)
+        ->and(array_key_first($rows))->toBe(2)
+        ->and($rows[2]['Title'])->toBe('Album 1');
+});
+
+it('reads quoted newlines inside a field', function () {
+    $rows = iterator_to_array((new ImportFileReader())->rows(base_path('tests/Fixtures/imports/discogs-collection.csv')));
+
+    expect($rows[13]['Collection Notes'])->toBe("Signed\nby the artist");
+});
+
+it('reads a CSV with a byte order mark and a semicolon delimiter', function () {
+    $path = tempImportFile('semi.csv', "\xEF\xBB\xBFArtist;Title\nNova;\"Night; Signals\"\n");
+    $reader = new ImportFileReader();
+
+    expect($reader->headers($path))->toBe(['Artist', 'Title'])
+        ->and($reader->preview($path))->toBe([['Artist' => 'Nova', 'Title' => 'Night; Signals']]);
+});
+
+it('keeps leading zeros in CSV values', function () {
+    $path = tempImportFile('zeros.csv', "Id,Name\n007,Bond\n");
+
+    expect((new ImportFileReader())->preview($path)[0]['Id'])->toBe('007');
+});
+
+it('skips empty rows', function () {
+    $path = tempImportFile('gaps.csv', "Artist,Title\nNova,One\n,\nDelta,Two\n");
+
+    expect(array_keys(iterator_to_array((new ImportFileReader())->rows($path))))->toBe([2, 4]);
+});
+
+it('lists the sheet names of an XLSX and reads one sheet', function () {
+    $reader = new ImportFileReader();
+    $path = base_path('tests/Fixtures/imports/two-sheets.xlsx');
+
+    expect($reader->sheetNames($path))->toBe(['Collection', 'Wishlist'])
+        ->and($reader->headers($path, 'Wishlist'))->toBe(['Artist', 'Title'])
+        ->and(iterator_to_array($reader->rows($path, 'Wishlist')))->toHaveCount(3)
+        ->and($reader->preview($path, 'Collection')[1])->toBe(['Artist' => 'Cobalt Sky', 'Title' => 'Deep Blue', 'Year' => '2004']);
+});
+
+it('uses the first sheet when none is given', function () {
+    expect((new ImportFileReader())->headers(base_path('tests/Fixtures/imports/two-sheets.xlsx')))->toBe(['Artist', 'Title', 'Year']);
+});
+
+it('reports a single sheet for a CSV', function () {
+    expect((new ImportFileReader())->sheetNames(base_path('tests/Fixtures/imports/discogs-collection.csv')))->toHaveCount(1);
+});
