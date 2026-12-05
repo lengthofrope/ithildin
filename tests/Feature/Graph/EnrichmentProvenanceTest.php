@@ -244,3 +244,7 @@ it('applies the other writes of writeAll when one is skipped', function () {
     expect($this->graph()->run('MATCH (n {id: "g-2"}) RETURN n'))->toHaveCount(0)
         ->and($this->graph()->run('MATCH (:Work {id: "w-1"})-[r:HAS_GENRE]->(:Genre {id: "g-1"}) RETURN r'))->toHaveCount(1);
 });
+
+it('refuses blank enrichment details on a write that is no enrichment', function () {
+    new Provenance(authorId: 5, visibility: NoteVisibility::Shared, sourceNoteId: 'note-1', enrichmentSource: '');
+})->throws(GraphWriteRefused::class);

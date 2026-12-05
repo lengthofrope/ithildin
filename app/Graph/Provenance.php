@@ -151,9 +151,10 @@ final readonly class Provenance
     private function assertEnrichmentComplete(): void
     {
         $details = [$this->enrichmentSource, $this->externalId, $this->enrichedNodeId];
-        $given = count(array_filter($details, fn (?string $detail) => $detail !== null && $detail !== ''));
+        $filled = count(array_filter($details, fn (?string $detail) => $detail !== null && $detail !== ''));
+        $present = count(array_filter($details, fn (?string $detail) => $detail !== null));
 
-        if ($this->isEnrichment() ? $given !== count($details) : $given !== 0) {
+        if ($this->isEnrichment() ? $filled !== count($details) : $present !== 0) {
             throw new GraphWriteRefused('An enrichment reference needs its source, external id and enriched node, and only enrichment writes carry them.');
         }
     }
