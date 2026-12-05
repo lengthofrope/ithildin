@@ -10,7 +10,6 @@ use App\Enrichment\RelatedEntity;
 use App\Enrichment\SourceGateway;
 use App\Enrichment\SourceResult;
 use App\Models\Realm;
-use Illuminate\Support\Str;
 
 /**
  * Maps MusicBrainz recordings, releases and artists to their artists, label and genres; only the MBID is sent.
@@ -38,13 +37,11 @@ class MusicBrainzClient implements EnrichmentSourceClient
 
     /**
      * Ask the recording, release or artist the MBID names and map the answer.
+     *
+     * @throws \App\Enrichment\Exceptions\ExternalIdMalformed from the gateway, before any request, when the id is no MBID
      */
     public function lookup(Realm $realm, string $label, string $externalId, ?string $kind = null): SourceResult
     {
-        if (! Str::isUuid($externalId)) {
-            throw new ExternalIdUnknown("[{$externalId}] is not a MusicBrainz id.");
-        }
-
         if ($label === 'Artist') {
             $related = [];
             $this->genres($related, $this->fetch($realm, 'artist', 'artist', $externalId, 'genres'));
