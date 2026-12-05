@@ -3,19 +3,24 @@
 namespace Tests\Support;
 
 use App\ModelProviders\ChatDriver;
+use App\ModelProviders\ChatMessage;
 use App\ModelProviders\EmbeddingPurpose;
 use App\ModelProviders\EmbeddingsDriver;
+use App\ModelProviders\ToolCall;
+use App\ModelProviders\ToolChatDriver;
+use App\ModelProviders\ToolChatReply;
+use App\ModelProviders\ToolDefinition;
 use App\Models\ModelProvider;
 use App\Models\ProviderModel;
 use LogicException;
 use Throwable;
 
 /**
- * Stands in for every model driver in the test suite: token-hash embeddings and scripted chat replies, never a network call.
+ * Stands in for every model driver in the test suite: token-hash embeddings and scripted chat and tool-call replies, never a network call.
  */
-class FakeModelDriver implements EmbeddingsDriver, ChatDriver
+class FakeModelDriver implements EmbeddingsDriver, ChatDriver, ToolChatDriver
 {
-    /** @var list<string|Throwable> */
+    /** @var list<string|ToolChatReply|Throwable> */
     private array $replies = [];
 
     private ?Throwable $chatFailure = null;
@@ -30,6 +35,9 @@ class FakeModelDriver implements EmbeddingsDriver, ChatDriver
     /** @var list<array{model: string, inputs: list<string>, purpose: EmbeddingPurpose}> */
     private array $embedRequests = [];
 
+    /** @var list<array{model: string, messages: list<ChatMessage>, tools: list<ToolDefinition>}> */
+    private array $toolChatRequests = [];
+
     /**
      * Queue chat replies, returned one per chat call in order; a queued exception is thrown by its call instead.
      */
@@ -41,7 +49,17 @@ class FakeModelDriver implements EmbeddingsDriver, ChatDriver
     }
 
     /**
-     * Make every following chat call throw the exception.
+     * Queue a tool-chat reply that asks for the tool calls; it shares the queue with replyWith(), whose strings answer tool chat as plain content.
+     */
+    public function replyWithToolCalls(ToolCall ...$calls): self
+    {
+        $this->replies[] = new ToolChatReply('', array_values($calls));
+
+        return $this;
+    }
+
+    /**
+     * Make every following chat and tool-chat call throw the exception.
      */
     public function failWith(Throwable $failure): self
     {
@@ -69,6 +87,16 @@ class FakeModelDriver implements EmbeddingsDriver, ChatDriver
     public function chatRequests(): array
     {
         return $this->chatRequests;
+    }
+
+    /**
+     * The tool-chat requests received so far, oldest first.
+     *
+     * @return list<array{model: string, messages: list<ChatMessage>, tools: list<ToolDefinition>}>
+     */
+    public function toolChatRequests(): array
+    {
+        return $this->toolChatRequests;
     }
 
     /**
@@ -115,6 +143,35 @@ class FakeModelDriver implements EmbeddingsDriver, ChatDriver
     {
         $this->chatRequests[] = ['model' => $model->name, 'messages' => $messages, 'format' => $format];
 
+        $reply = $this->nextReply();
+
+        if ($reply instanceof ToolChatReply) {
+            throw new LogicException('The fake model driver received a chat request while a tool-call reply was scripted next.');
+        }
+
+        return $reply;
+    }
+
+    /**
+     * Return the next scripted reply as a tool-chat reply, a queued string as plain content, or throw the scripted failure or queued exception.
+     *
+     * @param  list<ChatMessage>  $messages
+     * @param  list<ToolDefinition>  $tools
+     */
+    public function chatWithTools(ProviderModel $model, array $messages, array $tools): ToolChatReply
+    {
+        $this->toolChatRequests[] = ['model' => $model->name, 'messages' => $messages, 'tools' => $tools];
+
+        $reply = $this->nextReply();
+
+        return $reply instanceof ToolChatReply ? $reply : new ToolChatReply($reply);
+    }
+
+    /**
+     * Take the next scripted reply, throwing the scripted failure, a queued exception, or a LogicException when nothing is queued.
+     */
+    private function nextReply(): string|ToolChatReply
+    {
         if ($this->chatFailure !== null) {
             throw $this->chatFailure;
         }
