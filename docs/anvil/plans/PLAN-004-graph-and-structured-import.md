@@ -135,9 +135,9 @@ flowchart LR
 - **Ralph:** yes
 - **Depends on:** Phase 1
 - **Specs:**
-  - [ ] `GraphSchema::apply()` creates a uniqueness constraint on `id` and an index on `realm_id` for every ontology label, and the fulltext index `entity_names` over `name`, `title` and `aliases` of the non-Note labels; running it twice changes nothing and raises no error
-  - [ ] A label added to the ontology fixture gets its constraint and index on the next `apply()`
-  - [ ] `ithildin:graph-schema` runs `apply()` and prints what it created; `make migrate` runs it after the migrations, and `CLAUDE.md` and `docs/operations/` mention it
+  - [x] `GraphSchema::apply()` creates a uniqueness constraint on `id` and an index on `realm_id` for every ontology label, and the fulltext index `entity_names` over `name`, `title` and `aliases` of the non-Note labels; running it twice changes nothing and raises no error
+  - [x] A label added to the ontology fixture gets its constraint and index on the next `apply()`
+  - [x] `ithildin:graph-schema` runs `apply()` and prints what it created; `make migrate` runs it after the migrations, and `CLAUDE.md` and `docs/operations/` mention it
 - **Files:** `app/Graph/GraphSchema.php`, `app/Console/Commands/GraphSchemaCommand.php`, `Makefile`, `CLAUDE.md`, `docs/operations/setup.md`, `tests/Feature/Graph/GraphSchemaTest.php`
 
 ### Phase 4: The single graph write path
@@ -325,6 +325,10 @@ The write path and the permission filter are data-integrity and security boundar
 | 12 | 2 | Extra tests | allow-listed procedure (db.labels) passes; LOAD CSV refused | cover the gate both ways | detail | Builder | |
 | 13 | 2 | Phase check: booleans and null are unreadable in the console table | One cell formatter printing true, false and null | Blade echoes true as 1 and false/null as empty; rejected: leaving it | detail | Oracle | |
 | 14 | 5 | PhpSpreadsheet requires `ext-gd`, which the app image lacks | Add `gd` to `install-php-extensions` in `docker/app/Dockerfile` (added to Phase 5 Files), build with `make build` only (no recreate), then require the package without platform overrides | The image is the deployment artifact; rejected: a `config.platform` override or `--ignore-platform-req` (platform lie, fatal on drawings) | scope | Oracle | |
+| 15 | 3 | names | constraints {Label}_id_unique, indexes {Label}_realm_id | deterministic names allow idempotence checks | detail | Builder | |
+| 16 | 3 | apply() return | list of created names, empty when nothing changed | lets the command print it | detail | Builder | |
+| 17 | 3 | test isolation | the test drops all constraints and indexes of the shared neo4j-test before and after each test | needed for a clean schema; may interfere with other lanes running schema-dependent tests at the same time | detail | Builder | |
+| 18 | 3 | commit trailers | none added | the user's global CLAUDE.md forbids AI attribution | detail | Builder | |
 
 ## Amendment Log
 
