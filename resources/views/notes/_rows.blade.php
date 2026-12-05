@@ -33,9 +33,9 @@
                             </a>
                         @endif
                     </td>
-                    <td>{{ $note->author->username }}</td>
-                    <td><time datetime="{{ $note->created_at->toIso8601String() }}">{{ $note->created_at->format('j M Y') }}</time></td>
-                    <td><span class="notes__status notes__status--{{ $note->embeddingStatus()->value }}" data-embedding-status="{{ $note->embeddingStatus()->value }}">{{ $note->embeddingStatus()->label() }}</span></td>
+                    <td data-label="{{ __('By') }}">{{ $note->author->username }}</td>
+                    <td data-label="{{ __('Date') }}"><time datetime="{{ $note->created_at->toIso8601String() }}">{{ $note->created_at->format('j M Y') }}</time></td>
+                    <td data-label="{{ __('Status') }}"><span class="badge badge--{{ $note->embeddingStatus()->value }}" data-embedding-status="{{ $note->embeddingStatus()->value }}">{{ $note->embeddingStatus()->label() }}</span></td>
                 </tr>
             @endforeach
         </tbody>
