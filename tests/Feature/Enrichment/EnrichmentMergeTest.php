@@ -5,6 +5,7 @@ use App\Enrichment\EnrichmentSettings;
 use App\Enrichment\EnrichmentSource;
 use App\Enrichment\EnrichmentStatus;
 use App\Graph\EdgeWrite;
+use App\Graph\EntitiesWritten;
 use App\Graph\GraphWrite;
 use App\Graph\GraphWriter;
 use App\Graph\NodeMerge;
@@ -16,6 +17,7 @@ use App\Models\Realm;
 use App\Models\User;
 use App\Notes\NoteVisibility;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\RefreshesGraph;
 
@@ -24,6 +26,7 @@ uses(RefreshDatabase::class, RefreshesGraph::class);
 const MERGE_MB_ARTIST = '10adbe5e-a2c0-4bf3-8249-2b4cbf6e6ca8';
 
 beforeEach(function () {
+    Event::fake([EntitiesWritten::class]);
     Http::preventStrayRequests();
     config([
         'ithildin.enrichment.contact' => 'contact@example.test',

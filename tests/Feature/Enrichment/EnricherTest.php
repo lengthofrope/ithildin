@@ -10,6 +10,7 @@ use App\Enrichment\Sources\DiscogsClient;
 use App\Enrichment\Sources\MusicBrainzClient;
 use App\Enrichment\Sources\TmdbClient;
 use App\Graph\EdgeWrite;
+use App\Graph\EntitiesWritten;
 use App\Graph\GraphWrite;
 use App\Graph\GraphWriter;
 use App\Graph\NodeMerge;
@@ -21,12 +22,14 @@ use App\Models\User;
 use App\Notes\NoteVisibility;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\RefreshesGraph;
 
 uses(RefreshDatabase::class, RefreshesGraph::class);
 
 beforeEach(function () {
+    Event::fake([EntitiesWritten::class]);
     Http::preventStrayRequests();
     Http::fake([
         'api.discogs.com/releases/1234' => Http::response(enricherFixture('discogs/release-mezzanine')),

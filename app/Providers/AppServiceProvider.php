@@ -4,10 +4,12 @@ namespace App\Providers;
 
 use App\Enrichment\EnrichmentSource;
 use App\Enrichment\EnrichmentSources;
+use App\Enrichment\QueueEnrichment;
 use App\Enrichment\Sources\DiscogsClient;
 use App\Enrichment\Sources\MusicBrainzClient;
 use App\Enrichment\Sources\TmdbClient;
 use App\Extraction\ExtractionPolicy;
+use App\Graph\EntitiesWritten;
 use App\Graph\Neo4jConnection;
 use App\Health\ServiceHealthCheck;
 use App\ModelProviders\DriverRegistry;
@@ -62,6 +64,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(DiagnosingHealth::class, ServiceHealthCheck::class);
+        Event::listen(EntitiesWritten::class, QueueEnrichment::class);
         Gate::policy(Extraction::class, ExtractionPolicy::class);
         View::composer('layouts.partials.realm-switcher', RealmSwitcherComposer::class);
         View::composer(['layouts.partials.navigation', 'layouts.partials.tabbar', 'menu'], NavigationComposer::class);
