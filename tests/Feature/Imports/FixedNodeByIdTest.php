@@ -1,6 +1,20 @@
 <?php
 
+use App\Graph\ManualEntry;
+use App\Imports\ImportBatches;
 use App\Imports\ImportMapping;
+use App\Imports\ImportProposer;
+use App\Imports\InvalidImportMapping;
+use App\Models\ImportBatch;
+use App\Models\Realm;
+use App\Models\User;
+use App\Notes\NoteVisibility;
+use App\Realms\MembershipManager;
+use App\Realms\RealmRole;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\Support\RefreshesGraph;
 
 /**
  * A mapping with a fixed collection node as given.
@@ -27,3 +41,68 @@ it('still takes a fixed node by name', function () {
 
     expect($mapping->constants()[0]['to'])->toBe(['label' => 'Collection', 'name' => 'Vinyl']);
 });
+
+uses(RefreshDatabase::class, RefreshesGraph::class);
+
+beforeEach(function () {
+    Storage::fake('local');
+    $this->user = User::factory()->create();
+    $this->realm = Realm::factory()->create();
+    app(MembershipManager::class)->add($this->user, $this->realm, RealmRole::Contributor);
+});
+
+/**
+ * Propose a one row batch of the realm with the fixed collection as given.
+ *
+ * @param array<string, string> $fixed
+ */
+function proposeWithFixed(array $fixed, Realm $realm, User $user): ImportBatch
+{
+    $path = tempnam(sys_get_temp_dir(), 'fixed');
+    file_put_contents($path, "Title\nNight Signals\n");
+    $batch = app(ImportBatches::class)->upload($user, $realm, new UploadedFile($path, 'export.csv', null, null, true), NoteVisibility::Shared);
+    app(ImportProposer::class)->propose($batch, ImportMapping::fromArray(fixedNodeMapping($fixed)));
+
+    return $batch;
+}
+
+/**
+ * A shared collection node of the realm owned by an edge, created through manual entry.
+ */
+function existingCollection(User $user, Realm $realm, string $name, NoteVisibility $visibility = NoteVisibility::Shared): string
+{
+    app(ManualEntry::class)->addFact($user, $realm, ['label' => 'Work', 'name' => 'Seed'], 'PART_OF', ['label' => 'Collection', 'name' => $name], $visibility);
+
+    return test()->graph()->run('MATCH (c:Collection {name: $name}) RETURN c.id AS id', ['name' => $name])->first()->get('id');
+}
+
+it('proposes the picked node itself as a create-only snapshot', function () {
+    $id = existingCollection($this->user, $this->realm, 'Vinyl');
+
+    $batch = proposeWithFixed(['label' => 'Collection', 'id' => $id, 'name' => 'Old name'], $this->realm, $this->user);
+    $proposal = $batch->rows()->first()->proposal;
+    $collection = collect($proposal['nodes'])->firstWhere('label', 'Collection');
+
+    expect($collection)->toMatchArray(['id' => $id, 'match' => 'matched', 'create_only' => true, 'properties' => ['name' => 'Vinyl']])
+        ->and($proposal['edges'][0]['to'])->toBe($id);
+});
+
+it('fails the batch with the reason when the node is gone, of another label, of another realm or not visible', function (string $case) {
+    $other = User::factory()->create();
+    $otherRealm = Realm::factory()->create();
+    app(MembershipManager::class)->add($other, $otherRealm, RealmRole::Contributor);
+    app(MembershipManager::class)->add($other, $this->realm, RealmRole::Contributor);
+
+    $fixed = match ($case) {
+        'unknown id' => ['label' => 'Collection', 'id' => 'nothing', 'name' => 'Vinyl'],
+        'other label' => ['label' => 'Collection', 'id' => (function () {
+            existingCollection($this->user, $this->realm, 'Vinyl');
+
+            return $this->graph()->run('MATCH (w:Work) RETURN w.id AS id')->first()->get('id');
+        })(), 'name' => 'Vinyl'],
+        'other realm' => ['label' => 'Collection', 'id' => existingCollection($other, $otherRealm, 'Vinyl'), 'name' => 'Vinyl'],
+        'private of another member' => ['label' => 'Collection', 'id' => existingCollection($other, $this->realm, 'Vinyl', NoteVisibility::Private), 'name' => 'Vinyl'],
+    };
+
+    expect(fn () => proposeWithFixed($fixed, $this->realm, $this->user))->toThrow(InvalidImportMapping::class, 'Fixed Collection node');
+})->with(['unknown id', 'other label', 'other realm', 'private of another member']);
