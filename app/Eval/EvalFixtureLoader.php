@@ -122,7 +122,7 @@ class EvalFixtureLoader
     }
 
     /**
-     * Run the extraction fixture notes of the realm through the extractor and approve every proposal as the owner; notes with a reviewed extraction are skipped, so a second run changes nothing, an open one is approved and a note whose extraction failed is extracted again.
+     * Run the extraction fixture notes of the realm through the extractor and approve every proposal as the owner; notes with a reviewed extraction are skipped, so a second run changes nothing, an open one is approved and a note whose extraction failed is extracted again and its failed extraction superseded.
      *
      * @return int the number of approved items
      *
@@ -149,6 +149,8 @@ class EvalFixtureLoader
             if (Extraction::where('note_id', $note->id)->where('status', ExtractionStatus::Reviewed->value)->exists()) {
                 continue;
             }
+
+            Extraction::where('note_id', $note->id)->where('status', ExtractionStatus::Failed->value)->update(['status' => ExtractionStatus::Superseded->value]);
 
             $extraction = Extraction::where('note_id', $note->id)->where('status', ExtractionStatus::Proposed->value)->latest('id')->first()
                 ?? $this->extractor->extract($note);

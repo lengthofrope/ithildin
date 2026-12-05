@@ -171,7 +171,8 @@ describe('extracting the fixture notes', function () {
         scriptExtractionReplies();
         $this->loader->extract($this->owner, $this->realm);
 
-        expect(Extraction::where('status', ExtractionStatus::Reviewed->value)->count())->toBe(4);
+        expect(Extraction::where('status', ExtractionStatus::Reviewed->value)->count())->toBe(4)
+            ->and(Extraction::where('status', ExtractionStatus::Failed->value)->count())->toBe(0);
     });
 
     it('keeps load() accepting a realm that already holds the extraction notes', function () {
