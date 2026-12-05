@@ -1,7 +1,7 @@
 # PLAN-007: Layout and spacing
 
 **Created:** 2026-12-05
-**Status:** Approved
+**Status:** In Progress
 **Author:** Bas de Kort
 **PRDs:** PRD-009
 
