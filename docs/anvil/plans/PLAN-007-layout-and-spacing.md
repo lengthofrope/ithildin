@@ -114,6 +114,7 @@ No data changes. The Home counters reuse existing queries:
   - [x] `GET /menu` (`menu`, auth) renders the non-tab items of every group the user may see, plus Sign out. Test: a contributor sees no admin item; a global admin sees all admin items.
   - [x] `MoreSheet.ts` opens a dialog built from a `<template data-more-sheet>` when More is clicked (preventing navigation). It traps focus, closes on Escape, the close button and a backdrop click, and returns focus to More. Vitest covers open, Escape, close button, backdrop and focus return.
   - [x] The shell content has bottom padding equal to the bar height on a phone, so nothing hides behind it. No element of the shell is wider than the viewport at 22.5rem.
+  - [ ] On a phone the header's realm switcher fits at 22.5rem: the brand, the realm select and Switch share the row with the select shrinking (`min-width: 0`, flexible width) and nothing past the right edge; test: the header markup keeps the switcher form, and the stylesheet test still passes (pure CSS, verified in the phase check at 360 wide).
 - **Files:** `resources/views/layouts/partials/`, `resources/scss/_shell.scss`, `resources/ts/shell/`, `resources/ts/app.ts`, `tests/js/shell/`, `app/Http/Controllers/MenuController.php`, `resources/views/menu.blade.php`, `routes/web.php`, `tests/Feature/` (new tests under `tests/Feature/Layout/`; existing navigation assertions may be updated)
 
 ### Phase 3: Home in two columns
@@ -126,6 +127,7 @@ No data changes. The Home counters reuse existing queries:
   - [x] Home uses `<x-page>` with a greeting ("Good evening, {name}" by time of day in the app timezone) and a lede with the realm name, note count and member count. The note form and recent notes sit in the main column; the counters and the Ask form sit in the aside. Test: the rendered page has the greeting, and the counts match the fixture.
   - [x] Counters: notes to review (extractions the user may review, linking to Review), extracting (the user's notes whose extraction is queued or running), and merge candidates (open pairs, admins only, linking to Merge candidates). Test: a contributor sees no merge candidate counter; the counts match the fixture.
   - [x] Recent notes render as a table on desktop and as cards on a phone, with the status as a badge (searchable, extracting, needs review, in graph) from existing note fields.
+  - [ ] Home counters in the aside sit in one row of three equal tiles when the aside is beside the main column, and the tiles use the design's large number and small label; when there are only two counters (non-admin) they share the row. Pure CSS in `_capture.scss`; verified in the phase check.
 - **Files:** `resources/views/home.blade.php`, `resources/scss/_capture.scss`, `app/Http/Controllers/HomeController.php`, `tests/Feature/Home/`
 
 ### Phase 4: Import screens
@@ -153,6 +155,7 @@ No data changes. The Home counters reuse existing queries:
   - [x] The add-a-person and invite forms on Users and roles sit side by side on desktop via `.form-grid`.
   - [x] Realms is a compact list: name with an inline rename form, a default badge or Make default, and the create form in the aside. Existing RealmAdminTest passes.
   - [x] Realm links, Merge candidates, Ontology and Graph console use the wide layout. Their empty states use `<x-empty>` with a sentence on when items appear. The graph console results table scrolls inside its own container.
+  - [ ] Users and roles: the role and person selects use the app's select styling (same height and font as other form controls) with Change role and Save person inline to their right on desktop; the add-a-person and invite forms sit side by side on desktop (two columns from 64rem) and stack on a phone; field names and routes unchanged; existing Users tests pass.
 - **Files:** `resources/views/admin/`, `resources/scss/_admin.scss`, `tests/Feature/Admin/AdminLayoutTest.php`
 
 ### Phase 6: People and facts, person page, correction
@@ -178,6 +181,7 @@ No data changes. The Home counters reuse existing queries:
   - [x] Notes and Data use `<x-page>` with the notes table on desktop and cards on a phone. Status is a badge; long note text truncates in one line on desktop.
   - [x] Review uses `<x-page>` with the metrics line as stat tiles and an `<x-empty>` that explains that notes appear here after extraction. The extraction review page uses the aside for the source note.
   - [x] Ask uses `<x-page>` with the question form in the main column and suggested questions or the last answer below. Security uses `<x-page narrow>` with each section as a card.
+  - [ ] The Review stat tiles show a number in every tile: "0" reviewed items with the label "reviewed items" when there are none, instead of a dash and a sentence in the label; test: the empty Review page shows the three tiles with numbers.
 - **Files:** `resources/views/notes/`, `resources/views/account/`, `resources/views/review/`, `resources/views/ask/`, `resources/scss/_notes.scss`, `resources/scss/_account-data.scss`, `resources/scss/_review.scss`, `resources/scss/_ask.scss`, `tests/Feature/Layout/ScreensLayoutTest.php`
 
 ## Parallelization
@@ -244,6 +248,7 @@ None.
 | 27 | 6 | Incoming wording | "{other}, {relation lowercased} {person}" (e.g. "Bas, parent of Lotte") | relation names already contain "of"/"in", so adding "of" would read "parent of of" | detail | Builder | |
 | 28 | 6 | also removed the "·" separators from the fact meta line (source note/import batch) and the person page lede; used x-empty for empty states |  |  | detail | Builder | |
 | 29 | 6 | tests sharing neo4j-test with other lanes are flaky (empty lists, 404/500); reruns pass, so results above are from a clean run |  |  | detail | Builder | |
+| 30 | 2, 3, 5, 7 | Wave 3 phase check and review leftovers | Four fix specs: phone realm switcher overflow, Home counters in one row, Users and roles select styling and side-by-side forms, Review tiles with numbers; open points: greeting in UTC (app timezone is the user's config), unused note counts in MemberDirectory, Extracting counter links to Review | PRD-009 #3, #5, #7 are not met without the first three; rejected: leave as open points | scope | Oracle | |
 
 ## Amendment Log
 
