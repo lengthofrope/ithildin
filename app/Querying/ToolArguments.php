@@ -49,25 +49,25 @@ final class ToolArguments
      */
     private static function problem(array $property, mixed $value): ?string
     {
-        $type = $property['type'] ?? null;
+        $types = (array) ($property['type'] ?? []);
 
-        if ($type !== null && ! self::hasType($type, $value)) {
-            return sprintf('must be of type %s', $type);
+        if ($types !== [] && ! array_any($types, fn (string $candidate): bool => self::hasType($candidate, $value))) {
+            return sprintf('must be of type %s', implode(' or ', $types));
         }
 
         if (isset($property['enum']) && ! in_array($value, $property['enum'], true)) {
             return sprintf('must be one of: %s', implode(', ', $property['enum']));
         }
 
-        if (isset($property['minimum']) && $value < $property['minimum']) {
+        if (isset($property['minimum']) && is_numeric($value) && ! is_string($value) && $value < $property['minimum']) {
             return sprintf('must be at least %s', $property['minimum']);
         }
 
-        if (isset($property['maximum']) && $value > $property['maximum']) {
+        if (isset($property['maximum']) && is_numeric($value) && ! is_string($value) && $value > $property['maximum']) {
             return sprintf('must be at most %s', $property['maximum']);
         }
 
-        if ($type === 'array' && isset($property['items'])) {
+        if (in_array('array', $types, true) && is_array($value) && isset($property['items'])) {
             foreach ($value as $item) {
                 $itemProblem = self::problem($property['items'], $item);
 

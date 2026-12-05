@@ -72,3 +72,11 @@ it('allows unknown keys when the schema does not forbid them', function () {
 
     expect(ToolArguments::validate($schema, ['name' => 'Bas', 'colour' => 'red']))->toBeNull();
 });
+
+it('accepts a value of any type in a union type and names the union when none fits', function () {
+    $schema = ['type' => 'object', 'properties' => ['until' => ['type' => ['string', 'null']]]];
+
+    expect(ToolArguments::validate($schema, ['until' => null]))->toBeNull()
+        ->and(ToolArguments::validate($schema, ['until' => '2026-01-01']))->toBeNull()
+        ->and(ToolArguments::validate($schema, ['until' => 3])?->payload)->toContain('string or null');
+});
