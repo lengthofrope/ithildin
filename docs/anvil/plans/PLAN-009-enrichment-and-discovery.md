@@ -296,11 +296,11 @@ sequenceDiagram
 - **Depends on:** Phase 6
 - **PRD criteria:** #1, #9
 - **Specs:**
-  - [ ] `TmdbClient` maps external id `movie/{id}` to `GET /3/movie/{id}?append_to_response=credits` and `tv/{id}` to `GET /3/tv/{id}?append_to_response=credits` with `Authorization: Bearer …`; any other form throws `ExternalIdUnknown` without a request.
-  - [ ] For the fixture film: crew members with job `Director` as Artist kind `director` `MADE`, the first `max_cast` cast by `order` as Artist kind `actor` `APPEARS_IN`, genres as `HAS_GENRE`; people carry `tmdb:person/{id}`.
-  - [ ] For the fixture series: `created_by` as `MADE`, cast and genres as for films.
-  - [ ] Privacy test: requests carry no `api_key` or other query key besides `append_to_response=credits`, no body, and nothing of the Work but the id.
-  - [ ] `supports()` is true for Work only.
+  - [x] `TmdbClient` maps external id `movie/{id}` to `GET /3/movie/{id}?append_to_response=credits` and `tv/{id}` to `GET /3/tv/{id}?append_to_response=credits` with `Authorization: Bearer …`; any other form throws `ExternalIdUnknown` without a request.
+  - [x] For the fixture film: crew members with job `Director` as Artist kind `director` `MADE`, the first `max_cast` cast by `order` as Artist kind `actor` `APPEARS_IN`, genres as `HAS_GENRE`; people carry `tmdb:person/{id}`.
+  - [x] For the fixture series: `created_by` as `MADE`, cast and genres as for films.
+  - [x] Privacy test: requests carry no `api_key` or other query key besides `append_to_response=credits`, no body, and nothing of the Work but the id.
+  - [x] `supports()` is true for Work only.
 - **Files:** `app/Enrichment/Sources/TmdbClient.php`, `tests/Feature/Enrichment/TmdbClientTest.php`, `tests/Fixtures/enrichment/tmdb/`
 
 ### Phase 8: MusicBrainz client
@@ -614,6 +614,11 @@ Still open:
 | 153 | 17 | Merge logic | private recentCalls() in ModelSettingsController building display rows | small presentation merge, no separate class | detail | Builder | |
 | 154 | 17 | Panel only on the Defaults scope | enrichment is global, not per realm | avoids repeating it on each realm tab | detail | Builder | |
 | 155 | 17 | Test note | AdminLayoutTest (not in my files) fails intermittently with Neo4j DeadlockDetected on the shared neo4j-test while other lanes run; a different test each run, passes alone sometimes |  | detail | Builder | |
+| 156 | 7 | Kind of series creators | "creator" | plan only names kinds director and actor; creator parallels director | detail | Builder | |
+| 157 | 7 | Id validation | regex ^(movie/tv)/digits$ (D modifier) in the client, id stripped to digits before the gateway | decision 104 and the wave 3 live decision (digits only) | detail | Builder | |
+| 158 | 7 | Items without an integer id or name | dropped with a reason, not thrown | same as DiscogsClient | detail | Builder | |
+| 159 | 7 | Genres | deduplicated by name | same as Discogs | detail | Builder | |
+| 160 | 7 | Gateway operation label | "movie" or "tv" | plain operation string for the call log | detail | Builder | |
 
 ## Amendment Log
 
