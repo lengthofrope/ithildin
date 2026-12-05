@@ -440,7 +440,7 @@ class GraphWriter
     }
 
     /**
-     * Fold the removed node into the survivor in the open transaction: fill the survivor's missing properties, move every edge (a closed edge between the two becomes a closed self-loop, a mention of a note the survivor is already mentioned in is dropped), point the enrichment edges about the removed node at the survivor and delete the removed node.
+     * Fold the removed node into the survivor in the open transaction: fill the survivor's missing properties, clear the survivor's `created_by_enrichment` when the removed node is user-backed (not created by enrichment), move every edge (a closed edge between the two becomes a closed self-loop, a mention of a note the survivor is already mentioned in is dropped), point the enrichment edges about the removed node at the survivor and delete the removed node.
      *
      * @throws GraphWriteRefused when a node is missing, of another realm or of another label than the other, or the two share an open edge that would point at its own node
      */
@@ -472,6 +472,10 @@ class GraphWriter
 
         if ($fill !== []) {
             $tx->run('MATCH (a {id: $survivor, realm_id: $realmId}) SET a += $fill', [...$parameters, 'fill' => array_map(fn (mixed $value) => $value instanceof CypherList ? $value->toArray() : $value, $fill)]);
+        }
+
+        if (! isset($nodes[$merge->removedId]['properties']['created_by_enrichment'])) {
+            $tx->run('MATCH (a {id: $survivor, realm_id: $realmId}) REMOVE a.created_by_enrichment', $parameters);
         }
 
         $tx->run(
