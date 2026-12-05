@@ -538,3 +538,23 @@ it('reports a missing file, not a missing sheet, when the upload form is posted 
 
     expect(Storage::disk('local')->files('imports/pending'))->toHaveCount(1);
 });
+
+it('lists only structured batches and links to the Word import pages', function () {
+    $user = importMember();
+    $realm = Realm::find($user->active_realm_id);
+    ImportBatch::factory()->create(['realm_id' => $realm->id, 'original_name' => 'collection.csv']);
+    ImportBatch::factory()->create(['realm_id' => $realm->id, 'original_name' => 'minutes.docx', 'kind' => 'word']);
+
+    $this->actingAs($user)->get('/imports')
+        ->assertOk()
+        ->assertSeeText('collection.csv')
+        ->assertDontSeeText('minutes.docx')
+        ->assertSee('href="'.route('imports.word.index').'"', false);
+});
+
+it('answers 404 when a Word batch is opened on the structured batch page', function () {
+    $user = importMember();
+    $batch = ImportBatch::factory()->create(['realm_id' => $user->active_realm_id, 'kind' => 'word']);
+
+    $this->actingAs($user)->get(route('imports.show', $batch))->assertNotFound();
+});

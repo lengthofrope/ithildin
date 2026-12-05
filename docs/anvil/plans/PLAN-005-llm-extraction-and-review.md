@@ -183,7 +183,7 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
   - [x] `NoteEmbedder` does nothing for a withdrawn note (a queued embed job after withdrawal), `RealmEmbedder` skips withdrawn notes, and `NoteGraphWriter::prune()` treats withdrawn notes as unbacked so `make rebuild-notes` removes their nodes
   - [x] `GraphRebuilder` skips withdrawn notes' facts
   - [x] The import page accepts several `.docx` files at once; the batch page shows the created notes and the undo action, and invalid files are reported per file
-  - [ ] The structured imports index lists only `structured` batches and links to the Word import pages (`/imports/word`); a Word batch never opens on the structured batch page
+  - [x] The structured imports index lists only `structured` batches and links to the Word import pages (`/imports/word`); a Word batch never opens on the structured batch page
 - **Files:** `composer.json`, `composer.lock`, `config/ithildin.php`, `app/Imports/Word/`, `app/Http/Controllers/Imports/WordImportController.php`, `app/Notes/NoteEmbedder.php`, `app/Notes/RealmEmbedder.php`, `app/Graph/NoteGraphWriter.php`, `resources/views/imports/word/`, `routes/web.php`, `tests/Feature/Imports/Word/`, `tests/Fixtures/word/`
 
 ### Phase 7: Re-extraction and metrics
