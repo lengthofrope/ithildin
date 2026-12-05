@@ -122,3 +122,11 @@ it('answers 403 for a note switch to a realm the user is no member of, and switc
 
     expect($user->fresh()->active_realm_id)->toBeNull();
 });
+
+it('keeps the switcher form with its select and submit in the header', function () {
+    $this->actingAs(memberOfRealms(['Music', 'Movies']))->get('/')
+        ->assertOk()
+        ->assertSee('data-realm-switch-form', false)
+        ->assertSee('data-realm-switch-select', false)
+        ->assertSee('data-realm-switch-submit', false);
+});
