@@ -1,6 +1,6 @@
 # Upgrades
 
-Steps an existing install needs beyond `make rebuild` (which runs the new migrations), newest first.
+Steps an existing install needs beyond `make rebuild` (which runs the new migrations), newest first. After every upgrade also run `make assets`: `public/build` is not rebuilt by `make rebuild`, and an old build lacks the scripts and styles of new screens.
 
 ## Edge ids and graph amendments (PLAN-006)
 
@@ -10,7 +10,9 @@ Edges written before this version have no id, so they cannot be closed and a lat
 
 ```sh
 make rebuild
+make assets
 make rebuild-graph
+make embed-entities
 ```
 
-`make rebuild` runs the migration that adds `graph_amendments` and applies the new range index on `id` for every relationship type through `ithildin:graph-schema`. `make rebuild-graph` then rewrites every ontology edge of every realm from its note facts and import rows, now with ids; `MENTIONED_IN` edges get their ids on the next write of their note or by the same rebuild. Run it before anyone closes, hides or corrects facts.
+`make rebuild` runs the migration that adds `graph_amendments` and applies the new range index on `id` for every relationship type through `ithildin:graph-schema`. `make rebuild-graph` then rewrites every ontology edge of every realm from its note facts and import rows, now with ids; `MENTIONED_IN` edges get their ids on the next write of their note or by the same rebuild. Run it before anyone closes, hides or corrects facts; until then the person page shows those facts without Correct and Hide. `make embed-entities` embeds the names and aliases used for candidate lookup.
