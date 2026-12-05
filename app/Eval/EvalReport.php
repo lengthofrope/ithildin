@@ -3,6 +3,7 @@
 namespace App\Eval;
 
 use App\Extraction\ExtractionMetrics;
+use App\Models\EvalAnswer;
 use App\Models\EvalRun;
 use App\Models\User;
 
@@ -14,7 +15,32 @@ class EvalReport
     /**
      * @param  ExtractionMetrics  $metrics  the one source of extraction figures
      */
-    public function __construct(private readonly ExtractionMetrics $metrics) {}
+    public function __construct(
+        private readonly ExtractionMetrics $metrics,
+        private readonly EvalQuestions $questions,
+    ) {}
+
+    /**
+     * The recorded answers per question type over every run of the run's realm, in question file order, and the types without any.
+     *
+     * @return array{counts: array<string, int>, uncovered: list<string>}
+     */
+    public function typeCoverage(EvalRun $run): array
+    {
+        $recorded = EvalAnswer::query()
+            ->where('realm_id', $run->realm_id)
+            ->selectRaw('question_type, count(*) as total')
+            ->groupBy('question_type')
+            ->pluck('total', 'question_type');
+
+        $counts = [];
+
+        foreach (array_unique(array_column($this->questions->all(), 'type')) as $type) {
+            $counts[$type] = (int) ($recorded[$type] ?? 0);
+        }
+
+        return ['counts' => $counts, 'uncovered' => array_keys(array_filter($counts, fn (int $count): bool => $count === 0))];
+    }
 
     /**
      * The duplicates among the reviewed extractions of the run's realm that existed when the run finished, as the first global admin sees them; null when the run has not finished, there is no global admin or no reviewed extraction yet.
