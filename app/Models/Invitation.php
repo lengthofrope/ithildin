@@ -45,13 +45,26 @@ class Invitation extends Model
     }
 
     /**
-     * Limit to invitations that can still be accepted.
+     * Limit to invitations that can still be accepted; a subject invitation counts only while its subject has no credentials and still belongs to the realm.
      *
      * @param Builder<Invitation> $query
      */
     public function scopePending(Builder $query): void
     {
-        $query->whereNull('accepted_at')->whereNull('revoked_at')->where('expires_at', '>', now());
+        $query->whereNull('accepted_at')
+            ->whereNull('revoked_at')
+            ->where('expires_at', '>', now())
+            ->where(function (Builder $query): void {
+                $query->whereNull('subject_id')->orWhereExists(function ($subquery): void {
+                    $subquery->selectRaw('1')
+                        ->from('users')
+                        ->join('realm_memberships', 'realm_memberships.user_id', '=', 'users.id')
+                        ->whereColumn('users.id', 'invitations.subject_id')
+                        ->whereColumn('realm_memberships.realm_id', 'invitations.realm_id')
+                        ->whereNull('users.username')
+                        ->whereNull('users.password');
+                });
+            });
     }
 
     /**

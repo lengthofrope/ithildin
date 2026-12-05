@@ -2,6 +2,7 @@
 
 use App\Models\Invitation;
 use App\Models\Realm;
+use App\Models\RealmMembership;
 use App\Models\User;
 use App\Realms\RealmRole;
 use Illuminate\Database\QueryException;
@@ -101,4 +102,62 @@ it('drops the invitations of a deleted realm or subject user', function () {
 
     expect($ofRealm->fresh())->toBeNull()
         ->and($ofSubject->fresh())->toBeNull();
+});
+
+/**
+ * Store a pending invitation for a subject-only member of a realm, optionally with the membership left out.
+ *
+ * @return array{0: Invitation, 1: User, 2: Realm}
+ */
+function subjectInvitation(bool $withMembership = true): array
+{
+    $realm = Realm::factory()->create();
+    $subject = User::factory()->create(['username' => null, 'password' => null]);
+
+    if ($withMembership) {
+        RealmMembership::factory()->create(['user_id' => $subject->id, 'realm_id' => $realm->id]);
+    }
+
+    $invitation = storeInvitation(['realm_id' => $realm->id, 'subject_id' => $subject->id]);
+
+    return [$invitation, $subject, $realm];
+}
+
+it('lists a subject invitation as pending while the subject is a subject-only member of the realm', function () {
+    [$invitation] = subjectInvitation();
+
+    expect(Invitation::pending()->pluck('id')->all())->toBe([$invitation->id]);
+});
+
+it('drops a subject invitation from pending once the subject is removed from the realm', function () {
+    [$invitation, $subject, $realm] = subjectInvitation();
+
+    RealmMembership::where('user_id', $subject->id)->where('realm_id', $realm->id)->delete();
+
+    expect(Invitation::pending()->pluck('id')->all())->toBe([]);
+});
+
+it('drops a subject invitation from pending once the subject has a username or a password', function (array $credentials) {
+    [$invitation, $subject] = subjectInvitation();
+
+    $subject->forceFill($credentials)->save();
+
+    expect(Invitation::pending()->pluck('id')->all())->toBe([]);
+})->with([
+    'username' => [['username' => 'grandma']],
+    'password' => [['password' => 'a-long-password-1']],
+]);
+
+it('keeps a plain invitation pending whatever memberships exist', function () {
+    $invitation = storeInvitation();
+
+    expect(Invitation::pending()->pluck('id')->all())->toBe([$invitation->id]);
+});
+
+it('still excludes accepted, revoked and expired subject invitations', function () {
+    [$invitation] = subjectInvitation();
+
+    $invitation->update(['revoked_at' => now()]);
+
+    expect(Invitation::pending()->count())->toBe(0);
 });
