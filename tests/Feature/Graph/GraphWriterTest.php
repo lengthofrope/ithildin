@@ -153,3 +153,14 @@ it('refuses a property value that is a map', function () {
 
     expect(graphCounts())->toBe(['nodes' => 0, 'edges' => 0]);
 });
+
+it('stores a synonym relationship type as its canonical type', function () {
+    app(GraphWriter::class)->write(new GraphWrite(7, importProvenance(), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Artist', 'a-1', ['name' => 'Miles Davis']),
+    ], [new EdgeWrite('enjoys', 'p-1', 'a-1')]));
+
+    $types = $this->graph()->run('MATCH ()-[r]->() RETURN collect(type(r)) AS types')->first()->get('types')->toArray();
+
+    expect($types)->toBe(['LIKES']);
+});
