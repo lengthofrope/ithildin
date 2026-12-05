@@ -26,6 +26,20 @@ class ModelProvider extends Model
     }
 
     /**
+     * The key for display: dots plus its last four characters, only dots for a key of eight characters or less, null without a key.
+     */
+    public function maskedKey(): ?string
+    {
+        $key = $this->api_key;
+
+        if (! is_string($key) || $key === '') {
+            return null;
+        }
+
+        return '••••'.(mb_strlen($key) > 8 ? mb_substr($key, -4) : '');
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>

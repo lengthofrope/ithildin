@@ -22,7 +22,7 @@ use Illuminate\Http\Client\Factory as HttpFactory;
 use stdClass;
 
 /**
- * Speaks the Ollama HTTP API: /api/tags for the connection check, /api/embed for embeddings and /api/chat for chat.
+ * Speaks the Ollama HTTP API: /api/tags for the connection check, /api/embed for embeddings and /api/chat for chat and the tokens-per-second measurement.
  */
 class OllamaDriver implements EmbeddingsDriver, ChatDriver, ToolChatDriver
 {
@@ -88,6 +88,31 @@ class OllamaDriver implements EmbeddingsDriver, ChatDriver, ToolChatDriver
         ]);
 
         return new ToolChatReply($this->content($body), $this->toolCalls($body['message']['tool_calls'] ?? []));
+    }
+
+    /**
+     * Generate a reply to the prompt and return the model's generation speed in tokens per second, from eval_count and eval_duration (nanoseconds).
+     *
+     * @throws ModelCallFailed
+     */
+    public function measure(ProviderModel $model, string $prompt): float
+    {
+        $body = $this->post($model, '/api/chat', [
+            'model' => $model->name,
+            'messages' => [['role' => 'user', 'content' => $prompt]],
+            'stream' => false,
+            'think' => false,
+            ...$this->options($model),
+        ]);
+
+        $count = $body['eval_count'] ?? null;
+        $duration = $body['eval_duration'] ?? null;
+
+        if (! is_int($count) || ! is_int($duration) || $duration <= 0) {
+            throw new ModelResponseInvalid('Ollama answered /api/chat without eval_count and eval_duration.');
+        }
+
+        return $count / ($duration / 1_000_000_000);
     }
 
     /**
