@@ -95,3 +95,17 @@ it('shows the last activity or null', function () {
     expect($rows->firstWhere('name', 'Active')->lastActiveAt->isSameAs('Y-m-d H', now()->subHour()))->toBeTrue()
         ->and($rows->firstWhere('name', $admin->name)->lastActiveAt)->toBeNull();
 });
+
+it('marks a member changeable only when the viewer may change them', function () {
+    [$realm, $admin] = directoryScene();
+    $sam = User::factory()->create(['name' => 'Sam']);
+    app(MembershipManager::class)->add($sam, $realm, RealmRole::Contributor);
+    $global = User::factory()->create(['name' => 'Gina', 'is_global_admin' => true]);
+    app(MembershipManager::class)->add($global, $realm, RealmRole::Contributor);
+
+    $rows = app(MemberDirectory::class)->members($admin, $realm);
+
+    expect($rows->firstWhere('name', 'Sam')->changeable)->toBeTrue()
+        ->and($rows->firstWhere('name', 'Gina')->changeable)->toBeFalse()
+        ->and($rows->firstWhere('name', $admin->name)->changeable)->toBeFalse();
+});

@@ -16,6 +16,7 @@ final readonly class MemberRow
      * @param RealmRole $role the member's role in the realm
      * @param string $signIn the sign-in method in words
      * @param bool $canBeInvited whether the member has no credentials yet and so can be invited to sign in
+     * @param bool $changeable whether the viewer may change this member's role, remove them or invite them to sign in
      * @param int $sharedNotes shared notes the member authored that the viewer may see
      * @param int $privateNotes private notes the member authored that the viewer may see
      * @param Carbon|null $lastActiveAt the last time the member was active, or null when never
@@ -27,6 +28,7 @@ final readonly class MemberRow
         public RealmRole $role,
         public string $signIn,
         public bool $canBeInvited,
+        public bool $changeable,
         public int $sharedNotes,
         public int $privateNotes,
         public ?Carbon $lastActiveAt,

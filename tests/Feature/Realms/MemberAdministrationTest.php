@@ -220,3 +220,26 @@ it('refuses adding a subject-only member by an actor who may not manage members,
     expect(User::count())->toBe($users);
     expect(MembershipEvent::count())->toBe(0);
 })->with('actors who may not add members');
+
+it('answers mayChange for every actor and member pairing', function (string $actorKind, string $memberKind, bool $expected) {
+    $realm = Realm::factory()->create();
+    $realmAdmin = memberWithRole($realm, RealmRole::RealmAdmin);
+    $globalAdmin = User::factory()->create(['is_global_admin' => true]);
+    $contributor = memberWithRole($realm, RealmRole::Contributor);
+    $other = memberWithRole($realm, RealmRole::ReaderAll);
+    $people = [
+        'realm admin' => $realmAdmin,
+        'global admin' => $globalAdmin,
+        'contributor' => $contributor,
+        'other member' => $other,
+    ];
+
+    expect(app(MemberAdministration::class)->mayChange($people[$actorKind], $people[$memberKind], $realm))->toBe($expected);
+})->with([
+    'realm admin on another member' => ['realm admin', 'other member', true],
+    'realm admin on themselves' => ['realm admin', 'realm admin', false],
+    'realm admin on a global admin' => ['realm admin', 'global admin', false],
+    'global admin on a member' => ['global admin', 'other member', true],
+    'global admin on themselves' => ['global admin', 'global admin', true],
+    'contributor on another member' => ['contributor', 'other member', false],
+]);

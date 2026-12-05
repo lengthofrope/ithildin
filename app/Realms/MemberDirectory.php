@@ -16,9 +16,12 @@ class MemberDirectory
 {
     /**
      * @param PermissionFilter $filter the single rule for which notes the viewer may count
+     * @param MemberAdministration $administration the single rule for which members the viewer may change
      */
-    public function __construct(private readonly PermissionFilter $filter)
-    {
+    public function __construct(
+        private readonly PermissionFilter $filter,
+        private readonly MemberAdministration $administration,
+    ) {
     }
 
     /**
@@ -34,7 +37,7 @@ class MemberDirectory
             ->where('realm_id', $realm->id)
             ->with(['user' => fn ($users) => $users->withExists('webAuthnCredentials')])
             ->get()
-            ->map(fn (RealmMembership $membership): MemberRow => $this->row($membership, $counts))
+            ->map(fn (RealmMembership $membership): MemberRow => $this->row($viewer, $realm, $membership, $counts))
             ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
             ->values();
     }
@@ -57,7 +60,7 @@ class MemberDirectory
     /**
      * @param Collection<int, Collection<string, int>> $counts
      */
-    private function row(RealmMembership $membership, Collection $counts): MemberRow
+    private function row(User $viewer, Realm $realm, RealmMembership $membership, Collection $counts): MemberRow
     {
         $user = $membership->user;
         $own = $counts->get($user->id, collect());
@@ -69,6 +72,7 @@ class MemberDirectory
             $membership->role,
             $this->signIn($user),
             $user->username === null && $user->password === null,
+            $this->administration->mayChange($viewer, $user, $realm),
             $own->get(NoteVisibility::Shared->value, 0),
             $own->get(NoteVisibility::Private->value, 0),
             $user->last_active_at,

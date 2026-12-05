@@ -78,8 +78,20 @@ class MemberAdministration
     }
 
     /**
-     * Allow realm admins and global admins to manage members, but never let a realm admin touch
-     * their own membership or that of a global admin.
+     * Whether the actor may change this member's membership: realm admins and global admins may,
+     * but a realm admin never their own membership or that of a global admin.
+     */
+    public function mayChange(User $actor, User $member, Realm $realm): bool
+    {
+        if (! $this->access->mayManageMembers($actor, $realm)) {
+            return false;
+        }
+
+        return $actor->is_global_admin || (! $actor->is($member) && ! $member->is_global_admin);
+    }
+
+    /**
+     * Refuse a change the actor may not make.
      *
      * @throws AuthorizationException when the actor may not change this member's membership
      */
@@ -87,16 +99,12 @@ class MemberAdministration
     {
         $this->authoriseManaging($actor, $realm);
 
-        if ($actor->is_global_admin) {
-            return;
-        }
-
-        if ($actor->is($member)) {
-            throw new AuthorizationException('You may not change your own membership.');
-        }
-
-        if ($member->is_global_admin) {
-            throw new AuthorizationException('You may not change the membership of a global admin.');
+        if (! $this->mayChange($actor, $member, $realm)) {
+            throw new AuthorizationException(
+                $actor->is($member)
+                    ? 'You may not change your own membership.'
+                    : 'You may not change the membership of a global admin.'
+            );
         }
     }
 
