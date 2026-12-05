@@ -252,7 +252,7 @@ flowchart LR
   - [x] The three forms on `/graph/people` validate into their own error bags (`addPerson`, `addRelation`, `addFact`) and read only their own bag for errors and old values; a failing fact post with an invalid `type` shows its error under the fact form only and leaves the relation form's selects untouched
   - [x] Every field with an error gets `aria-invalid="true"` and `aria-describedby` naming its error paragraph's id, as on the Users screen; after a failed person post without a name, `#person-name` carries both
   - [x] The add-fact form offers for subject and object a select of the visible people ("A new one" first, default); a chosen person is passed by id to `ManualEntry::addFact` and kind and name are then optional; an id that is not a visible Person gives a form error; adding LIKES with an existing person creates no second Person node
-  - [ ] The add-relation form refuses a relation from a person to themselves (`different:person_id` on `other_person_id`) with a validation error and writes no note or edge
+  - [x] The add-relation form refuses a relation from a person to themselves (`different:person_id` on `other_person_id`) with a validation error and writes no note or edge
 - **Files:** `app/Http/Controllers/Graph/`, `app/Graph/PeopleDirectory.php`, `resources/views/graph/`, `resources/scss/_graph.scss`, `resources/scss/app.scss`, `routes/web.php`, `app/View/Composers/NavigationComposer.php`, `tests/Feature/Graph/PeopleScreenTest.php`
 
 ### Phase 11: Rebuild the graph

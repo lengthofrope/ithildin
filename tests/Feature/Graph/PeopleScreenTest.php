@@ -298,3 +298,15 @@ it('offers the visible people with a new one first in the fact form', function (
 
     expect($select[0])->toMatch('#<option value="">.*?</option>\s*<option value="[^"]+"[^>]*>Bas<#s');
 });
+
+it('refuses a relation from a person to themselves and writes nothing', function () {
+    $user = peopleMember();
+    $realm = Realm::find($user->active_realm_id);
+    $bas = app(ManualEntry::class)->addPerson($user, $realm, 'Bas')->payload['nodes'][0]['id'];
+
+    $this->actingAs($user)->from('/graph/people')->post('/graph/relations', ['person_id' => $bas, 'type' => 'PARTNER_OF', 'other_person_id' => $bas, 'visibility' => 'shared'])
+        ->assertRedirect('/graph/people')->assertSessionHasErrors('other_person_id', null, 'addRelation');
+
+    expect(Note::where('realm_id', $realm->id)->count())->toBe(1)
+        ->and(test()->graph()->run('MATCH ()-[r:PARTNER_OF]->() RETURN 1 AS x')->count())->toBe(0);
+});

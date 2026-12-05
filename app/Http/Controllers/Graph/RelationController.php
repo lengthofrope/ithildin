@@ -46,7 +46,7 @@ class RelationController extends Controller
         $data = $request->validateWithBag('addRelation', [
             'person_id' => ['required', 'string', 'max:64'],
             'type' => ['required', Rule::in(self::TYPES)],
-            'other_person_id' => ['nullable', 'string', 'max:64', 'required_without:other_name'],
+            'other_person_id' => ['nullable', 'string', 'max:64', 'required_without:other_name', 'different:person_id'],
             'other_name' => ['nullable', 'string', 'max:255', 'required_without:other_person_id'],
             'visibility' => ['nullable', Rule::enum(NoteVisibility::class)],
         ]);
