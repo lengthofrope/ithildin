@@ -262,9 +262,10 @@ flowchart LR
 - **Depends on:** Phase 7, 9
 - **PRD criteria:** #5
 - **Specs:**
-  - [ ] `GraphRebuilder::rebuild(Realm)` deletes the realm's ontology nodes and edges (not `Note`/`NoteChunk`, nothing of other realms) and replays `note_facts` and approved, not undone import rows with their decisions through `GraphWriter` in creation order
-  - [ ] After manual entries and an approved import, a rebuild leaves the same nodes (ids, labels, properties) and edges (type, endpoints, provenance) as before
-  - [ ] `ithildin:rebuild-graph {realm}` runs it (all realms without an argument) and prints the counts; `make rebuild-graph` (`REALM=` optional) exists and is documented in `CLAUDE.md` and `docs/operations/`
+  - [x] `GraphRebuilder::rebuild(Realm)` deletes the realm's ontology nodes and edges (not `Note`/`NoteChunk`, nothing of other realms) and replays `note_facts` and approved, not undone import rows with their decisions through `GraphWriter` in creation order
+  - [x] After manual entries and an approved import, a rebuild leaves the same nodes (ids, labels, properties) and edges (type, endpoints, provenance) as before
+  - [x] `ithildin:rebuild-graph {realm}` runs it (all realms without an argument) and prints the counts; `make rebuild-graph` (`REALM=` optional) exists and is documented in `CLAUDE.md` and `docs/operations/`
+  - [ ] Make the full suite green after merging Phase 11: `NoteQueryAudit` lists `app/Graph/GraphRebuilder.php` as a known write path (it reads note facts and their notes only to replay them through `GraphWriter`), so `NoteQueryAuditTest` passes; other new files are still flagged
 - **Files:** `app/Graph/GraphRebuilder.php`, `app/Console/Commands/RebuildGraphCommand.php`, `Makefile`, `CLAUDE.md`, `docs/operations/models-and-eval.md`, `tests/Feature/Graph/GraphRebuilderTest.php`
 
 ### Phase 12: Import screens
@@ -459,6 +460,11 @@ The write path and the permission filter are data-integrity and security boundar
 | 130 | 9 | Stale pick and the empty XLSX chunk | the stale pick is put on the row directly and `ImportRowWrites::forRow` is called (a re-propose now clears it, so the real flow cannot produce one); the gap XLSX is generated in the test with PhpSpreadsheet (4 rows, chunk size 2) rather than a fixture | small file, the gap stays readable in the test; the large chunked fixture (decision for 803a389) was about write time | detail | Builder | |
 | 131 | 9 | People screen hidden cases | the private-note and other-realm people stay hidden through both `visibleNode` and the edge filter; mutating either alone stays green, mutating both turns the test red | defence in depth; the imported-person assertion is the one that pins the 0ee610b fix | detail | Builder | |
 | 132 | 10 | Phase check: shared error bags, missing aria attributes, facts always create new subject/object nodes, self-relations allowed | Four fix specs: own error bags, aria-invalid/describedby, pick existing people in the fact form, refuse self-relations | Matches the Users screen; prevents duplicate people; rejected: leaving it | detail | Oracle | |
+| 133 | 11 | Creation order | facts by note created_at, import rows by their batch updated_at (then id); fact edges keep the note's created_at as valid_from, import edges get a new valid_from | import rows have no own timestamp and Provenance is fixed by ImportRowWrites | detail | Builder | |
+| 134 | 11 | Safety | all writes are built before deletion and replayed in one writeAll transaction | a broken source leaves the graph untouched | detail | Builder | |
+| 135 | 11 | Return value | rebuild() returns {facts, rows} counts of replays | printed by the command | detail | Builder | |
+| 136 | 11 | Docs | new section "Rebuild the ontology graph" in docs/operations/models-and-eval.md | next to rebuild-notes | detail | Builder | |
+| 137 | 11 | Full suite red after merging Phase 11: the audit flags `GraphRebuilder` | Allowlist it as a write path | The rebuild replays approved facts; it serves no reader; rejected: none | detail | Oracle | |
 
 ## Amendment Log
 
