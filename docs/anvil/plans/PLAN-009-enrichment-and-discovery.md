@@ -375,9 +375,9 @@ sequenceDiagram
 - **Depends on:** Phase 9
 - **PRD criteria:** #5
 - **Specs:**
-  - [ ] Edge items of the graph tools carry `enrichment_source` and `external_id` when the edge has them; `Citation` exposes `source` (`Discogs`, `TMDB`, `MusicBrainz`) for enrichment edges and null otherwise.
-  - [ ] `AgentPrompt` states that edges with `origin` enrichment come from an external database and must be named as such; the prompt test checks the sentence and still finds no permission rules.
-  - [ ] Scripted agent test: a question answered from a `RELEASED` enrichment edge returns a citation with origin enrichment and source Discogs; the `FallbackPipeline` keeps the same fields.
+  - [x] Edge items of the graph tools carry `enrichment_source` and `external_id` when the edge has them; `Citation` exposes `source` (`Discogs`, `TMDB`, `MusicBrainz`) for enrichment edges and null otherwise.
+  - [x] `AgentPrompt` states that edges with `origin` enrichment come from an external database and must be named as such; the prompt test checks the sentence and still finds no permission rules.
+  - [x] Scripted agent test: a question answered from a `RELEASED` enrichment edge returns a citation with origin enrichment and source Discogs; the `FallbackPipeline` keeps the same fields.
 - **Files:** `app/Querying/ToolResult.php`, `app/Querying/Citation.php`, `app/Querying/CitationLedger.php`, `app/Querying/AgentPrompt.php`, `app/Querying/Tools/GetNeighbors.php`, `app/Querying/Tools/CommonNeighbors.php`, `app/Querying/Tools/ShortestPath.php`, `tests/Feature/Querying/EnrichmentCitationTest.php`
 
 ### Phase 13: Common-neighbour suggestions
@@ -666,6 +666,9 @@ Still open:
 | 205 | 11 | Sweep scope | nodes with created_by_enrichment IN ids of every removed enrichment of the realm and no edges left | mirrors ImportGraphRemoval; a node shared with a second enrichment is swept once that one is removed too | detail | Builder | |
 | 206 | 11 | reenrich resets | reason null, attempts 0, removed_at and removed_by null; result and written_at stay until the Enricher overwrites them | a fresh run with a fresh retry budget | detail | Builder | |
 | 207 | 11 | Test infrastructure | lanes share one neo4j-test container (only PostgreSQL is per lane), so concurrent lanes empty the graph mid-test; I reran when no other test container ran | worth fixing in the Makefile (per-lane Neo4j database or container) before the next parallel run | detail | Builder | |
+| 208 | 12 | Source display name | Citation::source uses EnrichmentSource::label() via tryFrom; an unknown stored value gives null | reuses the one source enum | detail | Builder | |
+| 209 | 12 | Edge shape keys | enrichment_source and external_id are optional in the ToolResult/CitationLedger docblocks and read with ?? null | existing tests and tools that omit them stay valid | detail | Builder | |
+| 210 | 12 | CommonNeighbors and ShortestPath | no edit needed; they use GraphTraversal::edgeMap (edited per Oracle answer 1) |  | detail | Builder | |
 
 ## Amendment Log
 
