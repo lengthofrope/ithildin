@@ -25,6 +25,15 @@ make rebuild-notes REALM=3
 
 Notes in PostgreSQL are the source of truth. `make rebuild-notes` (`ithildin:rebuild-notes`) embeds every note again with its realm's current embeddings model, rewrites the `Note` and `NoteChunk` nodes, and only then prunes the nodes PostgreSQL no longer backs (ADR-008), so the graph is never empty halfway. `REALM=<id>` limits it to one realm; an unknown realm fails before anything changes. A note that fails to embed is marked failed and keeps its old nodes; the command continues and exits non-zero at the end.
 
+## Rebuild the ontology graph
+
+```bash
+make rebuild-graph
+make rebuild-graph REALM=3
+```
+
+The graph is rebuildable from its sources. `make rebuild-graph` (`ithildin:rebuild-graph`) deletes the ontology nodes and edges of the realm (never `Note` or `NoteChunk` nodes, nothing of other realms) and replays the stored note facts of manual entries and the approved, not undone import rows with their decisions through the graph write path, in creation order. All writes are built before anything is deleted, so a broken source stops the run with the graph untouched. The command prints the facts and import rows replayed per realm; an unknown realm fails.
+
 ## Change the embedding model
 
 ```sh
