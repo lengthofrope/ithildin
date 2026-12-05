@@ -205,12 +205,12 @@ sequenceDiagram
 - **Depends on:** none
 - **PRD criteria:** #1 (run_cypher), #2 (run_cypher), #3
 - **Specs:**
-  - [ ] `AgentTool` (`name`, `description`, `parameters` JSON schema, `run(ToolContext, array)`), `ToolContext` (user, realm), `ToolResult` (payload, nodes, edges, notes, error flag, truncated flag) and `ToolArguments::validate(schema, arguments)` covering required keys, types, enums and integer bounds; invalid arguments give an error result naming the field.
-  - [ ] `ToolResult` payloads are compact JSON cut at `ithildin.agent.max_tool_result_chars` with a truncation note (read with a default of 6000 so this phase does not need Phase 1's config).
-  - [ ] `RunCypher` runs through `ReadOnlyCypher` with a row limit of 100; a truncated result says "cut at 100 rows". Test: 150 matching nodes return 100 rows and the note.
-  - [ ] `RunCypher` refuses a caller who is not a global admin (realm admin, contributor, reader) with an error result and runs no query.
-  - [ ] `CREATE`, `MERGE`, `DELETE`, `SET` and a writing APOC procedure each return an error result, and the graph is unchanged afterwards.
-  - [ ] Node and relationship values of the context realm in the rows become citable items; values of other realms do not.
+  - [x] `AgentTool` (`name`, `description`, `parameters` JSON schema, `run(ToolContext, array)`), `ToolContext` (user, realm), `ToolResult` (payload, nodes, edges, notes, error flag, truncated flag) and `ToolArguments::validate(schema, arguments)` covering required keys, types, enums and integer bounds; invalid arguments give an error result naming the field.
+  - [x] `ToolResult` payloads are compact JSON cut at `ithildin.agent.max_tool_result_chars` with a truncation note (read with a default of 6000 so this phase does not need Phase 1's config).
+  - [x] `RunCypher` runs through `ReadOnlyCypher` with a row limit of 100; a truncated result says "cut at 100 rows". Test: 150 matching nodes return 100 rows and the note.
+  - [x] `RunCypher` refuses a caller who is not a global admin (realm admin, contributor, reader) with an error result and runs no query.
+  - [x] `CREATE`, `MERGE`, `DELETE`, `SET` and a writing APOC procedure each return an error result, and the graph is unchanged afterwards.
+  - [x] Node and relationship values of the context realm in the rows become citable items; values of other realms do not.
 - **Files:** `app/Querying/AgentTool.php`, `app/Querying/ToolContext.php`, `app/Querying/ToolResult.php`, `app/Querying/ToolArguments.php`, `app/Querying/Tools/RunCypher.php`, `tests/Feature/Querying/ToolArgumentsTest.php`, `tests/Feature/Querying/RunCypherToolTest.php`
 
 ### Phase 3: openai_compatible driver
@@ -479,6 +479,16 @@ All questions below were settled at planning on 2026-12-05 by the orchestrator o
 | 13 | 1 | `ModelAuthenticationFailed` | subclass of `ModelHttpError` with a static `covers(int $status)` for 401/403, used by OllamaDriver; later drivers can reuse it | one place for the status rule | detail | Builder | |
 | 14 | 1 | Config docs | `MODEL_PROVIDER_TIMEOUT` is not added to `.env.example` (not in the phase's files); the default of 60 applies | Phase 8 registers the drivers with it and may add the env line | detail | Builder | |
 | 15 | 1 | Ollama timeout | OllamaDriver keeps `ithildin.ollama.timeout`; `providers.timeout` is meant for the external drivers | local models on 6 GB VRAM need the longer timeout | detail | Builder | |
+| 16 | 2 | ToolArguments API | static `ToolArguments::validate(array $schema, array $arguments): ?ToolResult`, null when valid, else an error result naming the first bad field | the plan names it as a static call and wants an error result instead of an exception | detail | Builder | |
+| 17 | 2 | ToolArguments coverage | also checks `number`, `boolean`, `array` (list only, with `items` type), `object`, and refuses unknown keys only when the schema sets `additionalProperties: false` | the tools need these; unknown keys get a message listing the allowed ones so the model can correct itself | detail | Builder | |
+| 18 | 2 | ToolResult constructors | `ToolResult::data(array $data, nodes, edges, notes)` and `ToolResult::error(string)`; error payload is `{"error": "..."}` and cites nothing | one place for encoding and truncation | detail | Builder | |
+| 19 | 2 | Truncation format | payload cut to the first N characters (mb-safe) plus "\n[truncated: the result was cut at N characters; ask for less]"; the cut payload is no longer valid JSON | the model reads text, the flag marks it for code | detail | Builder | |
+| 20 | 2 | Citable item shapes | arrays as in the plan's Technical Design; edge `from`/`to` are nullable | ReadOnlyCypher's plain relationship values carry no start/end node ids and ReadOnlyCypher is outside this phase's files; Phase 5 tools can fill them | detail | Builder | |
+| 21 | 2 | run_cypher citations | node = plain value with `labels` and `properties` whose `realm_id` equals the context realm and that has an `id`; relationship = plain value with `type` and `properties` (also the unbound relationships inside paths); found recursively in lists, maps and paths, deduplicated by id; `Note` and `NoteChunk` nodes are not cited (not entities; note citations need excerpt and date from PostgreSQL); `origin` defaults to `user`; node name is `name`, else `title` | matches the plan's ledger rules (origin default user) | detail | Builder | |
+| 22 | 2 | run_cypher order of checks | global admin check first, then argument validation, then the query | proves no query runs for non-admins (tested with invalid Cypher that would otherwise give a server error) | detail | Builder | |
+| 23 | 2 | run_cypher row note position | the `note: "cut at 100 rows"` key comes first in the payload | survives the character cut (tested) | detail | Builder | |
+| 24 | 2 | Extra test file | `tests/Feature/Querying/ToolResultTest.php` for payload encoding and truncation | planned directory; keeps ToolArgumentsTest about validation | detail | Builder | |
+| 25 | 2 | Code style | followed the existing project style (`! $x`, multi-line empty constructor bodies); `vendor/bin/pint` default rules disagree with the whole codebase (ReadOnlyCypher fails too), so pint was not applied | no pint.json in the project | detail | Builder | |
 
 ## Amendment Log
 
