@@ -59,14 +59,14 @@ it('makes Ollama local the default for every role', function () {
 it('adds nothing when the provider is already there', function () {
     runOllamaSeedAgain();
 
-    expect(ModelProvider::query()->count())->toBe(1)
+    expect(ModelProvider::query()->where('name', 'Ollama local')->count())->toBe(1)
         ->and(ProviderModel::query()->count())->toBe(2)
         ->and(ModelRoleDefault::query()->count())->toBe(3);
 });
 
 it('keeps role defaults an admin already chose', function () {
     $other = ProviderModel::query()->create([
-        'model_provider_id' => ModelProvider::query()->sole()->id,
+        'model_provider_id' => ModelProvider::query()->where('name', 'Ollama local')->sole()->id,
         'name' => 'llama3.1:8b',
         'structured_output' => true,
         'tool_calling' => true,
