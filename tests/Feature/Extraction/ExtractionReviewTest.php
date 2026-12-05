@@ -460,3 +460,21 @@ it('marks the extraction reviewed when rejecting a node closes its last open edg
 
     expect($extraction->refresh()->status)->toBe(ExtractionStatus::Reviewed);
 });
+
+it('refuses decisions on an extraction that is no longer proposed, such as one superseded by a withdrawal', function (string $action) {
+    $extraction = reviewExtraction($this->author, $this->realm, likesItems());
+    $extraction->update(['status' => ExtractionStatus::Superseded]);
+    $review = app(ExtractionReview::class);
+
+    $decide = match ($action) {
+        'approve' => fn () => $review->approve($this->author, reviewItem($extraction, 'me')),
+        'edit' => fn () => $review->edit($this->author, reviewItem($extraction, 'me'), ['properties' => ['name' => 'Bas K']]),
+        'reject' => fn () => $review->reject($this->author, reviewItem($extraction, 'me')),
+        'approve all' => fn () => $review->approveAll($this->author, $extraction),
+    };
+
+    expect($decide)->toThrow(ReviewDecisionRefused::class, 'This extraction is no longer open for review.')
+        ->and(reviewItem($extraction, 'me')->status)->toBe(ExtractionItemStatus::Proposed)
+        ->and($extraction->refresh()->status)->toBe(ExtractionStatus::Superseded)
+        ->and(reviewRows('MATCH (n {realm_id: $realm}) RETURN n'))->toBe([]);
+})->with(['approve', 'edit', 'reject', 'approve all']);

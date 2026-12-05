@@ -29,6 +29,8 @@ class ExtractionReview
 {
     private const NAMESPACE = '4c0f6f53-6d1e-4f43-9a55-2a8f3c1d7e90';
 
+    private const CLOSED = 'This extraction is no longer open for review.';
+
     private const NODE_FIELDS = ['label', 'properties'];
 
     private const EDGE_FIELDS = ['type', 'valid_from'];
@@ -302,14 +304,19 @@ class ExtractionReview
     }
 
     /**
-     * Throw unless the user may decide on the extraction.
+     * Throw unless the user may decide on the extraction and it is still open for review.
      *
-     * @throws AuthorizationException
+     * @throws AuthorizationException when the user may not decide on it
+     * @throws ReviewDecisionRefused when the extraction is no longer proposed
      */
     private function authorize(User $user, Extraction $extraction): void
     {
         if (Gate::forUser($user)->denies('decide', $extraction)) {
             throw new AuthorizationException('You may not review the proposals of this note.');
+        }
+
+        if ($extraction->status !== ExtractionStatus::Proposed) {
+            throw new ReviewDecisionRefused(self::CLOSED);
         }
     }
 
@@ -324,6 +331,12 @@ class ExtractionReview
     private function decide(User $user, ExtractionItem $item, ExtractionItemStatus $status, array $attributes = [], ?array $payload = null): void
     {
         DB::transaction(function () use ($user, $item, $status, $attributes, $payload): void {
+            $open = Extraction::query()->whereKey($item->extraction_id)->where('status', ExtractionStatus::Proposed->value)->lockForUpdate()->exists();
+
+            if (! $open) {
+                throw new ReviewDecisionRefused(self::CLOSED);
+            }
+
             $claimed = ExtractionItem::query()
                 ->whereKey($item->id)
                 ->where('status', ExtractionItemStatus::Proposed->value)
