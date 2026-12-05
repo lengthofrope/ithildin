@@ -2,6 +2,8 @@ import { AskForm } from './ask/AskForm';
 import { SecurityKeyRemoval } from './auth/SecurityKeyRemoval';
 import { SecurityKeySignIn } from './auth/SecurityKeySignIn';
 import { SecurityKeySetup } from './auth/SecurityKeySetup';
+import { NodePicker } from './graph/NodePicker';
+import { ImportMappingRows } from './imports/ImportMappingRows';
 import { ImportProgress } from './imports/ImportProgress';
 import { CaptureForm } from './notes/CaptureForm';
 import { NoteSync } from './notes/NoteSync';
@@ -45,4 +47,12 @@ document.querySelectorAll<HTMLFormElement>('.ask__form').forEach((form) => {
 
 document.querySelectorAll<HTMLElement>('[data-import-progress]').forEach((root) => {
     new ImportProgress(root, (input, init) => window.fetch(input, init), window).bind();
+});
+
+document.querySelectorAll<HTMLElement>('[data-mapping-rows]').forEach((root) => {
+    new ImportMappingRows(root).bind();
+});
+
+document.querySelectorAll<HTMLElement>('[data-node-picker]').forEach((root) => {
+    new NodePicker(root, (input, init) => window.fetch(input, init), window).bind();
 });
