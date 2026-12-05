@@ -214,7 +214,7 @@ class ModelSettings
      * Allow the realm only local models, or lift that restriction.
      *
      * @throws AuthorizationException
-     * @throws ModelSettingRefused while a role of the realm uses an external override or inherits an external default
+     * @throws ModelSettingRefused while a role of the realm uses an external override, inherits an external default or switches to an external embeddings model
      */
     public function setLocalOnly(User $actor, Realm $realm, bool $localOnly): void
     {
@@ -232,7 +232,7 @@ class ModelSettings
     }
 
     /**
-     * The roles of the realm that have an external override, enabled or not, or resolve to an external model.
+     * The roles of the realm that have an external override, enabled or not, resolve to an external model or, for embeddings, are switching to one.
      *
      * @return list<ModelRole>
      */
@@ -245,6 +245,10 @@ class ModelSettings
                 return true;
             }
 
+            if ($role === ModelRole::Embeddings && $this->switchesToExternal($realm)) {
+                return true;
+            }
+
             try {
                 return $this->isExternal($this->models->model($role, $realm));
             } catch (ExternalModelRefused) {
@@ -253,6 +257,16 @@ class ModelSettings
                 return false;
             }
         }));
+    }
+
+    /**
+     * Whether the realm has an open embedding switch whose target sends the data off this machine.
+     */
+    private function switchesToExternal(Realm $realm): bool
+    {
+        $target = EmbeddingSwitch::query()->where('realm_id', $realm->id)->open()->latest('id')->first()?->toModel;
+
+        return $target !== null && $this->isExternal($target);
     }
 
     /**

@@ -336,3 +336,12 @@ it('has no resolved model for a local-only realm that would resolve to an extern
         ->and($entry['inherited'])->toBeTrue()
         ->and($entry['leaves'])->toBe('Nothing.');
 });
+
+it('refuses local-only while an open embedding switch moves the realm to an external model', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    $this->settings->setForRealm($this->admin, $this->realm, ModelRole::Embeddings, settingsModel('remote-embed', 'eu', ['embeddings' => true, 'dimensions' => 16]));
+
+    expect(fn () => $this->settings->setLocalOnly($this->admin, $this->realm, true))->toThrow(ModelSettingRefused::class, 'embeddings');
+
+    expect($this->realm->fresh()->local_models_only)->toBeFalse();
+});
