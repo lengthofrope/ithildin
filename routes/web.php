@@ -22,6 +22,10 @@ use App\Http\Controllers\Auth\TotpVerificationController;
 use App\Http\Controllers\Auth\WebAuthnSetupController;
 use App\Http\Controllers\Auth\WebAuthnVerificationController;
 use App\Http\Controllers\DefaultRealmController;
+use App\Http\Controllers\Graph\FactController;
+use App\Http\Controllers\Graph\PeopleController;
+use App\Http\Controllers\Graph\PersonController;
+use App\Http\Controllers\Graph\RelationController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\Notes\NoteController;
@@ -58,6 +62,13 @@ Route::get('/notes/{note}', [NoteShowController::class, 'show'])->whereUuid('not
 
 Route::get('/ask', [AskController::class, 'show'])->middleware('auth')->name('ask.show');
 Route::post('/ask', [AskController::class, 'store'])->middleware('auth')->name('ask.store');
+
+Route::middleware('auth')->prefix('graph')->name('graph.')->group(function () {
+    Route::get('/people', [PeopleController::class, 'index'])->name('people');
+    Route::post('/people', [PersonController::class, 'store'])->name('people.store');
+    Route::post('/relations', [RelationController::class, 'store'])->name('relations.store');
+    Route::post('/facts', [FactController::class, 'store'])->name('facts.store');
+});
 
 Route::post('/realm', [RealmSwitchController::class, 'store'])->middleware('auth')->name('realm.switch');
 Route::put('/realm/default', [DefaultRealmController::class, 'update'])->middleware('auth')->name('realm.default');
