@@ -162,4 +162,36 @@ return [
         'max_tool_result_chars' => 6000,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Enrichment
+    |--------------------------------------------------------------------------
+    |
+    | Outbound lookups by external id at Discogs, TMDB and MusicBrainz. The
+    | contact (an e-mail address or URL) is appended to the user agent and
+    | leaves the machine with every request; MusicBrainz cannot be enabled
+    | without it. timeout is in seconds, cached responses live cache_days,
+    | max_cast caps the cast taken from TMDB and max_related the related
+    | entities of one lookup. backoff lists the seconds between retries of a
+    | failed lookup. rate is the local budget per source: attempts per
+    | seconds, kept below each API's published limit (Discogs 60 per minute
+    | with a token, TMDB around 50 per second, MusicBrainz 1 per second).
+    |
+    */
+
+    'enrichment' => [
+        'user_agent' => 'Ithildin/0.1',
+        'contact' => env('ENRICHMENT_CONTACT'),
+        'timeout' => 10,
+        'cache_days' => 30,
+        'max_cast' => 5,
+        'max_related' => 25,
+        'backoff' => [30, 120, 600],
+        'rate' => [
+            'discogs' => ['attempts' => 55, 'seconds' => 60],
+            'tmdb' => ['attempts' => 40, 'seconds' => 10],
+            'musicbrainz' => ['attempts' => 1, 'seconds' => 1],
+        ],
+    ],
+
 ];
