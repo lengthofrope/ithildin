@@ -158,3 +158,32 @@ it('removes a node of an earlier undone batch once the batch that still linked i
 
     expect(undoGraph())->toBe(['nodes' => [], 'edges' => []]);
 });
+
+it('keeps a node of an earlier undone batch while a done batch still links it', function () {
+    $first = undoImport("Artist,Title,release_id\nNova,Night Signals,100007\n", $this->realm, $this->admin);
+    $second = undoImport("Artist,Title,release_id\nNova,Daybreak Tapes,100023\n", $this->realm, $this->admin);
+    undoImport("Artist,Title,release_id\nNova,Low Tide,100042\n", $this->realm, $this->admin);
+
+    app(ImportUndo::class)->undo($this->admin, $first);
+    app(ImportUndo::class)->undo($this->admin, $second);
+
+    expect(undoGraph())->toBe([
+        'nodes' => ['Artist:Nova', 'Collection:Vinyl collection', 'Work:Low Tide'],
+        'edges' => ['MADE:Nova->Low Tide', 'PART_OF:Low Tide->Vinyl collection'],
+    ]);
+});
+
+it('sweeps an edgeless node left by a failed batch of the realm, but not one of another realm', function () {
+    $failed = ImportBatch::factory()->create(['realm_id' => $this->realm->id, 'uploader_id' => $this->admin->id, 'status' => ImportBatchStatus::Failed]);
+    $other = Realm::factory()->create();
+    $otherUndone = ImportBatch::factory()->create(['realm_id' => $other->id, 'uploader_id' => $this->admin->id, 'status' => ImportBatchStatus::Undone]);
+    $this->graph()->run('CREATE (:Artist {id: "left-by-failed", name: "Echo", realm_id: $realmId, created_by_batch: $batchId})', ['realmId' => $this->realm->id, 'batchId' => $failed->id]);
+    $this->graph()->run('CREATE (:Artist {id: "other-realm", name: "Echo", realm_id: $realmId, created_by_batch: $batchId})', ['realmId' => $other->id, 'batchId' => $otherUndone->id]);
+    $this->graph()->run('CREATE (:Artist {id: "other-realm-same-batch-id", name: "Echo", realm_id: $realmId, created_by_batch: $batchId})', ['realmId' => $other->id, 'batchId' => $failed->id]);
+    $batch = undoImport("Artist,Title,release_id\nNova,Night Signals,100007\n", $this->realm, $this->admin);
+
+    app(ImportUndo::class)->undo($this->admin, $batch);
+
+    expect(array_column(iterator_to_array($this->graph()->run('MATCH (n) RETURN n.id AS id ORDER BY id')->map(fn ($row) => ['id' => $row->get('id')])), 'id'))
+        ->toBe(['other-realm', 'other-realm-same-batch-id']);
+});
