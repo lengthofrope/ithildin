@@ -41,3 +41,10 @@ it('hides Users and roles when the active realm is one where the user is no real
 
     $this->actingAs($user)->get('/account/data')->assertDontSee(route('admin.users.index'), false);
 });
+
+it('hides Users and roles from a global admin without an active realm, since the screen refuses them', function () {
+    $admin = User::factory()->globalAdmin()->create();
+
+    $this->actingAs($admin)->get('/account/data')->assertDontSee(route('admin.users.index'), false);
+    $this->actingAs($admin)->get('/admin/users')->assertForbidden();
+});

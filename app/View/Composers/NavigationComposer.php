@@ -25,13 +25,13 @@ class NavigationComposer
     }
 
     /**
-     * Bind whether the Users and roles item is shown: global admins and realm admins of the active realm.
+     * Bind whether the Users and roles item is shown: global admins and realm admins of the active realm, never without one.
      */
     public function compose(View $view): void
     {
         $user = $this->auth->user();
         $realm = $user === null ? null : $this->resolver->resolve($user);
 
-        $view->with('mayManageMembers', $user !== null && ($user->is_global_admin || ($realm !== null && $this->access->mayManageMembers($user, $realm))));
+        $view->with('mayManageMembers', $realm !== null && $this->access->mayManageMembers($user, $realm));
     }
 }
