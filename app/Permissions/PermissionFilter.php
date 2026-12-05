@@ -88,7 +88,8 @@ class PermissionFilter
     /**
      * A Cypher condition on a graph node alias: the node is in the realm and valid, and at least one of its edges passes the
      * edge condition of {@see cypher()} for the same moment or period, so a node reached only through edges the user may
-     * not see, or that do not hold then, stays hidden.
+     * not see, or that do not hold then, stays hidden. An edge with origin enrichment only counts for a node that enrichment
+     * created, so an existing node an enrichment links to is never shown through that link alone (ADR-026).
      *
      * @param Validity|null $validity the moment or period the read asks about; now when null
      *
@@ -108,7 +109,8 @@ class PermissionFilter
         $node = $validity->cypher($nodeAlias);
 
         return new CypherCondition(
-            "({$nodeAlias}.realm_id = \$permission_realm_id AND {$node->where} AND EXISTS { MATCH ({$nodeAlias})-[{$edgeAlias}]-() WHERE {$edge->where} })",
+            "({$nodeAlias}.realm_id = \$permission_realm_id AND {$node->where} AND EXISTS { MATCH ({$nodeAlias})-[{$edgeAlias}]-() WHERE {$edge->where}"
+            ." AND (coalesce({$edgeAlias}.origin, '') <> \$permission_enrichment OR {$nodeAlias}.created_by_enrichment IS NOT NULL) })",
             [...$edge->parameters, ...$node->parameters],
         );
     }

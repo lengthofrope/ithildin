@@ -184,3 +184,24 @@ it('hides an enrichment edge once the only user fact about the film is closed', 
 
     expect(enrichmentEdgesPassing(app(PermissionFilter::class)->cypher($scene['user'], $scene['realm'], 'r')))->toBe([]);
 });
+
+it('never shows an existing node through an enrichment edge alone when the user sees none of its own edges', function () {
+    $scene = roleMatrixScene(RealmRole::ReaderAll, false);
+    $shared = $scene['notes']['others shared'];
+    $private = $scene['notes']['others private'];
+    $film = enrichedFilmFact($shared);
+    app(GraphWriter::class)->write(new GraphWrite(
+        realmId: $private->realm_id,
+        provenance: new Provenance(authorId: $private->author_id, visibility: $private->visibility, sourceNoteId: $private->id),
+        nodes: [
+            new NodeWrite('Work', "private-work-{$private->id}", ['title' => 'Private work']),
+            new NodeWrite('Genre', "genre-{$film}", ['name' => 'Genre from a private note']),
+        ],
+        edges: [new EdgeWrite('HAS_GENRE', "private-work-{$private->id}", "genre-{$film}")],
+    ));
+    enrichFilm($shared->realm_id, $film, $shared->author_id, NoteVisibility::Shared);
+    $filter = app(PermissionFilter::class);
+
+    expect(enrichmentEdgesPassing($filter->cypher($scene['user'], $scene['realm'], 'r')))->toBe([$film])
+        ->and(visibleGenres($filter->visibleNode($scene['user'], $scene['realm'], 'n')))->toBe(0);
+});
