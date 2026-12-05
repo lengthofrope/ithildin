@@ -239,10 +239,11 @@ flowchart LR
 - **Depends on:** Phase 6, 7
 - **PRD criteria:** #5 (entry part), #6
 - **Specs:**
-  - [ ] `/graph/people` lists the people of the active realm the user may see (through `visibleNode()`), with their visible relations, newest first
-  - [ ] The add-person form (name, aliases, birth year, visibility) and the add-relation form (person, `PARENT_OF` / `PARTNER_OF` / `SIBLING_OF`, person or new name, visibility) post through `ManualEntry`, flash a status and show validation errors with kept values; readers see no forms and get 403 on posting
-  - [ ] A generic add-fact form offers the ontology's labels and relationship types (allowed pairs only) for other core facts
-  - [ ] The navigation shows "People and facts" to every member
+  - [x] `/graph/people` lists the people of the active realm the user may see (through `visibleNode()`), with their visible relations, newest first
+  - [x] The add-person form (name, aliases, birth year, visibility) and the add-relation form (person, `PARENT_OF` / `PARTNER_OF` / `SIBLING_OF`, person or new name, visibility) post through `ManualEntry`, flash a status and show validation errors with kept values; readers see no forms and get 403 on posting
+  - [x] A generic add-fact form offers the ontology's labels and relationship types (allowed pairs only) for other core facts
+  - [x] The navigation shows "People and facts" to every member
+  - [ ] Make the full suite green after merging Phase 10: `PeopleDirectory` no longer trips `NoteQueryAudit`: either its Cypher stops naming `Note` nodes (people and relations are read through ontology labels and `visibleNode()` only), or, if it must match `Note`, it is allowlisted with `NoteSearch.php` as a read that applies `PermissionFilter`; the audit still flags other new files
 - **Files:** `app/Http/Controllers/Graph/`, `app/Graph/PeopleDirectory.php`, `resources/views/graph/`, `resources/scss/_graph.scss`, `resources/scss/app.scss`, `routes/web.php`, `app/View/Composers/NavigationComposer.php`, `tests/Feature/Graph/PeopleScreenTest.php`
 
 ### Phase 11: Rebuild the graph
@@ -402,6 +403,14 @@ The write path and the permission filter are data-integrity and security boundar
 | 83 | 8 | Review: one entity becomes two new nodes in a batch (empty vs filled external id), and concurrent propose jobs | Order-independent in-batch join with a pre-pass and in-batch conflicts; an atomic claim of the batch. Phase 9: pick one on an in_batch candidate copies that entity into the row; Phase 12: no re-propose while proposing | Edge case: one proposed node per entity per file; deterministic proposals; rejected: ShouldBeUnique (second mechanism, drops newer dispatches), joining only already-seen entities (order dependent) | detail | Oracle | |
 | 84 | 8 | In-batch join details | the pre-pass reads every row of the batch (all statuses, skipped rows included) and keeps per external identity the first seen name and aliases; in-batch candidates are sorted by external identity; a candidate's id is the graph node it matches by `EntityMatcher`, else its derived id; an in-batch conflict has `check: false` (decision 65) and lists only the in-batch entities, not graph candidates | follows Oracle decision 83 literally; sorting keeps proposals deterministic regardless of row order | detail | Builder | |
 | 85 | 8 | Claim details | `ProposeImportBatch::claim()` is one `UPDATE ... WHERE id = ? AND status IN (uploaded, review, failed)` that sets proposing and resets error, counts and processed rows; zero affected rows (not proposable, or a missing batch) returns without proposing or failing; the final move to review stays unconditional | the atomicity itself is not unit-tested (two concurrent workers cannot be reproduced in one process); the test pins the observable guarantee, a batch already in proposing keeps its status, counts and processed rows and gets no proposals. A missing batch no longer fails the job through `findOrFail` before the claim | detail | Builder | |
+| 86 | 10 | "Newest first" ordering | by the earliest visible MENTIONED_IN valid_from, since nodes carry no created_at | avoids a schema change | detail | Builder | |
+| 87 | 10 | Allowed pairs for the fact form | probed through Ontology::assertRelationship in PeopleController, MENTIONED_IN and SAME_AS excluded | Ontology stays the only config reader and is untouched | detail | Builder | |
+| 88 | 10 | NavigationComposer not changed | the nav item needs no extra data | the spec only needs an item for every member | detail | Builder | |
+| 89 | 10 | Readers get 403 before validation via the ResolvesWritableRealm trait | consistent 403 regardless of input | - | detail | Builder | |
+| 90 | 10 | Generic fact form creates two new nodes by label and name (no existing-node pick) | keeps the form simple; entity resolution is a later phase | - | detail | Builder | |
+| 91 | 10 | SCSS build not run in the worktree (no node_modules); plain SCSS added, @use 'graph' in app.scss |  |  | detail | Builder | |
+| 92 | 10 | Commits carry no Co-Authored-By trailer | the user's global CLAUDE.md forbids AI attribution and overrides the session reminder | - | detail | Builder | |
+| 93 | 10 | Full suite red after merging Phase 10: the audit flags `PeopleDirectory` | Prefer Cypher that does not name Note nodes; else allowlist as a filtered read like NoteSearch | Keeps the audit meaningful; rejected: allowlisting by default | detail | Oracle | |
 
 ## Amendment Log
 
