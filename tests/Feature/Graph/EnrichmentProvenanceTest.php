@@ -248,3 +248,13 @@ it('applies the other writes of writeAll when one is skipped', function () {
 it('refuses blank enrichment details on a write that is no enrichment', function () {
     new Provenance(authorId: 5, visibility: NoteVisibility::Shared, sourceNoteId: 'note-1', enrichmentSource: '');
 })->throws(GraphWriteRefused::class);
+
+it('refuses an enrichment write with a node that would change an existing node', function () {
+    seedEnrichedWork();
+
+    expect(fn () => app(GraphWriter::class)->write(enrichmentWrite(
+        nodes: [new NodeWrite('Work', 'w-1', ['title' => 'Overwritten'])],
+    )))->toThrow(GraphWriteRefused::class);
+
+    expect($this->graph()->run('MATCH (n:Work {id: "w-1"}) RETURN n.title AS title')->first()->get('title'))->toBe('Dummy');
+});

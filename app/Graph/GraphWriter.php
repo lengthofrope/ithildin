@@ -174,6 +174,7 @@ class GraphWriter
         $labels = $this->labelsById($resolved, $existing);
         $edges = $this->validatedEdges($write, $resolved, $labels);
         $this->assertNoPeopleFromEnrichment($resolved, $labels);
+        $this->assertEnrichmentOnlyCreates($resolved);
         $this->assertNewNodesConnected($resolved, $existing);
         $this->assertMentionsAllowed($resolved, $labels);
         $this->assertNoteVisibility($resolved, $existing);
@@ -612,6 +613,24 @@ class GraphWriter
         foreach ($write->touchedIds() as $id) {
             if ($labels[$id] === self::PERSON_LABEL) {
                 throw new GraphWriteRefused("Enrichment {$write->provenance->enrichmentId} touches Person {$id}; nothing about people comes from enrichment.");
+            }
+        }
+    }
+
+    /**
+     * For an enrichment write, refuse a node that is not create-only, since enrichment never changes a node that is already in the graph.
+     *
+     * @throws GraphWriteRefused when an enrichment node would set properties on an existing node
+     */
+    private function assertEnrichmentOnlyCreates(GraphWrite $write): void
+    {
+        if (! $write->provenance->isEnrichment()) {
+            return;
+        }
+
+        foreach ($write->nodes as $node) {
+            if (! $node->createOnly) {
+                throw new GraphWriteRefused("Enrichment {$write->provenance->enrichmentId} writes node {$node->id} without create-only; enrichment never changes an existing node.");
             }
         }
     }
