@@ -83,7 +83,7 @@ class WordImport
      * Split the acceptable files into chunks with their hash and metadata; the others land in the rejected list.
      *
      * @param list<UploadedFile> $files
-     * @param array<string, string> $rejected
+     * @param list<array{file: string, reason: string}> $rejected
      *
      * @return list<array{hash: string, file: string, chunk: DocxChunk, duplicate?: bool}>
      */
@@ -95,13 +95,13 @@ class WordImport
             $name = $file->getClientOriginalName();
 
             if (strtolower($file->getClientOriginalExtension()) !== 'docx') {
-                $rejected[$name] = 'Upload a .docx file.';
+                $rejected[] = ['file' => $name, 'reason' => 'Upload a .docx file.'];
 
                 continue;
             }
 
             if ($file->getSize() > ImportBatches::MAX_KILOBYTES * 1024) {
-                $rejected[$name] = 'The file may not be larger than 20 MB.';
+                $rejected[] = ['file' => $name, 'reason' => 'The file may not be larger than 20 MB.'];
 
                 continue;
             }
@@ -109,7 +109,7 @@ class WordImport
             try {
                 $parts = $this->splitter->split($file->getRealPath());
             } catch (InvalidDocxFile $invalid) {
-                $rejected[$name] = $invalid->getMessage();
+                $rejected[] = ['file' => $name, 'reason' => $invalid->getMessage()];
 
                 continue;
             }

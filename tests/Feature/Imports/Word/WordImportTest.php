@@ -88,7 +88,7 @@ it('reports an invalid file by name and keeps importing the others', function ()
     $result = app(WordImport::class)->import($this->user, $this->realm, [new UploadedFile($bad, 'broken.docx', null, null, true), threeHeadingUpload()], NoteVisibility::Shared);
 
     expect($result->created)->toBe(3)
-        ->and(array_keys($result->rejected))->toBe(['broken.docx']);
+        ->and($result->rejected)->toBe([['file' => 'broken.docx', 'reason' => $result->rejected[0]['reason']]]);
 });
 
 it('rejects files that are not docx without creating a batch', function () {
@@ -98,8 +98,23 @@ it('rejects files that are not docx without creating a batch', function () {
     $result = app(WordImport::class)->import($this->user, $this->realm, [new UploadedFile($txt, 'notes.txt', null, null, true)], NoteVisibility::Shared);
 
     expect($result->batch)->toBeNull()
-        ->and(array_keys($result->rejected))->toBe(['notes.txt'])
+        ->and($result->rejected)->toBe([['file' => 'notes.txt', 'reason' => 'Upload a .docx file.']])
         ->and(ImportBatch::count())->toBe(0);
+});
+
+it('keeps every rejection of same-named uploads in upload order', function () {
+    $first = tempnam(sys_get_temp_dir(), 'txt');
+    $second = tempnam(sys_get_temp_dir(), 'bad');
+    file_put_contents($first, 'plain');
+    file_put_contents($second, 'nope');
+
+    $result = app(WordImport::class)->import($this->user, $this->realm, [
+        new UploadedFile($first, 'same.docx.txt', null, null, true),
+        new UploadedFile($second, 'same.docx.txt', null, null, true),
+    ], NoteVisibility::Shared);
+
+    expect($result->rejected)->toHaveCount(2)
+        ->and(array_column($result->rejected, 'file'))->toBe(['same.docx.txt', 'same.docx.txt']);
 });
 
 it('refuses users who may not write in the realm', function () {

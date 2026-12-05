@@ -84,6 +84,22 @@ it('answers with the rejected files when nothing could be imported', function ()
     expect(ImportBatch::count())->toBe(0);
 });
 
+it('shows the message of every rejected upload that shares a name', function () {
+    $user = wordMember(RealmRole::Contributor, $this->realm);
+    $txt = tempnam(sys_get_temp_dir(), 'txt');
+    $bad = tempnam(sys_get_temp_dir(), 'bad');
+    file_put_contents($txt, 'plain');
+    file_put_contents($bad, 'nope');
+
+    $this->actingAs($user)->post('/imports/word', ['files' => [
+        new UploadedFile($txt, 'same.docx', null, null, true),
+        new UploadedFile($bad, 'same.docx', null, null, true),
+    ], 'visibility' => 'shared'])->assertRedirect('/imports/word');
+
+    $response = $this->actingAs($user)->get('/imports/word');
+    expect(substr_count($response->getContent(), 'same.docx'))->toBe(2);
+});
+
 it('requires files and refuses readers', function () {
     $this->actingAs(wordMember(RealmRole::Contributor, $this->realm))->post('/imports/word', ['visibility' => 'shared'])->assertSessionHasErrors('files');
     $this->actingAs(wordMember(RealmRole::ReaderAll, $this->realm))->post('/imports/word', ['files' => [wordUpload()], 'visibility' => 'shared'])->assertForbidden();
