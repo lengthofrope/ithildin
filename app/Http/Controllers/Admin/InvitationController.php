@@ -38,7 +38,7 @@ class InvitationController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $realm = $this->managedRealm($request, $this->resolver);
-        $data = $request->validate([
+        $data = $request->validateWithBag('invite', [
             'name' => ['required', 'string', 'max:255'],
             'relation' => ['nullable', 'string', 'max:255'],
             'role' => ['required', Rule::enum(RealmRole::class)],

@@ -48,7 +48,7 @@ it('refuses creating an invitation below realm admin with 403 and stores nothing
 it('validates the invitation form', function () {
     [, $admin] = invitingRealm(RealmRole::RealmAdmin);
 
-    $this->actingAs($admin)->post('/admin/users/invitations', ['name' => '', 'role' => 'owner'])->assertSessionHasErrors(['name', 'role']);
+    $this->actingAs($admin)->post('/admin/users/invitations', ['name' => '', 'role' => 'owner'])->assertSessionHasErrorsIn('invite', ['name', 'role']);
 
     expect(Invitation::count())->toBe(0);
 });

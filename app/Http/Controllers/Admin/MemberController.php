@@ -83,7 +83,7 @@ class MemberController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $realm = $this->managedRealm($request, $this->resolver);
-        $data = $request->validate(['name' => ['required', 'string', 'max:255'], 'relation' => ['nullable', 'string', 'max:255']]);
+        $data = $request->validateWithBag('addPerson', ['name' => ['required', 'string', 'max:255'], 'relation' => ['nullable', 'string', 'max:255']]);
 
         $this->administration->addSubject($request->user(), $realm, $data['name'], $data['relation'] ?? null);
 

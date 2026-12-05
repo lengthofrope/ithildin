@@ -130,7 +130,7 @@ it('refuses adding a subject-only member to a realm the user does not administer
 it('requires a name for a subject-only member', function () {
     [, $admin] = realmWith(RealmRole::RealmAdmin);
 
-    $this->actingAs($admin)->post('/admin/users/members', ['name' => ''])->assertSessionHasErrors('name');
+    $this->actingAs($admin)->post('/admin/users/members', ['name' => ''])->assertSessionHasErrorsIn('addPerson', 'name');
 });
 
 it('shows a confirmation page for removing a member with their name, the notes remark, a DELETE form and a cancel link', function () {
