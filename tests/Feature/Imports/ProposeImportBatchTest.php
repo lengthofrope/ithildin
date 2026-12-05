@@ -112,3 +112,24 @@ it('leaves a batch alone that is being written, done or undone', function (Impor
         ->and($batch->fresh()->processed_rows)->toBe(0)
         ->and($batch->rows()->whereNotNull('proposal')->count())->toBe(0);
 })->with([ImportBatchStatus::Writing, ImportBatchStatus::Done, ImportBatchStatus::Undone]);
+
+it('gives the Discogs summary with the two Nova artists of the realm as one conflict', function () {
+    $this->graph()->run(
+        "CREATE (:Artist {id: 'nova-synth', realm_id: \$realmId, name: 'Nova'}), (:Artist {id: 'nova-jazz', realm_id: \$realmId, name: 'Nova', aliases: ['Nova Quartet']}), (:Work {id: 'album-one', realm_id: \$realmId, title: 'Album One (remaster)', external_ids: ['discogs:100001']}), (:Artist {id: 'nova-other-realm', realm_id: \$otherRealmId, name: 'Nova'})",
+        ['realmId' => $this->realm->id, 'otherRealmId' => $this->realm->id + 1],
+    );
+    $batch = jobBatch('discogs-collection.csv', $this->realm, $this->user);
+
+    ProposeImportBatch::dispatch($batch->id, jobMapping());
+
+    $novaRows = $batch->rows()->get()->filter(fn ($row) => $row->data['Artist'] === 'Nova');
+    $novas = $novaRows->map(fn ($row) => collect($row->proposal['nodes'])->firstWhere('label', 'Artist'));
+    $albumOne = collect($batch->rows()->where('row_number', 2)->first()->proposal['nodes'])->firstWhere('label', 'Work');
+
+    expect($batch->fresh()->counts)->toBe(['new' => 49, 'matched' => 1, 'conflict' => 1, 'duplicate' => 0, 'skipped' => 1])
+        ->and($novaRows)->toHaveCount(2)
+        ->and($novas->pluck('id')->unique())->toHaveCount(1)
+        ->and($novas->first()['match'])->toBe('conflict')
+        ->and(array_column($novas->first()['candidates'], 'id'))->toBe(['nova-jazz', 'nova-synth'])
+        ->and($albumOne)->toMatchArray(['id' => 'album-one', 'match' => 'matched']);
+});
