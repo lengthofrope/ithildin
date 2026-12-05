@@ -4,6 +4,7 @@ use App\Discovery\CommonNeighbourSuggestions;
 use App\Discovery\VisibleDiscovery;
 use App\Models\DiscoverySuggestion;
 use App\Models\Note;
+use App\Models\Realm;
 use App\Models\User;
 use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
@@ -17,7 +18,7 @@ require_once __DIR__.'/../../Fixtures/discovery/suggestions.php';
 /**
  * A member of the realm with the given role.
  */
-function discoveryMember(\App\Models\Realm $realm, RealmRole $role): User
+function discoveryMember(Realm $realm, RealmRole $role): User
 {
     $user = User::factory()->create();
     app(MembershipManager::class)->add($user, $realm, $role);
@@ -30,7 +31,7 @@ function discoveryMember(\App\Models\Realm $realm, RealmRole $role): User
  *
  * @return list<string>
  */
-function visibleSuggestions(User $user, \App\Models\Realm $realm): array
+function visibleSuggestions(User $user, Realm $realm): array
 {
     return app(VisibleDiscovery::class)->suggestions($user, $realm)
         ->map(fn (DiscoverySuggestion $suggestion) => "{$suggestion->for_person_id}: {$suggestion->item_node_id}")
