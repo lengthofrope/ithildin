@@ -6,6 +6,7 @@
         {"label": "Person", "id": "person-kim", "name": "Kim"},
         {"label": "Person", "id": "person-lou", "name": "Lou"},
         {"label": "Person", "id": "person-noor", "name": "Noor"},
+        {"label": "Person", "id": "person-pat", "name": "Pat"},
         {"label": "Work", "id": "work-juno-sessions", "title": "Juno-60 Sessions", "kind": "album"},
         {"label": "Artist", "id": "artist-boards", "name": "Boards of Canada"},
         {"label": "Activity", "id": "activity-making-music", "name": "Making music"},
@@ -14,7 +15,8 @@
         {"label": "Work", "id": "work-severance", "title": "Severance", "kind": "series"},
         {"label": "Work", "id": "work-dune", "title": "Dune", "kind": "film"},
         {"label": "Artist", "id": "artist-villeneuve", "name": "Denis Villeneuve"},
-        {"label": "Genre", "id": "genre-science-fiction", "name": "Science fiction"}
+        {"label": "Genre", "id": "genre-science-fiction", "name": "Science fiction"},
+        {"label": "Activity", "id": "activity-cooking", "name": "Cooking"}
     ],
     "facts": [
         ["person-alex", "LIKES", "work-juno-sessions"],
