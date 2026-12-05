@@ -441,9 +441,9 @@ sequenceDiagram
 - **Depends on:** Phase 4, 5
 - **PRD criteria:** #6, #13 (screens)
 - **Specs:**
-  - [ ] Routes `admin/enrichment/settings` (update global switch, update source, remove key), global admins only (realm admin gets 403).
-  - [ ] The Enrichment panel (design Admin-Models) shows "Only titles and external IDs go out. Never notes or personal facts.", the global switch, per source a checkbox with its description, the key field empty with "Key saved, ends in ••••abcd" and a remove-key checkbox (MusicBrainz shows the contact instead), and the `WhatGoesOut` text. Test: the page never contains a full key; enabling Discogs without a key shows the refusal.
-  - [ ] Recent calls merge the last 50 of `model_calls` and `enrichment_calls` by time; enrichment rows show role "Enrichment", the source as provider, the operation as model (for example "Release lookup"), duration and failure.
+  - [x] Routes `admin/enrichment/settings` (update global switch, update source, remove key), global admins only (realm admin gets 403).
+  - [x] The Enrichment panel (design Admin-Models) shows "Only titles and external IDs go out. Never notes or personal facts.", the global switch, per source a checkbox with its description, the key field empty with "Key saved, ends in ••••abcd" and a remove-key checkbox (MusicBrainz shows the contact instead), and the `WhatGoesOut` text. Test: the page never contains a full key; enabling Discogs without a key shows the refusal.
+  - [x] Recent calls merge the last 50 of `model_calls` and `enrichment_calls` by time; enrichment rows show role "Enrichment", the source as provider, the operation as model (for example "Release lookup"), duration and failure.
 - **Files:** `app/Http/Controllers/Admin/EnrichmentSettingsController.php`, `app/Http/Controllers/Admin/ModelSettingsController.php`, `routes/web.php`, `resources/views/admin/models/`, `resources/scss/_admin.scss`, `tests/Feature/Admin/EnrichmentPanelTest.php`
 
 ### Phase 18: Enrichment status screen and the source on Ask
@@ -609,6 +609,11 @@ Still open:
 | 148 | 14 | Test helpers | shared fixture helpers in tests/Fixtures/discovery/clusters/scene.php (require_once from both feature tests), fixture two-groups.json | Pest helpers are global functions and would collide if defined in both test files; orchestrator asked to keep fixtures inside clusters/ | detail | Builder | |
 | 149 | 14 | Pint | did not apply Pint's single_line_empty_body, not_operator_with_successor_space, phpdoc_align | same as decision 117: the project's style differs from Pint's defaults | detail | Builder | |
 | 150 | 14 | Test noise | the shared neo4j-test gave DeadlockDetected and wiped data mid-test while other lanes ran; final runs (Discovery filter: 28 passed; SchemaRealmColumnTest: 6 passed) landed in quiet windows through a retry loop | same as decision 99 | detail | Builder | |
+| 151 | 17 | Remove key route | one PATCH sources/{source} handles api_key, remove_key checkbox and enabled instead of a separate DELETE route | the design uses a remove-key checkbox in the same form | detail | Builder | |
+| 152 | 17 | Operation label | ucfirst(operation).' lookup' ("release" gives "Release lookup") | the gateway logs plain operation strings | detail | Builder | |
+| 153 | 17 | Merge logic | private recentCalls() in ModelSettingsController building display rows | small presentation merge, no separate class | detail | Builder | |
+| 154 | 17 | Panel only on the Defaults scope | enrichment is global, not per realm | avoids repeating it on each realm tab | detail | Builder | |
+| 155 | 17 | Test note | AdminLayoutTest (not in my files) fails intermittently with Neo4j DeadlockDetected on the shared neo4j-test while other lanes run; a different test each run, passes alone sometimes |  | detail | Builder | |
 
 ## Amendment Log
 
