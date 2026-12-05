@@ -77,11 +77,8 @@ final class RunCypher implements AgentTool
             return ToolResult::error('The query was refused: '.$e->getMessage());
         }
 
-        $data = ['columns' => $result->columns, 'rows' => $result->rows];
-
-        if ($result->truncated) {
-            $data['note'] = sprintf('cut at %d rows', self::ROW_LIMIT);
-        }
+        $note = $result->truncated ? ['note' => sprintf('cut at %d rows', self::ROW_LIMIT)] : [];
+        $data = [...$note, 'columns' => $result->columns, 'rows' => $result->rows];
 
         $nodes = [];
         $edges = [];

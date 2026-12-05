@@ -161,3 +161,12 @@ it('cites nothing for plain values', function () {
 
     expect([$result->nodes, $result->edges, $result->notes])->toBe([[], [], []]);
 });
+
+it('keeps the row limit note when the payload is also cut at the character limit', function () {
+    config(['ithildin.agent.max_tool_result_chars' => 200]);
+    $this->graph()->run('UNWIND range(1, 150) AS i CREATE (:Probe {n: i})');
+
+    $result = app(RunCypher::class)->run(adminToolContext(), ['query' => 'MATCH (p:Probe) RETURN p.n AS n']);
+
+    expect($result->truncated)->toBeTrue()->and($result->payload)->toContain('cut at 100 rows');
+});
