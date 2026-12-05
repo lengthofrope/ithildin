@@ -14,4 +14,8 @@ enum GraphAmendmentKind: string
     case SameAs = 'same_as';
 
     case Unlink = 'unlink';
+
+    case Hide = 'hide';
+
+    case Unhide = 'unhide';
 }
