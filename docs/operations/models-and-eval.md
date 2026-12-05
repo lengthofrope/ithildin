@@ -16,6 +16,20 @@ make models
 
 Ollama keeps a model loaded for `OLLAMA_KEEP_ALIVE` (default `30m` in `compose.yaml`; Ollama's own default is 5 minutes). The first question after that loads the embeddings and query models onto the GPU again, which can take tens of seconds; `docker compose exec ollama ollama ps` shows what is loaded. The app waits up to `OLLAMA_TIMEOUT` seconds (default 120) for a model and then shows "Could not answer". A question makes two model calls (embeddings and chat), so web requests may run for 300 seconds (`php_ini max_execution_time` in `docker/app/Caddyfile`); keep that above twice `OLLAMA_TIMEOUT`, or PHP stops the request with a fatal error before the app can show "Could not answer"; commands and queue workers have no PHP time limit.
 
+## Model settings screen
+
+Global admins open Admin > Model providers (`/admin/models`; the providers page is linked from its actions). It has one tab for the defaults and one per realm, and below them the last 50 model calls (when, realm, role, provider, model, duration, failures marked).
+
+**Add a provider.** Open "Model providers" > "Add provider", give it a driver, base URL, data location and key, add its models with their capabilities (tool calling, structured output, embeddings), press Test, then Enable. A new provider starts disabled; its models only appear in the settings once it is enabled.
+
+**Settings per role and realm.** Each role has a card with a select: embeddings needs a model with embeddings, query needs tool calling, extraction needs structured output. A realm tab starts with "Use defaults"; choosing a model there overrides the default for that realm only. A model without the capability, or an external model for a local-only realm, is refused with a message. Each card ends with "Leaves this machine", saying which data goes to which provider and region; OpenRouter also says that each request is forwarded to an upstream host whose data policy applies.
+
+**Local-only realms.** The toggle on a realm tab restricts it to models that run on this machine. It is refused while a role of the realm uses or inherits an external model; change those first.
+
+**Switch the embeddings model.** Choosing another embeddings model for a realm (or a new default, which moves every realm that follows it) starts an embedding switch: a queued job re-embeds all notes of the realm with the new model while search keeps using the old one. The embeddings card shows the progress (embedded of total). A failed switch shows its error and a Retry button that embeds only the notes still missing; the realm moves to the new model only when every note is embedded.
+
+**Tokens per second.** The Ollama card shows the base URL and "Measure tokens per second", which times a fixed prompt on the default query model (only for a local Ollama model) and shows the last result.
+
 ## Rebuild the note graph
 
 ```sh
