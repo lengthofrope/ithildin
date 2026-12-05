@@ -6,6 +6,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -29,6 +30,24 @@ class User extends Authenticatable
         static::creating(function (User $user): void {
             $user->name ??= $user->username;
         });
+    }
+
+    /**
+     * Whether the user is a subject-only member: no username and no password, so nothing to sign in with.
+     */
+    public function isSubjectOnly(): bool
+    {
+        return $this->username === null && $this->password === null;
+    }
+
+    /**
+     * Limit to subject-only users, the query form of isSubjectOnly().
+     *
+     * @param Builder<User> $query
+     */
+    public function scopeSubjectOnly(Builder $query): void
+    {
+        $query->whereNull('users.username')->whereNull('users.password');
     }
 
     /**
