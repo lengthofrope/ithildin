@@ -144,13 +144,13 @@ flowchart LR
 - **Depends on:** none
 - **PRD criteria:** #19, #20, #21, #22
 - **Specs:**
-  - [ ] `ImportMappingForm` reports an `external_ids` target without source as "Choose a source for {column}." and an edge or fixed-node row with some but not all fields as an error naming that row; empty rows are ignored; the form returns errors by field so the view shows them at the row.
-  - [ ] `ImportMapping` accepts a fixed node as `{label, id, name}`; the proposer uses that node (create-only snapshot, ADR-014) after checking it is a visible node of that label in the batch's realm, else the batch fails with the reason; fixed nodes by name work as before.
-  - [ ] `GET /graph/nodes?label=&q=` returns up to 20 visible nodes of the realm and label (fulltext on name and aliases) as JSON for writers of the realm.
-  - [ ] `DiscogsNames::clean()` strips a trailing ` (n)` (digits) from the naming column of a label that has an `external_ids` column with source `discogs`; the proposer applies it before matching, so "Oasis (2)" matches "Oasis"; other sources keep names.
-  - [ ] The view renders edge and fixed-node rows from `<template>` elements, with a `data-endpoints` JSON attribute of allowed relationship endpoints and the source field marked for `external_ids` targets only.
-  - [ ] `ImportMappingRows` (Vitest): add and remove rows with unique indexes, show the source field only for `external_ids`, filter relation options by the chosen kinds, keep a chosen value when it stays allowed.
-  - [ ] `NodePicker` (Vitest): searches the nodes endpoint as the user types and fills hidden id and name inputs; registered in `app.ts`.
+  - [x] `ImportMappingForm` reports an `external_ids` target without source as "Choose a source for {column}." and an edge or fixed-node row with some but not all fields as an error naming that row; empty rows are ignored; the form returns errors by field so the view shows them at the row.
+  - [x] `ImportMapping` accepts a fixed node as `{label, id, name}`; the proposer uses that node (create-only snapshot, ADR-014) after checking it is a visible node of that label in the batch's realm, else the batch fails with the reason; fixed nodes by name work as before.
+  - [x] `GET /graph/nodes?label=&q=` returns up to 20 visible nodes of the realm and label (fulltext on name and aliases) as JSON for writers of the realm.
+  - [x] `DiscogsNames::clean()` strips a trailing ` (n)` (digits) from the naming column of a label that has an `external_ids` column with source `discogs`; the proposer applies it before matching, so "Oasis (2)" matches "Oasis"; other sources keep names.
+  - [x] The view renders edge and fixed-node rows from `<template>` elements, with a `data-endpoints` JSON attribute of allowed relationship endpoints and the source field marked for `external_ids` targets only.
+  - [x] `ImportMappingRows` (Vitest): add and remove rows with unique indexes, show the source field only for `external_ids`, filter relation options by the chosen kinds, keep a chosen value when it stays allowed.
+  - [x] `NodePicker` (Vitest): searches the nodes endpoint as the user types and fills hidden id and name inputs; registered in `app.ts`.
 - **Files:** `app/Imports/ImportMappingForm.php`, `app/Imports/ImportMapping.php`, `app/Imports/ImportProposer.php`, `app/Imports/DiscogsNames.php`, `app/Http/Controllers/Imports/ImportBatchController.php`, `app/Http/Controllers/Graph/NodeSearchController.php`, `resources/views/imports/_mapping.blade.php`, `resources/ts/imports/ImportMappingRows.ts`, `resources/ts/graph/NodePicker.ts`, `resources/ts/app.ts`, `resources/scss/`, `routes/web.php`, `tests/Feature/Imports/ImportMappingFormTest.php`, `tests/Feature/Imports/FixedNodeByIdTest.php`, `tests/Feature/Imports/DiscogsNamesTest.php`, `tests/Feature/Graph/NodeSearchTest.php`, `tests/js/imports/`, `tests/js/graph/`
 
 ### Phase 4: Validity and hidden edges in the permission filter
@@ -351,6 +351,11 @@ The write path, the permission filter and the amendments are data-integrity and 
 | 22 | 1 | NoteQueryAudit flags the new amendment files after the Phase 1 merge | Fix spec at the end of Phase 1 | The full suite must be green before the next merge; rejected: skip the audit test | detail | Oracle | |
 | 23 | 3 | May the builder make ImportRowWrites::forRow() honour the proposal's create_only flag (file outside Phase 3) | Yes: one line on the default NodeWrite (`createOnly: $node['create_only'] ?? false`) plus FixedNodeByIdTest cases for a renamed node and a rebuild after the creating batch is undone | Without it the flag is dead and a rebuild overwrites a renamed node with the stale snapshot (ADR-014); rejected: accept the overwrite | scope | Oracle | |
 | 24 | 1 | How the note query audit accepts the amendment files | `Models/GraphAmendment.php` allowlisted as relation-only like the other models; `Graph/GraphAmendments.php` allowlisted as an exact write path (it only checks the source note's realm before recording), both documented in `NoteQueryAudit` | exact file entries keep every other graph file audited; rejected: `$realm->notes()` instead of `Note::query()`, which only hides the query from the pattern | detail | Builder | |
+| 25 | 3 | Error keys | sources.{position}, edges.{index}, constants.{index} | map onto per-row display in the view | detail | Builder | |
+| 26 | 3 | Node search | prefix fulltext query (term*) AND-ed over the entity_names index | matches while the user types | detail | Builder | |
+| 27 | 3 | Extra new files | app/Graph/NodeSearch.php, app/Imports/FixedNodes.php, views _edge-row and _constant-row | keep logic out of controllers, avoid duplicating rows and templates | detail | Builder | |
+| 28 | 3 | Picked fixed node snapshot | name read from the graph, counted as "matched" in the summary | uses current name; no summary change | detail | Builder | |
+| 29 | 3 | Test infra | neo4j-test is shared between lanes; Neo4j-backed tests fail intermittently while other lanes run, passing on rerun | note for the orchestrator; `make test-js` recreates shared containers, vitest was run with `docker compose --profile test run --rm --no-deps test npx vitest run` | detail | Builder | |
 
 ## Amendment Log
 
