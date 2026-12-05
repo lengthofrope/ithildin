@@ -27,7 +27,7 @@ class ImportRowWrites
      * The graph write of the row: a picked graph candidate is only linked, a picked in-batch entity is written as that entity,
      * a rejected entity is left out with its edges and the new nodes only those edges connected; null when nothing is left.
      *
-     * @throws ImportReviewRefused when a conflict of the row has no decision
+     * @throws ImportReviewRefused when a conflict of the row has no decision or its picked candidate is no longer proposed
      */
     public function forRow(ImportBatch $batch, ImportRow $row): ?GraphWrite
     {
@@ -48,6 +48,10 @@ class ImportRowWrites
 
             if ($decision?->action === ImportDecision::PICK) {
                 $candidate = collect($node['candidates'])->firstWhere('id', $decision->candidate);
+
+                if ($candidate === null) {
+                    throw new ImportReviewRefused("The picked candidate of {$node['key']} in row {$row->row_number} is no longer proposed.");
+                }
                 $ids[$node['id']] = $candidate['id'];
 
                 if ($candidate['in_batch'] ?? false) {

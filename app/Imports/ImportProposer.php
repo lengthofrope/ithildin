@@ -410,7 +410,7 @@ class ImportProposer
      */
     private function store(ImportRow $row, ImportRowStatus $status, array $proposal, ?string $externalId): void
     {
-        $row->update(['status' => $status, 'proposal' => $proposal, 'external_id' => $externalId]);
+        $row->update(['status' => $status, 'proposal' => $proposal, 'external_id' => $externalId, 'decision' => null]);
         $this->rowCounts[$status->value] = ($this->rowCounts[$status->value] ?? 0) + 1;
     }
 
