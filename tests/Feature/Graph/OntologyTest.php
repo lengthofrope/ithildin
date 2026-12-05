@@ -129,3 +129,15 @@ it('treats a relationship type without the single flag as not single', function 
 it('rejects the single flag of an unknown relationship type', function () {
     (new Ontology())->isSingle('FROBNICATES');
 })->throws(UnknownOntologyType::class, 'FROBNICATES');
+
+it('marks only PARTNER_OF and SIBLING_OF as symmetric, following synonyms', function () {
+    $ontology = new Ontology();
+    $symmetric = array_values(array_filter($ontology->relationshipTypes(), $ontology->isSymmetric(...)));
+
+    expect($symmetric)->toBe(['PARTNER_OF', 'SIBLING_OF'])
+        ->and($ontology->isSymmetric('married_to'))->toBeTrue();
+});
+
+it('rejects the symmetric flag of an unknown relationship type', function () {
+    (new Ontology())->isSymmetric('FROBNICATES');
+})->throws(UnknownOntologyType::class, 'FROBNICATES');
