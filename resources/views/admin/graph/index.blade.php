@@ -3,7 +3,7 @@
 @section('title', __('Graph console').' · '.config('app.name'))
 
 @section('content')
-    <x-page class="admin-graph" :title="__('Graph console')" :lede="__('Read-only Cypher. Queries that would change the graph are refused.')">
+    <x-page class="admin-graph page--stack" :title="__('Graph console')" :lede="__('Read-only Cypher. Queries that would change the graph are refused.')">
         <form class="form" method="POST" action="{{ route('admin.graph.run') }}">
             @csrf
             <div class="form__field">

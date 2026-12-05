@@ -3,7 +3,7 @@
 @section('title', __('Merge candidates').' · '.config('app.name'))
 
 @section('content')
-    <x-page :title="__('Merge candidates')" :lede="__('A nightly check lists nodes of one kind that share a name or an alias. Merging folds the second node into the first: its facts and names move over. Dismissing keeps both nodes for good.')">
+    <x-page class="page--stack" :title="__('Merge candidates')" :lede="__('A nightly check lists nodes of one kind that share a name or an alias. Merging folds the second node into the first: its facts and names move over. Dismissing keeps both nodes for good.')">
         @if (session('status') === 'merged')
             <p class="account__notice" role="status">{{ __('Nodes merged.') }}</p>
         @elseif (session('status') === 'dismissed')

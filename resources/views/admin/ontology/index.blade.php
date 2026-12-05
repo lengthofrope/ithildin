@@ -3,7 +3,7 @@
 @section('title', __('Ontology').' · '.config('app.name'))
 
 @section('content')
-    <x-page class="admin-ontology" :title="__('Ontology')" :lede="__('Types the extraction model proposed that are not in the ontology yet. Approving one adds it for every realm; rejecting it drops the proposals that used it.')">
+    <x-page class="admin-ontology page--stack" :title="__('Ontology')" :lede="__('Types the extraction model proposed that are not in the ontology yet. Approving one adds it for every realm; rejecting it drops the proposals that used it.')">
         @if (session('status') === 'type-approved')
             <p class="account__notice" role="status">{{ __('Type approved and added to the ontology.') }}</p>
         @elseif (session('status') === 'type-rejected')

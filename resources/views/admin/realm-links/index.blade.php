@@ -3,7 +3,7 @@
 @section('title', __('Realm links').' · '.config('app.name'))
 
 @section('content')
-    <x-page :title="__('Realm links')" :lede="__('Linking two realms proposes SAME_AS links between nodes that describe the same thing. Nothing is linked until you approve it, and members only see the other realm when they are a member there too.')">
+    <x-page class="page--stack" :title="__('Realm links')" :lede="__('Linking two realms proposes SAME_AS links between nodes that describe the same thing. Nothing is linked until you approve it, and members only see the other realm when they are a member there too.')">
         @if (session('status') === 'realms-linked')
             <p class="account__notice" role="status">{{ __('Realms linked. Proposals appear below once they are found.') }}</p>
         @elseif (session('status') === 'realms-unlinked')

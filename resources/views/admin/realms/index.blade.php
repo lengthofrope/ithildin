@@ -3,7 +3,7 @@
 @section('title', __('Realms').' · '.config('app.name'))
 
 @section('content')
-    <x-page :title="__('Realms')" :lede="__('Separate graphs, each with its own members. Isolated until an admin links them.')">
+    <x-page class="page--stack" :title="__('Realms')" :lede="__('Separate graphs, each with its own members. Isolated until an admin links them.')">
         @if (session('status') === 'realm-created')
             <p class="account__notice" role="status">{{ __('Realm created.') }}</p>
         @elseif (session('status') === 'realm-renamed')

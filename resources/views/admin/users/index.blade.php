@@ -3,7 +3,7 @@
 @section('title', __('Users and roles').' · '.config('app.name'))
 
 @section('content')
-    <x-page :title="__('Users and roles')" :lede="$realm->name">
+    <x-page class="page--stack" :title="__('Users and roles')" :lede="$realm->name">
         <x-slot:actions>
             <a class="button button--primary" href="#invite-title">{{ __('Invite member') }}</a>
         </x-slot:actions>

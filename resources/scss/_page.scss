@@ -7,6 +7,12 @@
         max-width: 40rem;
     }
 
+    &--stack &__main {
+        display: grid;
+        align-content: start;
+        gap: var(--space-3);
+    }
+
     &__header {
         display: flex;
         flex-wrap: wrap;
