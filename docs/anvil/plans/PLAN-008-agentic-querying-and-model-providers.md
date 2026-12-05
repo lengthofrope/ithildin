@@ -412,13 +412,13 @@ sequenceDiagram
 - **Depends on:** Phase 13, 14
 - **PRD criteria:** #9, #10, #11, #15 (screens), recent calls and tokens per second from In Scope
 - **Specs:**
-  - [ ] Routes under `admin/models` (show with `?scope=defaults|{realm}`, update role, local-only toggle, measure tokens per second, retry switch), global admins only; the "Model providers" navigation item points here and the providers page is linked from the page actions.
-  - [ ] The page uses `<x-page>` with tabs Defaults and one per realm; per role a card with the model select (only capable, enabled models; only local ones for a local-only realm), "Use defaults" in realm tabs, and the "Leaves this machine" notice (OpenRouter shows the upstream sentence). Test: the notice text per role for a local and an OpenRouter model.
-  - [ ] Choosing a model without the role's capability (forged request) shows the refusal; choosing an external model for a local-only realm shows the refusal.
-  - [ ] The embeddings card warns that switching re-embeds the realm's notes and shows an open switch's progress and a retry button for a failed one.
-  - [ ] The Ollama card shows the base URL and "Measure tokens per second" with the last result.
-  - [ ] Recent calls: the last 50 `model_calls` (when, realm, role, provider, model, duration, failed marked) as a table on desktop and cards on a phone, with an empty state.
-  - [ ] `docs/operations/models-and-eval.md` gains adding a provider, settings per role and realm, local-only realms and the embedding switch.
+  - [x] Routes under `admin/models` (show with `?scope=defaults|{realm}`, update role, local-only toggle, measure tokens per second, retry switch), global admins only; the "Model providers" navigation item points here and the providers page is linked from the page actions.
+  - [x] The page uses `<x-page>` with tabs Defaults and one per realm; per role a card with the model select (only capable, enabled models; only local ones for a local-only realm), "Use defaults" in realm tabs, and the "Leaves this machine" notice (OpenRouter shows the upstream sentence). Test: the notice text per role for a local and an OpenRouter model.
+  - [x] Choosing a model without the role's capability (forged request) shows the refusal; choosing an external model for a local-only realm shows the refusal.
+  - [x] The embeddings card warns that switching re-embeds the realm's notes and shows an open switch's progress and a retry button for a failed one.
+  - [x] The Ollama card shows the base URL and "Measure tokens per second" with the last result.
+  - [x] Recent calls: the last 50 `model_calls` (when, realm, role, provider, model, duration, failed marked) as a table on desktop and cards on a phone, with an empty state.
+  - [x] `docs/operations/models-and-eval.md` gains adding a provider, settings per role and realm, local-only realms and the embedding switch.
 - **Files:** `app/Http/Controllers/Admin/ModelSettingsController.php`, `routes/web.php`, `app/View/Composers/NavigationComposer.php`, `resources/views/admin/models/`, `resources/scss/_admin.scss`, `tests/Feature/Admin/ModelSettingsScreenTest.php`, `docs/operations/models-and-eval.md`
 
 ## Parallelization
@@ -639,6 +639,12 @@ All questions below were settled at planning on 2026-12-05 by the orchestrator o
 | 166 | 14 | Guard | new trait RequiresGlobalAdmin for the index/create/edit/test actions; mutating actions rely on ProviderAdministration's own authorization | DRY with the existing admin controllers' pattern | detail | Builder | |
 | 167 | 14 | Model forms | inline on the edit page, no separate model routes for create/edit views | plan lists only store/update/destroy for models | detail | Builder | |
 | 168 | 14 | Test provider deletion asserts on the specific record, since migrations seed providers |  |  | detail | Builder | |
+| 169 | 15 | Route names | admin.models.show, update-role, local-only, measure, retry-switch | spec only lists the actions | detail | Builder | |
+| 170 | 15 | Retry route takes a numeric id and finds the switch after the admin guard | avoids model binding returning 404 before the 403 for non-admins |  | detail | Builder | |
+| 171 | 15 | Defaults scope without a model | InvalidArgumentException turned into a "model" error | ModelSettings has no clear-default; select has no blank option there anyway | detail | Builder | |
+| 172 | 15 | Tokens per second refusal shown under error key tokens_per_second; local-only refusal under local_only; others under model | per-field display |  | detail | Builder | |
+| 173 | 15 | Navigation item "Model providers" points to admin.models.show and stays current on admin.models.* and admin.providers.* | spec |  | detail | Builder | |
+| 174 | 15 | Recent calls realm names come from a Realm pluck, no relation added to ModelCall | ModelCall is outside the phase files |  | detail | Builder | |
 
 ## Amendment Log
 
