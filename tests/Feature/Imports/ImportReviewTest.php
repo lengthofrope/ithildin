@@ -7,6 +7,7 @@ use App\Imports\ImportMapping;
 use App\Imports\ImportProposer;
 use App\Imports\ImportReview;
 use App\Imports\ImportReviewRefused;
+use App\Imports\ImportRowWrites;
 use App\Imports\WriteImportBatch;
 use App\Models\ImportBatch;
 use App\Models\Realm;
@@ -219,4 +220,33 @@ it('lets only realm admins and global admins approve', function () {
 
     expect($batch->fresh()->status)->toBe(ImportBatchStatus::Review);
     Queue::assertNothingPushed();
+});
+
+it('clears the decisions when a batch is proposed again, so a pick of a candidate that left the graph cannot be approved', function () {
+    Queue::fake();
+    reviewTwoNovas($this->realm);
+    test()->graph()->run("CREATE (:Artist {id: 'nova-3', realm_id: \$realmId, name: 'Nova'})", ['realmId' => $this->realm->id]);
+    $batch = reviewBatch("Artist,Title,release_id\nNova,Night Signals,100007\n", $this->realm, $this->admin);
+    app(ImportReview::class)->decide($this->admin, $batch, 'Artist|name:nova', ImportDecision::pick('nova-3'));
+
+    test()->graph()->run("MATCH (n:Artist {id: 'nova-3'}) DELETE n");
+    app(ImportProposer::class)->propose($batch, ImportMapping::fromArray([
+        'columns' => ['Artist' => 'Artist.name', 'Title' => 'Work.title', 'release_id' => 'Work.external_ids.discogs'],
+        'edges' => [['type' => 'MADE', 'from' => 'Artist', 'to' => 'Work']],
+        'check_labels' => ['Artist'],
+    ]));
+
+    expect(reviewDecisions($batch))->toBe([null])
+        ->and(fn () => app(ImportReview::class)->approve($this->admin, $batch->fresh()))->toThrow(ImportReviewRefused::class, 'Artist|name:nova');
+    Queue::assertNothingPushed();
+});
+
+it('refuses to write a row whose picked candidate is no longer proposed', function () {
+    reviewTwoNovas($this->realm);
+    $batch = reviewBatch("Artist,Title,release_id\nNova,Night Signals,100007\n", $this->realm, $this->admin);
+    $row = $batch->rows()->sole();
+    $row->update(['decision' => ['Artist|name:nova' => ImportDecision::pick('nova-3')->toArray()]]);
+
+    expect(fn () => app(ImportRowWrites::class)->forRow($batch, $row->fresh()))
+        ->toThrow(ImportReviewRefused::class, 'no longer proposed');
 });
