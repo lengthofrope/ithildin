@@ -1,0 +1,56 @@
+.discovery {
+    display: grid;
+    gap: var(--space-3);
+    margin-block: var(--space-5, 1.25rem);
+
+    &--card {
+        padding: var(--space-5, 1.25rem);
+        border: 0.0625rem solid var(--border-default);
+        border-radius: var(--radius-2xl);
+        background: var(--surface-card);
+    }
+
+    &__header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--space-3);
+    }
+
+    &__computed {
+        font-size: 0.75rem;
+        color: var(--text-secondary);
+    }
+
+    &__list,
+    &__chips {
+        padding: 0;
+        margin: 0;
+        list-style: none;
+    }
+
+    &__list {
+        display: grid;
+        gap: var(--space-3);
+    }
+
+    &__item {
+        display: grid;
+        gap: var(--space-2, 0.5rem);
+    }
+
+    &__text,
+    &__interests {
+        margin: 0;
+    }
+
+    &__interests {
+        color: var(--text-secondary);
+    }
+
+    &__chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2, 0.5rem);
+    }
+}
