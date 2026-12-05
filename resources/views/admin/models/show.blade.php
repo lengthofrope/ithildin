@@ -144,7 +144,7 @@
                                 <td>{{ $call->provider->name }}</td>
                                 <td>{{ $call->providerModel->name }}</td>
                                 <td>{{ $call->duration_ms }}</td>
-                                <td>{{ $call->succeeded ? __('OK') : __('Failed') }}@if ($call->error_message): {{ $call->error_message }}@endif</td>
+                                <td>{{ $call->succeeded ? __('OK') : __('Failed') }}@if ($call->error_class): {{ class_basename($call->error_class) }}@endif</td>
                             </tr>
                         @endforeach
                     </tbody>

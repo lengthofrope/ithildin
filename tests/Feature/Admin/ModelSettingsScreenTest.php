@@ -267,3 +267,24 @@ it('refuses a model id that no longer exists instead of clearing the realm overr
 
     expect(RealmModelSetting::query()->where('realm_id', $this->realm->id)->value('provider_model_id'))->toBe($model->id);
 });
+
+it('never shows the provider response body of a failed call, which can echo note text or a key', function () {
+    $model = ProviderModel::query()->where('embeddings', true)->firstOrFail();
+    ModelCall::query()->create([
+        'realm_id' => $this->realm->id,
+        'role' => ModelRole::Embeddings,
+        'operation' => 'embed',
+        'model_provider_id' => $model->model_provider_id,
+        'provider_model_id' => $model->id,
+        'duration_ms' => 12,
+        'succeeded' => false,
+        'error_class' => App\ModelProviders\Exceptions\ModelHttpError::class,
+        'error_message' => 'Model provider answered HTTP 400. {"error":"input too long: Secret diary entry about Anna","key":"sk-or-v1-abcd"}',
+    ]);
+
+    $this->actingAs($this->admin)->get('/admin/models')
+        ->assertSee('Failed')
+        ->assertSee('ModelHttpError')
+        ->assertDontSee('Secret diary entry')
+        ->assertDontSee('sk-or-v1-abcd');
+});
