@@ -97,3 +97,15 @@ it('rejects a briefing type left out of the fixture', function () {
     expect(fn () => $ontology->assertLabel('Work'))->toThrow(UnknownOntologyType::class, 'Work')
         ->and(fn () => $ontology->canonicalRelationship('ENJOYS'))->toThrow(UnknownOntologyType::class, 'ENJOYS');
 });
+
+it('exposes the endpoints of a relationship type', function () {
+    expect((new Ontology())->endpoints('OWNS'))->toBe(['from' => ['Person'], 'to' => ['Work', 'Collection']]);
+});
+
+it('exposes the endpoints of the canonical type for a synonym', function () {
+    expect((new Ontology())->endpoints('is_fan_of'))->toBe((new Ontology())->endpoints('LIKES'));
+});
+
+it('rejects the endpoints of an unknown relationship type', function () {
+    (new Ontology())->endpoints('COLLECTS');
+})->throws(UnknownOntologyType::class, 'COLLECTS');
