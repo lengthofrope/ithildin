@@ -57,7 +57,7 @@ class ImportPresets
             throw new InvalidImportMapping('The file lacks the columns '.implode(', ', $missing).'.');
         }
 
-        $batch->update(['import_preset_id' => $preset->id]);
+        $batch->update(['import_preset_id' => $preset->id, 'mapping' => null]);
 
         return $mapping;
     }

@@ -84,7 +84,7 @@ class ImportBatchController extends Controller
     }
 
     /**
-     * The values to fill the mapping form with: what was submitted when the form comes back with errors, else the applied preset.
+     * The values to fill the mapping form with: what was submitted when the form comes back with errors, else the mapping the batch was proposed with, else the applied preset.
      *
      * @return array<string, mixed>
      */
@@ -98,6 +98,6 @@ class ImportBatchController extends Controller
             return $this->form->toForm($this->form->toMapping($old, $headers));
         }
 
-        return $this->form->toForm($batch->preset?->mapping);
+        return $this->form->toForm($batch->mapping ?? $batch->preset?->mapping);
     }
 }

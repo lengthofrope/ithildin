@@ -513,3 +513,19 @@ it('names every pick, accept and reject button after its candidate or item and s
 
     $this->actingAs($admin)->get("/imports/{$batch->id}/review")->assertSeeText('Decided: pick, Nova (Nova Prime)');
 });
+
+it('shows the mapping a batch was proposed with and lets a preset applied afterwards win', function () {
+    $user = importMember();
+    $batch = importBatchOf($user);
+    $this->actingAs($user)->post("/imports/{$batch->id}/presets", [...recordMappingFields(), 'preset_name' => 'Other'])->assertRedirect();
+    $preset = ImportPreset::firstOrFail();
+    $preset->update(['mapping' => [...$preset->mapping, 'columns' => ['Artist' => 'Artist.name', 'Title' => 'Work.title']]]);
+    $batch->update(['status' => 'review', 'mapping' => $preset->fresh()->mapping, 'import_preset_id' => null]);
+    $batch->update(['mapping' => [...$batch->mapping, 'columns' => ['Artist' => 'Artist.name', 'Title' => 'Work.title', 'release_id' => 'Work.external_ids.discogs']]]);
+
+    $this->actingAs($user)->get("/imports/{$batch->id}")->assertSee('<option value="Work.external_ids" selected', false);
+
+    $this->actingAs($user)->post("/imports/{$batch->id}/preset", ['preset_id' => $preset->id])->assertRedirect();
+
+    $this->actingAs($user)->get("/imports/{$batch->id}")->assertDontSee('<option value="Work.external_ids" selected', false);
+});
