@@ -8,6 +8,7 @@ use App\Graph\Neo4jConnection;
 use App\Graph\NodeRedirects;
 use App\Models\Enrichment;
 use Carbon\CarbonImmutable;
+use Throwable;
 
 /**
  * Runs one enrichment: asks the source, keeps what the ontology allows, resolves it in the realm, stores the result and writes it through the single write path.
@@ -40,6 +41,7 @@ class Enricher
      * Enrich the entity of the row (its survivor when it was merged) and mark it done; a row that is not queued or running is left alone, a missing entity, one created by enrichment, one the source does not enrich and one of a switched-off source are skipped.
      *
      * @throws SourceFailure when the source is inactive, rate limited, unknown about the id or gave no usable answer; the row and the graph are left as they were
+     * @throws Throwable when the graph write fails; the graph is left as it was and the model's unsaved changes are discarded
      */
     public function enrich(Enrichment $enrichment): void
     {
@@ -72,9 +74,14 @@ class Enricher
             'written_at' => CarbonImmutable::now(),
         ]);
 
-        $this->writer->write($this->writes->forEnrichment($enrichment));
+        try {
+            $this->writer->write($this->writes->forEnrichment($enrichment));
+            $enrichment->fill(['status' => EnrichmentStatus::Done, 'reason' => null])->save();
+        } catch (Throwable $failure) {
+            $enrichment->discardChanges();
 
-        $enrichment->fill(['status' => EnrichmentStatus::Done, 'reason' => null])->save();
+            throw $failure;
+        }
     }
 
     /**

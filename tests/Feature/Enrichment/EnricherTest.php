@@ -12,6 +12,7 @@ use App\Enrichment\Sources\TmdbClient;
 use App\Graph\EdgeWrite;
 use App\Graph\EntitiesWritten;
 use App\Graph\GraphWrite;
+use App\Graph\GraphWriteRefused;
 use App\Graph\GraphWriter;
 use App\Graph\NodeMerge;
 use App\Graph\NodeWrite;
@@ -44,6 +45,28 @@ beforeEach(function () {
 
     $this->realm = Realm::factory()->create();
 });
+
+/**
+ * A write path that refuses every write, for checking what a failed graph write leaves behind.
+ */
+class RefusingGraphWriter extends GraphWriter
+{
+    /**
+     * Refuse the writes without touching the graph.
+     */
+    public function writeAll(iterable $writes, ?callable $prepare = null, bool $replay = false): void
+    {
+        throw new GraphWriteRefused('Refused for the test.');
+    }
+}
+
+/**
+ * An enricher whose graph writes are all refused.
+ */
+function refusingEnricher(): Enricher
+{
+    return app()->make(Enricher::class, ['writer' => app(RefusingGraphWriter::class)]);
+}
 
 /**
  * The decoded enrichment fixture at that path below tests/Fixtures/enrichment.
@@ -345,4 +368,18 @@ it('writes the artists, label and genres of a MusicBrainz recording and reuses w
         ->and(test()->graph()->run('MATCH (a:Artist) RETURN count(a) AS n')->first()->get('n'))->toBe(1)
         ->and(test()->graph()->run('MATCH (o:Organization) RETURN count(o) AS n')->first()->get('n'))->toBe(1)
         ->and(collect($enrichment->fresh()->result)->where('new', true)->pluck('name')->all())->toBe(['trip hop']);
+});
+
+it('leaves the row as it was when the graph write is refused', function () {
+    enricherWork($this->realm->id, 'w-mezz', 'Mezzanine', ['discogs:1234']);
+    $enrichment = enricherRow($this->realm, 'w-mezz', EnrichmentSource::Discogs, '1234');
+    $enrichment->update(['status' => EnrichmentStatus::Running]);
+    $before = enricherSnapshot();
+
+    expect(fn () => refusingEnricher()->enrich($enrichment))->toThrow(GraphWriteRefused::class);
+
+    expect($enrichment->isDirty())->toBeFalse()
+        ->and($enrichment->status)->toBe(EnrichmentStatus::Running)
+        ->and($enrichment->fresh()->status)->toBe(EnrichmentStatus::Running)
+        ->and(enricherSnapshot())->toBe($before);
 });
