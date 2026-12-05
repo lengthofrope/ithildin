@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Tests\Support\RefreshesGraph;
 
 uses(RefreshDatabase::class, RefreshesGraph::class);
@@ -212,6 +213,61 @@ it('writes no addition when recording the approval fails, so the file never hold
 
     expect(json_decode(file_get_contents($this->additionsPath), true)['relationships'])->toBe([])
         ->and($proposal->fresh()->status)->toBe(OntologyTypeProposalStatus::Proposed);
+});
+
+it('marks the extraction reviewed when rejecting a type drops its last open item', function () {
+    $note = Note::factory()->create(['realm_id' => $this->realm->id, 'author_id' => $this->author->id, 'text' => 'I own a cat']);
+    test()->fakeModels()->replyWith(json_encode([
+        'nodes' => [['key' => 'cat', 'id' => null, 'label' => 'Pet', 'properties' => ['name' => 'Tom']]],
+        'edges' => [],
+        'new_types' => [['kind' => 'label', 'name' => 'Pet', 'description' => 'A pet animal']],
+    ]));
+    $extraction = app(Extractor::class)->extract($note);
+
+    app(OntologyGovernance::class)->reject(OntologyTypeProposal::where('name', 'Pet')->sole(), $this->admin);
+
+    expect($extraction->fresh()->status)->toBe(ExtractionStatus::Reviewed);
+});
+
+it('keeps the extraction proposed when a rejection leaves other items open', function () {
+    $extraction = extractWithNewTypes();
+
+    app(OntologyGovernance::class)->reject(OntologyTypeProposal::where('name', 'Pet')->sole(), $this->admin);
+
+    expect($extraction->fresh()->status)->toBe(ExtractionStatus::Proposed);
+});
+
+it('marks the extraction reviewed when an approval drops its last open edge', function () {
+    $note = Note::factory()->create(['realm_id' => $this->realm->id, 'author_id' => $this->author->id, 'text' => 'I collect Björk']);
+    test()->fakeModels()->replyWith(json_encode([
+        'nodes' => [
+            ['key' => 'me', 'id' => null, 'label' => 'Person', 'properties' => ['name' => 'Bas']],
+            ['key' => 'bjork', 'id' => null, 'label' => 'Artist', 'properties' => ['name' => 'Björk']],
+        ],
+        'edges' => [['from' => 'me', 'type' => 'COLLECTS', 'to' => 'bjork', 'valid_from' => null, 'confidence' => 0.7]],
+        'new_types' => [['kind' => 'relationship', 'name' => 'COLLECTS', 'description' => 'A person collects things']],
+    ]));
+    $extraction = app(Extractor::class)->extract($note);
+    app(ExtractionReview::class)->approveAll($this->author, $extraction);
+    expect($extraction->fresh()->status)->toBe(ExtractionStatus::Proposed);
+
+    app(OntologyGovernance::class)->approve(OntologyTypeProposal::where('name', 'COLLECTS')->sole(), $this->admin, 'x', ['Person'], ['Collection']);
+
+    expect(itemStatuses($extraction)['me-COLLECTS->bjork'])->toBe(ExtractionItemStatus::Dropped)
+        ->and($extraction->fresh()->status)->toBe(ExtractionStatus::Reviewed);
+});
+
+it('restarts the queue workers after an approval and not after a rejection', function () {
+    extractWithNewTypes();
+    $before = Cache::get('illuminate:queue:restart');
+
+    app(OntologyGovernance::class)->reject(OntologyTypeProposal::where('name', 'Pet')->sole(), $this->admin);
+    expect(Cache::get('illuminate:queue:restart'))->toBe($before);
+
+    $this->travel(5)->seconds();
+    app(OntologyGovernance::class)->approve(OntologyTypeProposal::where('name', 'COLLECTS')->sole(), $this->admin, 'x', ['Person'], ['Collection']);
+
+    expect(Cache::get('illuminate:queue:restart'))->not->toBe($before);
 });
 
 it('refuses a user who is not a global admin', function () {
