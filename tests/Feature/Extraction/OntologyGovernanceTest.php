@@ -203,6 +203,17 @@ it('drops a waiting edge whose endpoint a reviewer edited to a label the approve
     expect(itemStatuses($extraction)['me-COLLECTS->stamps'])->toBe(ExtractionItemStatus::Dropped);
 });
 
+it('writes no addition when recording the approval fails, so the file never holds a type whose proposal is still open', function () {
+    extractWithNewTypes();
+    $proposal = OntologyTypeProposal::where('name', 'COLLECTS')->sole();
+    OntologyTypeProposal::updating(fn () => throw new RuntimeException('database gone'));
+
+    expect(fn () => app(OntologyGovernance::class)->approve($proposal, $this->admin, 'x', ['Person'], ['Collection']))->toThrow(RuntimeException::class, 'database gone');
+
+    expect(json_decode(file_get_contents($this->additionsPath), true)['relationships'])->toBe([])
+        ->and($proposal->fresh()->status)->toBe(OntologyTypeProposalStatus::Proposed);
+});
+
 it('refuses a user who is not a global admin', function () {
     extractWithNewTypes();
     $proposal = OntologyTypeProposal::where('name', 'Pet')->sole();
