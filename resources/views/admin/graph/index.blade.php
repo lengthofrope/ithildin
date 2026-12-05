@@ -40,7 +40,7 @@
                             @foreach ($result->rows as $row)
                                 <tr>
                                     @foreach ($row as $value)
-                                        <td>{{ is_scalar($value) || $value === null ? $value : json_encode($value, JSON_UNESCAPED_UNICODE) }}</td>
+                                        <td>{{ \App\Graph\CypherResult::formatCell($value) }}</td>
                                     @endforeach
                                 </tr>
                             @endforeach

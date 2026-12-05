@@ -18,4 +18,20 @@ final readonly class CypherResult
         public bool $truncated,
     ) {
     }
+
+    /**
+     * Format one value for display: booleans as true/false, null as null,
+     * other scalars as they are, lists and maps as JSON.
+     *
+     * @param mixed $value a plain value from a result row
+     */
+    public static function formatCell(mixed $value): string
+    {
+        return match (true) {
+            $value === null => 'null',
+            is_bool($value) => $value ? 'true' : 'false',
+            is_scalar($value) => (string) $value,
+            default => (string) json_encode($value, JSON_UNESCAPED_UNICODE),
+        };
+    }
 }

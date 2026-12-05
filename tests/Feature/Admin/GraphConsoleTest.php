@@ -68,3 +68,12 @@ it('shows the Graph console navigation item to global admins only', function () 
     app(MembershipManager::class)->add($user, Realm::factory()->create(), RealmRole::RealmAdmin);
     $this->actingAs($user)->get('/')->assertDontSee('Graph console');
 });
+
+it('prints booleans and null as readable words in the result table', function () {
+    $this->actingAs(User::factory()->globalAdmin()->create())
+        ->post('/admin/graph', ['query' => 'RETURN true AS a, false AS b, null AS c'])
+        ->assertOk()
+        ->assertSee('<td>true</td>', false)
+        ->assertSee('<td>false</td>', false)
+        ->assertSee('<td>null</td>', false);
+});
