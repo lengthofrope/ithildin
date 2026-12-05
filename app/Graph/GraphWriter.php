@@ -235,9 +235,9 @@ class GraphWriter
     }
 
     /**
-     * Fold the removed node into the survivor in the open transaction: fill the survivor's missing properties, move every edge (a mention of a note the survivor is already mentioned in is dropped) and delete the removed node.
+     * Fold the removed node into the survivor in the open transaction: fill the survivor's missing properties, move every edge (a closed edge between the two becomes a closed self-loop, a mention of a note the survivor is already mentioned in is dropped) and delete the removed node.
      *
-     * @throws GraphWriteRefused when a node is missing, of another realm or of another label than the other, or the two share an edge that would point at its own node
+     * @throws GraphWriteRefused when a node is missing, of another realm or of another label than the other, or the two share an open edge that would point at its own node
      */
     private function foldIn(TransactionInterface $tx, NodeMergeChange $merge): void
     {
@@ -259,8 +259,8 @@ class GraphWriter
 
         $parameters = ['survivor' => $merge->survivorId, 'removed' => $merge->removedId, 'realmId' => $merge->realmId];
 
-        if ($tx->run('MATCH ({id: $survivor, realm_id: $realmId})-[r]-({id: $removed, realm_id: $realmId}) RETURN count(r) AS shared', $parameters)->first()->get('shared') > 0) {
-            throw new GraphWriteRefused("Node {$merge->removedId} shares an edge with node {$merge->survivorId}; close or reject it before merging.");
+        if ($tx->run('MATCH ({id: $survivor, realm_id: $realmId})-[r]-({id: $removed, realm_id: $realmId}) WHERE r.valid_to IS NULL RETURN count(r) AS shared', $parameters)->first()->get('shared') > 0) {
+            throw new GraphWriteRefused("Node {$merge->removedId} shares an open edge with node {$merge->survivorId}; close or reject it before merging.");
         }
 
         $fill = array_diff_key($nodes[$merge->removedId]['properties'], $nodes[$merge->survivorId]['properties'], array_flip(['id', 'realm_id', 'created_by_batch']));

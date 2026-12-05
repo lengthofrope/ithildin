@@ -1,6 +1,7 @@
 <?php
 
 use App\Graph\EdgeWrite;
+use Carbon\CarbonImmutable;
 use App\Graph\GraphAmendments;
 use App\Graph\GraphAmendmentKind;
 use App\Graph\GraphRebuilder;
@@ -184,6 +185,20 @@ it('refuses to merge two nodes that share an edge, since the edge would point at
     expect(mergeEdges($this->realm->id))->toBe($before)
         ->and(NodeRedirect::query()->count())->toBe(0)
         ->and($this->graph()->run('MATCH (n {id: $id}) RETURN count(n) AS c', ['id' => $this->jantje])->first()->get('c'))->toBe(1);
+});
+
+it('merges two nodes whose only shared edge is closed, keeping it as a closed self-loop that a rebuild gives again', function () {
+    $edgeId = $this->graph()->run('MATCH ({id: $eva})-[r:PARENT_OF]->({id: $jantje}) RETURN r.id AS id', ['eva' => $this->eva, 'jantje' => $this->jantje])->first()->get('id');
+    app(GraphAmendments::class)->close($this->admin, $this->realm, $edgeId, CarbonImmutable::parse('2099-01-01T00:00:00Z'));
+
+    app(NodeMerge::class)->merge($this->admin, $this->realm, $this->eva, $this->jantje);
+
+    $before = mergedGraph($this->realm->id);
+    app(GraphRebuilder::class)->rebuild($this->realm);
+
+    expect(mergedGraph($this->realm->id))->toBe($before)
+        ->and($before['edges'])->toContain("PARENT_OF|{$this->eva}|{$this->eva}|{$edgeId}|{$this->parent->note_id}|2099-01-01T00:00:00Z")
+        ->and(implode("\n", $before['nodes']))->not->toContain("|{$this->jantje}|");
 });
 
 it('refuses to merge a node of another realm or an unknown node', function () {
