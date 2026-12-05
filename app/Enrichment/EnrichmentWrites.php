@@ -25,7 +25,7 @@ class EnrichmentWrites
     }
 
     /**
-     * The write of the stored result: a create-only node with the source's own data for every related node, one edge per related entity, skipped when the enriched node is gone, with enrichment provenance valid from when it was first written.
+     * The write of the stored result: a create-only node with the source's own data for every related node, one edge per related entity, skipped when the enriched node is gone, with enrichment provenance by the system author valid from when it was first written.
      */
     public function forEnrichment(Enrichment $enrichment): GraphWrite
     {
@@ -42,7 +42,7 @@ class EnrichmentWrites
         return new GraphWrite(
             realmId: $enrichment->realm_id,
             provenance: new Provenance(
-                authorId: $enrichment->requested_by ?? self::SYSTEM_AUTHOR,
+                authorId: self::SYSTEM_AUTHOR,
                 visibility: NoteVisibility::Shared,
                 origin: 'enrichment',
                 validFrom: $enrichment->written_at,

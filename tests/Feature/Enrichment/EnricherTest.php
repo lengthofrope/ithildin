@@ -433,3 +433,13 @@ it('replays the stored result of a running row without asking the source again',
 
     Http::assertSentCount(1);
 });
+
+it('writes enrichment edges as the system author whoever requested them', function () {
+    enricherWork($this->realm->id, 'w-mezz', 'Mezzanine', ['discogs:1234']);
+    $enrichment = enricherRow($this->realm, 'w-mezz', EnrichmentSource::Discogs, '1234');
+    $enrichment->update(['requested_by' => $this->admin->id]);
+
+    app(Enricher::class)->enrich($enrichment);
+
+    expect(test()->graph()->run('MATCH ()-[r {enrichment_id: $id}]->() RETURN collect(DISTINCT r.author_id) AS authors', ['id' => $enrichment->id])->first()->get('authors')->toArray())->toBe([0]);
+});
