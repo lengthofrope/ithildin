@@ -6,6 +6,7 @@ use App\Http\Controllers\Account\SecurityController;
 use App\Http\Controllers\Account\TotpController;
 use App\Http\Controllers\Account\TrustedDeviceController;
 use App\Http\Controllers\Account\WebAuthnCredentialController;
+use App\Http\Controllers\Admin\EnrichmentController;
 use App\Http\Controllers\Admin\EnrichmentSettingsController;
 use App\Http\Controllers\Admin\GraphConsoleController;
 use App\Http\Controllers\Admin\InvitationController as AdminInvitationController;
@@ -187,6 +188,14 @@ Route::middleware('auth')->prefix('admin/models')->name('admin.models.')->group(
 Route::middleware('auth')->prefix('admin/enrichment/settings')->name('admin.enrichment.settings.')->group(function () {
     Route::patch('/', [EnrichmentSettingsController::class, 'update'])->name('update');
     Route::patch('/sources/{source}', [EnrichmentSettingsController::class, 'updateSource'])->name('source');
+});
+
+Route::middleware('auth')->prefix('admin/enrichment')->name('admin.enrichment.')->group(function () {
+    Route::get('/', [EnrichmentController::class, 'index'])->name('index');
+    Route::post('/{enrichment}/retry', [EnrichmentController::class, 'retry'])->whereNumber('enrichment')->name('retry');
+    Route::post('/{enrichment}/reenrich', [EnrichmentController::class, 'reenrich'])->whereNumber('enrichment')->name('reenrich');
+    Route::get('/{enrichment}/remove', [EnrichmentController::class, 'confirmRemove'])->whereNumber('enrichment')->name('confirm-remove');
+    Route::delete('/{enrichment}', [EnrichmentController::class, 'destroy'])->whereNumber('enrichment')->name('destroy');
 });
 
 Route::middleware('auth')->prefix('admin/graph')->name('admin.graph.')->group(function () {
