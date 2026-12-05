@@ -9,6 +9,7 @@ use App\Http\Controllers\Account\WebAuthnCredentialController;
 use App\Http\Controllers\Admin\GraphConsoleController;
 use App\Http\Controllers\Admin\InvitationController as AdminInvitationController;
 use App\Http\Controllers\Admin\MemberController;
+use App\Http\Controllers\Admin\ModelSettingsController;
 use App\Http\Controllers\Admin\OntologyController;
 use App\Http\Controllers\Admin\MergeCandidateController;
 use App\Http\Controllers\Admin\ProviderController;
@@ -172,6 +173,14 @@ Route::middleware('auth')->prefix('admin/providers')->name('admin.providers.')->
     Route::post('/{provider}/models', [ProviderModelController::class, 'store'])->whereNumber('provider')->name('models.store');
     Route::patch('/{provider}/models/{model}', [ProviderModelController::class, 'update'])->whereNumber(['provider', 'model'])->scopeBindings()->name('models.update');
     Route::delete('/{provider}/models/{model}', [ProviderModelController::class, 'destroy'])->whereNumber(['provider', 'model'])->scopeBindings()->name('models.destroy');
+});
+
+Route::middleware('auth')->prefix('admin/models')->name('admin.models.')->group(function () {
+    Route::get('/', [ModelSettingsController::class, 'show'])->name('show');
+    Route::patch('/roles/{role}', [ModelSettingsController::class, 'updateRole'])->name('update-role');
+    Route::patch('/realms/{realm}/local-only', [ModelSettingsController::class, 'updateLocalOnly'])->whereNumber('realm')->name('local-only');
+    Route::post('/tokens-per-second', [ModelSettingsController::class, 'measure'])->name('measure');
+    Route::post('/switches/{switch}/retry', [ModelSettingsController::class, 'retrySwitch'])->whereNumber('switch')->name('retry-switch');
 });
 
 Route::middleware('auth')->prefix('admin/graph')->name('admin.graph.')->group(function () {
