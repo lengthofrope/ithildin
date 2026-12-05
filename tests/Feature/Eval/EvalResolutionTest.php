@@ -3,7 +3,17 @@
 use App\Eval\EvalFixtureLoader;
 use App\Eval\EvalGraphFixtures;
 use App\Eval\QuestionType;
+use App\Extraction\ExtractionItemStatus;
+use App\Extraction\ExtractionStatus;
 use App\Graph\GraphSchema;
+use App\Models\EvalRun;
+use App\Models\Extraction;
+use App\Models\Note;
+use App\Models\ProviderModel;
+use App\Models\Realm;
+use App\Notes\NoteVisibility;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Artisan;
 use App\Models\ExtractionItem;
 use App\Models\RealmMembership;
 use App\Models\User;
@@ -112,5 +122,78 @@ describe('extracting with resolution', function () {
         }
 
         expect($homes)->toEqualCanonicalizing(['Utrecht' => ['2019-08', '2021-01'], 'Antwerp' => ['2021-01', '2023-06'], 'Ghent' => ['2023-06', null]]);
+    });
+});
+
+describe('the duplicate count in the eval report', function () {
+    beforeEach(function () {
+        $this->admin = User::factory()->globalAdmin()->create();
+        $this->realm = Realm::factory()->create();
+    });
+
+    /**
+     * Store a finished run in the realm that finished at the given moment.
+     */
+    function duplicatesRun(Carbon $finishedAt, bool $baseline = false): EvalRun
+    {
+        return EvalRun::create([
+            'realm_id' => test()->realm->id,
+            'embedding_model_id' => ProviderModel::query()->where('embeddings', true)->value('id'),
+            'query_model_id' => ProviderModel::query()->where('embeddings', false)->value('id'),
+            'k' => 5,
+            'min_similarity' => 0.5,
+            'is_baseline' => $baseline,
+            'started_at' => $finishedAt,
+            'finished_at' => $finishedAt,
+        ]);
+    }
+
+    /**
+     * Review a note of the realm at the given moment, flagging the given number of its nodes as duplicates of existing ones.
+     */
+    function reviewedWithDuplicates(int $duplicates, Carbon $at): void
+    {
+        $note = Note::factory()->create(['realm_id' => test()->realm->id, 'author_id' => test()->admin->id, 'visibility' => NoteVisibility::Shared]);
+        $extraction = Extraction::create(['note_id' => $note->id, 'realm_id' => test()->realm->id, 'status' => ExtractionStatus::Reviewed]);
+        Extraction::whereKey($extraction->id)->update(['created_at' => $at]);
+
+        for ($index = 0; $index < $duplicates; $index++) {
+            $extraction->items()->create([
+                'realm_id' => test()->realm->id, 'kind' => 'node', 'key' => 'k'.$index, 'proposal' => ['label' => 'Person', 'properties' => ['name' => 'N']],
+                'status' => ExtractionItemStatus::Approved, 'duplicate_of_existing' => true,
+            ]);
+        }
+    }
+
+    it('shows the duplicates of the reviewed extractions the run saw', function () {
+        reviewedWithDuplicates(2, Carbon::parse('2026-12-01 10:00'));
+        $run = duplicatesRun(Carbon::parse('2026-12-02 10:00'));
+        reviewedWithDuplicates(5, Carbon::parse('2026-12-03 10:00'));
+
+        Artisan::call('ithildin:eval-report', ['run' => $run->id]);
+
+        expect(Artisan::output())->toContain('extraction duplicates 2');
+    });
+
+    it('compares the duplicates with the baseline run of the realm', function () {
+        reviewedWithDuplicates(4, Carbon::parse('2026-12-01 10:00'));
+        $baseline = duplicatesRun(Carbon::parse('2026-12-02 10:00'), baseline: true);
+        reviewedWithDuplicates(1, Carbon::parse('2026-12-03 10:00'));
+        $run = duplicatesRun(Carbon::parse('2026-12-04 10:00'));
+
+        Artisan::call('ithildin:eval-report', ['run' => $run->id]);
+        $output = Artisan::output();
+
+        expect($output)->toContain('extraction duplicates 5')
+            ->toContain('extraction duplicates 4')
+            ->toContain("duplicates +1 against run #{$baseline->id}");
+    });
+
+    it('shows a dash when the realm has no reviewed extraction yet', function () {
+        $run = duplicatesRun(Carbon::parse('2026-12-02 10:00'));
+
+        Artisan::call('ithildin:eval-report', ['run' => $run->id]);
+
+        expect(Artisan::output())->toContain('extraction duplicates -');
     });
 });
