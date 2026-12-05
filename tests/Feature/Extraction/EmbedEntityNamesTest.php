@@ -2,9 +2,11 @@
 
 use App\Extraction\EmbedEntityNames;
 use App\Graph\EdgeWrite;
+use App\Graph\GraphRebuilder;
 use App\Graph\GraphSchema;
 use App\Graph\GraphWrite;
 use App\Graph\GraphWriter;
+use App\Graph\ManualEntry;
 use App\Graph\NodeWrite;
 use App\Graph\Provenance;
 use App\ModelProviders\EmbeddingPurpose;
@@ -149,4 +151,12 @@ it('refuses to store a name embedding on a node of another realm', function () {
     app(GraphWriter::class)->setNameEmbeddings($this->realm->id, 1, [['id' => 'person-eva', 'text' => 'Mallory', 'embedding' => [0.1, 0.2]]]);
 
     expect(nameEmbeddingOf('person-eva')['text'])->toBe('Eva');
+});
+
+it('embeds the names again after a graph rebuild', function () {
+    $jan = app(ManualEntry::class)->addPerson($this->author, $this->realm, 'Jan', ['dad'])->payload['nodes'][0]['id'];
+
+    app(GraphRebuilder::class)->rebuild($this->realm);
+
+    expect(nameEmbeddingOf($jan)['text'])->toBe('Jan, dad');
 });
