@@ -13,3 +13,4 @@ This directory contains implementation plans for the project. Each plan captures
 | [PLAN-005](archive/PLAN-005-llm-extraction-and-review.md) | LLM extraction, review and Word import | Complete | 2026-12-05 |
 | [PLAN-006](archive/PLAN-006-entity-resolution-and-temporal-edges.md) | Entity resolution, temporal edges and realm links | Complete | 2026-12-05 |
 | [PLAN-007](archive/PLAN-007-layout-and-spacing.md) | Layout and spacing | Complete | 2026-12-05 |
+| [PLAN-008](PLAN-008-agentic-querying-and-model-providers.md) | Agentic querying and model providers | Approved | 2026-12-05 |
