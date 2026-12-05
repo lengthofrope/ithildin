@@ -1,10 +1,14 @@
 <?php
 
+use App\ModelProviders\ChatMessage;
 use App\ModelProviders\EmbeddingPurpose;
 use App\ModelProviders\Exceptions\ModelCapabilityMissing;
 use App\ModelProviders\Exceptions\ModelNotConfigured;
 use App\ModelProviders\ModelClientFactory;
 use App\ModelProviders\ModelRole;
+use App\ModelProviders\ToolCall;
+use App\ModelProviders\ToolDefinition;
+use App\Models\ModelCall;
 use App\Models\ModelProvider;
 use App\Models\ModelRoleDefault;
 use App\Models\ProviderModel;
@@ -131,4 +135,37 @@ it('sends chat through the driver of the resolved model', function () {
     expect($reply)->toBe('{"answer":"yes"}')
         ->and($this->fakeModels()->chatRequests()[0]['model'])->toBe(config('ithildin.ollama.chat_model'))
         ->and($this->fakeModels()->chatRequests()[0]['format'])->toBe(['type' => 'object']);
+});
+
+it('sends tool chat through the driver of the resolved model and logs it as chat_tools', function () {
+    $call = new ToolCall('call_1', 'find_entity', ['name' => 'Anna']);
+    $tool = new ToolDefinition('find_entity', 'Find an entity.', ['type' => 'object']);
+    $this->fakeModels()->replyWithToolCalls($call);
+
+    $client = $this->factory->chat(ModelRole::Query, $this->realm);
+    $reply = $client->chatWithTools([ChatMessage::user('Who is Anna?')], [$tool]);
+
+    expect($client->supportsTools())->toBeTrue()
+        ->and($reply->toolCalls)->toBe([$call])
+        ->and($this->fakeModels()->toolChatRequests()[0]['tools'])->toBe([$tool])
+        ->and($this->fakeModels()->toolChatRequests()[0]['model'])->toBe(config('ithildin.ollama.chat_model'));
+
+    $logged = ModelCall::query()->sole();
+
+    expect($logged->operation)->toBe('chat_tools')
+        ->and($logged->role)->toBe(ModelRole::Query)
+        ->and($logged->realm_id)->toBe($this->realm->id)
+        ->and($logged->provider_model_id)->toBe(defaultModel(ModelRole::Query)->id)
+        ->and($logged->succeeded)->toBeTrue();
+});
+
+it('refuses tool chat on a model without tool calling without sending a request or logging a call', function () {
+    overrideRole($this->realm, ModelRole::Extraction, providerModel('structured-only', ['structured_output' => true]));
+
+    $client = $this->factory->chat(ModelRole::Extraction, $this->realm);
+
+    expect($client->supportsTools())->toBeFalse()
+        ->and(fn () => $client->chatWithTools([ChatMessage::user('Hi')], []))->toThrow(ModelCapabilityMissing::class, 'tool_calling')
+        ->and($this->fakeModels()->toolChatRequests())->toBe([])
+        ->and(ModelCall::query()->count())->toBe(0);
 });
