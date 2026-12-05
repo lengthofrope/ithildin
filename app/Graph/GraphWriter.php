@@ -6,11 +6,13 @@ use Laudis\Neo4j\Contracts\TransactionInterface;
 use Throwable;
 
 /**
- * The single write path of the graph: validates a write against the ontology and the realm, then merges its nodes and creates its edges with provenance in one transaction.
+ * The single write path of the graph: validates a write against the ontology and the realm, then merges its nodes and its edges (on their deterministic ids) with provenance in one transaction.
  */
 class GraphWriter
 {
     private const NOTE_LABEL = 'Note';
+
+    private const MENTIONED_IN = 'MENTIONED_IN';
 
     /**
      * @param Neo4jConnection $connection the app's Neo4j client binding
@@ -161,19 +163,22 @@ class GraphWriter
      * Validate every edge and return it with its canonical type.
      *
      * @param array<string, string> $labels
-     * @return list<array{type: string, from: string, to: string}>
+     * @return list<array{id: string, type: string, from: string, to: string}>
      */
     private function validatedEdges(GraphWrite $write, array $labels): array
     {
-        return array_map(function (EdgeWrite $edge) use ($labels): array {
+        return array_map(function (EdgeWrite $edge) use ($write, $labels): array {
             foreach ([$edge->fromId, $edge->toId] as $id) {
                 if (! isset($labels[$id])) {
                     throw new GraphWriteRefused("Edge {$edge->type} refers to node {$id}, which is neither in the write nor in the graph.");
                 }
             }
 
+            $type = $this->ontology->assertRelationship($edge->type, $labels[$edge->fromId], $labels[$edge->toId]);
+
             return [
-                'type' => $this->ontology->assertRelationship($edge->type, $labels[$edge->fromId], $labels[$edge->toId]),
+                'id' => $edge->id($write->realmId, $write->provenance, $type),
+                'type' => $type,
                 'from' => $edge->fromId,
                 'to' => $edge->toId,
             ];
@@ -212,7 +217,7 @@ class GraphWriter
         }
 
         foreach ($write->touchedIds() as $id) {
-            $this->ontology->assertRelationship('MENTIONED_IN', $labels[$id], 'Note');
+            $this->ontology->assertRelationship(self::MENTIONED_IN, $labels[$id], 'Note');
         }
     }
 
@@ -258,22 +263,22 @@ class GraphWriter
     }
 
     /**
-     * Create the validated edges with the write's provenance, one statement per type.
+     * Merge the validated edges on their ids with the write's provenance, one statement per type; an edge already in the graph keeps its properties, so writing a source again never reopens or rewrites a fact.
      *
-     * @param list<array{type: string, from: string, to: string}> $edges
+     * @param list<array{id: string, type: string, from: string, to: string}> $edges
      */
     private function createEdges(TransactionInterface $tx, GraphWrite $write, array $edges): void
     {
         $byType = [];
 
         foreach ($edges as $edge) {
-            $byType[$edge['type']][] = ['from' => $edge['from'], 'to' => $edge['to']];
+            $byType[$edge['type']][] = ['id' => $edge['id'], 'from' => $edge['from'], 'to' => $edge['to']];
         }
 
         foreach ($byType as $type => $pairs) {
             $tx->run(
                 sprintf(
-                    'UNWIND $pairs AS pair MATCH (a {id: pair.from, realm_id: $realmId}), (b {id: pair.to, realm_id: $realmId}) CREATE (a)-[r:%s]->(b) SET r = $provenance, r.realm_id = $realmId, r.valid_from = datetime($provenance.valid_from)',
+                    'UNWIND $pairs AS pair MATCH (a {id: pair.from, realm_id: $realmId}), (b {id: pair.to, realm_id: $realmId}) MERGE (a)-[r:%s {id: pair.id}]->(b) ON CREATE SET r = $provenance, r.id = pair.id, r.realm_id = $realmId, r.valid_from = datetime($provenance.valid_from), r.valid_to = CASE WHEN $provenance.valid_to IS NULL THEN null ELSE datetime($provenance.valid_to) END',
                     $this->identifier($type),
                 ),
                 ['pairs' => $pairs, 'provenance' => $write->provenance->edgeProperties(), 'realmId' => $write->realmId],
@@ -282,30 +287,34 @@ class GraphWriter
     }
 
     /**
-     * Link every touched node to the source note with MENTIONED_IN, once per node and note, creating the note node in the realm when the graph does not hold it yet.
+     * Link every touched node to the source note with MENTIONED_IN, once per node and note, creating the note node in the realm when the graph does not hold it yet; each mention gets its deterministic id, also one written before edges had ids.
      */
     private function mentionInNote(TransactionInterface $tx, GraphWrite $write): void
     {
-        $ids = $write->touchedIds();
         $provenance = $write->provenance;
+        $mentions = array_map(
+            fn (string $id) => ['node' => $id, 'id' => EdgeWrite::idOf($write->realmId, 'note', $provenance->sourceNoteId, self::MENTIONED_IN, $id, $provenance->sourceNoteId)],
+            $write->touchedIds(),
+        );
 
         $tx->run(
             <<<'CYPHER'
                 MERGE (note:Note {id: $noteId})
                 ON CREATE SET note.realm_id = $realmId, note.author_id = $authorId, note.visibility = $visibility
                 WITH note
-                UNWIND $ids AS id
-                MATCH (n {id: id, realm_id: $realmId})
+                UNWIND $mentions AS mention
+                MATCH (n {id: mention.node, realm_id: $realmId})
                 MERGE (n)-[m:MENTIONED_IN {source_note_id: $noteId}]->(note)
                 ON CREATE SET m = $provenance, m.realm_id = $realmId, m.valid_from = datetime($provenance.valid_from)
+                SET m.id = coalesce(m.id, mention.id)
                 CYPHER,
             [
                 'noteId' => $provenance->sourceNoteId,
                 'realmId' => $write->realmId,
                 'authorId' => $provenance->authorId,
                 'visibility' => $provenance->visibility->value,
-                'ids' => $ids,
-                'provenance' => $provenance->edgeProperties(),
+                'mentions' => $mentions,
+                'provenance' => array_diff_key($provenance->edgeProperties(), ['valid_to' => true]),
             ],
         );
     }
