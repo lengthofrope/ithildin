@@ -31,10 +31,10 @@
             @if ($fact['source_note_id'])· <a class="graph__link" href="{{ route('notes.show', $fact['source_note_id']) }}">{{ __('Source note') }}</a>@elseif ($fact['import_batch_id'])· <a class="graph__link" href="{{ route('imports.show', $fact['import_batch_id']) }}">{{ __('Import batch') }}</a>@endif
         @endif
     </span>
-    @if (! $linked && ! $fact['closed'] && ($fact['may_correct'] || $fact['may_hide']))
+    @if (! $linked && ($fact['may_correct'] || $fact['may_hide']) && (! $fact['closed'] || $fact['hidden']))
         @php($factName = $fact['outgoing'] ? $personName.' '.$fact['type'].' '.$fact['other_name'] : $fact['other_name'].' '.$fact['type'].' '.$personName)
         <div class="review__actions">
-            @if ($fact['may_correct'])
+            @if ($fact['may_correct'] && ! $fact['closed'])
                 <a class="button" href="{{ route('graph.facts.correct', $fact['id']) }}">{{ __('Correct') }}<span class="admin-users__sr"> {{ $factName }}</span></a>
             @endif
             @if ($fact['may_hide'])

@@ -111,7 +111,7 @@ class FactCorrections
      * @param array{id?: string, name?: string}|null $target
      * @return array{from: array{label: string, id: string|null, name: string, new: bool}, to: array{label: string, id: string|null, name: string, new: bool}}
      *
-     * @throws GraphWriteRefused when the target is missing, not a visible node of the replaced end's label or the replaced end itself
+     * @throws GraphWriteRefused when the target is missing, not a visible node of the replaced end's label, the replaced end itself or the member's own person
      */
     private function replacedEnds(User $member, Realm $realm, array $fact, ?array $target): array
     {
@@ -121,6 +121,10 @@ class FactCorrections
 
         if ($new['id'] !== null && $new['id'] === $fact["{$replaced}_id"]) {
             throw new GraphWriteRefused('The replacement is the same as the fact you correct.');
+        }
+
+        if ($new['id'] !== null && $new['id'] === $fact['person_id']) {
+            throw new GraphWriteRefused('A fact about you cannot point back to yourself.');
         }
 
         $ends = [

@@ -57,7 +57,7 @@ class FactCorrectionController extends Controller
         $fact = $this->about->fact($request->user(), $realm, $edge);
         $data = $request->validate([
             'kind' => ['required', Rule::enum(CorrectionKind::class)],
-            'valid_to' => ['nullable', 'date'],
+            'valid_to' => ['nullable', 'date', 'before_or_equal:today'],
             'target_id' => ['nullable', 'string', 'max:255'],
             'target_name' => ['nullable', 'string', 'max:255', Rule::requiredIf(fn () => $request->input('kind') === CorrectionKind::Replace->value && blank($request->input('target_id')))],
             'text' => ['required', 'string', 'max:'.NoteCapture::MAX_LENGTH],

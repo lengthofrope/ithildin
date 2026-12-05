@@ -152,3 +152,22 @@ it('answers 403 to hiding a fact that is not about the member, and an error to h
     $this->actingAs($this->member)->post(route('graph.facts.hide', $this->edgeId));
     $this->actingAs($this->member)->post(route('graph.facts.hide', $this->edgeId))->assertSessionHasErrors('fact');
 });
+
+it('refuses with 403 the MENTIONED_IN edge of the member\'s person, which is no fact', function () {
+    $mention = $this->graph()->run('MATCH ({id: $id})-[r:MENTIONED_IN]->() RETURN r.id AS id', ['id' => $this->bas])->first()->get('id');
+
+    expect($mention)->not->toBeNull()
+        ->and(fn () => app(FactHiding::class)->hide($this->member, $this->realm, $mention))->toThrow(AuthorizationException::class);
+});
+
+it('keeps Show on the person page for a hidden fact that was closed meanwhile, without Correct or Hide', function () {
+    $this->withoutVite();
+    app(\App\Realms\ActiveRealmSwitcher::class)->switch($this->member, $this->realm);
+    app(FactHiding::class)->hide($this->member, $this->realm, $this->edgeId);
+    app(\App\Graph\GraphAmendments::class)->closeAll($this->author, $this->realm, [$this->edgeId], now()->addDay());
+
+    $this->actingAs($this->member->refresh())->get("/graph/people/{$this->bas}")->assertOk()
+        ->assertSee(route('graph.facts.hide', $this->edgeId), false)
+        ->assertSeeText('Hidden')
+        ->assertDontSee(route('graph.facts.correct', $this->edgeId), false);
+});

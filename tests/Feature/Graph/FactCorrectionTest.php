@@ -114,6 +114,24 @@ it('refuses a replace target that is not a visible node of the replaced end\'s l
         ->and(Extraction::count())->toBe(0);
 });
 
+it('refuses a replace target that is the member\'s own person', function () {
+    app(ManualEntry::class)->addFact($this->author, $this->realm, ($this->id)('Bas'), 'PARTNER_OF', ($this->id)('Eva'));
+    $partner = $this->graph()->run('MATCH ()-[r:PARTNER_OF]->() RETURN r.id AS id')->first()->get('id');
+
+    expect(fn () => app(FactCorrections::class)->correct($this->member, $this->realm, $partner, CorrectionKind::Replace, 'Wrong.', target: ['id' => ($this->id)('Bas')]))->toThrow(GraphWriteRefused::class)
+        ->and(Extraction::count())->toBe(0);
+});
+
+it('refuses an end date in the future from the form', function () {
+    app(\App\Realms\ActiveRealmSwitcher::class)->switch($this->member, $this->realm);
+
+    $this->actingAs($this->member->refresh())
+        ->post(route('graph.facts.correct.store', ($this->edge)('Bas')), ['kind' => 'end', 'valid_to' => now()->addDays(3)->toDateString(), 'text' => 'Moving soon.'])
+        ->assertSessionHasErrors('valid_to');
+
+    expect(Extraction::count())->toBe(0);
+});
+
 it('gives the correction note the visibility of the corrected fact', function () {
     $contributor = correctingMember($this->realm, ($this->id)('Eva'), RealmRole::Contributor);
     app(ManualEntry::class)->addFact($contributor, $this->realm, ($this->id)('Eva'), 'LIKES', ['label' => 'Genre', 'name' => 'Trip-hop'], NoteVisibility::Private);
