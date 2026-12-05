@@ -71,24 +71,35 @@ class QueueEnrichment implements ShouldHandleEventsAfterCommit
     }
 
     /**
-     * Queue the failed and skipped rows of the realm again with their attempts reset, and dispatch a job for each; returns those rows.
+     * Queue the failed and skipped rows of the realm again with their attempts reset, and dispatch a job for each; a row whose status changed meanwhile is left alone. Returns the re-queued rows.
      *
      * @return list<Enrichment>
      */
     public function retry(int $realmId): array
     {
+        $retryable = [EnrichmentStatus::Failed, EnrichmentStatus::Skipped];
         $rows = Enrichment::query()
             ->where('realm_id', $realmId)
-            ->whereIn('status', [EnrichmentStatus::Failed, EnrichmentStatus::Skipped])
+            ->whereIn('status', $retryable)
             ->orderBy('id')
             ->get();
+        $requeued = [];
 
         foreach ($rows as $row) {
-            $row->update(['status' => EnrichmentStatus::Queued, 'reason' => null, 'attempts' => 0]);
+            $updated = Enrichment::query()
+                ->whereKey($row->id)
+                ->whereIn('status', $retryable)
+                ->update(['status' => EnrichmentStatus::Queued, 'reason' => null, 'attempts' => 0]);
+
+            if ($updated === 0) {
+                continue;
+            }
+
             EnrichEntity::dispatch($row->id);
+            $requeued[] = $row->refresh();
         }
 
-        return $rows->all();
+        return $requeued;
     }
 
     /**

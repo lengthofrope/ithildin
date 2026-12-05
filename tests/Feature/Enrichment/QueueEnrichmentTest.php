@@ -219,3 +219,14 @@ it('queues the enrichment only once the surrounding database transaction has com
 
     expect(queuedRows())->toBe(['w-mezz discogs:1234 queued']);
 });
+
+it('leaves a failed row alone that was removed while the retry read it', function () {
+    $row = Enrichment::create(['realm_id' => $this->realm->id, 'node_id' => 'w-mezz', 'label' => 'Work', 'source' => EnrichmentSource::Discogs, 'external_id' => '1234', 'status' => EnrichmentStatus::Failed]);
+    Enrichment::retrieved(fn (Enrichment $read) => Enrichment::query()->whereKey($read->id)->update(['status' => EnrichmentStatus::Removed]));
+
+    $requeued = app(QueueEnrichment::class)->retry($this->realm->id);
+
+    expect($requeued)->toBe([])
+        ->and(Enrichment::query()->whereKey($row->id)->value('status'))->toBe(EnrichmentStatus::Removed);
+    Queue::assertNothingPushed();
+});
