@@ -184,6 +184,8 @@ flowchart LR
   - [x] A rebuild after a merge gives the same graph (edges on the survivor, aliases, no removed node), also for facts written after the merge that name the removed id.
   - [x] `ExtractionReview::link(item, nodeId)` accepts any visible node of the item's label in the realm; a different proposed name is added as alias through an amendment; the node id is checked at approval.
   - [x] Review screen: "Link to another node" with the node picker beside the suggested link; admin merge action (`POST /graph/nodes/{id}/merge`) used by later screens, with 403 for others.
+  - [ ] Make link aliases and merges atomic: the alias a review link adds is written in the same GraphWriter::writeAll call as the fact (no second Neo4j commit), and NodeMerge reads the removed node names inside its transaction after taking a lock that alias amendments of either node also take, so a concurrent alias is never lost; tests for a refused alias leaving no node or mention behind and for the shared lock.
+  - [ ] GraphWriter loads the realm redirects once per writeAll call and resolves ids in memory instead of one PostgreSQL query per write; a rebuild test counts the redirect queries.
 - **Files:** `database/migrations/2026_12_05_900200_create_node_redirects_table.php`, `app/Models/NodeRedirect.php`, `app/Graph/GraphWriter.php`, `app/Graph/NodeWrite.php`, `app/Graph/GraphAmendments.php`, `app/Graph/GraphAmendmentKind.php`, `app/Graph/GraphRebuilder.php`, `app/Graph/NodeMerge.php`, `app/Extraction/ExtractionReview.php`, `app/Http/Controllers/Review/`, `app/Http/Controllers/Graph/NodeMergeController.php`, `resources/views/review/`, `routes/web.php`, `tests/Feature/Graph/NodeMergeTest.php`, `tests/Feature/Graph/NodeRedirectTest.php`, `tests/Feature/Extraction/ReviewLinkAnyNodeTest.php`
 
 ### Phase 6: Import owner
@@ -402,6 +404,7 @@ The write path, the permission filter and the amendments are data-integrity and 
 | 68 | 6 | Test mapping uses Artist+Work with a MADE edge | ImportMapping requires every mapped label to be connected by an edge, so a one-label mapping is invalid; unchanged |  | detail | Builder | |
 | 69 | 6 | Relation filtering of the owner row reuses ImportMappingRows via a hidden [data-from]=Person and a [data-to] kind select; no TS change |  |  | detail | Builder | |
 | 70 | 7 | How to enforce 'an item with options cannot be approved' (ExtractionReview is outside Phase 7) | Lane 7 edits ExtractionReview: approve and edit refuse an item with options; link keeps the Phase 5 rule (any visible node of the label, options are the offered choice); approveAll skips optioned nodes and their edges, leaving them proposed | PRD-006 #3 holds through the refused approve and the endpoint rule, and #5 keeps the reviewer free to pick any node; rejected: link restricted to the options (contradicts #5) | scope | Oracle | |
+| 71 | 5 | Wave 2 review findings 3, 4 and 6 (alias race, alias in a second Neo4j commit, a redirect query per write) | Two fix specs at the end of Phase 5 | Atomicity of review decisions and a lost alias are data-integrity issues; the per-write query slows rebuilds; rejected: leave as open points | detail | Oracle | |
 
 ## Amendment Log
 
