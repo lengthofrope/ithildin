@@ -52,7 +52,7 @@
                                                     <span><span class="ask__kind">{{ __($citation['kind']) }}</span> <span>{{ \Illuminate\Support\Str::limit($citation['label'], 140) }}</span></span>
                                                 @endif
                                                 @if ($citation['origin'] === 'enrichment')
-                                                    <span class="ask__enrichment">{{ __('Added by enrichment') }}</span>
+                                                    <span class="ask__enrichment">{{ __('Added by enrichment') }}@if (! empty($citation['source'])), {{ __('from :source', ['source' => $citation['source']]) }}@endif</span>
                                                 @endif
                                             </li>
                                         @endforeach
