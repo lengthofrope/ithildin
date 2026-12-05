@@ -122,10 +122,10 @@ flowchart LR
 - **Depends on:** none
 - **PRD criteria:** #14
 - **Specs:**
-  - [ ] `ReadOnlyCypher::run()` returns the rows of a read query against the test Neo4j, cut off at the row limit (default 200) with a flag that rows were cut
-  - [ ] `ReadOnlyCypher::run()` refuses `CREATE`, `MERGE`, `SET`, `DELETE` and a write procedure through Neo4j's read access mode with a `CypherRefused` error, and the graph is unchanged afterwards
-  - [ ] `/admin/graph` shows a query form and the result table to global admins; every other role, realm admins included, gets 403; a refused or invalid query shows the error message
-  - [ ] The navigation shows "Graph console" to global admins only
+  - [x] `ReadOnlyCypher::run()` returns the rows of a read query against the test Neo4j, cut off at the row limit (default 200) with a flag that rows were cut
+  - [x] `ReadOnlyCypher::run()` refuses `CREATE`, `MERGE`, `SET`, `DELETE` and a write procedure through Neo4j's read access mode with a `CypherRefused` error, and the graph is unchanged afterwards
+  - [x] `/admin/graph` shows a query form and the result table to global admins; every other role, realm admins included, gets 403; a refused or invalid query shows the error message
+  - [x] The navigation shows "Graph console" to global admins only
 - **Files:** `app/Graph/ReadOnlyCypher.php`, `app/Graph/CypherRefused.php`, `app/Http/Controllers/Admin/GraphConsoleController.php`, `resources/views/admin/graph/`, `app/View/Composers/NavigationComposer.php`, `routes/web.php`, `resources/scss/_admin.scss`, `tests/Feature/Graph/ReadOnlyCypherTest.php`, `tests/Feature/Admin/GraphConsoleTest.php`
 
 ### Phase 3: Graph schema
@@ -318,6 +318,10 @@ The write path and the permission filter are data-integrity and security boundar
 | 6 | 1 | Label properties | `aliases` added to every entity label except Note | the plan's fulltext index covers `aliases` | detail | Builder | |
 | 7 | 1 | Property allow-list excludes system properties (`id`, `realm_id`) | the writer sets them itself (phase 4) |  | detail | Builder | |
 | 8 | 2 | Standalone Neo4j Community ignores READ access mode, and laudis computes the query type client-side; how does the console refuse writes? | `EXPLAIN` plan gate (procedure allow-list constant, refuse `LoadCSV`; refuse every `ProcedureCall` if the name is not exposed) plus an explicit transaction that is always rolled back, refusing when any counter shows an update; tests use real writes and `apoc.periodic.iterate` | Server-side guarantees; rejected: EXPLAIN plus `getQueryType()` (always `r`), PHP keyword scan (bypassable) | deviation | Oracle | [ADR-013](../adrs/ADR-013-read-only-cypher-by-plan-gate-and-rollback.md) |
+| 9 | 2 | Nav item | added in resources/views/layouts/partials/navigation.blade.php next to the Realms item (same is_global_admin check) instead of NavigationComposer | the Realms item already works this way; the composer only feeds mayManageMembers | detail | Builder | |
+| 10 | 2 | Route shape | GET /admin/graph (admin.graph.show) and POST /admin/graph (admin.graph.run) | plain form post, no JS | detail | Builder | |
+| 11 | 2 | Result type | CypherResult value object (columns, rows, truncated) | carries the truncation flag | detail | Builder | |
+| 12 | 2 | Extra tests | allow-listed procedure (db.labels) passes; LOAD CSV refused | cover the gate both ways | detail | Builder | |
 
 ## Amendment Log
 
