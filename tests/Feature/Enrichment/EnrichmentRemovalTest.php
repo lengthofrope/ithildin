@@ -7,6 +7,7 @@ use App\Enrichment\EnrichmentSettings;
 use App\Enrichment\EnrichmentSource;
 use App\Enrichment\EnrichmentStatus;
 use App\Graph\EdgeWrite;
+use App\Graph\EntitiesWritten;
 use App\Graph\GraphWrite;
 use App\Graph\GraphWriter;
 use App\Graph\NodeWrite;
@@ -20,6 +21,7 @@ use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\RefreshesGraph;
 
@@ -27,6 +29,7 @@ uses(RefreshDatabase::class, RefreshesGraph::class);
 
 beforeEach(function () {
     Http::preventStrayRequests();
+    Event::fake([EntitiesWritten::class]);
     Http::fake([
         'api.discogs.com/releases/1234' => Http::response(json_decode(file_get_contents(base_path('tests/Fixtures/enrichment/discogs/release-mezzanine.json')), true)),
         'api.discogs.com/releases/5678' => Http::response(json_decode(file_get_contents(base_path('tests/Fixtures/enrichment/discogs/release-blue-lines.json')), true)),

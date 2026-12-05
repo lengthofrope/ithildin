@@ -39,6 +39,7 @@ uses(RefreshDatabase::class, RefreshesGraph::class);
 
 beforeEach(function () {
     Storage::fake('local');
+    Event::fake([EntitiesWritten::class]);
     Http::preventStrayRequests();
     Http::fake(['api.discogs.com/releases/1234' => Http::response(json_decode(file_get_contents(base_path('tests/Fixtures/enrichment/discogs/release-mezzanine.json')), true))]);
     $this->travelTo(CarbonImmutable::parse('2026-11-01T10:00:00Z'));
