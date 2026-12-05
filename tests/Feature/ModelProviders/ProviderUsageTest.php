@@ -109,19 +109,6 @@ it('counts eval runs that used one of its models', function () {
     expect($this->usage->reasons($this->provider))->toBe(['1 eval run.']);
 });
 
-it('counts embedding switches to or from one of its models', function () {
-    DB::table('embedding_switches')->insert([
-        'realm_id' => $this->realm->id,
-        'from_provider_model_id' => ProviderModel::query()->where('embeddings', true)->value('id'),
-        'to_provider_model_id' => $this->model->id,
-        'status' => 'running',
-        'created_at' => now(),
-        'updated_at' => now(),
-    ]);
-
-    expect($this->usage->reasons($this->provider))->toBe(['1 embedding switch.']);
-});
-
 it('lists the reasons of one model only for that model', function () {
     $other = ProviderModel::query()->create(['model_provider_id' => $this->provider->id, 'name' => 'other-chat']);
     DB::table('model_role_defaults')->where('role', 'query')->update(['provider_model_id' => $this->model->id]);
@@ -153,4 +140,53 @@ it('deletes an unused provider with its models and checks', function () {
     expect(ModelProvider::query()->whereKey($this->provider->id)->exists())->toBeFalse()
         ->and(ProviderModel::query()->whereKey($this->model->id)->exists())->toBeFalse()
         ->and(ProviderCheck::query()->where('model_provider_id', $this->provider->id)->exists())->toBeFalse();
+});
+
+/**
+ * Write an embedding switch of the given status in the realm towards the model.
+ */
+function usageSwitch(Realm $realm, ProviderModel $model, string $status): void
+{
+    DB::table('embedding_switches')->insert([
+        'realm_id' => $realm->id,
+        'from_provider_model_id' => ProviderModel::query()->where('embeddings', true)->value('id'),
+        'to_provider_model_id' => $model->id,
+        'status' => $status,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+}
+
+it('blocks deleting a model and its provider while a queued switch targets the model', function () {
+    $this->model->update(['embeddings' => true, 'dimensions' => 16]);
+    usageSwitch($this->realm, $this->model, 'queued');
+
+    expect($this->usage->modelReasons($this->model))->toBe(['Open embedding switch in realm "Music".'])
+        ->and($this->usage->reasons($this->provider))->toBe(['Open embedding switch in realm "Music".']);
+
+    expect(fn () => app(ProviderAdministration::class)->deleteModel($this->admin, $this->model))
+        ->toThrow(ProviderChangeRefused::class, 'Open embedding switch in realm "Music".');
+    expect(fn () => app(ProviderAdministration::class)->delete($this->admin, $this->provider))
+        ->toThrow(ProviderChangeRefused::class, 'Open embedding switch in realm "Music".');
+});
+
+it('names a running switch that moves away from the model', function () {
+    $other = Realm::factory()->create(['name' => 'Films']);
+    DB::table('embedding_switches')->insert([
+        'realm_id' => $other->id,
+        'from_provider_model_id' => $this->model->id,
+        'to_provider_model_id' => ProviderModel::query()->where('embeddings', true)->value('id'),
+        'status' => 'running',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    expect($this->usage->modelReasons($this->model))->toBe(['Open embedding switch in realm "Films".']);
+});
+
+it('does not count a finished or failed switch as use', function () {
+    usageSwitch($this->realm, $this->model, 'done');
+    usageSwitch($this->realm, $this->model, 'failed');
+
+    expect($this->usage->reasons($this->provider))->toBe([]);
 });
