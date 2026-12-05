@@ -71,6 +71,7 @@ Route::middleware('auth')->prefix('admin/users')->name('admin.users.')->group(fu
     Route::get('/', [UserController::class, 'index'])->name('index');
     Route::post('/members', [MemberController::class, 'store'])->name('members.store');
     Route::patch('/members/{member}', [MemberController::class, 'update'])->whereNumber('member')->name('members.update');
+    Route::get('/members/{member}/remove', [MemberController::class, 'confirmRemoval'])->whereNumber('member')->name('members.confirm-removal');
     Route::delete('/members/{member}', [MemberController::class, 'destroy'])->whereNumber('member')->name('members.destroy');
     Route::post('/members/{member}/invitation', [AdminInvitationController::class, 'storeForSubject'])->whereNumber('member')->name('members.invite');
     Route::post('/invitations', [AdminInvitationController::class, 'store'])->name('invitations.store');

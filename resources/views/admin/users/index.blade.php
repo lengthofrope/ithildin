@@ -56,11 +56,7 @@
                                             <button class="button" type="submit">{{ __('Invite to sign in') }}</button>
                                         </form>
                                     @endif
-                                    <form class="admin-users__form" method="POST" action="{{ route('admin.users.members.destroy', $member->id) }}">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button class="button" type="submit">{{ __('Remove') }}</button>
-                                    </form>
+                                    <a class="button" href="{{ route('admin.users.members.confirm-removal', $member->id) }}">{{ __('Remove') }}</a>
                                 @endif
                             </td>
                         </tr>

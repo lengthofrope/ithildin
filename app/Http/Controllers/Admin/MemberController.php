@@ -8,6 +8,7 @@ use App\Realms\ActiveRealmResolver;
 use App\Realms\MemberAdministration;
 use App\Realms\RealmRole;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -42,6 +43,24 @@ class MemberController extends Controller
         $this->administration->changeRole($request->user(), $member, $realm, RealmRole::from($role));
 
         return redirect()->route('admin.users.index');
+    }
+
+    /**
+     * Ask for confirmation before removing a member of the active realm.
+     *
+     * @throws AuthorizationException when the user may not remove this member
+     */
+    public function confirmRemoval(Request $request, User $member): View
+    {
+        $realm = $this->managedRealm($request, $this->resolver);
+
+        if (! $this->administration->mayChange($request->user(), $member, $realm)) {
+            throw new AuthorizationException('You may not remove this member.');
+        }
+
+        abort_unless($realm->memberships()->where('user_id', $member->id)->exists(), 404);
+
+        return view('admin.users.confirm-removal', ['realm' => $realm, 'member' => $member]);
     }
 
     /**

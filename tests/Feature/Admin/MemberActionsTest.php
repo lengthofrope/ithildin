@@ -132,3 +132,52 @@ it('requires a name for a subject-only member', function () {
 
     $this->actingAs($admin)->post('/admin/users/members', ['name' => ''])->assertSessionHasErrors('name');
 });
+
+it('shows a confirmation page for removing a member with their name, the notes remark, a DELETE form and a cancel link', function () {
+    [$realm, $admin] = realmWith(RealmRole::RealmAdmin);
+    $sam = User::factory()->create(['name' => 'Sam Example']);
+    app(MembershipManager::class)->add($sam, $realm, RealmRole::ReaderAll);
+
+    $this->actingAs($admin)
+        ->get("/admin/users/members/{$sam->id}/remove")
+        ->assertOk()
+        ->assertSee('Sam Example')
+        ->assertSee('notes stay')
+        ->assertSee('name="_method" value="DELETE"', false)
+        ->assertSee(route('admin.users.members.destroy', $sam->id), false)
+        ->assertSee('Cancel')
+        ->assertSee(route('admin.users.index'), false);
+
+    expect(RealmMembership::where('user_id', $sam->id)->exists())->toBeTrue();
+});
+
+it('answers 404 on the removal confirmation for a user who is not a member of the active realm', function () {
+    [$realm, $admin] = realmWith(RealmRole::RealmAdmin);
+    $stranger = User::factory()->create();
+
+    $this->actingAs($admin)->get("/admin/users/members/{$stranger->id}/remove")->assertNotFound();
+});
+
+it('answers 403 on the removal confirmation when the actor may not change the member', function () {
+    [$realm, $admin] = realmWith(RealmRole::RealmAdmin);
+
+    $this->actingAs($admin)->get("/admin/users/members/{$admin->id}/remove")->assertForbidden();
+});
+
+it('answers 403 on the removal confirmation for a role below realm admin', function () {
+    [$realm, $actor] = realmWith(RealmRole::Contributor);
+    $target = User::factory()->create();
+    app(MembershipManager::class)->add($target, $realm, RealmRole::ReaderAll);
+
+    $this->actingAs($actor)->get("/admin/users/members/{$target->id}/remove")->assertForbidden();
+});
+
+it('links Remove on the members table to the confirmation page instead of deleting directly', function () {
+    [$realm, $admin] = realmWith(RealmRole::RealmAdmin);
+    $sam = User::factory()->create();
+    app(MembershipManager::class)->add($sam, $realm, RealmRole::ReaderAll);
+
+    $this->actingAs($admin)
+        ->get('/admin/users')
+        ->assertSee(route('admin.users.members.confirm-removal', $sam->id), false);
+});
