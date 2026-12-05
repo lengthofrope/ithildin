@@ -38,7 +38,7 @@ class Enricher
     }
 
     /**
-     * Enrich the entity of the row (its survivor when it was merged) and mark it done; a row that is not queued or running is left alone, a missing entity, one created by enrichment, one the source does not enrich and one of a switched-off source are skipped.
+     * Enrich the entity of the row (its survivor when it was merged) and mark it done; a running row that already holds a stored result replays it without asking the source, a row that is not queued or running is left alone, a missing entity, one created by enrichment, one the source does not enrich and one of a switched-off source are skipped.
      *
      * @throws SourceFailure when the source is inactive, rate limited, unknown about the id or gave no usable answer; the row and the graph are left as they were
      * @throws Throwable when the graph write fails; the graph is left as it was and the model's unsaved changes are discarded
@@ -46,6 +46,12 @@ class Enricher
     public function enrich(Enrichment $enrichment): void
     {
         if (! in_array($enrichment->status, [EnrichmentStatus::Queued, EnrichmentStatus::Running], true)) {
+            return;
+        }
+
+        if ($enrichment->status === EnrichmentStatus::Running && $enrichment->result !== null) {
+            $this->write($enrichment);
+
             return;
         }
 
@@ -75,6 +81,16 @@ class Enricher
         $enrichment->written_at ??= CarbonImmutable::now();
         $enrichment->save();
 
+        $this->write($enrichment);
+    }
+
+    /**
+     * Write the stored result through the single write path and mark the row done; on a failure the model's unsaved changes are discarded.
+     *
+     * @throws Throwable when the graph write fails; the graph is left as it was
+     */
+    private function write(Enrichment $enrichment): void
+    {
         try {
             $this->writer->write($this->writes->forEnrichment($enrichment));
             $enrichment->fill(['status' => EnrichmentStatus::Done, 'reason' => null])->save();

@@ -23,6 +23,7 @@ use App\Models\User;
 use App\Notes\NoteVisibility;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\RefreshesGraph;
@@ -408,4 +409,27 @@ it('keeps when an enrichment was first written on a retry', function () {
 
     expect($enrichment->fresh()->status)->toBe(EnrichmentStatus::Done)
         ->and($enrichment->fresh()->written_at->format('Y-m-d H:i:s'))->toBe('2026-11-01 10:00:00');
+});
+
+it('replays the stored result of a running row without asking the source again', function () {
+    enricherWork($this->realm->id, 'w-mezz', 'Mezzanine', ['discogs:1234']);
+    $enrichment = enricherRow($this->realm, 'w-mezz', EnrichmentSource::Discogs, '1234');
+    app(Enricher::class)->enrich($enrichment);
+    $before = enricherSnapshot();
+    $stored = Enrichment::find($enrichment->id);
+    Enrichment::query()->whereKey($enrichment->id)->update(['status' => EnrichmentStatus::Running]);
+    Cache::flush();
+
+    app(Enricher::class)->enrich(Enrichment::find($enrichment->id));
+
+    $done = $enrichment->fresh();
+
+    expect($done->status)->toBe(EnrichmentStatus::Done)
+        ->and($done->result)->toBe($stored->result)
+        ->and($done->dropped)->toBe($stored->dropped)
+        ->and($done->written_at)->toEqual($stored->written_at)
+        ->and(collect($done->result)->where('new', true)->pluck('name')->all())->toEqualCanonicalizing(['Massive Attack', 'Virgin', 'Electronic', 'Trip-Hop'])
+        ->and(enricherSnapshot())->toBe($before);
+
+    Http::assertSentCount(1);
 });
