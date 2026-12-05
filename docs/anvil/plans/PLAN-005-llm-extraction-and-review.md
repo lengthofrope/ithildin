@@ -259,7 +259,7 @@ The review path is the gate that keeps LLM output out of the graph, and the poli
 | 13 | 6 | Oracle q1 (answer-1): WordImportUndo.php allowlisted in NoteQueryAudit::WRITE_PATHS, own commit (scope, Oracle, decision 4) |  |  | detail | Builder | |
 | 14 | 6 | Oracle decision 6 part 3 (answer-2): NoteCapture origin/batch consistency (detail, Oracle) |  |  | detail | Builder | |
 | 15 | 6 | Test helper docx fixtures are generated with PhpWord at test time in tests/Fixtures/word/docx-fixture.php instead of binary files |  |  | detail | Builder | |
-| 16 | 6 | Imports index shows Word batches as structured ones (lane follow-up) | Add a Phase 6 fix spec: index filters `structured`, links to Word pages | Lane could not touch ImportController | detail | Oracle | |
+| 16 | 6 | Imports index shows Word batches as structured ones (lane follow-up) | Add a Phase 6 fix spec: index filters `structured`, links to Word pages | Lane could not touch ImportController | detail | Orchestrator | |
 
 ## Amendment Log
 
