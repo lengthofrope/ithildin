@@ -5,6 +5,7 @@ use App\Graph\NodeSearch;
 use App\Querying\ToolContext;
 use App\Querying\Tools\FindEntity;
 use App\Querying\Tools\GetNeighbors;
+use App\Querying\Tools\ShortestPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\RefreshesGraph;
 
@@ -181,4 +182,67 @@ it('gives not found for an unknown id', function () {
     $result = app(GetNeighbors::class)->run($scene['context'], ['id' => 'nobody']);
 
     expect($result->error)->toBeTrue()->and($result->payload)->toContain('not found');
+});
+
+/**
+ * A line of six people, each the parent of the next, from one shared note: p-1 to p-6 are five hops apart.
+ */
+function queryingFamilyLine(): ToolContext
+{
+    $scene = queryingContributor();
+    $people = [];
+    foreach (range(1, 6) as $n) {
+        $people["p-{$n}"] = ['Person', "Person {$n}"];
+    }
+    queryingWrite($scene['note'], $people, array_map(fn (int $n) => ['PARENT_OF', 'p-'.$n, 'p-'.($n + 1)], range(1, 5)));
+
+    return new ToolContext($scene['user'], $scene['realm']);
+}
+
+it('describes shortest_path with two required ids', function () {
+    expect(app(ShortestPath::class)->name())->toBe('shortest_path')
+        ->and(app(ShortestPath::class)->parameters()['required'])->toBe(['a', 'b'])
+        ->and(ShortestPath::MAX_HOPS)->toBe(4);
+});
+
+it('returns the nodes and edges of a shortest path in order and cites them', function () {
+    $scene = queryingMusicScene();
+
+    $result = app(ShortestPath::class)->run($scene['context'], ['a' => 'p-bas', 'b' => 'g-trip']);
+    $payload = queryingPayload($result);
+
+    expect($result->error)->toBeFalse()
+        ->and($payload['hops'])->toBe(2)
+        ->and(collect($payload['nodes'])->pluck('id')->all())->toBe(['p-bas', 'a-ph', 'g-trip'])
+        ->and(collect($payload['edges'])->pluck('type')->all())->toBe(['LIKES', 'HAS_GENRE'])
+        ->and(collect($result->nodes)->pluck('id')->all())->toBe(['p-bas', 'a-ph', 'g-trip'])
+        ->and(collect($result->edges)->pluck('type')->all())->toBe(['LIKES', 'HAS_GENRE']);
+});
+
+it('finds paths up to four hops and returns an empty result beyond', function () {
+    $context = queryingFamilyLine();
+
+    $four = app(ShortestPath::class)->run($context, ['a' => 'p-1', 'b' => 'p-5']);
+    $five = app(ShortestPath::class)->run($context, ['a' => 'p-1', 'b' => 'p-6']);
+
+    expect(queryingPayload($four)['hops'])->toBe(4)
+        ->and($five->error)->toBeFalse()
+        ->and(queryingPayload($five))->toMatchArray(['hops' => null, 'nodes' => [], 'edges' => []])
+        ->and($five->nodes)->toBe([])
+        ->and($five->edges)->toBe([]);
+});
+
+it('refuses equal ids', function () {
+    $scene = queryingMusicScene();
+
+    $result = app(ShortestPath::class)->run($scene['context'], ['a' => 'p-bas', 'b' => 'p-bas']);
+
+    expect($result->error)->toBeTrue();
+});
+
+it('gives not found when either end is unknown', function () {
+    $scene = queryingMusicScene();
+
+    expect(app(ShortestPath::class)->run($scene['context'], ['a' => 'p-bas', 'b' => 'nobody'])->payload)->toContain('not found')
+        ->and(app(ShortestPath::class)->run($scene['context'], ['a' => 'nobody', 'b' => 'p-bas'])->payload)->toContain('not found');
 });
