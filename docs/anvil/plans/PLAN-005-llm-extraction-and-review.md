@@ -212,8 +212,8 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
 - **Depends on:** Phase 3
 - **PRD criteria:** scope (eval)
 - **Specs:**
-  - [ ] The eval set gains Fuzzy recall and Temporal questions with fixture notes; the set file validation passes
-  - [ ] `EvalFixtureLoader` runs the fixture notes through `Extractor` and approves every proposal in the Eval realm only, after the model checks pass; a test with a faked extraction client shows the facts in the graph
+  - [x] The eval set gains Fuzzy recall and Temporal questions with fixture notes; the set file validation passes
+  - [x] `EvalFixtureLoader` runs the fixture notes through `Extractor` and approves every proposal in the Eval realm only, after the model checks pass; a test with a faked extraction client shows the facts in the graph
 - **Files:** `app/Eval/EvalFixtureLoader.php`, `tests/Fixtures/eval/`, `docs/eval/`, `tests/Feature/Eval/EvalExtractionFixtureTest.php`
 
 ## Parallelization
@@ -328,6 +328,13 @@ The review path is the gate that keeps LLM output out of the graph, and the poli
 | 76 | 4 | Nav badge | NavigationComposer binds openReviews; badge hidden at 0 | plan silent | detail | Builder | |
 | 77 | 4 | Test support | tests/Support/ReviewScreens.php static builders | Pest global helper functions collide across files | detail | Builder | |
 | 78 | 4 | Commit trailer | omitted the Co-Authored-By line the harness suggested | your global CLAUDE.md forbids AI attribution | detail | Builder | |
+| 79 | 8 | Where the new set lives | `docs/eval/extraction-notes.json` and `docs/eval/extraction-questions.json` (4 notes, 4 questions: 2 fuzzy_recall, 2 temporal, each with `expected_facts`), scripted fake replies in `tests/Fixtures/eval/extraction-responses.json` | the plan's Files list `docs/eval/` and `tests/Fixtures/eval/`, not `evals/`; adding to `evals/questions.json` would break the existing 30-question and 41-note assertions | detail | Builder | |
+| 80 | 8 | Loader API | `EvalFixtureLoader::extract(User, Realm, path = EXTRACTION_NOTES): int` (approved items); checks global admin, resolves the extraction model client first (ModelNotConfigured/ModelCapabilityMissing before any insert), inserts missing notes, skips notes that already have an extraction, throws RuntimeException when an extraction does not end `proposed`, approves via `ExtractionReview::approveAll` as the owner | idempotent, no graph write outside the realm | detail | Builder | |
+| 81 | 8 | Not wired into `EvalRunner`/`make eval` | left out | `EvalRunner` is outside the phase Files and existing EvalCommand tests have no scripted extraction replies; a follow-up spec should call `extract()` in `EvalRunner::run()` after the model checks and add the extraction questions to the run | detail | Builder | |
+| 82 | 8 | `load()` realm check | the ids of the extraction notes are now also accepted as known notes of the realm | otherwise `load()` refused a realm that already holds extracted fixtures | detail | Builder | |
+| 83 | 8 | Constructor of `EvalFixtureLoader` gains `ModelClientFactory`, `Extractor`, `ExtractionReview` | container-resolved, no other `new` callers | needed for the new method | detail | Builder | |
+| 84 | 8 | Commit trailer | the attribution reminder asked for a Co-Authored-By trailer; commits carry none | the global CLAUDE.md forbids AI attribution | detail | Builder | |
+| 85 | 8 | Test environment | with another lane's tests running, the shared `neo4j-test` gives random failures (decision 68); all 122 `Eval` tests passed in a quiet run |  | detail | Builder | |
 
 ## Amendment Log
 
