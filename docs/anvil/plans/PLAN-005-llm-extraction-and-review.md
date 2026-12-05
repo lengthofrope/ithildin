@@ -106,7 +106,7 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
 - **Specs:**
   - [x] Migrations create `extractions`, `extraction_items` and `ontology_type_proposals` with `realm_id` foreign keys, and add `notes.import_batch_id`, `notes.metadata`, `notes.withdrawn_at`, `import_batches.kind` (default `structured`) and `import_rows.note_id`; existing rows keep working (SchemaRealmColumnTest passes)
   - [x] Models `Extraction`, `ExtractionItem` and `OntologyTypeProposal` with status enums (`ExtractionStatus`, `ExtractionItemStatus`, `OntologyTypeProposalStatus`) and relations to note, realm and items
-  - [ ] `PermissionFilter` excludes notes with `withdrawn_at` in both the Eloquent filter and the Cypher condition; table-driven tests show a withdrawn note is invisible to every role in lists, search and graph reads
+  - [x] `PermissionFilter` excludes notes with `withdrawn_at` in both the Eloquent filter and the Cypher condition; table-driven tests show a withdrawn note is invisible to every role in lists, search and graph reads (search covered in Phase 6, decision 2)
   - [ ] `NoteOrigin::Import` exists and `NoteCapture` accepts an import batch id and metadata
 - **Files:** `database/migrations/`, `app/Models/Extraction.php`, `app/Models/ExtractionItem.php`, `app/Models/OntologyTypeProposal.php`, `app/Extraction/ExtractionStatus.php`, `app/Extraction/ExtractionItemStatus.php`, `app/Extraction/OntologyTypeProposalStatus.php`, `app/Permissions/PermissionFilter.php`, `app/Notes/NoteOrigin.php`, `app/Notes/NoteCapture.php`, `tests/Feature/Extraction/ExtractionModelsTest.php`, `tests/Feature/Permissions/WithdrawnNotesTest.php`
 
@@ -179,10 +179,11 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
 - **Specs:**
   - [ ] PhpWord is installed; `DocxSplitter` splits a fixture with three headings into three chunks with position and heading, and one without headings per paragraph, with no chunk over the configured maximum; an invalid file throws a named error
   - [ ] `WordImport` creates one `word` batch with one row per chunk and a note per new row (origin `import`, batch id, file name and position in metadata, chosen visibility); re-importing the same documents adds no notes
-  - [ ] Undoing a `word` batch withdraws its notes, deletes their `Note`/`NoteChunk` nodes, their edges and the nodes left without edges that came from them, and supersedes their open extractions; other notes' facts stay
+  - [ ] Undoing a `word` batch withdraws its notes, deletes their `Note`/`NoteChunk` nodes, their edges and the nodes left without edges that came from them, and supersedes their open extractions; other notes' facts stay; in the same step as setting `withdrawn_at` the `Note`/`NoteChunk` nodes are deleted, and a test shows a withdrawn note gives no `NoteSearch` hits and cannot be cited in Ask, for every role (draft test in `docs/anvil/.private/runs/PLAN-005-llm-extraction-and-review/withdrawn-search-test.txt`)
+  - [ ] `NoteEmbedder` does nothing for a withdrawn note (a queued embed job after withdrawal), `RealmEmbedder` skips withdrawn notes, and `NoteGraphWriter::prune()` treats withdrawn notes as unbacked so `make rebuild-notes` removes their nodes
   - [ ] `GraphRebuilder` skips withdrawn notes' facts
   - [ ] The import page accepts several `.docx` files at once; the batch page shows the created notes and the undo action, and invalid files are reported per file
-- **Files:** `composer.json`, `composer.lock`, `config/ithildin.php`, `app/Imports/Word/`, `app/Http/Controllers/Imports/WordImportController.php`, `resources/views/imports/word/`, `routes/web.php`, `tests/Feature/Imports/Word/`, `tests/Fixtures/word/`
+- **Files:** `composer.json`, `composer.lock`, `config/ithildin.php`, `app/Imports/Word/`, `app/Http/Controllers/Imports/WordImportController.php`, `app/Notes/NoteEmbedder.php`, `app/Notes/RealmEmbedder.php`, `app/Graph/NoteGraphWriter.php`, `resources/views/imports/word/`, `routes/web.php`, `tests/Feature/Imports/Word/`, `tests/Fixtures/word/`
 
 ### Phase 7: Re-extraction and metrics
 - **Goal:** The graph can be rebuilt through extraction and its quality is visible.
@@ -243,8 +244,10 @@ The review path is the gate that keeps LLM output out of the graph, and the poli
 |---|-------|----------|----------|---------------------------|-------|----|-----|
 | 1 | 1 | May relation-only `Models/Extraction.php` (`belongsTo(Note::class)`) be allowlisted in `NoteQueryAudit::WRITE_PATHS`, outside Phase 1 Files? | Yes: add it after `Models/NoteFact.php` and extend the docblock line on relation-only models; `Extraction.php` stays free of note queries. The earlier attempt is stashed as "anvil: Phase 1 spec 2" and may be popped and finished. Also: enums in `app/Extraction/`, `kind` columns plain strings, `$guarded = []`, `decider()` relation | Precedent NoteFact/NoteEmbedding, visible allowlist keeps the audit honest; rejected dodging the `Note::` pattern or dropping the relation | scope | Oracle | |
 | 1 | 1 | Exact columns beyond the plan's list | `extractions.model` holds the provider model id, `ontology_type_proposals.extraction_id` is the nullable first extraction (null on delete), `extraction_items.linked_node_id` is a string node id, `confidence` is decimal(4,3), item `key` is unique per extraction; `import_batches.kind` and `notes.import_batch_id` are plain additive columns | Plan is silent; additive and unchanged in behaviour | detail | Builder | |
+| 2 | 1 | Must spec 1.3 make search ignore withdrawn notes through the filter alone? | No: keep the Eloquent and defensive Cypher conditions; search is covered in Phase 6, where undo deletes Note/NoteChunk nodes in the same step and embedders and prune skip withdrawn notes; never copy `withdrawn_at` onto graph nodes | Withdrawal only exists from Phase 6; rebuild paths must not bring withdrawn notes back; rejected node property and PostgreSQL post-filter | scope | Oracle | |
 
 ## Amendment Log
 
 | Date | Phase | Change | Reason | ADR |
 |------|-------|--------|--------|-----|
+| 2026-12-05 | 6 | Undo spec also proves search invisibility; new spec for embedders and prune skipping withdrawn notes | Decision 2 | |
