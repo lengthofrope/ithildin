@@ -12,7 +12,7 @@
             @endif
         </a>
     @endforeach
-    <a class="shell__tab" href="{{ url('/menu') }}" data-more-trigger @if (request()->is('menu')) aria-current="page" @endif>
+    <a class="shell__tab" href="{{ route('menu') }}" data-more-trigger @if (request()->routeIs('menu')) aria-current="page" @endif>
         {!! $icon('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>') !!}
         <span>{{ __('More') }}</span>
     </a>

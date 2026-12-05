@@ -30,7 +30,7 @@ test('the phone bar of a contributor has the four tabs and More', function () {
     $html = $this->actingAs(ReviewScreens::member($this->realm))->get('/')->assertOk()->getContent();
 
     expect(tabBarLabels($html))->toBe(['Capture', 'Review', 'Ask', 'Import', 'More'])
-        ->and($html)->toContain('href="'.url('/menu').'"');
+        ->and($html)->toContain('href="'.route('menu').'"');
 });
 
 test('the phone bar of a global admin still has exactly five links', function () {

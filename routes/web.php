@@ -47,6 +47,7 @@ use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\Notes\NoteController;
 use App\Http\Controllers\Notes\NoteListController;
 use App\Http\Controllers\Notes\NoteShowController;
+use App\Http\Controllers\MenuController;
 use App\Http\Controllers\Pwa\ManifestController;
 use App\Http\Controllers\Pwa\ServiceWorkerController;
 use App\Http\Controllers\RealmSwitchController;
@@ -56,6 +57,7 @@ use App\Http\Controllers\Review\ReviewController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'show'])->name('home');
+Route::get('/menu', [MenuController::class, 'show'])->middleware('auth')->name('menu');
 Route::view('/offline', 'offline')->name('offline');
 Route::get('/manifest.webmanifest', [ManifestController::class, 'show'])->name('pwa.manifest');
 Route::get('/sw.js', [ServiceWorkerController::class, 'show'])->name('pwa.service-worker');
