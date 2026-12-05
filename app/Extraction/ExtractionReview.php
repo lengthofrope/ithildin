@@ -53,7 +53,7 @@ class ExtractionReview
      * Approve a proposed item as it stands (its edit when it has one) and write it to the graph.
      *
      * @throws AuthorizationException when the user may not decide on the extraction
-     * @throws ReviewDecisionRefused when the item is no longer proposed or an edge endpoint is not approved yet
+     * @throws ReviewDecisionRefused when the item no longer fits the ontology, is no longer proposed or an edge endpoint is not approved yet
      */
     public function approve(User $user, ExtractionItem $item): void
     {
@@ -81,10 +81,7 @@ class ExtractionReview
             throw new ReviewDecisionRefused('A '.$item->kind.' edit cannot change '.implode(', ', $unknown).'.');
         }
 
-        $edited = [...$item->proposal, ...$changes];
-        $edited = $item->kind === 'node' ? $this->validNode($edited) : $this->validEdge($item->extraction, $edited);
-
-        $this->approveAs($user, $item, $edited, ['edited' => json_encode($edited, JSON_THROW_ON_ERROR)]);
+        $this->approveAs($user, $item, [...$item->proposal, ...$changes], true);
     }
 
     /**
@@ -177,18 +174,28 @@ class ExtractionReview
     }
 
     /**
-     * Approve the item with the given version and write it.
+     * Check the given version against the ontology as it stands now (a released node of a new label or an edge whose endpoint was edited may no longer fit), approve the item with it and write it.
      *
      * @param array<string, mixed> $proposal the version to write
-     * @param array<string, mixed> $attributes further columns to set with the decision
+     * @param bool $keepEdit whether to keep the checked version as the item's edit
+     *
+     * @throws ReviewDecisionRefused when the version leaves the ontology
      */
-    private function approveAs(User $user, ExtractionItem $item, array $proposal, array $attributes = []): void
+    private function approveAs(User $user, ExtractionItem $item, array $proposal, bool $keepEdit = false): void
     {
+        $attributes = [];
+
         if ($item->kind === 'node') {
+            $proposal = $this->validNode($proposal);
             $payload = $this->nodePayload($item, $proposal);
             $attributes['duplicate_of_existing'] = $this->duplicatesExisting($item->realm_id, $proposal);
         } else {
+            $proposal = $this->validEdge($item->extraction, $proposal);
             $payload = $this->edgePayload($item, $proposal);
+        }
+
+        if ($keepEdit) {
+            $attributes['edited'] = json_encode($proposal, JSON_THROW_ON_ERROR);
         }
 
         $this->decide($user, $item, ExtractionItemStatus::Approved, $attributes, $payload);
@@ -217,13 +224,13 @@ class ExtractionReview
      */
     private function validNode(array $node): array
     {
-        $label = $node['label'];
+        $label = $node['label'] ?? null;
 
         if (! is_string($label) || ! $this->types->allowsLabel($label)) {
             throw new ReviewDecisionRefused('Unknown label '.json_encode($label, JSON_UNESCAPED_UNICODE).'.');
         }
 
-        if (! is_array($node['properties'])) {
+        if (! is_array($node['properties'] ?? null)) {
             throw new ReviewDecisionRefused('Properties must be a list of names and values.');
         }
 
@@ -253,9 +260,9 @@ class ExtractionReview
      */
     private function validEdge(Extraction $extraction, array $edge): array
     {
-        $validFrom = $edge['valid_from'];
+        $validFrom = $edge['valid_from'] ?? null;
 
-        if ($validFrom !== null && (! is_string($validFrom) || preg_match('/'.ExtractionSchema::VALID_FROM_PATTERN.'/', $validFrom) !== 1)) {
+        if (! ExtractionSchema::isValidFrom($validFrom)) {
             throw new ReviewDecisionRefused('valid_from must be a year, month or day like 2019, 2019-06 or 2019-06-03.');
         }
 

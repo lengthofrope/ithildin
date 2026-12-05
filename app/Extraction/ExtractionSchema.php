@@ -10,6 +10,22 @@ class ExtractionSchema
     public const VALID_FROM_PATTERN = '^\d{4}(-\d{2}(-\d{2})?)?$';
 
     /**
+     * Whether a valid_from is absent or a real year, year and month, or calendar date.
+     */
+    public static function isValidFrom(mixed $value): bool
+    {
+        if ($value === null) {
+            return true;
+        }
+
+        if (! is_string($value) || preg_match('/^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/D', $value, $parts) !== 1) {
+            return false;
+        }
+
+        return checkdate((int) ($parts[2] ?? 1), (int) ($parts[3] ?? 1), (int) $parts[1]);
+    }
+
+    /**
      * The schema: proposed nodes (a local key, an existing candidate id or null, a label and properties), edges between node keys and proposed new types.
      *
      * @return array<string, mixed>
