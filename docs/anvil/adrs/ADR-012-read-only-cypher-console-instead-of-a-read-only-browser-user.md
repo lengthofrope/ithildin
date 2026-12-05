@@ -1,7 +1,7 @@
 # ADR-012: Read-only Cypher console instead of a read-only Browser user
 
 **Date:** 2026-12-05
-**Status:** Accepted
+**Status:** Accepted (mechanism superseded by ADR-013)
 **Tags:** security
 **Phase:** PLAN-004 Phase 2
 
