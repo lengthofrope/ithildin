@@ -205,7 +205,7 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
 - **Depends on:** Phase 4, 6
 - **PRD criteria:** #15, scope (rebuild with extraction)
 - **Specs:**
-  - [ ] `ithildin:reextract {realm}` (and `make reextract REALM=`) queues a new extraction for every not withdrawn capture and import note
+  - [x] `ithildin:reextract {realm}` (and `make reextract REALM=`) queues a new extraction for every not withdrawn capture and import note
   - [ ] When the new output hash equals the last reviewed extraction's, decisions are copied and the extraction is `reviewed` without a graph write; otherwise it waits in review and the old facts stay
   - [ ] `ExtractionMetrics` gives the share approved without edits and the duplicate count for a Word batch and for the last 50 reviewed notes of the realm; shown on the review list and the Word batch page
   - [ ] `CLAUDE.md` and `docs/operations/` document `make reextract` and the extraction queue worker
@@ -351,6 +351,8 @@ The review path is the gate that keeps LLM output out of the graph, and the poli
 | 92 | 4 | Phase check 4 | Verdict fix: array properties crash the review page, label change across naming properties, refused edit keeps input; three fix specs | Found by the phase check in the user's place | detail | Oracle | |
 | 93 | 4 | Naming property move | done in `ExtractionReview::edit()` (private `carryNamingProperty`), not the controller: the old naming key is removed and its value moves to the new label's naming key unless that key was submitted non-empty; other disallowed keys stay refused by `assertProperties` | the logic lives in the tested review class; blank dropping stays in the controller | detail | Builder | |
 | 94 | 5 | Proving the governance tests red | each test was run once with its fix undone by hand in the working tree (not committed): the unvalidated approve, the missing reviewed update in `markDropped`, the removed `queue:restart` and the removed lock all failed it | the spec asks for tests that fail before their fix | detail | Builder | |
+| 95 | 7 | Reextraction API | `Reextraction::queue(Realm): array{queued, failed}` queues through `Extractor::queue()` for notes with origin capture or import and `withdrawn_at` null; a failing dispatch is reported, counted and does not stop the rest; the command takes a required realm id, fails on an unknown realm or any failed dispatch; earlier extractions are left untouched (superseding belongs to spec 2) | one realm per run as the spec says; manual notes never had extraction | detail | Builder | |
+| 96 | 7 | Realm notes relation | `Realm::notes()` and `Models/Realm.php` in `NoteQueryAudit::WRITE_PATHS` (relation-only, standing rule of decision 4) so `Reextraction` does not query `Note::` outside the filter | additive, no allowlisting of a querying file | scope | Builder | |
 
 ## Amendment Log
 
