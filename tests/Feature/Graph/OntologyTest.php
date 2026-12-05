@@ -20,7 +20,7 @@ it('holds the ten labels of the briefing', function () {
 it('holds the briefing relationship types plus MENTIONED_IN', function () {
     $types = (new Ontology())->relationshipTypes();
 
-    expect($types)->toHaveCount(19)
+    expect($types)->toHaveCount(20)
         ->and($types)->toContain('LIKES', 'PARTNER_OF', 'SIBLING_OF', 'SAME_AS', 'MENTIONED_IN');
 });
 
