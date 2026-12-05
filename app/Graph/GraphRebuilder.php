@@ -8,6 +8,8 @@ use App\Imports\ImportRowWrites;
 use App\Models\ImportRow;
 use App\Models\NoteFact;
 use App\Models\Realm;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Laudis\Neo4j\Contracts\TransactionInterface;
 
 /**
@@ -37,7 +39,10 @@ class GraphRebuilder
         $rows = 0;
 
         foreach (NoteFact::query()->with('note')->where('realm_id', $realm->id)->whereHas('note', fn ($query) => $query->whereNull('withdrawn_at'))->orderBy('id')->get() as $fact) {
-            $timed[] = [$fact->created_at->getTimestamp(), 0, $fact->id, $this->factWrite($realm, $fact)];
+            foreach ($this->factWrites($realm, $fact) as $write) {
+                $timed[] = [$fact->created_at->getTimestamp(), 0, $fact->id, $write];
+            }
+
             $facts++;
         }
 
@@ -65,18 +70,43 @@ class GraphRebuilder
     }
 
     /**
-     * The graph write of a stored note fact, with the note's author, visibility and creation time.
+     * The graph writes of a stored note fact, with the note's author and visibility: its nodes (create-only for a linked node) at the note's time, and every edge that carries its own confidence and start of validity, as an extraction fact does, in a write of its own; edges without them (manual facts) go with the nodes at confidence 1.0.
+     *
+     * @return list<GraphWrite>
      */
-    private function factWrite(Realm $realm, NoteFact $fact): GraphWrite
+    private function factWrites(Realm $realm, NoteFact $fact): array
     {
         $note = $fact->note;
-
-        return new GraphWrite(
-            realmId: $realm->id,
-            provenance: new Provenance(authorId: $note->author_id, visibility: $note->visibility, sourceNoteId: $note->id, validFrom: $note->created_at),
-            nodes: array_map(fn (array $node) => new NodeWrite($node['label'], $node['id'], $node['properties']), $fact->payload['nodes']),
-            edges: array_map(fn (array $edge) => new EdgeWrite($edge['type'], $edge['from'], $edge['to']), $fact->payload['edges']),
+        $provenance = fn (float $confidence, DateTimeInterface $validFrom) => new Provenance(
+            authorId: $note->author_id,
+            visibility: $note->visibility,
+            sourceNoteId: $note->id,
+            confidence: $confidence,
+            validFrom: $validFrom,
         );
+        $plain = array_values(array_filter($fact->payload['edges'], fn (array $edge) => ! isset($edge['confidence'])));
+        $writes = [];
+
+        if ($fact->payload['nodes'] !== [] || $plain !== []) {
+            $writes[] = new GraphWrite(
+                realmId: $realm->id,
+                provenance: $provenance(1.0, $note->created_at),
+                nodes: array_map(fn (array $node) => new NodeWrite($node['label'], $node['id'], $node['properties'], $node['create_only'] ?? false), $fact->payload['nodes']),
+                edges: array_map(fn (array $edge) => new EdgeWrite($edge['type'], $edge['from'], $edge['to']), $plain),
+            );
+        }
+
+        foreach ($fact->payload['edges'] as $edge) {
+            if (isset($edge['confidence'])) {
+                $writes[] = new GraphWrite(
+                    realmId: $realm->id,
+                    provenance: $provenance((float) $edge['confidence'], CarbonImmutable::parse($edge['valid_from'])),
+                    edges: [new EdgeWrite($edge['type'], $edge['from'], $edge['to'])],
+                );
+            }
+        }
+
+        return $writes;
     }
 
     /**

@@ -2,14 +2,17 @@
 
 namespace App\Providers;
 
+use App\Extraction\ExtractionPolicy;
 use App\Graph\Neo4jConnection;
 use App\Health\ServiceHealthCheck;
 use App\ModelProviders\DriverRegistry;
 use App\ModelProviders\Drivers\OllamaDriver;
+use App\Models\Extraction;
 use App\View\Composers\NavigationComposer;
 use App\View\Composers\RealmSwitcherComposer;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -43,6 +46,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(DiagnosingHealth::class, ServiceHealthCheck::class);
+        Gate::policy(Extraction::class, ExtractionPolicy::class);
         View::composer('layouts.partials.realm-switcher', RealmSwitcherComposer::class);
         View::composer('layouts.partials.navigation', NavigationComposer::class);
     }
