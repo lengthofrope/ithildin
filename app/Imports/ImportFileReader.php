@@ -150,7 +150,7 @@ class ImportFileReader
     }
 
     /**
-     * Stream the records of a CSV file one at a time, without its byte order mark, split on a comma or, when the header has more of them, a semicolon.
+     * Stream the records of a CSV file one at a time, without its byte order mark, split on the comma, semicolon or tab the header holds most.
      *
      * @return Generator<int, list<string|null>>
      */
@@ -179,7 +179,7 @@ class ImportFileReader
     }
 
     /**
-     * Pick the delimiter from the first line: a semicolon when it holds more semicolons than commas, a comma otherwise; the handle is left where it was.
+     * Pick the delimiter from the first line: the most frequent of comma, semicolon and tab, a comma on a tie; the handle is left where it was.
      *
      * @param resource $handle
      */
@@ -189,7 +189,9 @@ class ImportFileReader
         $line = (string) fgets($handle);
         fseek($handle, $position);
 
-        return substr_count($line, ';') > substr_count($line, ',') ? ';' : ',';
+        $counts = [',' => substr_count($line, ','), ';' => substr_count($line, ';'), "\t" => substr_count($line, "\t")];
+
+        return array_search(max($counts), $counts, true);
     }
 
     /**
@@ -235,15 +237,20 @@ class ImportFileReader
     }
 
     /**
-     * Read every cell of the given rows of the worksheet, keyed by row number: the stored result of a formula and a date cell as a date, without other formatting.
+     * Read every cell of the given rows of the worksheet, keyed by row number: the stored result of a formula and a date cell as a date, without other formatting; rows past the last loaded cell are skipped.
      *
      * @return array<int, list<mixed>>
      */
     private function values(Worksheet $worksheet, int $firstRow, int $lastRow): array
     {
         $rows = [];
+        $highestRow = $worksheet->getHighestRow();
 
-        foreach ($worksheet->getRowIterator($firstRow, $lastRow) as $row) {
+        if ($firstRow > $highestRow) {
+            return $rows;
+        }
+
+        foreach ($worksheet->getRowIterator($firstRow, min($lastRow, $highestRow)) as $row) {
             $cells = [];
 
             foreach ($row->getCellIterator() as $cell) {
