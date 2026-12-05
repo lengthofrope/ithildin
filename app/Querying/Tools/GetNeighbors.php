@@ -132,9 +132,15 @@ final class GetNeighbors implements AgentTool
         }
 
         $shownEdges = array_map(fn (array $edge) => [
-            ...array_slice($edge, 0, 4),
+            'id' => $edge['id'],
+            'type' => $edge['type'],
+            'from' => $edge['from'],
+            'to' => $edge['to'],
             'direction' => $depths[$edge['from']] <= $depths[$edge['to']] ? 'out' : 'in',
-            ...array_slice($edge, 4),
+            'origin' => $edge['origin'],
+            'source_note_id' => $edge['source_note_id'],
+            'valid_from' => $edge['valid_from'],
+            'valid_to' => $edge['valid_to'],
         ], array_values($edges));
 
         $note = $cut ? ['note' => sprintf('cut at %d paths; ask for fewer types or depth 1', self::PATH_LIMIT)] : [];
