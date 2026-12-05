@@ -3,6 +3,7 @@
 namespace App\Graph;
 
 use DateTimeImmutable;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Reads and writes the version-controlled file of approved ontology types (ADR-015).
@@ -43,7 +44,7 @@ class OntologyAdditions
     }
 
     /**
-     * Add an approved label or relationship type to the file and to the running config.
+     * Add an approved label or relationship type to the file and to the running config, under a lock so two approvals at once cannot overwrite each other's read-modify-write.
      *
      * @param string $kind `label` or `relationship`
      * @param list<string> $from Start labels of a relationship.
@@ -53,12 +54,17 @@ class OntologyAdditions
      */
     public function add(string $kind, string $name, string $description, array $from = [], array $to = []): void
     {
-        $entry = $this->entry($kind, $name, $description, $from, $to);
-        $document = self::read($this->path);
         $section = $kind === 'label' ? 'labels' : 'relationships';
-        $document[$section][$name] = $entry;
 
-        $this->write($document);
+        $entry = Cache::lock('ontology-additions', 10)->block(5, function () use ($kind, $name, $description, $from, $to, $section): array {
+            $entry = $this->entry($kind, $name, $description, $from, $to);
+            $document = self::read($this->path);
+            $document[$section][$name] = $entry;
+            $this->write($document);
+
+            return $entry;
+        });
+
         config()->set("ontology.{$section}.{$name}", $entry);
     }
 
