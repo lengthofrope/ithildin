@@ -66,3 +66,17 @@ it('answers 404 for an invisible person and for another realm', function () {
     $this->actingAs($reader->refresh())->get("/graph/people/{$sam}")->assertNotFound();
     $this->actingAs($reader)->get('/graph/people/unknown-id')->assertNotFound();
 });
+
+it('links only person ends and shows other ends as plain text with their label', function () {
+    $placeId = $this->graph()->run("MATCH (n {name: 'Utrecht'}) RETURN n.id AS id")->first()->get('id');
+    app(ManualEntry::class)->addFact($this->user, $this->realm, $this->bas, 'SIBLING_OF', ['label' => 'Person', 'name' => 'Lotte']);
+    $lotte = $this->graph()->run("MATCH (n {name: 'Lotte'}) RETURN n.id AS id")->first()->get('id');
+
+    $response = $this->actingAs($this->user)->get("/graph/people/{$this->bas}")->assertOk();
+    $response->assertDontSee("/graph/people/{$placeId}", false)->assertSeeText('Utrecht')->assertSeeText('Place')->assertSee("/graph/people/{$lotte}", false);
+
+    preg_match_all('#/graph/people/([\w-]+)#', $response->getContent(), $matches);
+    foreach (array_unique($matches[1]) as $id) {
+        $this->actingAs($this->user)->get("/graph/people/{$id}")->assertOk();
+    }
+});

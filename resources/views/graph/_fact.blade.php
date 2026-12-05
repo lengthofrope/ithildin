@@ -1,6 +1,10 @@
 <li class="graph__fact @if ($fact['closed']) graph__fact--closed @endif">
     <span class="graph__fact-text">{{ __((string) str($fact['type'])->lower()->replace('_', ' ')->ucfirst()) }}@unless ($fact['outgoing']) <span class="graph__meta">({{ __('incoming') }})</span>@endunless
-        <a class="graph__link" href="{{ route('graph.people.show', $fact['other_id']) }}">{{ $fact['other_name'] }}</a>
+        @if ($fact['other_label'] === 'Person')
+            <a class="graph__link" href="{{ route('graph.people.show', $fact['other_id']) }}">{{ $fact['other_name'] }}</a>
+        @else
+            {{ $fact['other_name'] }} <span class="graph__meta">({{ $fact['other_label'] }})</span>
+        @endif
     </span>
     <span class="graph__meta">
         {{ __('From :date', ['date' => \Carbon\CarbonImmutable::parse($fact['valid_from'])->toDateString()]) }}
