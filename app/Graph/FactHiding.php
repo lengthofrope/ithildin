@@ -30,11 +30,9 @@ class FactHiding
      */
     public function hide(User $member, Realm $realm, string $edgeId): GraphAmendment
     {
-        if ($this->about->fact($member, $realm, $edgeId)['hidden']) {
-            throw new GraphWriteRefused('This fact is already hidden.');
-        }
+        $this->about->fact($member, $realm, $edgeId);
 
-        return $this->amendments->hide($member, $realm, $edgeId, $member);
+        return $this->amendments->hide($member, $realm, $edgeId, $member, fn () => $this->refuseUnless($member, $realm, $edgeId, false, 'This fact is already hidden.'));
     }
 
     /**
@@ -45,10 +43,21 @@ class FactHiding
      */
     public function unhide(User $member, Realm $realm, string $edgeId): GraphAmendment
     {
-        if (! $this->about->fact($member, $realm, $edgeId)['hidden']) {
-            throw new GraphWriteRefused('This fact is not hidden.');
-        }
+        $this->about->fact($member, $realm, $edgeId);
 
-        return $this->amendments->unhide($member, $realm, $edgeId);
+        return $this->amendments->unhide($member, $realm, $edgeId, fn () => $this->refuseUnless($member, $realm, $edgeId, true, 'This fact is not hidden.'));
+    }
+
+    /**
+     * Refuse unless the fact is in the expected hidden state, read again once the edge lock is held, so a hide or show that finished meanwhile is seen.
+     *
+     * @throws AuthorizationException when the fact is no longer about the member
+     * @throws GraphWriteRefused when the fact is not in the expected hidden state
+     */
+    private function refuseUnless(User $member, Realm $realm, string $edgeId, bool $hidden, string $refusal): void
+    {
+        if ($this->about->fact($member, $realm, $edgeId)['hidden'] !== $hidden) {
+            throw new GraphWriteRefused($refusal);
+        }
     }
 }

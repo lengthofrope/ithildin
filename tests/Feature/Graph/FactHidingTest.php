@@ -5,6 +5,7 @@ use App\Graph\GraphAmendmentKind;
 use App\Graph\GraphRebuilder;
 use App\Graph\GraphWriteRefused;
 use App\Graph\ManualEntry;
+use App\Models\GraphAmendment;
 use App\Models\Realm;
 use App\Models\RealmMembership;
 use App\Models\User;
@@ -12,7 +13,9 @@ use App\Permissions\PermissionFilter;
 use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\RefreshesGraph;
 
 uses(RefreshDatabase::class, RefreshesGraph::class);
@@ -52,6 +55,24 @@ function seesEdge(User $user, Realm $realm, string $edgeId): bool
     $condition = app(PermissionFilter::class)->cypher($user, $realm, 'r');
 
     return ! test()->graph()->run("MATCH ()-[r {id: \$id}]->() WHERE {$condition->where} RETURN r.id", [...$condition->parameters, 'id' => $edgeId])->isEmpty();
+}
+
+/**
+ * Hold the edge lock of graph amendments on a second database connection, as a concurrent hide or show of the edge does, while the callback runs with a short lock timeout.
+ */
+function whileEdgeLockHeld(string $edgeId, callable $callback): void
+{
+    config(['database.connections.concurrent' => config('database.connections.'.config('database.default'))]);
+    $concurrent = DB::connection('concurrent');
+    expect($concurrent->selectOne('SELECT pg_try_advisory_lock(hashtext(?)) AS locked', ["graph-amendment:{$edgeId}"])->locked)->toBeTrue();
+    DB::statement("SET lock_timeout = '200ms'");
+
+    try {
+        $callback();
+    } finally {
+        $concurrent->select('SELECT pg_advisory_unlock_all()');
+        DB::purge('concurrent');
+    }
 }
 
 it('hides a fact about the member for everyone but that member and admins, for every role', function () {
@@ -107,6 +128,27 @@ it('refuses hiding a hidden fact and showing a visible one', function () {
     app(FactHiding::class)->hide($this->member, $this->realm, $this->edgeId);
 
     expect(fn () => app(FactHiding::class)->hide($this->member, $this->realm, $this->edgeId))->toThrow(GraphWriteRefused::class);
+});
+
+it('checks whether the fact is hidden only once a concurrent hide of the edge has finished, recording nothing meanwhile', function () {
+    $this->graph()->run('MATCH ()-[r {id: $id}]->() SET r.hidden_for = $uid', ['id' => $this->edgeId, 'uid' => $this->member->id]);
+
+    whileEdgeLockHeld($this->edgeId, fn () => expect(fn () => app(FactHiding::class)->hide($this->member, $this->realm, $this->edgeId))
+        ->toThrow(QueryException::class, 'lock timeout'));
+
+    expect(GraphAmendment::where('edge_id', $this->edgeId)->count())->toBe(0);
+});
+
+it('checks whether the fact is visible only once a concurrent show of the edge has finished, recording nothing meanwhile', function () {
+    whileEdgeLockHeld($this->edgeId, fn () => expect(fn () => app(FactHiding::class)->unhide($this->member, $this->realm, $this->edgeId))
+        ->toThrow(QueryException::class, 'lock timeout'));
+
+    expect(GraphAmendment::where('edge_id', $this->edgeId)->count())->toBe(0);
+});
+
+it('still refuses with 403 a fact that is not about the member without waiting for the edge lock', function () {
+    whileEdgeLockHeld($this->evaEdgeId, fn () => expect(fn () => app(FactHiding::class)->hide($this->member, $this->realm, $this->evaEdgeId))
+        ->toThrow(AuthorizationException::class));
 });
 
 it('reproduces hiding and showing in a rebuild', function () {
