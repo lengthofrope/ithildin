@@ -91,7 +91,12 @@ class HomeOverview
      */
     public function statuses(Collection $notes): array
     {
+        if ($notes->isEmpty()) {
+            return [];
+        }
+
         $latest = Extraction::query()
+            ->select(['id', 'note_id', 'status'])
             ->whereIn('note_id', $notes->pluck('id'))
             ->orderBy('id')
             ->get()
