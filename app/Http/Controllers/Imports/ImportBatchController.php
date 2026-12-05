@@ -121,7 +121,7 @@ class ImportBatchController extends Controller
         if ($old !== [] && isset($old['columns'])) {
             $headers = $this->reader->headers(Storage::disk('local')->path($batch->stored_path), $batch->sheet);
 
-            return $this->form->toForm($this->form->toMapping($old, $headers));
+            return $this->form->fromInput($old, $headers);
         }
 
         return $this->form->toForm($batch->mapping ?? $batch->preset?->mapping);

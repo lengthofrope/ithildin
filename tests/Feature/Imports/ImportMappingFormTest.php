@@ -72,6 +72,18 @@ it('shows a stored fixed node id in the form row', function () {
     expect($form['constants'][0])->toMatchArray(['fixed_id' => 'abc', 'fixed_name' => 'Vinyl']);
 });
 
+it('redisplays submitted rows under their own index, also half filled ones without a relation', function () {
+    $form = $this->form->fromInput([
+        'columns' => [0 => 'Artist.name'],
+        'edges' => [0 => ['type' => 'MADE', 'from' => 'Artist', 'to' => 'Work'], 2 => ['type' => '', 'from' => 'Artist', 'to' => 'Work']],
+        'constants' => [3 => ['type' => '', 'label' => 'Work', 'direction' => 'in', 'fixed_label' => 'Collection', 'fixed_name' => 'Vinyl', 'fixed_id' => 'abc']],
+    ], $this->headers);
+
+    expect($form['columns'])->toBe(['Artist' => 'Artist.name'])
+        ->and($form['edges'])->toBe([0 => ['type' => 'MADE', 'from' => 'Artist', 'to' => 'Work'], 2 => ['type' => '', 'from' => 'Artist', 'to' => 'Work']])
+        ->and($form['constants'])->toBe([3 => ['type' => '', 'label' => 'Work', 'direction' => 'in', 'fixed_label' => 'Collection', 'fixed_name' => 'Vinyl', 'fixed_id' => 'abc']]);
+});
+
 it('answers a missing source and a half filled row with errors on the fields', function () {
     Storage::fake('local');
     Queue::fake();

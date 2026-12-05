@@ -63,6 +63,24 @@ class ImportMappingForm
     }
 
     /**
+     * The form values of submitted fields, to show them again after a refused submit: every edge and fixed node row keeps its own index,
+     * also a half filled one, so the errors keyed `edges.{index}` and `constants.{index}` land on the row they belong to.
+     *
+     * @param array<string, mixed> $input the request fields
+     * @param list<string> $headers the headers of the file, by position
+     *
+     * @return array{columns: array<string, string>, sources: array<string, string>, edges: array<int, array<string, string>>, constants: array<int, array<string, string>>, check_labels: list<string>}
+     */
+    public function fromInput(array $input, array $headers): array
+    {
+        $form = $this->toForm($this->toMapping($input, $headers));
+        $form['edges'] = $this->inputRows($input['edges'] ?? [], ['type' => '', 'from' => '', 'to' => '']);
+        $form['constants'] = $this->inputRows($input['constants'] ?? [], ['type' => '', 'label' => '', 'direction' => 'out', 'fixed_label' => '', 'fixed_name' => '', 'fixed_id' => '']);
+
+        return $form;
+    }
+
+    /**
      * The form values of a stored mapping: the choice and external source per header, the edge and constant rows and the checked labels.
      *
      * @param array<string, mixed>|null $mapping
@@ -87,6 +105,30 @@ class ImportMappingForm
             'constants' => array_map($this->constantRow(...), array_values((array) ($mapping['constants'] ?? []))),
             'check_labels' => array_values((array) ($mapping['check_labels'] ?? [])),
         ];
+    }
+
+    /**
+     * The submitted rows by their own index with every field as a string, defaults for the missing ones.
+     *
+     * @param array<string, string> $defaults the fields of a row with their blank values
+     *
+     * @return array<int, array<string, string>>
+     */
+    private function inputRows(mixed $rows, array $defaults): array
+    {
+        $values = [];
+
+        foreach ((array) $rows as $index => $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            foreach ($defaults as $field => $default) {
+                $values[$index][$field] = is_scalar($row[$field] ?? null) ? (string) $row[$field] : $default;
+            }
+        }
+
+        return $values;
     }
 
     /**
