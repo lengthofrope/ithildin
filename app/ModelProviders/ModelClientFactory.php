@@ -64,16 +64,17 @@ class ModelClientFactory
     }
 
     /**
-     * The realm's override when its provider is enabled, else the enabled role default, checked for the role's capability except tool calling for the query role, which the client reports through supportsTools(). For a local-only realm an external override is skipped and an external default refused.
+     * The model that serves the role: the realm's override when its provider is enabled, else the enabled role default; without a realm, the default. For a local-only realm an external override is skipped and an external default refused. Capabilities are not checked here.
      *
      * @throws ModelNotConfigured
      * @throws ExternalModelRefused
-     * @throws ModelCapabilityMissing
      */
-    private function resolve(ModelRole $role, Realm $realm): ProviderModel
+    public function model(ModelRole $role, ?Realm $realm): ProviderModel
     {
-        $localOnly = $this->localOnly($realm);
-        $override = $this->enabled(RealmModelSetting::query()->where('realm_id', $realm->id)->where('role', $role)->first()?->providerModel);
+        $localOnly = $realm !== null && $this->localOnly($realm);
+        $override = $realm === null
+            ? null
+            : $this->enabled(RealmModelSetting::query()->where('realm_id', $realm->id)->where('role', $role)->first()?->providerModel);
 
         if ($localOnly && $override !== null && ! $this->isLocal($override)) {
             $override = null;
@@ -86,6 +87,20 @@ class ModelClientFactory
         if ($localOnly && ! $this->isLocal($model)) {
             throw ExternalModelRefused::for($realm, $role, $model);
         }
+
+        return $model;
+    }
+
+    /**
+     * The model for the role in the realm, checked for the role's capability except tool calling for the query role, which the client reports through supportsTools().
+     *
+     * @throws ModelNotConfigured
+     * @throws ExternalModelRefused
+     * @throws ModelCapabilityMissing
+     */
+    private function resolve(ModelRole $role, Realm $realm): ProviderModel
+    {
+        $model = $this->model($role, $realm);
 
         if ($role !== ModelRole::Query && ! $model->hasCapability($role->requiredCapability())) {
             throw ModelCapabilityMissing::for($role, $model, $role->requiredCapability());
