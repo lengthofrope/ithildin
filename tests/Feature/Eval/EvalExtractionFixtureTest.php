@@ -164,6 +164,16 @@ describe('extracting the fixture notes', function () {
             ->and(evalGraphCounts($this->realm->id)['edges'])->toBe(0);
     });
 
+    it('extracts a note again on the next run when its earlier extraction failed', function () {
+        $this->fakeModels()->replyWith('not json', 'still not json');
+        expect(fn () => $this->loader->extract($this->owner, $this->realm))->toThrow(RuntimeException::class);
+
+        scriptExtractionReplies();
+        $this->loader->extract($this->owner, $this->realm);
+
+        expect(Extraction::where('status', ExtractionStatus::Reviewed->value)->count())->toBe(4);
+    });
+
     it('keeps load() accepting a realm that already holds the extraction notes', function () {
         scriptExtractionReplies();
         $this->loader->extract($this->owner, $this->realm);

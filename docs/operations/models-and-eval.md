@@ -65,7 +65,7 @@ A question the model could not answer is stored with its error; the run is kept 
 
 ## Extraction eval set
 
-`docs/eval/` holds a second, small set for the Fuzzy recall and Temporal question types that measure extraction plus retrieval: `extraction-notes.json` (fixture notes with fixed ids) and `extraction-questions.json` (questions with the expected notes and the facts that extraction must put in the graph). `EvalFixtureLoader::extract()` inserts these notes into the realm "Eval", runs each through the `Extractor` with the realm's extraction model and approves every proposal in that realm only; it checks the extraction model first and skips notes that already have an extraction, so a second run changes nothing. The set is not yet part of `make eval`; the wiring into the run follows in a later change.
+`docs/eval/` holds a second, small set for the Fuzzy recall and Temporal question types that measure extraction plus retrieval: `extraction-notes.json` (fixture notes with fixed ids) and `extraction-questions.json` (questions with the expected notes and the facts that extraction must put in the graph). `EvalFixtureLoader::extract()` inserts these notes into the realm "Eval", runs each through the `Extractor` with the realm's extraction model and approves every proposal in that realm only; it checks the extraction model first and skips notes whose extraction is reviewed, so a second run changes nothing, while a note whose extraction failed is extracted again. The set is not yet part of `make eval`; the wiring into the run follows in a later change.
 
 ## Judge and compare runs
 
