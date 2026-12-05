@@ -230,7 +230,7 @@ flowchart LR
   - [x] A fact valid only before a change appears with "valid on" a date before it and not by default.
   - [x] _fact.blade.php links the other end to graph.people.show only when it is a Person; other ends show as plain text with their label; PersonPageTest: a LIVES_IN fact renders no /graph/people/{placeId} link and every person link on the page answers 200.
   - [x] An incoming fact reads from the other end to the person ("Jan · Parent of · Bas") instead of "Parent of (incoming) Jan"; outgoing facts stay "Parent of Jan"; PersonPageTest checks both pages of an incoming PARENT_OF.
-  - [ ] Make the full suite green after merging Phase 7: NoteQueryAuditTest reports Graph/PersonFacts.php; read the note side through PermissionFilter (or a Note-free query) so the audit stays strict without widening WRITE_PATHS.
+  - [x] Make the full suite green after merging Phase 7: NoteQueryAuditTest reports Graph/PersonFacts.php; read the note side through PermissionFilter (or a Note-free query) so the audit stays strict without widening WRITE_PATHS.
 - **Files:** `app/Graph/PersonFacts.php`, `app/Http/Controllers/Graph/PersonController.php`, `resources/views/graph/person.blade.php`, `resources/views/graph/_fact.blade.php`, `resources/views/graph/_forms.blade.php`, `resources/scss/`, `routes/web.php`, `tests/Feature/Graph/PersonFactsTest.php`, `tests/Feature/Graph/PersonPageTest.php`
 
 ### Phase 9: Temporal facts in extraction
@@ -453,6 +453,7 @@ The write path, the permission filter and the amendments are data-integrity and 
 | 110 | 8 | _forms.blade.php | not touched, nothing needed | none | detail | Builder | |
 | 111 | 8 | PeopleScreenTest regex | allows the new link around the name | markup change | detail | Builder | |
 | 112 | 8 | Commit trailer | none added | user's CLAUDE.md forbids AI attribution | detail | Builder | |
+| 113 | 8 | NoteQueryAudit fix | `PersonFacts` skips `Note` ends with `NOT 'Note' IN labels(o)` instead of `NOT o:Note`; same result, no `:Note` token for the audit, WRITE_PATHS unchanged | the audit stays strict; rejected: allowlist the path | detail | Builder | |
 
 ## Amendment Log
 
