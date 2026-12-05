@@ -241,7 +241,7 @@ sequenceDiagram
   - [x] `chatWithTools()` maps tools to `{name, description, input_schema}`, parses `tool_use` blocks into `ToolCall`s, and maps assistant tool calls back as `tool_use` blocks and tool results as `tool_result` blocks in a user message.
   - [x] The driver does not implement `EmbeddingsDriver`; the factory refuses an embeddings model on it (test through the factory with a provider record).
   - [x] 401 raises `ModelAuthenticationFailed`, 429, 529 and 5xx raise `ModelHttpError`, a timeout raises `ModelTimeout`, a reply without content blocks raises `ModelResponseInvalid`.
-  - [ ] Revise decision 40: an Anthropic reply with `content: []` and `stop_reason: end_turn` is a final reply with empty text and no tool calls (Claude may answer that after tool results), not a malformed reply; `content: []` with any other stop reason, or a missing `content`, stays `ModelResponseInvalid`; update the existing 'an empty content list' test accordingly.
+  - [x] Revise decision 40: an Anthropic reply with `content: []` and `stop_reason: end_turn` is a final reply with empty text and no tool calls (Claude may answer that after tool results), not a malformed reply; `content: []` with any other stop reason, or a missing `content`, stays `ModelResponseInvalid`; update the existing 'an empty content list' test accordingly.
 - **Files:** `app/ModelProviders/Drivers/AnthropicDriver.php`, `tests/Feature/ModelProviders/AnthropicDriverTest.php`
 
 ### Phase 5: Graph tools
@@ -509,7 +509,7 @@ All questions below were settled at planning on 2026-12-05 by the orchestrator o
 | 37 | 4 | Consecutive tool results | merged into one user message with several tool_result blocks | the API wants all results of one assistant turn together | detail | Builder | |
 | 38 | 4 | Empty tool input | sent as {} (stdClass) | same as Ollama | detail | Builder | |
 | 39 | 4 | Malformed tool_use (no id/name, input not an object) | ModelResponseInvalid | consistent with the Ollama driver | detail | Builder | |
-| 40 | 4 | Reply content | missing, non-list or empty content raises ModelResponseInvalid; a reply with only tool_use blocks gives empty text | tool-only replies are valid | detail | Builder | |
+| 40 | 4 | Reply content | missing, non-list or empty content raises ModelResponseInvalid, except empty content with stop_reason end_turn, which is a final reply with empty text (revised by 69); a reply with only tool_use blocks gives empty text | tool-only replies are valid | detail | Builder | |
 | 41 | 4 | Constructor | (HttpFactory, int timeoutSeconds) like OllamaDriver; Phase 8 must bind $timeoutSeconds to ithildin.providers.timeout and register 'anthropic' in AppServiceProvider |  | detail | Builder | |
 | 42 | 4 | Test location of the factory check | in AnthropicDriverTest.php with a DriverRegistry built in the test (files list has no factory test) |  | detail | Builder | |
 | 43 | 5 | Shared code of the three traversal tools | new class `app/Querying/Tools/GraphTraversal.php` (visible start node, edge and node conditions, followed relationship types, node and edge Cypher maps, plain-array rows, the one "not found" error) | get_neighbors, shortest_path and common_neighbors repeat all of it; new file in the planned `app/Querying/Tools/` directory | detail | Builder | |
