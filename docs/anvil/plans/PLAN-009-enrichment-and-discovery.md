@@ -387,11 +387,11 @@ sequenceDiagram
 - **Depends on:** Phase 3
 - **PRD criteria:** #10
 - **Specs:**
-  - [ ] Migration `2026_12_06_900200_create_discovery_suggestions_table.php` (realm-scoped: for person, via person, item node, score, basis edge ids JSON, computed_at) and `DiscoverySuggestion` model.
-  - [ ] Fixture: Alex and Sam both like series 1 to 3, Alex also likes series 4: `compute()` stores one suggestion of series 4 for Sam via Alex with score 3 and seven basis edges; with only 2 shared series there is none.
-  - [ ] Items the target already has any taste edge to (or `DISLIKES`) are not suggested; enrichment edges, closed, withdrawn and cross-realm edges are not counted; at most 5 suggestions per person, highest score first.
-  - [ ] `VisibleDiscovery::suggestions(user, realm)` shows the suggestion to a member who sees all seven edges, hides it from a reader when one basis edge comes from another member's private note or is hidden for them, and from everyone once a basis note is withdrawn (without recomputing).
-  - [ ] A user without access to the realm gets nothing; recomputing replaces the realm's rows and leaves other realms alone.
+  - [x] Migration `2026_12_06_900200_create_discovery_suggestions_table.php` (realm-scoped: for person, via person, item node, score, basis edge ids JSON, computed_at) and `DiscoverySuggestion` model.
+  - [x] Fixture: Alex and Sam both like series 1 to 3, Alex also likes series 4: `compute()` stores one suggestion of series 4 for Sam via Alex with score 3 and seven basis edges; with only 2 shared series there is none.
+  - [x] Items the target already has any taste edge to (or `DISLIKES`) are not suggested; enrichment edges, closed, withdrawn and cross-realm edges are not counted; at most 5 suggestions per person, highest score first.
+  - [x] `VisibleDiscovery::suggestions(user, realm)` shows the suggestion to a member who sees all seven edges, hides it from a reader when one basis edge comes from another member's private note or is hidden for them, and from everyone once a basis note is withdrawn (without recomputing).
+  - [x] A user without access to the realm gets nothing; recomputing replaces the realm's rows and leaves other realms alone.
 - **Files:** `database/migrations/2026_12_06_900200_create_discovery_suggestions_table.php`, `app/Models/DiscoverySuggestion.php`, `app/Discovery/CommonNeighbourSuggestions.php`, `app/Discovery/VisibleDiscovery.php`, `tests/Feature/Discovery/CommonNeighbourSuggestionsTest.php`, `tests/Feature/Discovery/VisibleSuggestionsTest.php`, `tests/Fixtures/discovery/`
 
 ### Phase 14: Interest clusters
@@ -584,6 +584,20 @@ Still open:
 | 123 | 6 | Extra and main artists share RelatedEntity label Artist with the Discogs id; Phase 9 resolves by that id |  |  | detail | Builder | |
 | 124 | 6 | DiscogsNames::clean now delegates to the new stripNumber(); behaviour unchanged |  |  | detail | Builder | |
 | 125 | 6 | Gateway cache and rate limit are used as is; no new query keys |  |  | detail | Builder | |
+| 126 | 13 | Unique key of discovery_suggestions | (realm_id, for_person_id, item_node_id) | one suggestion per person and item; when several via people suggest the same item the highest score wins, ties by via person id | detail | Builder | |
+| 127 | 13 | compute() contract | `CommonNeighbourSuggestions::compute(Realm): Collection<DiscoverySuggestion>` deletes the realm's rows and inserts the new ones in one DB::transaction and returns them; Phase 15 can wrap it in its own transaction (Laravel nests as savepoints) | spec "recomputing replaces the realm's rows" | detail | Builder | |
+| 128 | 13 | Ordering and limit | per person: score desc, then item id, then via id; take 5 | deterministic ties | detail | Builder | |
+| 129 | 13 | Which edges count | realm_id of the realm, origin = 'user', withdrawn_at IS NULL, linked_realm_id IS NULL, valid now (Validity::now()); applies to shared edges, the liked edge and the target's existing edges | plan's "open, non-withdrawn, non-cross-realm edges of origin user"; hidden_for is not considered at compute time, VisibleDiscovery handles it per viewer | detail | Builder | |
+| 130 | 13 | Target's existing edge check | only counted edges exclude an item (a closed or withdrawn LIKES/DISLIKES of the target does not block the suggestion) | consistent with the count rule; a closed taste is no longer a taste | detail | Builder | |
+| 131 | 13 | Score | number of distinct shared neighbour items (Work, Artist, Genre via LIKES, WATCHED, LISTENS_TO, OWNS); basis edges are every counted edge of both people to those items plus every LIKES edge of the via person to the item | the fixture's seven edges; two parallel edges to one item both enter the basis, so the suggestion needs both visible | detail | Builder | |
+| 132 | 13 | Suggested items | only items the via person LIKES (Work, Artist or Genre), not WATCHED/OWNS/LISTENS_TO | plan wording "every item A LIKES" | detail | Builder | |
+| 133 | 13 | VisibleDiscovery::suggestions | returns Collection<DiscoverySuggestion> of the realm sorted by for person, score desc, item; empty without realm access (RealmAccess::allows); one Cypher read `MATCH ()-[r:LIKES/WATCHED/LISTENS_TO/OWNS]->() WHERE r.id IN $ids AND <PermissionFilter::cypher(user, realm, 'r')>` | uses the per-type r.id indexes; no names are resolved yet, Phase 19 can add them | detail | Builder | |
+| 134 | 13 | CommonNeighbourSuggestions::TASTE_TYPES | public constant shared with VisibleDiscovery | DRY between compute and the visibility read | detail | Builder | |
+| 135 | 13 | Fixtures | `tests/Fixtures/discovery/suggestions.php` (helpers written through GraphWriter from a note, a prefix parameter keeps node ids apart across realms), directly in tests/Fixtures/discovery/ per the orchestrator note (clusters/ belongs to Phase 14) |  | detail | Builder | |
+| 136 | 13 | Phase 14 split | `VisibleDiscovery` holds only suggestions(); the plan's Phase 14 Files list `VisibleClusters.php` for clusters, so the Technical Design's `VisibleDiscovery::clusters` lives there | file ownership per phase | detail | Builder | |
+| 137 | 13 | Pint | did not apply phpdoc_align, single_line_empty_body or new_with_parentheses rewrites; fixed only the fully qualified class name in a test | same as decision 117, the codebase does not use those styles | detail | Builder | |
+| 138 | 13 | Red phase | the tests of specs 3 and 5 passed on first run, because the query written in the spec 2 cycle already held those rules | reported for honesty; each was checked to assert the behaviour (dataset per excluded edge kind) | detail | Builder | |
+| 139 | 13 | Test noise | neo4j-test is shared between lanes; runs overlapping another lane's test container failed at random (wiped graph, Neo4jException); final runs were started with no other test container up: Discovery filter 27 passed, VisibleSuggestionsTest 8 passed |  | detail | Builder | |
 
 ## Amendment Log
 
