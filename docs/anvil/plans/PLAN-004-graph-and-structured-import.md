@@ -154,7 +154,7 @@ flowchart LR
   - [x] A new node that no edge of the same write connects is refused with `GraphWriteRefused`
   - [x] A note-sourced write adds `MENTIONED_IN` from every node it touches to the `Note` node, with the same provenance; an import write sets `created_by_batch` on the nodes it creates and leaves existing nodes' `created_by_batch` alone
   - [x] Writing the same node id again updates its properties without duplicating it
-  - [ ] Make the full suite green after merging Phase 4: `NoteQueryAudit` lists `app/Graph/GraphWriter.php` as a known write path (it matches `Note` nodes only to write `MENTIONED_IN`), so `NoteQueryAuditTest` passes; the audit still flags a read of `Note` nodes in any other new file
+  - [x] Make the full suite green after merging Phase 4: `NoteQueryAudit` lists `app/Graph/GraphWriter.php` as a known write path (it matches `Note` nodes only to write `MENTIONED_IN`), so `NoteQueryAuditTest` passes; the audit still flags a read of `Note` nodes in any other new file
 - **Files:** `app/Graph/GraphWriter.php`, `app/Graph/GraphWrite.php`, `app/Graph/NodeWrite.php`, `app/Graph/EdgeWrite.php`, `app/Graph/Provenance.php`, `app/Graph/GraphWriteRefused.php`, `tests/Feature/Graph/GraphWriterTest.php`
 
 ### Phase 5: Import files, mapping and presets
@@ -354,6 +354,7 @@ The write path and the permission filter are data-integrity and security boundar
 | 39 | 4 | Pint | not run as a gate | existing app/Graph files fail `pint --test` too; matched the project's current style | detail | Builder | |
 | 40 | 4 | Shared neo4j-test | lanes share the neo4j-test container; RefreshesGraph wipes it per test | no flake seen in this lane, but parallel lanes can interfere | detail | Builder | |
 | 41 | 4 | Full suite red after merging Phase 4: the note query audit flags `GraphWriter` | Add `GraphWriter` to the audit's write-path allowlist | It is the single graph write path, not a read; rejected: moving the MENTIONED_IN match elsewhere | detail | Oracle | |
+| 42 | 4 | How to prove the GraphWriter allowlist entry is exact | Fixtures `Graph/GraphWriter.php` and `Graph/NoteNodeReader.php` under tests/Fixtures/NoteQueryAudit; with the default allowlist the writer is skipped and the `:Note` reader is still reported | catches allowlisting the whole `Graph/` directory instead of the one file | detail | Builder | |
 
 ## Amendment Log
 
