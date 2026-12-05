@@ -14,6 +14,7 @@ class NoteQueryAudit
      * Paths relative to `app/` that may touch notes without the filter; a trailing slash allows a directory.
      * These are the write paths (capture, embedding, graph writing, rebuild and re-embed, eval fixture loading, backups) plus
      * `Retrieval/NoteSearch.php`, the one Cypher read that takes its condition from `PermissionFilter::cypher()`.
+     * `Graph/GraphWriter.php` matches `Note` nodes only to write `MENTIONED_IN`, so it is a write path too.
      */
     public const WRITE_PATHS = [
         'Notes/NoteCapture.php',
@@ -21,6 +22,7 @@ class NoteQueryAudit
         'Notes/EmbedNote.php',
         'Notes/RealmEmbedder.php',
         'Graph/NoteGraphWriter.php',
+        'Graph/GraphWriter.php',
         'Retrieval/NoteSearch.php',
         'Eval/EvalFixtureLoader.php',
         'Eval/EvalRunner.php',
