@@ -345,3 +345,45 @@
         min-height: 2.5rem;
     }
 }
+
+.menu {
+    display: grid;
+    gap: var(--space-4);
+
+    &__heading {
+        margin: 0 0 var(--space-1);
+        color: var(--text-secondary);
+        font: 600 0.75rem/1.2 var(--font-sans);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    &__list {
+        display: grid;
+        gap: var(--space-1);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    &__item {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        width: 100%;
+        min-height: 2.75rem;
+        padding: 0 var(--space-3);
+        border: 0;
+        border-radius: var(--radius-lg);
+        background: transparent;
+        color: var(--text-primary);
+        font: 500 0.9375rem/1.2 var(--font-sans);
+        text-decoration: none;
+        cursor: pointer;
+
+        svg {
+            width: 1.0556rem;
+            height: 1.0556rem;
+        }
+    }
+}
