@@ -117,7 +117,51 @@ class ExtractionReview
     {
         $this->authorize($user, $item->extraction);
 
-        $this->decide($user, $item, ExtractionItemStatus::Rejected);
+        DB::transaction(function () use ($user, $item): void {
+            $this->decide($user, $item, ExtractionItemStatus::Rejected);
+
+            if ($item->kind === 'node') {
+                $this->rejectEdgesOf($user, $item);
+            }
+        });
+    }
+
+    /**
+     * Approve every proposed item of the extraction, nodes before edges; items waiting for a new type stay as they are.
+     *
+     * @return int the number of approved items
+     *
+     * @throws AuthorizationException when the user may not decide on the extraction
+     * @throws ReviewDecisionRefused when another decision on an item came first
+     */
+    public function approveAll(User $user, Extraction $extraction): int
+    {
+        $this->authorize($user, $extraction);
+
+        $approved = 0;
+
+        foreach (['node', 'edge'] as $kind) {
+            $items = $extraction->items()->where('kind', $kind)->where('status', ExtractionItemStatus::Proposed->value)->orderBy('id')->get();
+
+            foreach ($items as $item) {
+                $this->approveAs($user, $item, $item->edited ?? $item->proposal);
+                $approved++;
+            }
+        }
+
+        return $approved;
+    }
+
+    /**
+     * Reject the still open edges that start or end at the rejected node.
+     */
+    private function rejectEdgesOf(User $user, ExtractionItem $node): void
+    {
+        $node->extraction->items()
+            ->where('kind', 'edge')
+            ->whereIn('status', [ExtractionItemStatus::Proposed->value, ExtractionItemStatus::WaitingType->value])
+            ->where(fn ($query) => $query->where('proposal->from', $node->key)->orWhere('proposal->to', $node->key))
+            ->update(['status' => ExtractionItemStatus::Rejected->value, 'decided_by' => $user->id, 'decided_at' => now()]);
     }
 
     /**

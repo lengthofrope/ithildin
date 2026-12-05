@@ -336,3 +336,59 @@ it('refuses to link a node without a suggested match or an edge', function (stri
         ->and(reviewItem($extraction, $key)->status)->toBe(ExtractionItemStatus::Proposed)
         ->and(reviewRows('MATCH (n) RETURN n'))->toBe([]);
 })->with(['bjork', 'me-LIKES->bjork']);
+
+it('refuses an edge while an endpoint is still proposed', function () {
+    $extraction = reviewExtraction($this->author, $this->realm, likesItems());
+    approveKeys($this->author, $extraction, 'me');
+
+    expect(fn () => approveKeys($this->author, $extraction, 'me-LIKES->bjork'))->toThrow(ReviewDecisionRefused::class, 'Approve or link node bjork before its edges.')
+        ->and(reviewItem($extraction, 'me-LIKES->bjork')->status)->toBe(ExtractionItemStatus::Proposed)
+        ->and(reviewRows('MATCH ()-[r:LIKES]->() RETURN r'))->toBe([]);
+});
+
+it('rejects the open edges of a rejected node, as they can never be approved', function () {
+    $extraction = reviewExtraction($this->author, $this->realm, likesItems());
+
+    app(ExtractionReview::class)->reject($this->author, reviewItem($extraction, 'bjork'));
+
+    expect(reviewItem($extraction, 'me-LIKES->bjork')->status)->toBe(ExtractionItemStatus::Rejected)
+        ->and(reviewItem($extraction, 'me-LIKES->bjork')->decided_by)->toBe($this->author->id)
+        ->and(reviewItem($extraction, 'me')->status)->toBe(ExtractionItemStatus::Proposed);
+});
+
+it('approves all open items of a note, nodes before edges, and skips items waiting for a new type', function () {
+    $extraction = reviewExtraction($this->author, $this->realm, [
+        likesItems()[2],
+        ['kind' => 'node', 'key' => 'band', 'proposal' => ['label' => 'Band', 'properties' => ['name' => 'Sugarcubes']], 'status' => ExtractionItemStatus::WaitingType],
+        likesItems()[0],
+        likesItems()[1],
+    ]);
+
+    $approved = app(ExtractionReview::class)->approveAll($this->author, $extraction);
+
+    expect($approved)->toBe(3)
+        ->and(reviewItem($extraction, 'band')->status)->toBe(ExtractionItemStatus::WaitingType)
+        ->and($extraction->items()->where('status', ExtractionItemStatus::Approved->value)->count())->toBe(3)
+        ->and(reviewRows('MATCH (p:Person)-[r:LIKES]->(a:Artist) RETURN p.name AS p, a.name AS a'))->toBe([['p' => 'Bas', 'a' => 'Björk']]);
+});
+
+it('refuses approve all to a user who may not review the note', function () {
+    $extraction = reviewExtraction($this->author, $this->realm, likesItems());
+
+    expect(fn () => app(ExtractionReview::class)->approveAll(reviewMember($this->realm, RealmRole::Contributor), $extraction))->toThrow(AuthorizationException::class)
+        ->and(reviewRows('MATCH (n) RETURN n'))->toBe([]);
+});
+
+it('gives the second of two concurrent decisions on an item a stale error and writes once', function (string $second) {
+    $extraction = reviewExtraction($this->author, $this->realm, likesItems());
+    $admin = reviewMember($this->realm, RealmRole::RealmAdmin);
+    $first = reviewItem($extraction, 'me');
+    $stale = reviewItem($extraction, 'me');
+
+    app(ExtractionReview::class)->approve($this->author, $first);
+
+    expect(fn () => app(ExtractionReview::class)->{$second}($admin, $stale))->toThrow(ReviewDecisionRefused::class, 'Item me was already decided.')
+        ->and(reviewItem($extraction, 'me')->decided_by)->toBe($this->author->id)
+        ->and(reviewRows('MATCH (p:Person) RETURN p'))->toHaveCount(1)
+        ->and(NoteFact::count())->toBe(1);
+})->with(['approve', 'reject']);
