@@ -57,6 +57,31 @@ class RealmLinker
     }
 
     /**
+     * Unlink the realms: mark the link unlinked and record the unlink amendment that closes every SAME_AS of the link, all or nothing; its open proposals can no longer be decided.
+     *
+     * @throws AuthorizationException when the actor is not a global admin
+     * @throws RealmLinkRefused when the link is no longer active
+     */
+    public function unlink(User $actor, RealmLink $link): void
+    {
+        $this->authorize($actor);
+
+        DB::transaction(function () use ($actor, $link): void {
+            $locked = RealmLink::query()->whereKey($link->id)->lockForUpdate()->firstOrFail();
+
+            if (! $locked->isActive()) {
+                throw new RealmLinkRefused("Realm link {$locked->id} is already unlinked.");
+            }
+
+            $now = now()->toImmutable();
+            $locked->update(['unlinked_by' => $actor->id, 'unlinked_at' => $now]);
+            $this->amendments->unlink($actor, $locked, $now);
+        });
+
+        $link->refresh();
+    }
+
+    /**
      * Approve an open proposal of an active link: record the same_as amendment that writes the SAME_AS edge and mark the proposal approved, all or nothing.
      *
      * @throws AuthorizationException when the actor is not a global admin

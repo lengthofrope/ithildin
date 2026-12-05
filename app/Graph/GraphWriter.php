@@ -237,13 +237,15 @@ class GraphWriter
             throw new GraphWriteRefused("Realm link {$link->realmLinkId} is not an active link from realm {$link->realmId} to realm {$link->linkedRealmId}.");
         }
 
+        $fromId = $this->redirectsOf($link->realmId)->resolve([$link->fromId])[$link->fromId] ?? $link->fromId;
+        $toId = $this->redirectsOf($link->linkedRealmId)->resolve([$link->toId])[$link->toId] ?? $link->toId;
         $nodes = [];
 
-        foreach ($tx->run('MATCH (n) WHERE n.id IN $ids RETURN n.id AS id, n.realm_id AS realm_id, labels(n) AS labels', ['ids' => [$link->fromId, $link->toId]]) as $row) {
+        foreach ($tx->run('MATCH (n) WHERE n.id IN $ids RETURN n.id AS id, n.realm_id AS realm_id, labels(n) AS labels', ['ids' => [$fromId, $toId]]) as $row) {
             $nodes[$row->get('id')] = ['realm_id' => $row->get('realm_id'), 'labels' => $row->get('labels')->toArray()];
         }
 
-        if (! isset($nodes[$link->fromId], $nodes[$link->toId])) {
+        if (! isset($nodes[$fromId], $nodes[$toId])) {
             if ($link->replay) {
                 return;
             }
@@ -251,13 +253,13 @@ class GraphWriter
             throw new GraphWriteRefused("A node of SAME_AS {$link->fromId} -> {$link->toId} is not in the graph.");
         }
 
-        if ($nodes[$link->fromId]['realm_id'] !== $link->realmId || $nodes[$link->toId]['realm_id'] !== $link->linkedRealmId) {
+        if ($nodes[$fromId]['realm_id'] !== $link->realmId || $nodes[$toId]['realm_id'] !== $link->linkedRealmId) {
             throw new GraphWriteRefused("SAME_AS {$link->fromId} -> {$link->toId} must run from realm {$link->realmId} to realm {$link->linkedRealmId}.");
         }
 
-        $label = $nodes[$link->fromId]['labels'][0];
+        $label = $nodes[$fromId]['labels'][0];
 
-        if ($nodes[$link->toId]['labels'] !== $nodes[$link->fromId]['labels'] || $label === self::NOTE_LABEL) {
+        if ($nodes[$toId]['labels'] !== $nodes[$fromId]['labels'] || $label === self::NOTE_LABEL) {
             throw new GraphWriteRefused("SAME_AS {$link->fromId} -> {$link->toId} must join two entity nodes of one label.");
         }
 
@@ -269,8 +271,8 @@ class GraphWriter
             .'MERGE (a)-[r:SAME_AS {id: $id}]->(b) '
             .'ON CREATE SET r = $provenance, r.id = $id, r.realm_id = $realmId, r.linked_realm_id = $linkedRealmId, r.same_as_amendment = $amendmentId, r.valid_from = datetime($provenance.valid_from)',
             [
-                'from' => $link->fromId,
-                'to' => $link->toId,
+                'from' => $fromId,
+                'to' => $toId,
                 'realmId' => $link->realmId,
                 'linkedRealmId' => $link->linkedRealmId,
                 'id' => EdgeWrite::idOf($link->realmId, $provenance->sourceKind(), $provenance->sourceId(), self::SAME_AS, $link->fromId, $link->toId),
