@@ -25,6 +25,14 @@ The canonical glossary for this project. Every role and every team member uses t
 **Related:** [[realm]], [[default-realm]], [[realm-membership]]
 
 
+### Active source
+
+**Slug:** `active-source`
+**Aliases:** none
+**Definition:** An enrichment source that may send requests: enrichment on globally, the source on, and its key or contact present.
+**Related:** [[enrichment]], [[source-gateway]]
+
+
 ### Agent loop
 
 **Slug:** `agent-loop`
@@ -65,6 +73,14 @@ The canonical glossary for this project. Every role and every team member uses t
 **Related:** none
 
 
+### Basis edge
+
+**Slug:** `basis-edge`
+**Aliases:** basis edges
+**Definition:** An edge a discovery result (suggestion or interest cluster) rests on. The result is shown, or trimmed, per viewer by whether its basis edges pass the permission filter now.
+**Related:** [[discovery-suggestion]], [[interest-cluster]], [[permission-filter]]
+
+
 ### Capture queue
 
 **Slug:** `capture-queue`
@@ -87,6 +103,14 @@ The canonical glossary for this project. Every role and every team member uses t
 **Aliases:** none
 **Definition:** The one membership per user marked `is_default`. A user's first membership becomes the default, and setting another one unsets the previous one.
 **Related:** [[realm-membership]], [[active-realm]]
+
+
+### Discovery suggestion
+
+**Slug:** `discovery-suggestion`
+**Aliases:** none
+**Definition:** An item suggested to a person in a realm because another person who shares at least three taste neighbours with them likes it. Shown only when every basis edge is visible to the viewer.
+**Related:** [[taste-neighbour]], [[basis-edge]]
 
 
 ### Driver
@@ -129,12 +153,52 @@ The canonical glossary for this project. Every role and every team member uses t
 **Related:** [[note-chunk]], [[realm-model-setting]], [[local-only-realm]]
 
 
+### Enriched entity
+
+**Slug:** `enriched-entity`
+**Aliases:** enriched node
+**Definition:** The existing node an enrichment fact is about (`enriched_node_id` on its edges). Its visible non-enrichment edges decide who sees the enrichment (ADR-026).
+**Related:** [[enrichment]], [[permission-filter]]
+
+
 ### Enrichment
 
 **Slug:** `enrichment`
 **Aliases:** none
 **Definition:** A depth-1 lookup of entities related to a work or artist in Discogs, TMDB or MusicBrainz, sending only titles and external IDs. Its edges carry `origin` enrichment.
 **Related:** [[origin]], [[provenance]]
+
+
+### Enrichment call
+
+**Slug:** `enrichment-call`
+**Aliases:** none
+**Definition:** One logged request to an external source (`enrichment_calls`), success or failure, without key or headers.
+**Related:** [[source-gateway]]
+
+
+### Enrichment provenance
+
+**Slug:** `enrichment-provenance`
+**Aliases:** none
+**Definition:** The source reference of an enrichment write: enrichment id, source, external id and enriched node. A write has origin `enrichment` if and only if it carries one.
+**Related:** [[provenance]], [[origin]], [[enrichment]]
+
+
+### Enrichment row
+
+**Slug:** `enrichment-row`
+**Aliases:** none
+**Definition:** The stored lookup of one entity at one source by its external id (`enrichments`). Its stored result is the source of the enrichment facts and is replayed by the rebuild, which never calls an API.
+**Related:** [[enrichment]], [[enriched-entity]]
+
+
+### Entities written
+
+**Slug:** `entities-written`
+**Aliases:** EntitiesWritten
+**Definition:** The event raised after a committed origin-user graph write (never on replay or enrichment), naming realm, author and touched node ids. It triggers queueing enrichment.
+**Related:** [[enrichment]], [[active-source]]
 
 
 ### Eval set
@@ -207,6 +271,22 @@ The canonical glossary for this project. Every role and every team member uses t
 **Aliases:** owner
 **Definition:** The person an import batch's data belongs to, with a relation type; by default the uploader's own linked person. Each row then proposes an owner edge to that person.
 **Related:** [[import-batch]], [[person-link]]
+
+
+### Interest cluster
+
+**Slug:** `interest-cluster`
+**Aliases:** none
+**Definition:** A group of at least two people in a realm with the interests at least two of them share, computed nightly by label propagation over shared-interest weights in plain Cypher (ADR-027).
+**Related:** [[basis-edge]], [[taste-neighbour]]
+
+
+### Local budget
+
+**Slug:** `local-budget`
+**Aliases:** none
+**Definition:** The per-source request allowance Ithildin keeps itself (`ithildin.enrichment.rate`). When it is spent nothing is sent, and the job waits without counting a failed attempt (`LocalBudgetSpent`).
+**Related:** [[source-gateway]]
 
 
 ### Local-only realm
@@ -489,6 +569,14 @@ The canonical glossary for this project. Every role and every team member uses t
 **Related:** [[pending-second-step]], [[trusted-device]]
 
 
+### Source gateway
+
+**Slug:** `source-gateway`
+**Aliases:** none
+**Definition:** The single class (`SourceGateway`) through which every enrichment request leaves the machine: id-only GET with the id format checked per source, whitelisted query, no redirects, cache, local budget and call log.
+**Related:** [[enrichment-call]], [[local-budget]], [[what-goes-out]]
+
+
 ### Subject
 
 **Slug:** `subject`
@@ -503,6 +591,14 @@ The canonical glossary for this project. Every role and every team member uses t
 **Aliases:** none
 **Definition:** One pass that posts the signed-in user's pending notes from the capture queue; it ends at the first failure that can be retried.
 **Related:** [[capture-queue]]
+
+
+### Taste neighbour
+
+**Slug:** `taste-neighbour`
+**Aliases:** none
+**Definition:** A Work, Artist or Genre a person has an open user edge LIKES, WATCHED, LISTENS_TO or OWNS to.
+**Related:** [[discovery-suggestion]]
 
 
 ### Tool call
@@ -543,3 +639,11 @@ The canonical glossary for this project. Every role and every team member uses t
 **Aliases:** none
 **Definition:** A note's access level: `shared` (default, visible within its realm) or `private` (visible only to its author and admins). Edges inherit the visibility of their source note.
 **Related:** [[note]], [[permission-filter]]
+
+
+### What goes out
+
+**Slug:** `what-goes-out`
+**Aliases:** none
+**Definition:** The per-source notice in the admin naming exactly what an enrichment request sends (host, request shapes, user agent, key header) and what it never sends.
+**Related:** [[source-gateway]]
