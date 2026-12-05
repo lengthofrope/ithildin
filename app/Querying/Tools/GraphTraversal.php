@@ -126,6 +126,7 @@ final class GraphTraversal
     public function edgeMap(string $alias): string
     {
         return "{id: {$alias}.id, type: type({$alias}), from: startNode({$alias}).id, to: endNode({$alias}).id, origin: coalesce({$alias}.origin, 'user'), "
+            ."enrichment_source: {$alias}.enrichment_source, external_id: {$alias}.external_id, "
             ."source_note_id: {$alias}.source_note_id, valid_from: toString({$alias}.valid_from), valid_to: toString({$alias}.valid_to)}";
     }
 

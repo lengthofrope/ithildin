@@ -12,7 +12,7 @@ final readonly class ToolResult
     /**
      * @param string $payload the compact JSON the model reads
      * @param list<array{id: string, label: string, name: string|null, origin: string}> $nodes citable nodes
-     * @param list<array{id: string, type: string, from: string|null, to: string|null, origin: string, source_note_id: string|null, valid_from: string|null, valid_to: string|null}> $edges citable edges
+     * @param list<array{id: string, type: string, from: string|null, to: string|null, origin: string, source_note_id: string|null, valid_from: string|null, valid_to: string|null, enrichment_source?: string|null, external_id?: string|null}> $edges citable edges
      * @param list<array{id: string, excerpt: string, created_at: string}> $notes citable notes
      * @param bool $error whether the call failed or was refused
      * @param bool $truncated whether the payload was cut at the character limit
@@ -32,7 +32,7 @@ final readonly class ToolResult
      *
      * @param array<mixed> $data what the model reads
      * @param list<array{id: string, label: string, name: string|null, origin: string}> $nodes citable nodes
-     * @param list<array{id: string, type: string, from: string|null, to: string|null, origin: string, source_note_id: string|null, valid_from: string|null, valid_to: string|null}> $edges citable edges
+     * @param list<array{id: string, type: string, from: string|null, to: string|null, origin: string, source_note_id: string|null, valid_from: string|null, valid_to: string|null, enrichment_source?: string|null, external_id?: string|null}> $edges citable edges
      * @param list<array{id: string, excerpt: string, created_at: string}> $notes citable notes
      */
     public static function data(array $data, array $nodes = [], array $edges = [], array $notes = []): self
