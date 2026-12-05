@@ -14,6 +14,7 @@ class EvalReport
 {
     /**
      * @param  ExtractionMetrics  $metrics  the one source of extraction figures
+     * @param  EvalQuestions  $questions  the question file, for the order and set of question types
      */
     public function __construct(
         private readonly ExtractionMetrics $metrics,

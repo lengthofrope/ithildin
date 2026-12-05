@@ -5,6 +5,7 @@ namespace App\Eval;
 use App\Enrichment\EnrichmentCache;
 use App\Enrichment\EnrichmentSource;
 use App\Enrichment\EnrichmentStatus;
+use App\Enrichment\Exceptions\SourceFailure;
 use App\Enrichment\Enricher;
 use App\Enrichment\SourceGateway;
 use App\Graph\Neo4jConnection;
@@ -32,7 +33,8 @@ class RecordedEnrichment
     /**
      * Seed the cache from the recordings, queue a row per work and external id that has none and enrich the queued rows of the realm; a second run finds every row done and changes nothing.
      *
-     * @throws InvalidArgumentException when a work has an external id without a recording
+     * @throws SourceFailure when a work has an external id without a recording (the cache-only gateway refuses it) or a recording is unusable
+     * @throws InvalidArgumentException when a recording's file name is not a valid lookup
      */
     public function enrich(Realm $realm): void
     {
