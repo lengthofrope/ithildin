@@ -9,6 +9,7 @@ use App\Graph\Ontology;
 use App\Graph\Provenance;
 use App\Models\ImportBatch;
 use App\Models\ImportRow;
+use DateTimeInterface;
 
 /**
  * Turns a proposed import row with its review decisions into the graph write of that row.
@@ -27,9 +28,11 @@ class ImportRowWrites
      * The graph write of the row: a picked graph candidate is only linked, a picked in-batch entity is written as that entity,
      * a rejected entity is left out with its edges and the new nodes only those edges connected; null when nothing is left.
      *
+     * @param DateTimeInterface|null $validFrom when the row's facts start to hold; now when null, the original write time on a rebuild
+     *
      * @throws ImportReviewRefused when a conflict of the row has no decision or its picked candidate is no longer proposed
      */
-    public function forRow(ImportBatch $batch, ImportRow $row): ?GraphWrite
+    public function forRow(ImportBatch $batch, ImportRow $row, ?DateTimeInterface $validFrom = null): ?GraphWrite
     {
         $decisions = $row->decision ?? [];
         $ids = [];
@@ -91,6 +94,7 @@ class ImportRowWrites
                 visibility: $batch->visibility,
                 importRowId: $row->id,
                 importBatchId: $batch->id,
+                validFrom: $validFrom,
             ),
             nodes: array_values($nodes),
             edges: $edges,

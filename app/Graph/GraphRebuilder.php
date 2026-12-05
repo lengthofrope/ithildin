@@ -8,6 +8,7 @@ use App\Imports\ImportRowWrites;
 use App\Models\ImportRow;
 use App\Models\NoteFact;
 use App\Models\Realm;
+use Laudis\Neo4j\Contracts\TransactionInterface;
 
 /**
  * Rebuilds the ontology part of a realm's graph from its sources: stored note facts and approved, not undone import rows, replayed through the single graph write path.
@@ -15,19 +16,17 @@ use App\Models\Realm;
 class GraphRebuilder
 {
     /**
-     * @param Neo4jConnection $connection the app's Neo4j client binding
      * @param GraphWriter $writer the single write path of the graph
      * @param ImportRowWrites $rowWrites turns an import row with its decisions into a graph write
      */
     public function __construct(
-        private readonly Neo4jConnection $connection,
         private readonly GraphWriter $writer,
         private readonly ImportRowWrites $rowWrites,
     ) {
     }
 
     /**
-     * Build every write first so a broken source stops the rebuild before anything is deleted, then delete the realm's ontology nodes and edges (never Note or NoteChunk nodes) and replay the writes in creation order.
+     * Build every write first so a broken source stops the rebuild before anything is deleted, then delete the realm's ontology nodes and edges (never Note or NoteChunk nodes) and replay the writes in creation order, in one transaction so a refused write leaves the graph as it was; an import row is timed by when it was written.
      *
      * @return array{facts: int, rows: int}
      */
@@ -50,18 +49,17 @@ class GraphRebuilder
             ->get();
 
         foreach ($importRows as $row) {
-            $write = $this->rowWrites->forRow($row->batch, $row);
+            $write = $this->rowWrites->forRow($row->batch, $row, $row->updated_at);
 
             if ($write !== null) {
-                $timed[] = [$row->batch->updated_at->getTimestamp(), 1, $row->id, $write];
+                $timed[] = [$row->updated_at->getTimestamp(), 1, $row->id, $write];
                 $rows++;
             }
         }
 
         usort($timed, fn (array $a, array $b) => [$a[0], $a[1], $a[2]] <=> [$b[0], $b[1], $b[2]]);
 
-        $this->deleteOntologyGraph($realm);
-        $this->writer->writeAll(array_map(fn (array $item) => $item[3], $timed));
+        $this->writer->writeAll(array_map(fn (array $item) => $item[3], $timed), fn (TransactionInterface $tx) => $this->deleteOntologyGraph($tx, $realm));
 
         return ['facts' => $facts, 'rows' => $rows];
     }
@@ -84,9 +82,9 @@ class GraphRebuilder
     /**
      * Delete every node of the realm that is not a Note or NoteChunk, with its edges.
      */
-    private function deleteOntologyGraph(Realm $realm): void
+    private function deleteOntologyGraph(TransactionInterface $tx, Realm $realm): void
     {
-        $this->connection->client()->run(
+        $tx->run(
             'MATCH (n {realm_id: $realmId}) WHERE NOT n:Note AND NOT n:NoteChunk DETACH DELETE n',
             ['realmId' => $realm->id],
         );

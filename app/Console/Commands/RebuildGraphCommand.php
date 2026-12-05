@@ -21,9 +21,14 @@ class RebuildGraphCommand extends Command
     public function handle(GraphRebuilder $rebuilder): int
     {
         $realmArgument = $this->argument('realm');
-        $realms = $realmArgument === null ? Realm::query()->orderBy('id')->get() : Realm::query()->whereKey($realmArgument)->get();
+        $valid = $realmArgument === null || ctype_digit((string) $realmArgument);
+        $realms = match (true) {
+            ! $valid => collect(),
+            $realmArgument === null => Realm::query()->orderBy('id')->get(),
+            default => Realm::query()->whereKey((int) $realmArgument)->get(),
+        };
 
-        if ($realmArgument !== null && ($realms->isEmpty() || ! ctype_digit((string) $realmArgument))) {
+        if ($realmArgument !== null && $realms->isEmpty()) {
             $this->error("Realm {$realmArgument} does not exist.");
 
             return self::FAILURE;

@@ -37,15 +37,20 @@ class GraphWriter
      * Write every write in order in one transaction, all or nothing; a later write sees the nodes an earlier one created.
      *
      * @param iterable<GraphWrite> $writes
+     * @param (callable(TransactionInterface): void)|null $prepare runs first in the same transaction, so what it changes is rolled back with a failed write
      *
      * @throws UnknownOntologyType when a label, property or relationship type is not in the ontology
      * @throws GraphWriteRefused when a write breaks a rule of the write path
      */
-    public function writeAll(iterable $writes): void
+    public function writeAll(iterable $writes, ?callable $prepare = null): void
     {
         $tx = $this->connection->client()->beginTransaction();
 
         try {
+            if ($prepare !== null) {
+                $prepare($tx);
+            }
+
             foreach ($writes as $write) {
                 $this->writeIn($tx, $write);
             }

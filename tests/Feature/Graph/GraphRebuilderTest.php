@@ -1,6 +1,7 @@
 <?php
 
 use App\Graph\GraphRebuilder;
+use App\Graph\GraphWriteRefused;
 use App\Graph\ManualEntry;
 use App\Imports\ImportBatches;
 use App\Imports\ImportReview;
@@ -141,4 +142,31 @@ it('rebuilds one realm or all realms through the command and prints the counts',
 
 it('fails the command for an unknown realm', function () {
     $this->artisan('ithildin:rebuild-graph', ['realm' => 999999])->assertFailed();
+});
+
+it('leaves the graph as it was when a replayed write is refused', function () {
+    $entry = app(ManualEntry::class);
+    $anna = $entry->addPerson($this->admin, $this->realm, 'Anna');
+    $entry->addFact($this->admin, $this->realm, $anna->payload['nodes'][0]['id'], 'PARENT_OF', ['label' => 'Person', 'name' => 'Cleo']);
+    $anna->delete();
+    $before = rebuildSnapshot($this->realm->id);
+
+    expect(fn () => app(GraphRebuilder::class)->rebuild($this->realm))->toThrow(GraphWriteRefused::class);
+
+    expect(rebuildSnapshot($this->realm->id))->toBe($before);
+});
+
+it('keeps the original valid_from of replayed import edges', function () {
+    $batch = rebuildImport("Artist,Title,release_id\nBjork,Homogenic,1\n", $this->realm, $this->admin);
+    $validFrom = fn () => test()->graph()->run('MATCH ()-[r:MADE {import_batch_id: $b}]->() RETURN toString(r.valid_from) AS v', ['b' => $batch->id])->first()->get('v');
+    $written = $batch->rows()->first()->updated_at;
+
+    $this->travel(2)->days();
+    app(GraphRebuilder::class)->rebuild($this->realm);
+
+    expect(substr($validFrom(), 0, 10))->toBe($written->format('Y-m-d'));
+});
+
+it('fails the command for a realm argument that is not a number, without querying it', function () {
+    $this->artisan('ithildin:rebuild-graph', ['realm' => 'abc'])->expectsOutputToContain('Realm abc does not exist.')->assertFailed();
 });
