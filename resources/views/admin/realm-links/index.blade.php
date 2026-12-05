@@ -38,22 +38,23 @@
                         @else
                             <ul class="account__list" aria-label="{{ __('Proposals of :a and :b', ['a' => $link->realmA->name, 'b' => $link->realmB->name]) }}">
                                 @foreach ($open as $proposal)
+                                    @php($pair = $proposal->name_a.' ('.$link->realmA->name.') = '.$proposal->name_b.' ('.$link->realmB->name.')')
                                     <li class="account__item">
                                         <p>{{ $proposal->name_a }} <span class="form__hint">({{ $link->realmA->name }})</span> = {{ $proposal->name_b }} <span class="form__hint">({{ $link->realmB->name }}) · {{ $proposal->label }}</span></p>
                                         <form method="POST" action="{{ route('admin.realm-links.approve', $proposal) }}">
                                             @csrf
-                                            <button class="button button--primary" type="submit">{{ __('Approve') }}</button>
+                                            <button class="button button--primary" type="submit">{{ __('Approve') }}<span class="admin-users__sr"> {{ $pair }}</span></button>
                                         </form>
                                         <form method="POST" action="{{ route('admin.realm-links.reject', $proposal) }}">
                                             @csrf
-                                            <button class="button" type="submit">{{ __('Reject') }}</button>
+                                            <button class="button" type="submit">{{ __('Reject') }}<span class="admin-users__sr"> {{ $pair }}</span></button>
                                         </form>
                                     </li>
                                 @endforeach
                             </ul>
                         @endif
 
-                        <a class="button" href="{{ route('admin.realm-links.confirm-unlink', $link) }}">{{ __('Unlink') }}</a>
+                        <a class="button" href="{{ route('admin.realm-links.confirm-unlink', $link) }}">{{ __('Unlink') }}<span class="admin-users__sr"> {{ __(':a and :b', ['a' => $link->realmA->name, 'b' => $link->realmB->name]) }}</span></a>
                     </li>
                 @endforeach
             </ul>

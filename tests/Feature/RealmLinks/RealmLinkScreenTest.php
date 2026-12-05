@@ -85,6 +85,16 @@ it('approves and rejects proposals and unlinks from the screen', function () {
     $this->actingAs($this->admin)->get('/admin/realm-links')->assertOk()->assertDontSeeText('Unlink');
 });
 
+it('names the proposal and the link inside each approve, reject and unlink button for screen readers', function () {
+    app(RealmLinker::class)->link($this->admin, $this->a, $this->b);
+
+    $this->actingAs($this->admin)->get('/admin/realm-links')
+        ->assertOk()
+        ->assertSee('Approve<span class="admin-users__sr"> Bas (Family) = Bas (Music)</span></button>', false)
+        ->assertSee('Reject<span class="admin-users__sr"> Bas (Family) = Bas (Music)</span></button>', false)
+        ->assertSee('Unlink<span class="admin-users__sr"> Family and Music</span></a>', false);
+});
+
 it('shows the link in the navigation of global admins only', function () {
     $member = User::factory()->create();
     app(MembershipManager::class)->add($member, $this->a, RealmRole::RealmAdmin);
