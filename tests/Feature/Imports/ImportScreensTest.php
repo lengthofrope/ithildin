@@ -484,3 +484,17 @@ it('drops a workbook waiting for its sheet once the user works in another realm'
 
     expect(ImportBatch::count())->toBe(0);
 });
+
+it('shows the upload form next to the sheet question and drops the waiting workbook when a new file is posted', function () {
+    $user = importMember();
+    $this->actingAs($user)->post('/imports', ['file' => importWorkbook(['Records', 'Books']), 'visibility' => 'shared']);
+
+    $this->actingAs($user)->get('/imports')->assertSee('name="sheet"', false)->assertSee('name="file"', false);
+    expect(Storage::disk('local')->files('imports/pending'))->toHaveCount(1);
+
+    $this->actingAs($user)->post('/imports', ['file' => importCsv("Artist,Title\nNova,Night Signals\n"), 'visibility' => 'shared'])->assertRedirect();
+
+    expect(ImportBatch::count())->toBe(1)
+        ->and(Storage::disk('local')->files('imports/pending'))->toBeEmpty();
+    $this->actingAs($user)->get('/imports')->assertDontSee('name="sheet"', false);
+});

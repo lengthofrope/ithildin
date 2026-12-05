@@ -95,6 +95,7 @@ class ImportController extends Controller
         }
 
         $batch = $this->batches->upload($user, $realm, $file, $visibility, $sheets[0] ?? null);
+        $this->forgetPending($request);
 
         return redirect()->route('imports.show', $batch)->with('status', __('File uploaded.'));
     }

@@ -17,9 +17,8 @@
         @if ($mayWrite)
             @if ($pending)
                 @include('imports._sheet')
-            @else
-                @include('imports._upload')
             @endif
+            @include('imports._upload')
         @endif
 
         @if ($batches->isEmpty())
