@@ -4,16 +4,17 @@
 
 @section('content')
     @php($since = \Carbon\CarbonImmutable::parse($fact['valid_from'])->toDateString())
-    <h1 class="shell__title">{{ __('Correct a fact') }}</h1>
-    <p class="shell__lede">{{ $fact['from_name'] }} {{ $fact['type'] }} {{ $fact['to_name'] }} <span class="graph__meta">({{ __('since :date', ['date' => $since]) }})</span></p>
+    <x-page narrow :title="__('Correct a fact')" :lede="$fact['from_name'].' '.$fact['type'].' '.$fact['to_name'].' ('.__('since :date', ['date' => $since]).')'">
     <p class="graph__meta">{{ __('An admin of :realm reviews your correction before the fact changes.', ['realm' => $realm->name]) }}</p>
 
     <form class="graph__form" method="POST" action="{{ route('graph.facts.correct.store', $fact['id']) }}">
         @csrf
         <fieldset>
             <legend class="capture__label">{{ __('What is wrong?') }}</legend>
-            <label><input type="radio" name="kind" value="end" @checked(old('kind', 'end') === 'end')> {{ __('It no longer holds') }}</label>
-            <label><input type="radio" name="kind" value="replace" @checked(old('kind') === 'replace')> {{ __('It holds for another :label', ['label' => $replacedLabel]) }}</label>
+            <div class="graph__choices">
+            <label class="graph__choice"><input type="radio" name="kind" value="end" @checked(old('kind', 'end') === 'end')> {{ __('It no longer holds') }}</label>
+            <label class="graph__choice"><input type="radio" name="kind" value="replace" @checked(old('kind') === 'replace')> {{ __('It holds for another :label', ['label' => $replacedLabel]) }}</label>
+            </div>
         </fieldset>
         @error('kind')<p class="capture__error" role="alert">{{ $message }}</p>@enderror
 
@@ -36,4 +37,5 @@
         <button class="button button--primary" type="submit">{{ __('Send correction') }}</button>
         <a class="button" href="{{ route('graph.people.show', $fact['person_id']) }}">{{ __('Cancel') }}</a>
     </form>
+    </x-page>
 @endsection
