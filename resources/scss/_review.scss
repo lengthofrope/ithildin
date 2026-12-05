@@ -99,3 +99,9 @@
         top: var(--space-4);
     }
 }
+
+.page__aside:has(> .review__note-card) {
+    @media (max-width: 63.9375rem) {
+        order: -1;
+    }
+}
