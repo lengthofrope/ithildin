@@ -333,6 +333,7 @@ sequenceDiagram
   - [ ] TMDB film and MusicBrainz recording fixtures end in the expected nodes and edges through the same pipeline.
   - [ ] `AppServiceProvider` binds the three clients in an `EnrichmentSources` registry keyed by source.
   - [ ] ADR-028 (id-only gateway per source and stored enrichment results replayed by the rebuild) and its line in the ADR index.
+  - [ ] Merging a user-origin node into a node created by enrichment clears `created_by_enrichment` on the survivor, so it can be enriched (decision 90).
 - **Files:** `database/migrations/2026_12_06_900400_create_enrichments_table.php`, `app/Models/Enrichment.php`, `app/Enrichment/EnrichmentStatus.php`, `app/Enrichment/EnrichmentOntologyFilter.php`, `app/Enrichment/EnrichmentResolver.php`, `app/Enrichment/EnrichmentWrites.php`, `app/Enrichment/Enricher.php`, `app/Enrichment/EnrichmentSources.php`, `app/Imports/EntityMatcher.php`, `app/Providers/AppServiceProvider.php`, `tests/Feature/Enrichment/EnricherTest.php`, `tests/Feature/Enrichment/EnrichmentOntologyFilterTest.php`, `tests/Feature/Enrichment/EnrichmentResolverTest.php`, `tests/Feature/Enrichment/EnrichmentDepthTest.php`, `docs/anvil/adrs/ADR-028-id-only-gateway-and-stored-enrichment-results.md`, `docs/anvil/adrs/README.md`
 
 ### Phase 10: Trigger, queued job and retries
@@ -350,6 +351,7 @@ sequenceDiagram
   - [ ] Two jobs for one row: the second exits without a request.
   - [ ] `ithildin:enrich {realm} {--retry}` queues every eligible entity of the realm, and with `--retry` re-queues `failed` and `skipped` rows; `make enrich REALM=3` (`RETRY=1`) runs it; the `queue` service in `compose.yaml` listens on `default,enrichment`.
   - [ ] CLAUDE.md gains the `make enrich` row; `docs/operations/enrichment-and-discovery.md` describes keys, the contact, the switches, the worker and `make enrich`.
+  - [ ] The listener resolves every id from EntitiesWritten through node redirects before queueing, so a node deleted by a later merge in the same batch queues its survivor (decision 91).
 - **Files:** `app/Enrichment/QueueEnrichment.php`, `app/Enrichment/EnrichEntity.php`, `app/Console/Commands/EnrichCommand.php`, `compose.yaml`, `Makefile`, `CLAUDE.md`, `docs/operations/enrichment-and-discovery.md`, `tests/Feature/Enrichment/QueueEnrichmentTest.php`, `tests/Feature/Enrichment/EnrichEntityJobTest.php`, `tests/Feature/Enrichment/EnrichCommandTest.php`
 
 ### Phase 11: Rebuild replays enrichment; removal per entity
@@ -546,6 +548,8 @@ Still open:
 | 19 | 4 | `EnrichmentSourceRecord` casts `source` to the enum, `enabled` boolean, `api_key` encrypted and hidden, `hasKey()` and `maskedKey()` | `maskedKey()` duplicates `ModelProvider::maskedKey()` (6 lines); extracting a shared trait would touch `app/Models/ModelProvider.php`, outside this phase's files; candidate cleanup for a later phase |  | detail | Builder | |
 | 20 | 4 | EnrichmentSettings reads (`isEnabled`, `isActive`, `record`, `userAgent`) need no actor | they are used by jobs and the gateway, which have no user |  | detail | Builder | |
 | 21 | 4 | WhatGoesOut wording | "Requests to {host}: {shapes}. User agent: {ua}. Your {Source} key goes in the Authorization header. Never note text, names of people or other facts." (key sentence only for Discogs and TMDB; the key itself is never shown); MusicBrainz lists recording, release (two inc variants) and artist shapes | the key header leaves the machine, so it belongs in the notice | detail | Builder | |
+| 90 | 9 | Merge of a user node into an enrichment-created node | The survivor loses `created_by_enrichment` so it can be enriched | user-backed entity must not be treated as depth 2; keeping the flag rejected | review | Oracle | none |
+| 91 | 10 | EntitiesWritten may name a node a later merge deleted | The listener resolves ids through node redirects before queueing | harmless otherwise but would queue a ghost; fixing in the writer rejected | review | Oracle | none |
 
 ## Amendment Log
 
