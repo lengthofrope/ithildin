@@ -1,7 +1,11 @@
 <?php
 
 use App\Enrichment\EnrichmentSource;
+use App\Enrichment\EnrichmentSources;
 use App\Enrichment\EnrichmentStatus;
+use App\Enrichment\Sources\DiscogsClient;
+use App\Enrichment\Sources\MusicBrainzClient;
+use App\Enrichment\Sources\TmdbClient;
 use App\Models\Enrichment;
 use App\Models\Realm;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -26,4 +30,13 @@ it('stores one enrichment per realm, node, source and external id', function () 
 it('knows every enrichment status', function () {
     expect(array_map(fn (EnrichmentStatus $status) => $status->value, EnrichmentStatus::cases()))
         ->toBe(['queued', 'running', 'done', 'failed', 'not_found', 'skipped', 'removed']);
+});
+
+it('gives the client of every source from the registry', function () {
+    $sources = app(EnrichmentSources::class);
+
+    expect($sources->client(EnrichmentSource::Discogs))->toBeInstanceOf(DiscogsClient::class)
+        ->and($sources->client(EnrichmentSource::Tmdb))->toBeInstanceOf(TmdbClient::class)
+        ->and($sources->client(EnrichmentSource::MusicBrainz))->toBeInstanceOf(MusicBrainzClient::class)
+        ->and(app(EnrichmentSources::class))->toBe($sources);
 });
