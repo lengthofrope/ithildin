@@ -236,12 +236,12 @@ sequenceDiagram
 - **Depends on:** Phase 2
 - **PRD criteria:** #5, #10 (filter used by discovery)
 - **Specs:**
-  - [ ] Role-matrix test: a film known from another member's shared note shows its enrichment edges to every role that sees that note; known only from another member's private note, only to its author, realm admins and global admins; a `reader_own` sees enrichment on entities with an own fact.
-  - [ ] Withdrawing the only note about the entity hides its enrichment edges and the nodes reachable only through them (`visibleNode`).
-  - [ ] An enrichment edge of another realm, a closed one (`valid_to` in the past) and one whose entity has only enrichment edges never pass; a `Validity::at()` before the user fact existed hides it.
-  - [ ] Non-enrichment edges and note chunks behave as before (existing permission tests stay green).
-  - [ ] PLAN-008's `GraphToolsPermissionTest` gains a case: `get_neighbors` from a film shows its enrichment edges only to members who see a user edge of that film.
-  - [ ] ADR-026 (enrichment edges visible through the enriched entity) and its line in the ADR index.
+  - [x] Role-matrix test: a film known from another member's shared note shows its enrichment edges to every role that sees that note; known only from another member's private note, only to its author, realm admins and global admins; a `reader_own` sees enrichment on entities with an own fact.
+  - [x] Withdrawing the only note about the entity hides its enrichment edges and the nodes reachable only through them (`visibleNode`).
+  - [x] An enrichment edge of another realm, a closed one (`valid_to` in the past) and one whose entity has only enrichment edges never pass; a `Validity::at()` before the user fact existed hides it.
+  - [x] Non-enrichment edges and note chunks behave as before (existing permission tests stay green).
+  - [x] PLAN-008's `GraphToolsPermissionTest` gains a case: `get_neighbors` from a film shows its enrichment edges only to members who see a user edge of that film.
+  - [x] ADR-026 (enrichment edges visible through the enriched entity) and its line in the ADR index.
 - **Files:** `app/Permissions/PermissionFilter.php`, `tests/Feature/Permissions/EnrichmentEdgeVisibilityTest.php`, `tests/Feature/Querying/GraphToolsPermissionTest.php`, `docs/anvil/adrs/ADR-026-enrichment-edges-visible-through-the-enriched-entity.md`, `docs/anvil/adrs/README.md`
 
 ### Phase 4: Enrichment settings
@@ -550,6 +550,14 @@ Still open:
 | 21 | 4 | WhatGoesOut wording | "Requests to {host}: {shapes}. User agent: {ua}. Your {Source} key goes in the Authorization header. Never note text, names of people or other facts." (key sentence only for Discogs and TMDB; the key itself is never shown); MusicBrainz lists recording, release (two inc variants) and artist shapes | the key header leaves the machine, so it belongs in the notice | detail | Builder | |
 | 90 | 9 | Merge of a user node into an enrichment-created node | The survivor loses `created_by_enrichment` so it can be enriched | user-backed entity must not be treated as depth 2; keeping the flag rejected | review | Oracle | none |
 | 91 | 10 | EntitiesWritten may name a node a later merge deleted | The listener resolves ids through node redirects before queueing | harmless otherwise but would queue a ghost; fixing in the writer rejected | review | Oracle | none |
+| 92 | 3 | Which edges count as the enriched entity's basis | every edge of the `enriched_node_id` node (either direction, MENTIONED_IN included) whose origin is not `enrichment`, under the same role rule and validity as the asked edge | MENTIONED_IN carries the note's visibility, author and valid_from, so it is a correct witness; requiring a typed fact edge would add a special case | detail | Builder | |
+| 93 | 3 | Realm match of the enriched node | the EXISTS matches `{id: enriched_node_id, realm_id: $permission_realm_id}` | an enriched id can never pick up a same-id node of another realm | detail | Builder | |
+| 94 | 3 | Stored `visibility`/`author_id` on enrichment edges | ignored entirely for origin enrichment (follows decision 6); tests run with stored Private by a stranger and stored Shared to prove neither leaks nor hides | the rule must not depend on what Phase 9 happens to store | detail | Builder | |
+| 95 | 3 | `hidden_for` on enrichment edges | still honoured (non-admins do not see an enrichment edge hidden for someone else) | keeps the hide-a-fact amendment working uniformly; realm-and-global-admin bypass unchanged | detail | Builder | |
+| 96 | 3 | Edges without an `origin` property (note chunks, older edges) | treated as non-enrichment through `coalesce(origin, '') <> 'enrichment'` | chunks and pre-provenance data keep today's rule exactly | detail | Builder | |
+| 97 | 3 | Refactor in PermissionFilter | extracted `realmCondition()` (realm, withdrawn, cross-realm, hidden_for) and `seesEverything()` from `roleCondition()`; added `enrichmentCondition()` and constant `ENRICHMENT` | shared by the note rule and the enrichment rule, no behaviour change for existing roles | detail | Builder | |
+| 98 | 3 | Withdrawal simulated in the test | sets `withdrawn_at` on the note's graph edges (as the existing WithdrawnNotesTest does for chunks) | the filter reads `withdrawn_at` on edges; a real undo that removes the edges hides the enrichment the same way (no basis edge left) | detail | Builder | |
+| 99 | 3 | Test noise | `neo4j-test` is shared between lanes and every test wipes it, so runs while another lane's test container is up fail at random; the final broad run (Permissions, Querying, Graph, Notes, Ask, Eval: 839 passed) ran with no other test container up, sampled every 10 s | for the orchestrator's interpretation of lane runs | detail | Builder | |
 
 ## Amendment Log
 
