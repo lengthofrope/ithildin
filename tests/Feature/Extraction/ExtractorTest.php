@@ -22,6 +22,7 @@ use App\Notes\NoteVisibility;
 use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\RefreshesGraph;
 
 uses(RefreshDatabase::class, RefreshesGraph::class);
@@ -211,4 +212,69 @@ it('supersedes the extraction of a withdrawn note without calling the model', fu
     $extraction = app(Extractor::class)->extract($this->note->fresh());
 
     expect($extraction->status)->toBe(ExtractionStatus::Superseded)->and($this->fakeModels()->chatRequests())->toBe([]);
+});
+
+/**
+ * A first extraction of the note, decided as a reviewer would: the nodes approved (one linked and one edited), the edge rejected, the extraction reviewed.
+ */
+function reviewedExtraction(string $reply): Extraction
+{
+    test()->fakeModels()->replyWith($reply);
+    $extraction = app(Extractor::class)->extract(test()->note);
+    $extraction->items()->where('key', 'me')->update(['status' => ExtractionItemStatus::Approved->value, 'edited' => json_encode(['label' => 'Person', 'properties' => ['name' => 'Bas de Kort']]), 'decided_by' => test()->author->id, 'decided_at' => now()]);
+    $extraction->items()->where('key', 'bjork')->update(['status' => ExtractionItemStatus::Approved->value, 'linked_node_id' => 'artist-bjork', 'duplicate_of_existing' => true, 'decided_by' => test()->author->id, 'decided_at' => now()]);
+    $extraction->items()->where('kind', 'edge')->update(['status' => ExtractionItemStatus::Rejected->value, 'decided_by' => test()->author->id, 'decided_at' => now()]);
+    $extraction->update(['status' => ExtractionStatus::Reviewed]);
+
+    return $extraction;
+}
+
+it('copies the decisions and marks the extraction reviewed when the output equals the last reviewed one', function () {
+    $first = reviewedExtraction(validExtractionReply());
+    $size = graphSize();
+    $facts = DB::table('note_facts')->count();
+    $this->fakeModels()->replyWith(validExtractionReply());
+
+    $again = app(Extractor::class)->extract($this->note);
+
+    $copied = $again->items()->orderBy('key')->get()->keyBy('key');
+    $original = $first->items()->orderBy('key')->get()->keyBy('key');
+    expect($again->status)->toBe(ExtractionStatus::Reviewed)
+        ->and($again->output_hash)->toBe($first->output_hash)
+        ->and($copied->keys()->all())->toBe($original->keys()->all())
+        ->and($copied['me']->status)->toBe(ExtractionItemStatus::Approved)
+        ->and($copied['me']->edited)->toBe(['label' => 'Person', 'properties' => ['name' => 'Bas de Kort']])
+        ->and($copied['me']->decided_by)->toBe($this->author->id)
+        ->and($copied['bjork']->linked_node_id)->toBe('artist-bjork')
+        ->and($copied['bjork']->duplicate_of_existing)->toBeTrue()
+        ->and($copied['me-LIKES->bjork']->status)->toBe(ExtractionItemStatus::Rejected)
+        ->and(graphSize())->toBe($size)
+        ->and(DB::table('note_facts')->count())->toBe($facts);
+});
+
+it('waits in review and leaves the old extraction alone when the output differs from the last reviewed one', function () {
+    $first = reviewedExtraction(validExtractionReply());
+    $changed = json_decode(validExtractionReply(), true);
+    $changed['edges'][0]['confidence'] = 0.5;
+    $this->fakeModels()->replyWith(json_encode($changed));
+
+    $again = app(Extractor::class)->extract($this->note);
+
+    expect($again->status)->toBe(ExtractionStatus::Proposed)
+        ->and($again->items()->pluck('status')->unique()->all())->toBe([ExtractionItemStatus::Proposed])
+        ->and($first->refresh()->status)->toBe(ExtractionStatus::Reviewed)
+        ->and($first->items()->where('status', ExtractionItemStatus::Approved->value)->count())->toBe(2);
+});
+
+it('compares with the last reviewed extraction only, not with an older one that happened to match', function () {
+    reviewedExtraction(validExtractionReply());
+    $changed = json_decode(validExtractionReply(), true);
+    $changed['edges'][0]['confidence'] = 0.5;
+    $this->fakeModels()->replyWith(json_encode($changed));
+    app(Extractor::class)->extract($this->note)->update(['status' => ExtractionStatus::Reviewed]);
+
+    $this->fakeModels()->replyWith(validExtractionReply());
+    $third = app(Extractor::class)->extract($this->note);
+
+    expect($third->status)->toBe(ExtractionStatus::Proposed);
 });

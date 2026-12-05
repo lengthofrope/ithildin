@@ -9,6 +9,7 @@ use App\ModelProviders\Exceptions\ModelNotConfigured;
 use App\ModelProviders\ModelClientFactory;
 use App\ModelProviders\ModelRole;
 use App\Models\Extraction;
+use App\Models\ExtractionItem;
 use App\Models\Note;
 use App\Models\OntologyTypeProposal;
 use Illuminate\Support\Facades\DB;
@@ -153,20 +154,64 @@ class Extractor
                 );
             }
 
+            $hash = $this->hash($parsed);
+            $previous = $this->lastReviewed($extraction);
+            $unchanged = $previous !== null && $previous->output_hash === $hash;
+            $decided = $unchanged ? $previous->items()->get()->keyBy(fn (ExtractionItem $item): string => $item->kind.'|'.$item->key) : collect();
+
             foreach ($parsed->items as $item) {
-                $extraction->items()->create([...$item, 'realm_id' => $extraction->realm_id]);
+                $extraction->items()->create([
+                    ...$item,
+                    ...$this->decision($decided->get($item['kind'].'|'.$item['key'])),
+                    'realm_id' => $extraction->realm_id,
+                ]);
             }
 
             $extraction->update([
-                'status' => $parsed->items === [] ? ExtractionStatus::Reviewed : ExtractionStatus::Proposed,
+                'status' => $parsed->items === [] || $unchanged ? ExtractionStatus::Reviewed : ExtractionStatus::Proposed,
                 'error' => null,
                 'report' => ['dropped' => $parsed->dropped],
-                'output_hash' => $this->hash($parsed),
+                'output_hash' => $hash,
                 'model' => $model,
             ]);
 
             return $extraction;
         });
+    }
+
+    /**
+     * The newest reviewed extraction of the same note before this one.
+     */
+    private function lastReviewed(Extraction $extraction): ?Extraction
+    {
+        return Extraction::query()
+            ->where('note_id', $extraction->note_id)
+            ->where('status', ExtractionStatus::Reviewed->value)
+            ->whereNotNull('output_hash')
+            ->where('id', '<', $extraction->id)
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * The reviewer's decision on the matching item of the last reviewed extraction, to carry over to an unchanged output; nothing when there is none.
+     *
+     * @return array<string, mixed>
+     */
+    private function decision(?ExtractionItem $decided): array
+    {
+        if ($decided === null) {
+            return [];
+        }
+
+        return [
+            'status' => $decided->status,
+            'edited' => $decided->edited,
+            'linked_node_id' => $decided->linked_node_id,
+            'duplicate_of_existing' => $decided->duplicate_of_existing,
+            'decided_by' => $decided->decided_by,
+            'decided_at' => $decided->decided_at,
+        ];
     }
 
     /**
