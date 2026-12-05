@@ -34,6 +34,7 @@ use App\Http\Controllers\Imports\ImportProgressController;
 use App\Http\Controllers\Imports\ImportProposalController;
 use App\Http\Controllers\Imports\ImportReviewController;
 use App\Http\Controllers\Imports\ImportUndoController;
+use App\Http\Controllers\Imports\WordImportController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\Notes\NoteController;
 use App\Http\Controllers\Notes\NoteListController;
@@ -80,6 +81,11 @@ Route::middleware('auth')->prefix('graph')->name('graph.')->group(function () {
 Route::middleware('auth')->prefix('imports')->name('imports.')->group(function () {
     Route::get('/', [ImportController::class, 'index'])->name('index');
     Route::post('/', [ImportController::class, 'store'])->name('store');
+    Route::get('/word', [WordImportController::class, 'index'])->name('word.index');
+    Route::post('/word', [WordImportController::class, 'store'])->name('word.store');
+    Route::get('/word/{batch}', [WordImportController::class, 'show'])->whereNumber('batch')->name('word.show');
+    Route::get('/word/{batch}/undo', [WordImportController::class, 'confirmUndo'])->whereNumber('batch')->name('word.undo.confirm');
+    Route::delete('/word/{batch}/undo', [WordImportController::class, 'destroy'])->whereNumber('batch')->name('word.undo.destroy');
     Route::get('/{batch}', [ImportBatchController::class, 'show'])->whereNumber('batch')->name('show');
     Route::post('/{batch}/proposals', [ImportProposalController::class, 'store'])->whereNumber('batch')->name('proposals.store');
     Route::get('/{batch}/progress', [ImportProgressController::class, 'show'])->whereNumber('batch')->name('progress');
