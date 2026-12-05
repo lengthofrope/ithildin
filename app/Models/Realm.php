@@ -26,4 +26,14 @@ class Realm extends Model
     {
         return $this->hasMany(RealmMembership::class);
     }
+
+    /**
+     * The notes of this realm.
+     *
+     * @return HasMany<Note, $this>
+     */
+    public function notes(): HasMany
+    {
+        return $this->hasMany(Note::class);
+    }
 }
