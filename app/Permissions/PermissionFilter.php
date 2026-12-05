@@ -50,15 +50,14 @@ class PermissionFilter
     }
 
     /**
-     * The same rule as a Cypher condition on a node alias that carries `realm_id`, `visibility` and `author_id`, such as a note chunk.
+     * The same rule as a Cypher condition on a node or relationship alias that carries `realm_id`, `visibility` and `author_id`,
+     * such as a note chunk or a graph edge, which inherits them from its source note or import batch.
      *
      * @throws \InvalidArgumentException when the alias is not a plain identifier, since it is written into the query text
      */
     public function cypher(User $user, Realm $realm, string $alias): CypherCondition
     {
-        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $alias) !== 1) {
-            throw new \InvalidArgumentException("Invalid Cypher alias [{$alias}].");
-        }
+        $this->assertAlias($alias);
 
         if (! $this->access->allows($user, $realm)) {
             return new CypherCondition('(false)', []);
@@ -88,6 +87,41 @@ class PermissionFilter
                 'permission_user_id' => $user->id,
             ],
         );
+    }
+
+    /**
+     * A Cypher condition on a graph node alias: the node is in the realm and at least one of its edges passes the edge
+     * condition of {@see cypher()}, so a node reached only through edges the user may not see stays hidden.
+     *
+     * @throws \InvalidArgumentException when the alias is not a plain identifier, since it is written into the query text
+     */
+    public function visibleNode(User $user, Realm $realm, string $nodeAlias): CypherCondition
+    {
+        $this->assertAlias($nodeAlias);
+
+        if (! $this->access->allows($user, $realm)) {
+            return new CypherCondition('(false)', []);
+        }
+
+        $edgeAlias = "{$nodeAlias}_permission_edge";
+        $edge = $this->cypher($user, $realm, $edgeAlias);
+
+        return new CypherCondition(
+            "({$nodeAlias}.realm_id = \$permission_realm_id AND EXISTS { MATCH ({$nodeAlias})-[{$edgeAlias}]-() WHERE {$edge->where} })",
+            $edge->parameters,
+        );
+    }
+
+    /**
+     * Refuse an alias that is not a plain Cypher identifier.
+     *
+     * @throws \InvalidArgumentException when the alias could break out of the query text it is written into
+     */
+    private function assertAlias(string $alias): void
+    {
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $alias) !== 1) {
+            throw new \InvalidArgumentException("Invalid Cypher alias [{$alias}].");
+        }
     }
 
     /**
