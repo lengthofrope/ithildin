@@ -206,12 +206,12 @@ flowchart LR
 - **Depends on:** Phase 3, 4, 5
 - **PRD criteria:** #9, #10, #11, #13 (proposal part)
 - **Specs:**
-  - [ ] `ImportProposer` turns each row into a proposal of nodes and edges from the mapping; node ids are derived deterministically (uuid v5 from realm, label and normalised identity), so the same file in two empty realms gives identical proposals apart from the realm
-  - [ ] `EntityMatcher` matches a mapped entity to an existing node of the realm by external ID first, then by normalised name or alias; one candidate is `matched`, none is `new`, two or more, or a same-name node with a different external ID, is a `conflict` listing the candidates
-  - [ ] The same entity in several rows of one file becomes one proposed node
-  - [ ] A row whose external ID, or else row hash, belongs to an approved, not undone row of the same realm is `duplicate`; a row missing a mapped identifying value is `skipped` with a reason
-  - [ ] `ProposeImportBatch` (queued) processes the rows, updates processed rows as it goes, stores counts of new, matched, conflicting, duplicate and skipped items, and leaves the batch in `review`; a failure marks it `failed` with the error
-  - [ ] The Discogs fixture gives the expected summary, with the two "Nova" artists as a conflict when both exist in the realm
+  - [x] `ImportProposer` turns each row into a proposal of nodes and edges from the mapping; node ids are derived deterministically (uuid v5 from realm, label and normalised identity), so the same file in two empty realms gives identical proposals apart from the realm
+  - [x] `EntityMatcher` matches a mapped entity to an existing node of the realm by external ID first, then by normalised name or alias; one candidate is `matched`, none is `new`, two or more, or a same-name node with a different external ID, is a `conflict` listing the candidates
+  - [x] The same entity in several rows of one file becomes one proposed node
+  - [x] A row whose external ID, or else row hash, belongs to an approved, not undone row of the same realm is `duplicate`; a row missing a mapped identifying value is `skipped` with a reason
+  - [x] `ProposeImportBatch` (queued) processes the rows, updates processed rows as it goes, stores counts of new, matched, conflicting, duplicate and skipped items, and leaves the batch in `review`; a failure marks it `failed` with the error
+  - [x] The Discogs fixture gives the expected summary, with the two "Nova" artists as a conflict when both exist in the realm
 - **Files:** `app/Imports/ImportProposer.php`, `app/Imports/EntityMatcher.php`, `app/Imports/NameNormaliser.php`, `app/Imports/ProposeImportBatch.php`, `app/Imports/ImportSummary.php`, `tests/Feature/Imports/ImportProposerTest.php`, `tests/Feature/Imports/EntityMatcherTest.php`, `tests/Feature/Imports/ProposeImportBatchTest.php`
 
 ### Phase 9: Batch decisions, write and undo
@@ -372,6 +372,27 @@ The write path and the permission filter are data-integrity and security boundar
 | 56 | 7 | Not done on purpose | existing node ids are not checked against PermissionFilter visibility (Phase 6 runs in parallel); a writer may link to any node id of the realm, incl. a private one | flag for review once Phase 6 merges | detail | Builder | |
 | 57 | 7 | Oracle scope change (live decision 3): GraphWriter::assertNewNodesConnected returns early for note-sourced writes, with a test; own commit |  |  | detail | Builder | |
 | 58 | 7 | Full suite red after merging Phase 7: the audit flags the `NoteFact` model | Allowlist `Models/NoteFact.php` like `Models/Note.php` | Models define relations, they do not read notes for a screen or a model; rejected: dropping the relation | detail | Oracle | |
+| 59 | 8 | Build order | NameNormaliser + EntityMatcher before ImportProposer (spec 2 before spec 1) | the proposer depends on the matcher | detail | Builder | |
+| 60 | 8 | external_ids on nodes | stored as a list of "source:value" strings (e.g. discogs:100007); a matched node's proposal gets the union of its existing and the row's external ids | Neo4j cannot store maps (plan decision 32 flagged this for Phase 8); the union keeps `SET n += properties` in Phase 9 from dropping existing ids | detail | Builder | |
+| 61 | 8 | Row external_id column | the first mapped external-id column with a value, in mapping order, as "source:value" | avoids collisions between sources; set by the proposer, as upload has no mapping yet | detail | Builder | |
+| 62 | 8 | Node identity | the entity's first external id (sorted by source) "source:value", else "name:" + normalised naming value; key = "Label/identity"; id = uuid5(fixed namespace, "realm/Label/identity") | deterministic and realm-scoped, since node ids are unique graph-wide | detail | Builder | |
+| 63 | 8 | Matched / conflict ids | matched → the existing node's id; conflict → the derived id (what "keep both" would create), with candidates listed | Phase 9 replaces it with the picked candidate on "pick one" | detail | Builder | |
+| 64 | 8 | Proposal JSON | {nodes: [{key, label, id, properties, match: new/matched/conflict, candidates: [{id, name, aliases, external_ids}], check}], edges: [{type, from, to}]} (node ids); skipped → {reason: "Column Title (Work.title) is empty."}; duplicate → {duplicate_of: row id} | every row proposal is self-contained for WriteImportBatch and rebuild | detail | Builder | |
+| 65 | 8 | check flag | true only for a new entity of a check-by-hand label | conflicts need a decision anyway | detail | Builder | |
+| 66 | 8 | Identifying value | the naming-property column of every mapped label (plan decision 21) | matches mapping validation | detail | Builder | |
+| 67 | 8 | "Approved, not undone" row | status `written` (decision 25 enum) in another batch of the same realm | the row enum has no `approved`; Phase 9's "marks rows approved" should use `written` | detail | Builder | |
+| 68 | 8 | In-batch repeats | a later row with the same external id (or else hash) as an earlier proposed row of the same batch is `duplicate` too | avoids duplicate edges within one file | detail | Builder | |
+| 69 | 8 | aliases column | split on ";" and trimmed | the plan is silent; Discogs has no alias column | detail | Builder | |
+| 70 | 8 | Counts | {new, matched, conflict, duplicate, skipped}: new/matched/conflict count distinct proposed nodes (constants included), duplicate/skipped count rows; stored on batch.counts | "items" per the spec | detail | Builder | |
+| 71 | 8 | Matcher loading | EntityMatcher reads all nodes of a label in the realm once per run (cached, `forget()` resets at the start of each propose) and compares normalised names in PHP | diacritic stripping is not possible in the fulltext index; fine for v1 sizes | detail | Builder | |
+| 72 | 8 | Matching scope | against every node of the realm, not filtered by edge visibility | node identity is realm-level; filtering would duplicate nodes. Flag: a conflict listing can reveal a node reachable only through another member's private edges (irrelevant while v1 is single-user; revisit with Phase 6's visibleNode when the review screen shows candidates) | detail | Builder | |
+| 73 | 8 | Job payload | ProposeImportBatch(int batchId, array mapping); the mapping array is validated when the job runs (an invalid one fails the batch) | import_batches has no mapping column; proposals carry everything later phases need | detail | Builder | |
+| 74 | 8 | Job states | runs from uploaded/proposing/review/failed (resets error, counts, processed rows); leaves writing/done/undone batches untouched; tries = 1, failed() sets status failed + error | re-proposing a done batch would break idempotency | detail | Builder | |
+| 75 | 8 | Progress | processed_rows updated after each chunk (ImportProposer $chunkSize, default 100) | tests set the chunk size through the container | detail | Builder | |
+| 76 | 8 | Diacritics | intl Normalizer NFD + strip \p{Mn}, plus a small transliteration table (ð, þ, ø, æ, œ, ß, ł, đ, ı) | these letters do not decompose | detail | Builder | |
+| 77 | 8 | New files in app/Imports beyond the Files list | EntityMatch (value object), MatchStatus (enum) | the matcher's result type | detail | Builder | |
+| 78 | 8 | Pint | not run as a gate | same as plan decision 39; new files follow the existing style | detail | Builder | |
+| 79 | 8 | Follow-up for Phase 9 | a matched node's properties come from the row and overwrite the node's on write (e.g. name casing) | decide in WriteImportBatch whether matched nodes are only linked | detail | Builder | |
 
 ## Amendment Log
 
