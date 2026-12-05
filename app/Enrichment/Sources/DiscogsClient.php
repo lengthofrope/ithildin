@@ -16,6 +16,8 @@ use App\Models\Realm;
  */
 class DiscogsClient implements EnrichmentSourceClient
 {
+    use MapsSourceAnswer;
+
     private const string SOURCE = 'discogs';
 
     /**
@@ -77,23 +79,6 @@ class DiscogsClient implements EnrichmentSourceClient
     }
 
     /**
-     * Add the entity to the related list, or a reason to the dropped list when it has no usable id and name.
-     *
-     * @param  list<RelatedEntity>  $related
-     * @param  list<string>  $dropped
-     */
-    private function collect(array &$related, array &$dropped, ?RelatedEntity $entity, string $what): void
-    {
-        if ($entity === null) {
-            $dropped[] = "{$what} without an id or name";
-
-            return;
-        }
-
-        $related[] = $entity;
-    }
-
-    /**
      * The trimmed genres and styles of the release that are text, without blanks and duplicates, in order.
      *
      * @param  array<mixed>  $release
@@ -107,14 +92,6 @@ class DiscogsClient implements EnrichmentSourceClient
         );
 
         return array_values(array_unique(array_filter($names, fn (string $name): bool => $name !== '')));
-    }
-
-    /**
-     * The scalar value of the key in the item as text, or an empty string when the item is no object or the value is no scalar.
-     */
-    private function text(mixed $item, string $key): string
-    {
-        return is_array($item) && is_scalar($item[$key] ?? null) ? (string) $item[$key] : '';
     }
 
     /**

@@ -131,3 +131,19 @@ it('supports works only', function () {
         ->and($client->supports('Work', 'film'))->toBeTrue()
         ->and($client->supports('Artist'))->toBeFalse();
 });
+
+it('drops people and genres whose name is not text instead of failing', function () {
+    Http::fake(['api.themoviedb.org/*' => Http::response([
+        'id' => 550,
+        'credits' => [
+            'crew' => [['id' => 7, 'job' => 'Director', 'name' => ['en' => 'X']]],
+            'cast' => [['id' => 5, 'name' => ['en' => 'Y'], 'order' => 0], ['id' => 819, 'name' => 'Edward Norton', 'order' => 1]],
+        ],
+        'genres' => [['name' => []], ['name' => 'Drama']],
+    ])]);
+
+    $result = app(TmdbClient::class)->lookup(Realm::factory()->create(), 'Work', 'movie/550');
+
+    expect(collect($result->related)->pluck('name')->all())->toBe(['Edward Norton', 'Drama'])
+        ->and($result->dropped)->toHaveCount(2);
+});

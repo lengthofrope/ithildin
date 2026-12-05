@@ -16,6 +16,8 @@ use App\Models\Realm;
  */
 class TmdbClient implements EnrichmentSourceClient
 {
+    use MapsSourceAnswer;
+
     private const string SOURCE = 'tmdb';
 
     private const string ID_PATTERN = '#^(movie|tv)/([0-9]+)$#D';
@@ -75,7 +77,7 @@ class TmdbClient implements EnrichmentSourceClient
             $this->collect($related, $dropped, $this->person($member, 'actor', 'APPEARS_IN'), 'cast member');
         }
 
-        foreach (array_unique(array_map(fn ($genre) => trim((string) ($genre['name'] ?? '')), (array) ($answer['genres'] ?? []))) as $name) {
+        foreach (array_unique(array_map(fn ($genre) => $this->text($genre, 'name'), (array) ($answer['genres'] ?? []))) as $name) {
             if ($name !== '') {
                 $related[] = new RelatedEntity('Genre', $name, null, [], 'HAS_GENRE', RelatedEntity::TO_RELATED);
             }
@@ -114,30 +116,13 @@ class TmdbClient implements EnrichmentSourceClient
     }
 
     /**
-     * Add the entity to the related list, or a reason to the dropped list when it has no usable id and name.
-     *
-     * @param  list<RelatedEntity>  $related
-     * @param  list<string>  $dropped
-     */
-    private function collect(array &$related, array &$dropped, ?RelatedEntity $entity, string $what): void
-    {
-        if ($entity === null) {
-            $dropped[] = "{$what} without an id or name";
-
-            return;
-        }
-
-        $related[] = $entity;
-    }
-
-    /**
      * A person as an Artist with its `person/{id}` TMDB id, or null without id or name.
      *
      * @param  array<string, mixed>  $item
      */
     private function person(array $item, string $kind, string $type): ?RelatedEntity
     {
-        $name = trim((string) ($item['name'] ?? ''));
+        $name = $this->text($item, 'name');
 
         if (! isset($item['id']) || ! is_int($item['id']) || $name === '') {
             return null;
