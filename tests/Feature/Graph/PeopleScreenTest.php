@@ -202,3 +202,15 @@ it('lists an imported person, but not one visible only through another member\'s
         ->assertDontSeeText('Hidden Hank')
         ->assertDontSeeText('Foreign Fiona');
 });
+
+it('answers a relation from a node the ontology does not allow with a form error instead of a server error', function () {
+    $user = peopleMember();
+    $realm = Realm::find($user->active_realm_id);
+    $fact = app(ManualEntry::class)->addFact($user, $realm, ['label' => 'Person', 'name' => 'Bas'], 'LIKES', ['label' => 'Artist', 'name' => 'Miles Davis']);
+    $artist = collect($fact->payload['nodes'])->firstWhere('label', 'Artist')['id'];
+
+    $this->actingAs($user)->from('/graph/people')->post('/graph/relations', ['person_id' => $artist, 'type' => 'PARENT_OF', 'other_name' => 'Anna'])
+        ->assertRedirect('/graph/people')->assertSessionHasErrors('person_id');
+
+    expect(Note::where('realm_id', $realm->id)->count())->toBe(1);
+});
