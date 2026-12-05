@@ -89,7 +89,7 @@ it('counts a re-extracted note once, by its newest reviewed extraction', functio
     ]);
 
     $realm = app(ExtractionMetrics::class)->forRealm($this->user, $this->realm);
-    $perBatch = app(ExtractionMetrics::class)->forBatch($batch);
+    $perBatch = app(ExtractionMetrics::class)->forBatch($this->user, $batch);
 
     foreach ([$realm, $perBatch] as $metrics) {
         expect($metrics->reviewedNotes)->toBe(1)
@@ -111,13 +111,25 @@ it('keeps other realms and notes the user may not see out of the realm figures',
     expect($metrics->reviewedNotes)->toBe(0)->and($metrics->duplicates)->toBe(0);
 });
 
+it('keeps a private note of the batch the user may not see out of the batch figures', function () {
+    $other = User::factory()->create();
+    app(MembershipManager::class)->add($other, $this->realm, RealmRole::Contributor);
+    $batch = ImportBatch::factory()->create(['realm_id' => $this->realm->id, 'kind' => 'word']);
+    metricsExtraction($this->realm, $this->user, [[ExtractionItemStatus::Approved, null, false]], $batch->id);
+    metricsExtraction($this->realm, $other, [[ExtractionItemStatus::Approved, null, true]], $batch->id, NoteVisibility::Private);
+
+    $metrics = app(ExtractionMetrics::class)->forBatch($this->user, $batch);
+
+    expect($metrics->reviewedNotes)->toBe(1)->and($metrics->duplicates)->toBe(0);
+});
+
 it('measures one Word batch only', function () {
     $batch = ImportBatch::factory()->create(['realm_id' => $this->realm->id, 'kind' => 'word']);
     $otherBatch = ImportBatch::factory()->create(['realm_id' => $this->realm->id, 'kind' => 'word']);
     metricsExtraction($this->realm, $this->user, [[ExtractionItemStatus::Approved, null, false], [ExtractionItemStatus::Approved, ['x' => 1], true]], $batch->id);
     metricsExtraction($this->realm, $this->user, [[ExtractionItemStatus::Rejected, null, true]], $otherBatch->id);
 
-    $metrics = app(ExtractionMetrics::class)->forBatch($batch);
+    $metrics = app(ExtractionMetrics::class)->forBatch($this->user, $batch);
 
     expect($metrics->reviewedNotes)->toBe(1)
         ->and($metrics->decidedItems)->toBe(2)

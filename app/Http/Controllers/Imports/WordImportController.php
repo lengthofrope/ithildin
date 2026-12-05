@@ -104,7 +104,7 @@ class WordImportController extends Controller
 
         return view('imports.word.show', [
             'batch' => $batch,
-            'metrics' => $this->metrics->forBatch($batch),
+            'metrics' => $this->metrics->forBatch($request->user(), $batch),
             'rows' => $batch->rows()->orderBy('row_number')->get(),
             'mayManage' => $this->access->mayManageMembers($request->user(), $batch->realm),
             'rejected' => $request->session()->get('word_rejected', []),

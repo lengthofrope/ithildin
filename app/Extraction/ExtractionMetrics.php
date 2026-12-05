@@ -25,15 +25,15 @@ class ExtractionMetrics
     }
 
     /**
-     * The figures over the newest reviewed extraction of each note of a Word batch.
+     * The figures over the newest reviewed extraction of each note of a Word batch that the user may see.
      */
-    public function forBatch(ImportBatch $batch): MetricsResult
+    public function forBatch(User $user, ImportBatch $batch): MetricsResult
     {
         $ids = $this->newestPerNote(
             Extraction::query()
                 ->where('realm_id', $batch->realm_id)
                 ->where('status', ExtractionStatus::Reviewed->value)
-                ->whereHas('note', fn (Builder $notes) => $notes->where('import_batch_id', $batch->id)),
+                ->whereHas('note', fn (Builder $notes) => $this->permissions->apply($notes, $user, $batch->realm)->where('import_batch_id', $batch->id)),
         )->pluck('id');
 
         return $this->measure($ids->all());

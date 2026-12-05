@@ -212,7 +212,7 @@ Notes reach the graph only when someone enters facts by hand or maps a spreadshe
   - [x] `CLAUDE.md` and `docs/operations/` document `make reextract` and the extraction queue worker
   - [x] `Reextraction::queue()` skips notes with a queued, running or proposed extraction and returns queued, skipped and failed counts (the command prints skipped); queueing a note supersedes its failed extractions ([ADR-017](../adrs/ADR-017-re-extraction-skips-notes-with-open-work.md)); tests for a skipped proposed note and a superseded failed one
   - [x] `Extractor::store()` creates `ontology_type_proposals` only when the output is not carried over; test: a type rejected after the first extraction is not proposed again by an unchanged re-extraction
-  - [ ] `ExtractionMetrics::forBatch(User, ImportBatch)` restricts the batch's notes through `PermissionFilter`; `WordImportController::show` passes the user; test: a member who may not see a private note of the batch does not get its extraction counted
+  - [x] `ExtractionMetrics::forBatch(User, ImportBatch)` restricts the batch's notes through `PermissionFilter`; `WordImportController::show` passes the user; test: a member who may not see a private note of the batch does not get its extraction counted
 - **Files:** `app/Console/Commands/ReextractCommand.php`, `app/Extraction/Reextraction.php`, `app/Extraction/ExtractionMetrics.php`, `resources/views/review/_metrics.blade.php`, `resources/views/review/index.blade.php`, `resources/views/imports/word/show.blade.php`, `Makefile`, `CLAUDE.md`, `docs/operations/`, `tests/Feature/Extraction/ReextractionTest.php`, `tests/Feature/Extraction/ExtractionMetricsTest.php`
 
 ### Phase 8: Eval through extraction
