@@ -39,6 +39,7 @@ class NoteCapture
         string $text,
         NoteVisibility $visibility = NoteVisibility::Shared,
         ?string $clientId = null,
+        NoteOrigin $origin = NoteOrigin::Capture,
     ): CaptureResult {
         if (! $this->access->mayWrite($author, $realm)) {
             throw new AuthorizationException('You may not write notes in this realm.');
@@ -60,7 +61,7 @@ class NoteCapture
                 'author_id' => $author->id,
                 'text' => $text,
                 'visibility' => $visibility,
-                'origin' => NoteOrigin::Capture,
+                'origin' => $origin,
                 'client_id' => $clientId,
             ]));
         } catch (UniqueConstraintViolationException $exception) {
