@@ -305,3 +305,23 @@ it('does not mark nodes a note-sourced write creates with a batch', function () 
 
     expect($this->graph()->run('MATCH (n) WHERE n.created_by_batch IS NOT NULL RETURN count(n) AS c')->first()->get('c'))->toBe(0);
 });
+
+it('updates the properties of a node written again without duplicating it', function () {
+    $writer = app(GraphWriter::class);
+    $writer->write(new GraphWrite(7, importProvenance(), [
+        new NodeWrite('Person', 'p-1', ['name' => 'Bas']),
+        new NodeWrite('Artist', 'a-1', ['name' => 'Miles Davis', 'kind' => 'person']),
+    ], [new EdgeWrite('LIKES', 'p-1', 'a-1')]));
+
+    $writer->write(new GraphWrite(7, importProvenance(12), [
+        new NodeWrite('Artist', 'a-1', ['name' => 'Miles Dewey Davis', 'aliases' => ['Miles Davis']]),
+    ]));
+
+    $artist = $this->graph()->run('MATCH (a:Artist) RETURN a')->first()->get('a');
+
+    expect($this->graph()->run('MATCH (a:Artist) RETURN count(a) AS c')->first()->get('c'))->toBe(1)
+        ->and($artist->getProperty('name'))->toBe('Miles Dewey Davis')
+        ->and($artist->getProperty('aliases')->toArray())->toBe(['Miles Davis'])
+        ->and($artist->getProperty('kind'))->toBe('person')
+        ->and($artist->getProperty('realm_id'))->toBe(7);
+});
