@@ -427,11 +427,11 @@ sequenceDiagram
 - **Depends on:** Phase 10, 12
 - **PRD criteria:** #12
 - **Specs:**
-  - [ ] `evals/fixtures/enrichment/` holds recorded Discogs responses for the releases in `discogs.csv` (with the Warp, Ninja Tune and Blue Note labels of q09 and q15) and TMDB responses for the films of q07; `facts.json` gives those films `tmdb` ids.
-  - [ ] `EvalGraphFixtures` seeds `EnrichmentCache` from the recordings and enriches the Eval realm's works through `Enricher` in cache-only mode; `Http::preventStrayRequests()` proves nothing is sent, also with enrichment switched off globally; a second load adds nothing.
-  - [ ] After loading, the graph answers q09's expectation by Cypher: the owned Warp records share one `Organization` node.
-  - [ ] `EvalReport::typeCoverage()` lists per question type the number of recorded answers over all runs and names types without any; `ithildin:eval-report` prints it. Test: a scripted run over all 30 questions leaves no type uncovered.
-  - [ ] `docs/operations/models-and-eval.md` describes the recorded enrichment and type coverage.
+  - [x] `evals/fixtures/enrichment/` holds recorded Discogs responses for the releases in `discogs.csv` (with the Warp, Ninja Tune and Blue Note labels of q09 and q15) and TMDB responses for the films of q07; `facts.json` gives those films `tmdb` ids.
+  - [x] `EvalGraphFixtures` seeds `EnrichmentCache` from the recordings and enriches the Eval realm's works through `Enricher` in cache-only mode; `Http::preventStrayRequests()` proves nothing is sent, also with enrichment switched off globally; a second load adds nothing.
+  - [x] After loading, the graph answers q09's expectation by Cypher: the owned Warp records share one `Organization` node.
+  - [x] `EvalReport::typeCoverage()` lists per question type the number of recorded answers over all runs and names types without any; `ithildin:eval-report` prints it. Test: a scripted run over all 30 questions leaves no type uncovered.
+  - [x] `docs/operations/models-and-eval.md` describes the recorded enrichment and type coverage.
 - **Files:** `evals/fixtures/enrichment/`, `evals/fixtures/graph/facts.json`, `app/Eval/EvalGraphFixtures.php`, `app/Eval/EvalReport.php`, `app/Console/Commands/EvalReportCommand.php`, `tests/Feature/Eval/EvalEnrichmentFixtureTest.php`, `tests/Feature/Eval/EvalTypeCoverageTest.php`, `docs/operations/models-and-eval.md`
 
 ### Phase 17: Enrichment panel and calls on Admin-Models
@@ -671,6 +671,14 @@ Still open:
 | 210 | 12 | CommonNeighbors and ShortestPath | no edit needed; they use GraphTraversal::edgeMap (edited per Oracle answer 1) |  | detail | Builder | |
 | 211 | 15 | Failure injection | the test swaps InterestClusters in the container with a subclass that throws for one realm | no other way to force a Neo4j failure | detail | Builder | |
 | 212 | 15 | Output and exit | prints "{realm}: N suggestions, M clusters"; exit failure if any realm failed or the realm is unknown/non-numeric | mirrors duplicate-check | detail | Builder | |
+| 213 | 16 | Recorded responses | hand-written from the documented formats, not captured from live APIs | no key available; record in decisions table | detail | Builder | |
+| 214 | 16 | Cache-only wiring | RecordedEnrichment swaps SourceGateway in the container for the cache-only copy during the run and restores it in finally; Enricher built with makeWith and EvalEnrichmentSettings (always active) | Enricher skips inactive sources, the eval must work with enrichment off | detail | Builder | |
+| 215 | 16 | Rows | RecordedEnrichment creates enrichments rows itself (createOrFirst) for Work nodes with discogs/tmdb ids, not through QueueEnrichment | QueueEnrichment returns nothing when enrichment is off and dispatches jobs | detail | Builder | |
+| 216 | 16 | typeCoverage scope | all runs of the given run's realm, types taken from questions.json | answers of other realms must not count | detail | Builder | |
+| 217 | 16 | ManualEntry::resolve accepts optional external_ids on a new fact end (outside Phase 16 Files; Oracle answer-1 approved) with a test in ManualEntryTest |  |  | detail | Builder | |
+| 218 | 16 | Owned films | added as Me OWNS Work facts, plus Parasite as a Me LIKES fact | q07 needs owned films and the liked Bong film in the graph | detail | Builder | |
+| 219 | 16 | EvalGraphFixtureTest genre assertion relaxed from toBe to toContain, because enrichment adds genres |  |  | detail | Builder | |
+| 220 | 16 | Known edge: with enrichment switched ON, the QueueEnrichment listener may queue real jobs for the fixture works during loading; the rows then exist and the loader enriches them first, so the jobs find them done |  |  | detail | Builder | |
 
 ## Amendment Log
 
