@@ -19,7 +19,7 @@ use Illuminate\Http\UploadedFile;
 use InvalidArgumentException;
 
 /**
- * Loads the graph fixtures into a realm: the Discogs-style CSV through the import pipeline, then people, relations and likes through manual entry; a second run adds nothing.
+ * Loads the graph fixtures into a realm: the Discogs-style CSV through the import pipeline, then people, relations and likes through manual entry, then the works from recorded source answers; a second run adds nothing.
  */
 class EvalGraphFixtures
 {
@@ -39,6 +39,7 @@ class EvalGraphFixtures
      * @param ManualEntry $manual enters people and facts by hand
      * @param Ontology $ontology the only reader of the ontology config
      * @param Neo4jConnection $connection the app's Neo4j client binding
+     * @param RecordedEnrichment $enrichment enriches the works from recorded source answers
      */
     public function __construct(
         private readonly ImportBatches $batches,
@@ -46,6 +47,7 @@ class EvalGraphFixtures
         private readonly ManualEntry $manual,
         private readonly Ontology $ontology,
         private readonly Neo4jConnection $connection,
+        private readonly RecordedEnrichment $enrichment,
     ) {
     }
 
@@ -59,6 +61,7 @@ class EvalGraphFixtures
     {
         $this->importCollection($owner, $realm);
         $this->enterFacts($owner, $realm);
+        $this->enrichment->enrich($realm);
     }
 
     /**

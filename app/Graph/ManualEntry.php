@@ -61,8 +61,8 @@ class ManualEntry
     /**
      * Add a fact: a relationship between two nodes, each an existing node id or a new node given as `['label' => ..., 'name' => ...]`.
      *
-     * @param string|array{label: string, name: string} $subject
-     * @param string|array{label: string, name: string} $object
+     * @param string|array{label: string, name: string, external_ids?: list<string>} $subject
+     * @param string|array{label: string, name: string, external_ids?: list<string>} $object
      *
      * @throws AuthorizationException when the user may not write in the realm
      * @throws UnknownOntologyType when a label or the relationship type is unknown or the ontology does not allow the pair
@@ -109,7 +109,7 @@ class ManualEntry
     /**
      * Turn one end of a fact into its id, label, name and properties, looking existing nodes up among those the user may see in the realm.
      *
-     * @param string|array{label: string, name: string} $end
+     * @param string|array{label: string, name: string, external_ids?: list<string>} $end
      * @return array{id: string, label: string, name: string, properties: array<string, mixed>, new: bool}
      */
     private function resolve(User $user, Realm $realm, string|array $end): array
@@ -128,7 +128,10 @@ class ManualEntry
             'id' => (string) Str::uuid(),
             'label' => $end['label'],
             'name' => $end['name'],
-            'properties' => [$this->ontology->namingProperty($end['label']) => $end['name']],
+            'properties' => [
+                $this->ontology->namingProperty($end['label']) => $end['name'],
+                ...(($end['external_ids'] ?? []) === [] ? [] : ['external_ids' => array_values($end['external_ids'])]),
+            ],
             'new' => true,
         ];
     }

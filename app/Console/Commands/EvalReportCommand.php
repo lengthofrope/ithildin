@@ -56,6 +56,12 @@ class EvalReportCommand extends Command
             $this->table(['Question', 'Answered by', 'Tools'], $summary->questionTools());
         }
 
+        $this->newLine();
+        $this->line('Answers per question type, all runs');
+        $coverage = $report->typeCoverage($run);
+        $this->table(['Type', 'Answers'], array_map(fn (string $type, int $count): array => [$type, (string) $count], array_keys($coverage['counts']), $coverage['counts']));
+        $this->line($coverage['uncovered'] === [] ? 'Every question type has a recorded answer.' : 'Types without a recorded answer: '.implode(', ', $coverage['uncovered']));
+
         if ($other !== null && ($comparison = $report->comparison($run, $other)) !== null) {
             $this->line($comparison);
         }

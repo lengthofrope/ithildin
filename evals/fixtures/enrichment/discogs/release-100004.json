@@ -1,0 +1,28 @@
+{
+  "id": 100004,
+  "title": "Moanin'",
+  "artists": [
+    {
+      "id": 95,
+      "name": "Art Blakey & The Jazz Messengers",
+      "anv": "",
+      "join": "",
+      "role": ""
+    }
+  ],
+  "labels": [
+    {
+      "id": 3,
+      "name": "Blue Note",
+      "catno": "",
+      "entity_type": "1"
+    }
+  ],
+  "extraartists": [],
+  "genres": [
+    "Jazz"
+  ],
+  "styles": [
+    "Hard Bop"
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": 577922,
+  "title": "Tenet",
+  "genres": [
+    {
+      "id": 1,
+      "name": "Action"
+    },
+    {
+      "id": 2,
+      "name": "Science Fiction"
+    },
+    {
+      "id": 3,
+      "name": "Thriller"
+    }
+  ],
+  "credits": {
+    "cast": [
+      {
+        "id": 1627222,
+        "name": "John David Washington",
+        "order": 0
+      },
+      {
+        "id": 11288,
+        "name": "Robert Pattinson",
+        "order": 1
+      }
+    ],
+    "crew": [
+      {
+        "id": 525,
+        "name": "Christopher Nolan",
+        "job": "Director"
+      }
+    ]
+  }
+}
