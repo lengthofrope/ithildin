@@ -4,6 +4,7 @@ use App\Graph\GraphSchema;
 use App\Graph\NodeSearch;
 use App\Querying\ToolContext;
 use App\Querying\Tools\FindEntity;
+use App\Querying\Tools\GetNeighbors;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\RefreshesGraph;
 
@@ -65,4 +66,119 @@ it('returns an empty list when nothing matches and an error without a name', fun
 
     expect(queryingPayload(app(FindEntity::class)->run($context, ['name' => 'nobody'])))->toBe(['entities' => []])
         ->and(app(FindEntity::class)->run($context, [])->error)->toBeTrue();
+});
+
+/**
+ * Bas likes Portishead and owns Dummy, Portishead made Dummy and has the genre trip hop; all from one shared note.
+ *
+ * @return array{context: ToolContext, note: \App\Models\Note}
+ */
+function queryingMusicScene(): array
+{
+    $scene = queryingContributor();
+    queryingWrite($scene['note'], [
+        'p-bas' => ['Person', 'Bas'],
+        'a-ph' => ['Artist', 'Portishead'],
+        'w-dummy' => ['Work', 'Dummy'],
+        'g-trip' => ['Genre', 'Trip hop'],
+    ], [['LIKES', 'p-bas', 'a-ph'], ['OWNS', 'p-bas', 'w-dummy'], ['MADE', 'a-ph', 'w-dummy'], ['HAS_GENRE', 'a-ph', 'g-trip']]);
+
+    return ['context' => new ToolContext($scene['user'], $scene['realm']), 'note' => $scene['note']];
+}
+
+it('describes get_neighbors with an id, optional types and a depth of at most 2', function () {
+    $tool = app(GetNeighbors::class);
+
+    expect($tool->name())->toBe('get_neighbors')
+        ->and($tool->parameters()['required'])->toBe(['id'])
+        ->and($tool->parameters()['properties']['depth']['maximum'])->toBe(2);
+});
+
+it('returns the direct neighbours and their edges at depth 1 by default', function () {
+    $scene = queryingMusicScene();
+
+    $result = app(GetNeighbors::class)->run($scene['context'], ['id' => 'p-bas']);
+    $payload = queryingPayload($result);
+
+    expect($result->error)->toBeFalse()
+        ->and($payload['node'])->toBe(['id' => 'p-bas', 'label' => 'Person', 'name' => 'Bas'])
+        ->and(collect($payload['neighbours'])->sortBy('id')->values()->all())->toBe([
+            ['id' => 'a-ph', 'label' => 'Artist', 'name' => 'Portishead', 'depth' => 1],
+            ['id' => 'w-dummy', 'label' => 'Work', 'name' => 'Dummy', 'depth' => 1],
+        ])
+        ->and(collect($payload['edges'])->pluck('type')->sort()->values()->all())->toBe(['LIKES', 'OWNS']);
+
+    $likes = collect($payload['edges'])->firstWhere('type', 'LIKES');
+    expect($likes)->toMatchArray(['from' => 'p-bas', 'to' => 'a-ph', 'direction' => 'out', 'origin' => 'user', 'source_note_id' => $scene['note']->id, 'valid_to' => null])
+        ->and($likes['id'])->toBeString()
+        ->and($likes['valid_from'])->toBeString();
+});
+
+it('cites the start node, the neighbours and the edges it returned', function () {
+    $scene = queryingMusicScene();
+
+    $result = app(GetNeighbors::class)->run($scene['context'], ['id' => 'p-bas']);
+
+    expect(collect($result->nodes)->pluck('id')->sort()->values()->all())->toBe(['a-ph', 'p-bas', 'w-dummy'])
+        ->and($result->nodes[0])->toHaveKeys(['id', 'label', 'name', 'origin'])
+        ->and(collect($result->edges)->pluck('type')->sort()->values()->all())->toBe(['LIKES', 'OWNS'])
+        ->and($result->edges[0])->toHaveKeys(['id', 'type', 'from', 'to', 'origin', 'source_note_id', 'valid_from', 'valid_to']);
+});
+
+it('marks an incoming edge with direction in', function () {
+    $scene = queryingMusicScene();
+
+    $payload = queryingPayload(app(GetNeighbors::class)->run($scene['context'], ['id' => 'w-dummy']));
+
+    expect(collect($payload['edges'])->pluck('direction', 'type')->sortKeys()->all())->toBe(['MADE' => 'in', 'OWNS' => 'in']);
+});
+
+it('reaches two hops at depth 2', function () {
+    $scene = queryingMusicScene();
+
+    $payload = queryingPayload(app(GetNeighbors::class)->run($scene['context'], ['id' => 'p-bas', 'depth' => 2]));
+
+    expect(collect($payload['neighbours'])->pluck('depth', 'id')->sortKeys()->all())->toBe(['a-ph' => 1, 'g-trip' => 2, 'w-dummy' => 1])
+        ->and(collect($payload['edges'])->pluck('type')->sort()->values()->all())->toBe(['HAS_GENRE', 'LIKES', 'MADE', 'OWNS']);
+});
+
+it('follows only the asked relationship types, synonyms included', function () {
+    $scene = queryingMusicScene();
+
+    $payload = queryingPayload(app(GetNeighbors::class)->run($scene['context'], ['id' => 'p-bas', 'types' => ['loves']]));
+
+    expect(collect($payload['neighbours'])->pluck('id')->all())->toBe(['a-ph']);
+});
+
+it('refuses an unknown relationship type', function (string $type) {
+    $scene = queryingMusicScene();
+
+    $result = app(GetNeighbors::class)->run($scene['context'], ['id' => 'p-bas', 'types' => [$type]]);
+
+    expect($result->error)->toBeTrue()->and($result->payload)->toContain($type);
+})->with(['unknown' => 'KNOWS_ABOUT', 'note mentions' => 'MENTIONED_IN', 'cross-realm links' => 'SAME_AS']);
+
+it('refuses a depth of 0 or 3', function (int $depth) {
+    $scene = queryingMusicScene();
+
+    $result = app(GetNeighbors::class)->run($scene['context'], ['id' => 'p-bas', 'depth' => $depth]);
+
+    expect($result->error)->toBeTrue()->and($result->payload)->toContain('depth');
+})->with([0, 3]);
+
+it('never returns note nodes or mentions', function () {
+    $scene = queryingMusicScene();
+
+    $payload = queryingPayload(app(GetNeighbors::class)->run($scene['context'], ['id' => 'a-ph', 'depth' => 2]));
+
+    expect(collect($payload['neighbours'])->pluck('label')->unique()->sort()->values()->all())->toBe(['Genre', 'Person', 'Work'])
+        ->and(collect($payload['edges'])->pluck('type')->all())->not->toContain('MENTIONED_IN');
+});
+
+it('gives not found for an unknown id', function () {
+    $scene = queryingMusicScene();
+
+    $result = app(GetNeighbors::class)->run($scene['context'], ['id' => 'nobody']);
+
+    expect($result->error)->toBeTrue()->and($result->payload)->toContain('not found');
 });
