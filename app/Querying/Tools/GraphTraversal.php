@@ -19,7 +19,7 @@ use Laudis\Neo4j\Types\CypherMap;
  */
 final class GraphTraversal
 {
-    private const NOT_FOLLOWED = ['MENTIONED_IN', 'SAME_AS'];
+    public const NOT_FOLLOWED = ['MENTIONED_IN', 'SAME_AS'];
 
     private const NOTE_LABEL = 'Note';
 
