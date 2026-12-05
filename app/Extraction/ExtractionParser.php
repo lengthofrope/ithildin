@@ -175,7 +175,7 @@ class ExtractionParser
     /**
      * Keep an edge between kept nodes with a known type or a proposed new type, checking its endpoints against the ontology.
      *
-     * @param array{from: string, type: string, to: string, valid_from?: string|null, confidence: float|int} $edge
+     * @param array{from: string, type: string, to: string, valid_from?: string|null, ended?: bool, valid_to?: string|null, confidence: float|int} $edge
      */
     private function edge(ParserRun $run, array $edge): void
     {
@@ -193,6 +193,8 @@ class ExtractionParser
             ! $known && ! $newType => "Unknown relationship type \"{$edge['type']}\".",
             $known && ! $this->types->allowsRelationship($type) => "Relationship type {$type} cannot be proposed by extraction.",
             ! ExtractionSchema::isValidFrom($edge['valid_from'] ?? null) => "Invalid valid_from \"{$edge['valid_from']}\".",
+            ! ExtractionSchema::isValidFrom($edge['valid_to'] ?? null) => "Invalid valid_to \"{$edge['valid_to']}\".",
+            ! ExtractionSchema::endsAfterStart($edge['valid_from'] ?? null, $edge['valid_to'] ?? null) => "valid_to \"{$edge['valid_to']}\" does not lie after valid_from \"{$edge['valid_from']}\".",
             $run->hasKey($key) => "Repeated key \"{$key}\".",
             default => null,
         };
@@ -207,7 +209,28 @@ class ExtractionParser
             return;
         }
 
-        $run->keep('edge', $key, ['from' => $edge['from'], 'type' => $type, 'to' => $edge['to'], 'valid_from' => $edge['valid_from'] ?? null], null, (float) $edge['confidence'], $waiting);
+        $run->keep('edge', $key, $this->edgeProposal($edge, $type), null, (float) $edge['confidence'], $waiting);
+    }
+
+    /**
+     * The proposal of a kept edge; `ended` and `valid_to` are only present when the edge ended or has an end, so proposals without them keep their earlier form.
+     *
+     * @param array{from: string, type: string, to: string, valid_from?: string|null, ended?: bool, valid_to?: string|null} $edge
+     * @return array{from: string, type: string, to: string, valid_from: string|null, ended?: true, valid_to?: string}
+     */
+    private function edgeProposal(array $edge, string $type): array
+    {
+        $proposal = ['from' => $edge['from'], 'type' => $type, 'to' => $edge['to'], 'valid_from' => $edge['valid_from'] ?? null];
+
+        if ($edge['ended'] ?? false) {
+            $proposal['ended'] = true;
+        }
+
+        if (($edge['valid_to'] ?? null) !== null) {
+            $proposal['valid_to'] = $edge['valid_to'];
+        }
+
+        return $proposal;
     }
 
     /**

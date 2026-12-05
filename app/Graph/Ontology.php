@@ -82,6 +82,16 @@ class Ontology
     }
 
     /**
+     * Whether a relationship type, or the canonical type of a synonym, holds one open fact per start node at a time, so a new fact with another target closes the old one.
+     *
+     * @throws UnknownOntologyType
+     */
+    public function isSingle(string $type): bool
+    {
+        return (bool) ($this->config('relationships')[$this->canonicalRelationship($type)]['single'] ?? false);
+    }
+
+    /**
      * Throw when the label is not part of the ontology.
      *
      * @throws UnknownOntologyType

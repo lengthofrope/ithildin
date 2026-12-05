@@ -2,10 +2,12 @@
 
 namespace App\Extraction;
 
+use App\Graph\ContradictionFinder;
 use App\Graph\EdgeWrite;
 use App\Graph\GraphAmendments;
 use App\Graph\GraphWrite;
 use App\Graph\GraphWriter;
+use App\Graph\GraphWriteRefused;
 use App\Graph\Neo4jConnection;
 use App\Graph\NodeWrite;
 use App\Graph\Ontology;
@@ -29,6 +31,7 @@ use Ramsey\Uuid\Uuid;
 
 /**
  * The human review of an extraction's proposals: every approval goes through the single graph write path with the note as source and is kept as a note fact for rebuilds; a rejection writes nothing.
+ * An edge that ends a fact or replaces the open fact of a single type closes the open facts it contradicts through graph amendments, in the same graph transaction as its own fact.
  */
 class ExtractionReview
 {
@@ -49,6 +52,7 @@ class ExtractionReview
      * @param PermissionFilter $permissions the single rule for what a user may see
      * @param Neo4jConnection $connection the app's Neo4j client binding
      * @param NameNormaliser $normaliser the form names are compared in
+     * @param ContradictionFinder $contradictions finds the open facts a proposed edge closes
      */
     public function __construct(
         private readonly GraphWriter $writer,
@@ -59,6 +63,7 @@ class ExtractionReview
         private readonly PermissionFilter $permissions,
         private readonly Neo4jConnection $connection,
         private readonly NameNormaliser $normaliser,
+        private readonly ContradictionFinder $contradictions,
     ) {
     }
 
@@ -294,6 +299,7 @@ class ExtractionReview
     private function approveAs(User $user, ExtractionItem $item, array $proposal, bool $keepEdit = false): void
     {
         $attributes = [];
+        $write = null;
 
         if ($item->kind === 'node') {
             $proposal = $this->validNode($proposal);
@@ -302,13 +308,124 @@ class ExtractionReview
         } else {
             $proposal = $this->validEdge($item->extraction, $proposal);
             $payload = $this->edgePayload($item, $proposal);
+            $closes = $this->closesOf($item->extraction, $proposal) ?? [];
+            $attributes['closes'] = json_encode($closes, JSON_THROW_ON_ERROR);
+            $write = $this->temporalWrite($user, $item->extraction, $proposal, $payload['edges'][0], $closes);
+            $payload = ($proposal['ended'] ?? false) ? null : $payload;
         }
 
         if ($keepEdit) {
             $attributes['edited'] = json_encode($proposal, JSON_THROW_ON_ERROR);
         }
 
-        $this->decide($user, $item, ExtractionItemStatus::Approved, $attributes, $payload);
+        $this->decide($user, $item, ExtractionItemStatus::Approved, $attributes, $payload, $write);
+    }
+
+    /**
+     * How an approved edge reaches the graph: an ended edge only closes the facts it ends; an edge with an end is written and closed at that end; any other edge is written and closes the facts it replaces at its start; all in one graph transaction with the note as source of the closings.
+     *
+     * @param array{from: string, type: string, to: string, valid_from: string|null, ended?: bool, valid_to?: string|null} $proposal
+     * @param array{type: string, from: string, to: string, valid_from: string} $edge the edge between the graph ids of its ends
+     * @param list<array{id: string, description: string}> $closes the open facts the edge closes
+     * @return callable(GraphWrite|null): void
+     *
+     * @throws ReviewDecisionRefused when the end of the edge does not lie after its start
+     */
+    private function temporalWrite(User $user, Extraction $extraction, array $proposal, array $edge, array $closes): callable
+    {
+        $realm = $extraction->realm;
+        $noteId = $extraction->note_id;
+        $closing = fn (array $edgeIds, DateTimeInterface $moment, array $writes) => $this->closeAll($user, $realm, $edgeIds, $moment, $noteId, $writes);
+
+        if ($proposal['ended'] ?? false) {
+            $moment = $this->closingMoment($extraction, $proposal);
+
+            return fn (?GraphWrite $fact) => $closing(array_column($closes, 'id'), $moment, []);
+        }
+
+        if (($proposal['valid_to'] ?? null) !== null) {
+            $end = $this->startOf($proposal['valid_to']);
+
+            if ($end <= CarbonImmutable::parse($edge['valid_from'])) {
+                throw new ReviewDecisionRefused('valid_to must lie after the start of the fact (its valid_from, else the date of the note).');
+            }
+
+            return fn (?GraphWrite $fact) => $closing([$fact->edges[0]->id($fact->realmId, $fact->provenance, $edge['type'])], $end, [$fact]);
+        }
+
+        $moment = $this->closingMoment($extraction, $proposal);
+
+        return fn (?GraphWrite $fact) => $closing(array_column($closes, 'id'), $moment, [$fact]);
+    }
+
+    /**
+     * Close the edges with the facts written first, all or nothing; a refused closure, such as of a fact closed meanwhile, refuses the decision.
+     *
+     * @param list<string> $edgeIds
+     * @param list<GraphWrite> $writes
+     *
+     * @throws ReviewDecisionRefused when the graph refuses a closure or write
+     */
+    private function closeAll(User $user, Realm $realm, array $edgeIds, DateTimeInterface $moment, string $noteId, array $writes): void
+    {
+        try {
+            $this->amendments->closeAll($user, $realm, $edgeIds, $moment, $noteId, $writes);
+        } catch (GraphWriteRefused $refused) {
+            throw new ReviewDecisionRefused('A fact this edge closes changed meanwhile; reload and review it again. '.$refused->getMessage(), previous: $refused);
+        }
+    }
+
+    /**
+     * When the facts an edge closes stop holding: for an ended edge its valid_to, else its valid_from, else the time the note was written.
+     *
+     * @param array{valid_from: string|null, ended?: bool, valid_to?: string|null} $proposal
+     */
+    private function closingMoment(Extraction $extraction, array $proposal): DateTimeInterface
+    {
+        $date = (($proposal['ended'] ?? false) ? ($proposal['valid_to'] ?? null) : null) ?? $proposal['valid_from'];
+
+        return $date === null ? CarbonImmutable::instance($extraction->note->created_at) : $this->startOf($date);
+    }
+
+    /**
+     * The open facts, visible to the note's author, that the edge closes once both its ends are approved, null while an end is still open; none for an edge with an end of its own (a past fact), invalid dates or a type outside the ontology.
+     * The author's visibility is never wider than the reviewer's, so a reviewing admin cannot close a fact the author does not see.
+     *
+     * @param array<string, mixed> $proposal the edge as it would be approved
+     * @return list<array{id: string, description: string}>|null
+     */
+    private function closesOf(Extraction $extraction, array $proposal): ?array
+    {
+        $from = $extraction->items()->where('kind', 'node')->where('key', $proposal['from'] ?? null)->first();
+        $to = $extraction->items()->where('kind', 'node')->where('key', $proposal['to'] ?? null)->first();
+
+        if ($from?->status !== ExtractionItemStatus::Approved || $to?->status !== ExtractionItemStatus::Approved) {
+            return null;
+        }
+
+        $ended = (bool) ($proposal['ended'] ?? false);
+        $validTo = $proposal['valid_to'] ?? null;
+
+        if ((! $ended && $validTo !== null) || ! ExtractionSchema::isValidFrom($proposal['valid_from'] ?? null) || ! ExtractionSchema::isValidFrom($validTo)) {
+            return [];
+        }
+
+        try {
+            return $this->contradictions->closes($extraction->note->author, $extraction->realm, (string) $proposal['type'], $this->nodeId($from), $this->nodeId($to), $ended, $this->closingMoment($extraction, $proposal));
+        } catch (UnknownOntologyType) {
+            return [];
+        }
+    }
+
+    /**
+     * Store on every proposed edge of the extraction the open facts it closes, now that a node decision may have fixed its ends.
+     */
+    private function refreshCloses(Extraction $extraction): void
+    {
+        foreach ($extraction->items()->where('kind', 'edge')->where('status', ExtractionItemStatus::Proposed->value)->get() as $edge) {
+            $closes = $this->closesOf($extraction, $edge->edited ?? $edge->proposal);
+            ExtractionItem::query()->whereKey($edge->id)->update(['closes' => $closes === null ? null : json_encode($closes, JSON_THROW_ON_ERROR)]);
+        }
     }
 
     /**
@@ -361,19 +478,28 @@ class ExtractionReview
     }
 
     /**
-     * The edited edge with its canonical type, when extraction may propose the type, it fits the labels of its endpoints and its valid_from is a year, month or day.
+     * The edited edge with its canonical type, when extraction may propose the type, it fits the labels of its endpoints and its valid_from and valid_to are a year, month or day with the end after the start; `ended` and `valid_to` are kept only when set.
      *
      * @param array<string, mixed> $edge
-     * @return array{from: string, type: string, to: string, valid_from: string|null}
+     * @return array{from: string, type: string, to: string, valid_from: string|null, ended?: true, valid_to?: string}
      *
      * @throws ReviewDecisionRefused
      */
     private function validEdge(Extraction $extraction, array $edge): array
     {
         $validFrom = $edge['valid_from'] ?? null;
+        $validTo = $edge['valid_to'] ?? null;
 
         if (! ExtractionSchema::isValidFrom($validFrom)) {
             throw new ReviewDecisionRefused('valid_from must be a year, month or day like 2019, 2019-06 or 2019-06-03.');
+        }
+
+        if (! ExtractionSchema::isValidFrom($validTo)) {
+            throw new ReviewDecisionRefused('valid_to must be a year, month or day like 2019, 2019-06 or 2019-06-03.');
+        }
+
+        if (! ExtractionSchema::endsAfterStart($validFrom, $validTo)) {
+            throw new ReviewDecisionRefused('valid_to must lie after valid_from.');
         }
 
         try {
@@ -388,7 +514,17 @@ class ExtractionReview
             throw new ReviewDecisionRefused($unknown->getMessage(), previous: $unknown);
         }
 
-        return ['from' => $edge['from'], 'type' => $type, 'to' => $edge['to'], 'valid_from' => $validFrom];
+        $valid = ['from' => $edge['from'], 'type' => $type, 'to' => $edge['to'], 'valid_from' => $validFrom];
+
+        if ($edge['ended'] ?? false) {
+            $valid['ended'] = true;
+        }
+
+        if ($validTo !== null) {
+            $valid['valid_to'] = $validTo;
+        }
+
+        return $valid;
     }
 
     /**
@@ -438,11 +574,11 @@ class ExtractionReview
     }
 
     /**
-     * Claim the still proposed item for the decision and, for an approval, keep the fact and write it in the same database transaction, so a refused graph write leaves the item proposed; a rejected node takes its open edges along, and the extraction is reviewed once nothing is open.
+     * Claim the still proposed item for the decision and, for an approval, keep the fact and write it in the same database transaction, so a refused graph write leaves the item proposed; a rejected node takes its open edges along, an approved node refreshes what the open edges close, and the extraction is reviewed once nothing is open.
      *
      * @param array<string, mixed> $attributes further columns to set with the decision
-     * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>}|null $payload the fact to write, null for none
-     * @param (callable(GraphWrite): mixed)|null $write writes the fact to the graph in place of a plain write, such as together with an alias in one graph transaction
+     * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>}|null $payload the fact to keep and write, null for none
+     * @param (callable(GraphWrite|null): mixed)|null $write writes the fact (null when there is none) to the graph in place of a plain write, such as together with an alias or with the closings of an edge in one graph transaction
      *
      * @throws ReviewDecisionRefused when another decision came first
      */
@@ -464,18 +600,20 @@ class ExtractionReview
                 throw new ReviewDecisionRefused("Item {$item->key} was already decided.");
             }
 
-            if ($payload !== null) {
-                $fact = $this->keepFact($item->extraction, $payload);
+            $fact = $payload === null ? null : $this->keepFact($item->extraction, $payload);
 
-                if ($write === null) {
-                    $this->writer->write($fact);
-                } else {
-                    $write($fact);
-                }
+            if ($write !== null) {
+                $write($fact);
+            } elseif ($fact !== null) {
+                $this->writer->write($fact);
             }
 
             if ($status === ExtractionItemStatus::Rejected && $item->kind === 'node') {
                 $this->rejectEdgesOf($user, $item);
+            }
+
+            if ($status === ExtractionItemStatus::Approved && $item->kind === 'node') {
+                $this->refreshCloses($item->extraction);
             }
 
             $this->closeIfDone($item->extraction);
@@ -564,6 +702,6 @@ class ExtractionReview
      */
     private function startOf(string $date): DateTimeInterface
     {
-        return CarbonImmutable::parse(substr($date.'-01-01', 0, 10), 'UTC')->startOfDay();
+        return CarbonImmutable::parse(ExtractionSchema::startOf($date), 'UTC')->startOfDay();
     }
 }

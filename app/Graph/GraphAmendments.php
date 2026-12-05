@@ -39,15 +39,48 @@ class GraphAmendments
      */
     public function close(User $actor, Realm $realm, string $edgeId, DateTimeInterface $validTo, ?string $sourceNoteId = null): GraphAmendment
     {
+        return $this->closeAll($actor, $realm, [$edgeId], $validTo, $sourceNoteId)[0];
+    }
+
+    /**
+     * Close open edges of the realm at the moment: record one amendment per edge and write the given facts, then every closure, in one graph transaction, all or nothing;
+     * the locks of the edges are taken in a fixed order, so concurrent closes of the same edges wait for each other without deadlock; an empty edge list writes the facts and records nothing.
+     *
+     * @param User $actor who closes the edges
+     * @param list<string> $edgeIds the ids of the edges to close
+     * @param DateTimeInterface $validTo when the facts stop holding
+     * @param string|null $sourceNoteId the note behind the closing, in the same realm
+     * @param list<GraphWrite> $writes facts written before the closures in the same graph transaction, such as the fact that replaces the closed ones
+     * @return list<GraphAmendment> the recorded amendments, in the order of the edge ids
+     *
+     * @throws GraphWriteRefused when an edge is unknown, of another realm, already closed or starts at or after the moment, a write is refused, or the note is of another realm
+     */
+    public function closeAll(User $actor, Realm $realm, array $edgeIds, DateTimeInterface $validTo, ?string $sourceNoteId = null, array $writes = []): array
+    {
         if ($sourceNoteId !== null && ! Note::query()->whereKey($sourceNoteId)->where('realm_id', $realm->id)->exists()) {
             throw new GraphWriteRefused("Note {$sourceNoteId} is not a note of realm {$realm->id}.");
         }
 
-        return $this->record($realm, $actor, GraphAmendmentKind::Close, [
-            'edge_id' => $edgeId,
-            'payload' => ['valid_to' => $validTo->format(DateTimeInterface::RFC3339_EXTENDED)],
-            'source_note_id' => $sourceNoteId,
-        ], ["graph-amendment:{$edgeId}"]);
+        $edgeIds = array_values(array_unique($edgeIds));
+        $locks = array_map(fn (string $edgeId): string => "graph-amendment:{$edgeId}", $edgeIds);
+        sort($locks);
+
+        return DB::transaction(function () use ($actor, $realm, $edgeIds, $validTo, $sourceNoteId, $writes, $locks): array {
+            $this->takeLocks($locks);
+
+            $amendments = array_map(fn (string $edgeId): GraphAmendment => GraphAmendment::create([
+                'realm_id' => $realm->id,
+                'kind' => GraphAmendmentKind::Close,
+                'edge_id' => $edgeId,
+                'payload' => ['valid_to' => $validTo->format(DateTimeInterface::RFC3339_EXTENDED)],
+                'source_note_id' => $sourceNoteId,
+                'actor_id' => $actor->id,
+            ]), $edgeIds);
+
+            $this->writer->writeAll([...$writes, ...array_map(fn (GraphAmendment $amendment) => $this->change($amendment), $amendments)]);
+
+            return $amendments;
+        });
     }
 
     /**

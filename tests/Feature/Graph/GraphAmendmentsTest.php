@@ -116,3 +116,53 @@ it('keeps a closed edge closed when its source is written again', function () {
     expect(test()->graph()->run('MATCH ()-[r:LIVES_IN]->() RETURN count(r) AS c')->first()->get('c'))->toBe(1)
         ->and(edgeProperties($this->edgeId)['valid_to'])->toStartWith('2026-03-01');
 });
+
+it('closes several edges with one amendment each and writes the given facts first, in one go', function () {
+    $second = livesInEdge($this->realm->id, '2');
+    $fact = new GraphWrite(
+        realmId: $this->realm->id,
+        provenance: new Provenance(authorId: 5, visibility: NoteVisibility::Shared, sourceNoteId: substr(AMENDMENT_NOTE, 0, -1).'3', validFrom: CarbonImmutable::parse('2026-03-01T00:00:00Z')),
+        nodes: [new NodeWrite('Place', 'pl-new', ['name' => 'Amsterdam'])],
+        edges: [new EdgeWrite('LIVES_IN', 'p-1', 'pl-new')],
+    );
+
+    $amendments = app(GraphAmendments::class)->closeAll($this->actor, $this->realm, [$second, $this->edgeId], CarbonImmutable::parse('2026-03-01T00:00:00Z'), writes: [$fact]);
+
+    expect($amendments)->toHaveCount(2)
+        ->and(array_map(fn (GraphAmendment $amendment) => $amendment->edge_id, $amendments))->toBe([$second, $this->edgeId])
+        ->and(GraphAmendment::query()->where('kind', GraphAmendmentKind::Close->value)->count())->toBe(2)
+        ->and(edgeProperties($this->edgeId)['valid_to'])->toStartWith('2026-03-01T00:00')
+        ->and(edgeProperties($second)['valid_to'])->toStartWith('2026-03-01T00:00')
+        ->and($this->graph()->run("MATCH ({id: 'p-1'})-[r:LIVES_IN]->({id: 'pl-new'}) WHERE r.valid_to IS NULL RETURN count(r) AS c")->first()->get('c'))->toBe(1);
+});
+
+it('writes only the given facts and records nothing for an empty edge list', function () {
+    $fact = new GraphWrite(
+        realmId: $this->realm->id,
+        provenance: new Provenance(authorId: 5, visibility: NoteVisibility::Shared, sourceNoteId: substr(AMENDMENT_NOTE, 0, -1).'3'),
+        nodes: [new NodeWrite('Place', 'pl-new', ['name' => 'Amsterdam'])],
+        edges: [],
+    );
+
+    expect(app(GraphAmendments::class)->closeAll($this->actor, $this->realm, [], CarbonImmutable::parse('2026-03-01T00:00:00Z'), writes: [$fact]))->toBe([])
+        ->and(GraphAmendment::query()->count())->toBe(0)
+        ->and($this->graph()->run("MATCH (n {id: 'pl-new'}) RETURN count(n) AS c")->first()->get('c'))->toBe(1);
+});
+
+it('leaves neither the facts nor any amendment behind when one closure is refused', function () {
+    $closed = livesInEdge($this->realm->id, '2');
+    app(GraphAmendments::class)->close($this->actor, $this->realm, $closed, CarbonImmutable::parse('2025-01-01T00:00:00Z'));
+    $fact = new GraphWrite(
+        realmId: $this->realm->id,
+        provenance: new Provenance(authorId: 5, visibility: NoteVisibility::Shared, sourceNoteId: substr(AMENDMENT_NOTE, 0, -1).'3'),
+        nodes: [new NodeWrite('Place', 'pl-new', ['name' => 'Amsterdam'])],
+        edges: [],
+    );
+
+    expect(fn () => app(GraphAmendments::class)->closeAll($this->actor, $this->realm, [$this->edgeId, $closed], CarbonImmutable::parse('2026-03-01T00:00:00Z'), writes: [$fact]))
+        ->toThrow(GraphWriteRefused::class);
+
+    expect(GraphAmendment::query()->count())->toBe(1)
+        ->and(edgeProperties($this->edgeId))->not->toHaveKey('closed_by_amendment')
+        ->and($this->graph()->run("MATCH (n {id: 'pl-new'}) RETURN count(n) AS c")->first()->get('c'))->toBe(0);
+});
