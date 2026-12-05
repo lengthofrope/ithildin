@@ -1,7 +1,7 @@
 # PLAN-006: Entity resolution, temporal edges and realm links
 
 **Created:** 2026-12-05
-**Status:** Approved
+**Status:** In Progress
 **Author:** Bas de Kort
 **PRDs:** PRD-006
 
