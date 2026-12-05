@@ -51,6 +51,7 @@ class ImportBatchController extends Controller
         return view('imports.show', [
             'batch' => $batch,
             'mayWrite' => $mayWrite,
+            'mayManage' => $this->access->mayManageMembers($request->user(), $batch->realm),
             'running' => in_array($batch->status, [ImportBatchStatus::Proposing, ImportBatchStatus::Writing], true),
             'headers' => $this->reader->headers($path, $batch->sheet),
             'rows' => $this->reader->preview($path, $batch->sheet),

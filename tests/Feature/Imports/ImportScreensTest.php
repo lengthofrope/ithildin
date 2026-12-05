@@ -1,8 +1,10 @@
 <?php
 
 use App\Imports\ImportBatchStatus;
+use App\Imports\ImportDecision;
 use App\Imports\ImportMapping;
 use App\Imports\ImportProposer;
+use App\Imports\ImportReview;
 use App\Imports\ProposeImportBatch;
 use App\Imports\WriteImportBatch;
 use App\Models\ImportBatch;
@@ -406,4 +408,44 @@ it('links the batch page to the review once there is something to review', funct
     $batch = reviewableBatch($admin);
 
     $this->actingAs($admin)->get("/imports/{$batch->id}")->assertSee("/imports/{$batch->id}/review", false);
+});
+
+/**
+ * Write the reviewed batch into the graph by running its job and return it.
+ */
+function writtenBatch(User $admin): ImportBatch
+{
+    $batch = reviewableBatch($admin);
+    app(ImportReview::class)->decide($admin, $batch, 'Artist|name:nova', ImportDecision::keepBoth());
+    app(ImportReview::class)->approve($admin, $batch);
+
+    return $batch->fresh();
+}
+
+it('offers undo for a done batch to realm admins through a confirmation page and undoes it', function () {
+    $admin = importMember(RealmRole::RealmAdmin);
+    $batch = writtenBatch($admin);
+    expect($batch->status)->toBe(ImportBatchStatus::Done);
+
+    $this->actingAs($admin)->get("/imports/{$batch->id}")->assertSee("/imports/{$batch->id}/undo", false);
+    $this->actingAs($admin)->get("/imports/{$batch->id}/undo")->assertOk()->assertSeeText('export.csv')->assertSee('method="POST"', false)->assertSee('name="_method" value="DELETE"', false);
+
+    $this->actingAs($admin)->delete("/imports/{$batch->id}/undo")->assertRedirect("/imports/{$batch->id}");
+
+    expect($batch->fresh()->status)->toBe(ImportBatchStatus::Undone);
+    $this->actingAs($admin)->get("/imports/{$batch->id}")->assertSeeText('Import undone.')->assertDontSee("/imports/{$batch->id}/undo", false);
+});
+
+it('keeps undo from contributors and from batches that are not done', function () {
+    $admin = importMember(RealmRole::RealmAdmin);
+    $batch = writtenBatch($admin);
+    $contributor = importMember(RealmRole::Contributor, Realm::find($admin->active_realm_id));
+    $review = reviewableBatch($admin);
+
+    $this->actingAs($contributor)->get("/imports/{$batch->id}")->assertDontSee("/imports/{$batch->id}/undo", false);
+    $this->actingAs($contributor)->get("/imports/{$batch->id}/undo")->assertForbidden();
+    $this->actingAs($contributor)->delete("/imports/{$batch->id}/undo")->assertForbidden();
+    expect($batch->fresh()->status)->toBe(ImportBatchStatus::Done);
+
+    $this->actingAs($admin)->from("/imports/{$review->id}")->delete("/imports/{$review->id}/undo")->assertSessionHasErrors('undo');
 });

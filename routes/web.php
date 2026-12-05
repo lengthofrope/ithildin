@@ -33,6 +33,7 @@ use App\Http\Controllers\Imports\ImportPresetController;
 use App\Http\Controllers\Imports\ImportProgressController;
 use App\Http\Controllers\Imports\ImportProposalController;
 use App\Http\Controllers\Imports\ImportReviewController;
+use App\Http\Controllers\Imports\ImportUndoController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\Notes\NoteController;
 use App\Http\Controllers\Notes\NoteListController;
@@ -85,6 +86,8 @@ Route::middleware('auth')->prefix('imports')->name('imports.')->group(function (
     Route::get('/{batch}/review', [ImportReviewController::class, 'show'])->whereNumber('batch')->name('review');
     Route::post('/{batch}/decisions', [ImportReviewController::class, 'decide'])->whereNumber('batch')->name('decisions.store');
     Route::post('/{batch}/approval', [ImportReviewController::class, 'approve'])->whereNumber('batch')->name('approval.store');
+    Route::get('/{batch}/undo', [ImportUndoController::class, 'confirm'])->whereNumber('batch')->name('undo.confirm');
+    Route::delete('/{batch}/undo', [ImportUndoController::class, 'destroy'])->whereNumber('batch')->name('undo.destroy');
     Route::post('/{batch}/presets', [ImportPresetController::class, 'store'])->whereNumber('batch')->name('presets.store');
     Route::post('/{batch}/preset', [ImportPresetController::class, 'apply'])->whereNumber('batch')->name('presets.apply');
 });

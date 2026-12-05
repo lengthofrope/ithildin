@@ -9,6 +9,7 @@
     @if (session('status'))
         <p class="capture__notice" role="status">{{ session('status') }}</p>
     @endif
+    @error('undo')<p class="capture__error" role="alert">{{ $message }}</p>@enderror
     @if ($errors->has('mapping'))<p class="capture__error" role="alert">{{ $errors->first('mapping') }}</p>@endif
 
     @if ($running || session('queued'))
@@ -17,6 +18,10 @@
 
     @if ($batch->counts !== null && in_array($batch->status->value, ['review', 'failed', 'done'], true))
         <p><a class="button" href="{{ route('imports.review', $batch) }}">{{ __('Review') }}</a></p>
+    @endif
+
+    @if ($mayManage && $batch->status->value === 'done')
+        <p><a class="button" href="{{ route('imports.undo.confirm', $batch) }}">{{ __('Undo') }}</a></p>
     @endif
 
     @include('imports._preview')
