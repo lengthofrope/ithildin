@@ -13,7 +13,7 @@ use Throwable;
  */
 class FakeModelDriver implements ModelDriver
 {
-    /** @var list<string> */
+    /** @var list<string|Throwable> */
     private array $replies = [];
 
     private ?Throwable $chatFailure = null;
@@ -29,9 +29,9 @@ class FakeModelDriver implements ModelDriver
     private array $embedRequests = [];
 
     /**
-     * Queue chat replies, returned one per chat call in order.
+     * Queue chat replies, returned one per chat call in order; a queued exception is thrown by its call instead.
      */
-    public function replyWith(string ...$replies): self
+    public function replyWith(string|Throwable ...$replies): self
     {
         array_push($this->replies, ...$replies);
 
@@ -97,7 +97,7 @@ class FakeModelDriver implements ModelDriver
     }
 
     /**
-     * Return the next scripted reply, or throw the scripted failure.
+     * Return the next scripted reply, or throw the scripted failure or queued exception.
      *
      * @param  list<array{role: string, content: string}>  $messages
      * @param  array<string, mixed>|null  $format
@@ -114,7 +114,13 @@ class FakeModelDriver implements ModelDriver
             throw new LogicException('The fake model driver received a chat request without a scripted reply.');
         }
 
-        return array_shift($this->replies);
+        $reply = array_shift($this->replies);
+
+        if ($reply instanceof Throwable) {
+            throw $reply;
+        }
+
+        return $reply;
     }
 
     /**
