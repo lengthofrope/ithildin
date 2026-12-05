@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('ithildin:backup')->dailyAt('03:00');
 Schedule::command('ithildin:duplicate-check')->dailyAt('03:30');
+Schedule::command('ithildin:discover')->dailyAt('04:00');

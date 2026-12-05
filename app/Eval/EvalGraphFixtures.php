@@ -2,6 +2,7 @@
 
 namespace App\Eval;
 
+use App\Enrichment\EnrichmentSettings;
 use App\Graph\ManualEntry;
 use App\Graph\Neo4jConnection;
 use App\Graph\Ontology;
@@ -19,7 +20,7 @@ use Illuminate\Http\UploadedFile;
 use InvalidArgumentException;
 
 /**
- * Loads the graph fixtures into a realm: the Discogs-style CSV through the import pipeline, then people, relations and likes through manual entry; a second run adds nothing.
+ * Loads the graph fixtures into a realm: the Discogs-style CSV through the import pipeline, then people, relations and likes through manual entry, then the works from recorded source answers; a second run adds nothing.
  */
 class EvalGraphFixtures
 {
@@ -39,6 +40,7 @@ class EvalGraphFixtures
      * @param ManualEntry $manual enters people and facts by hand
      * @param Ontology $ontology the only reader of the ontology config
      * @param Neo4jConnection $connection the app's Neo4j client binding
+     * @param RecordedEnrichment $enrichment enriches the works from recorded source answers
      */
     public function __construct(
         private readonly ImportBatches $batches,
@@ -46,19 +48,27 @@ class EvalGraphFixtures
         private readonly ManualEntry $manual,
         private readonly Ontology $ontology,
         private readonly Neo4jConnection $connection,
+        private readonly RecordedEnrichment $enrichment,
     ) {
     }
 
     /**
-     * Import the CSV and enter the manual facts into the realm as the owner.
+     * Import the CSV, enter the manual facts and enrich the works from recordings into the realm as the owner, with enrichment read as switched off so no write queues a live job that would send a request.
      *
      * @throws \JsonException when a fixture file is not valid JSON
      * @throws InvalidArgumentException when the import proposes conflicts, which an auto-approved fixture must not have
      */
     public function load(User $owner, Realm $realm): void
     {
-        $this->importCollection($owner, $realm);
-        $this->enterFacts($owner, $realm);
+        app()->instance(EnrichmentSettings::class, app(EvalEnrichmentSettings::class));
+
+        try {
+            $this->importCollection($owner, $realm);
+            $this->enterFacts($owner, $realm);
+            $this->enrichment->enrich($realm);
+        } finally {
+            app()->forgetInstance(EnrichmentSettings::class);
+        }
     }
 
     /**

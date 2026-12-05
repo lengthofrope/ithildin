@@ -1,0 +1,11 @@
+{
+  "id": "22222222-2222-4222-8222-222222222222",
+  "title": "Mezzanine",
+  "artist-credit": [
+    {"name": "Massive Attack", "artist": {"id": "10adbe5e-a2c0-4bf3-8249-2b4cbf6e6ca8", "name": "Massive Attack"}}
+  ],
+  "genres": [{"name": "trip hop", "count": 5}],
+  "label-info": [
+    {"catalog-number": "CDV2800", "label": {"id": "44444444-4444-4444-8444-444444444444", "name": "Virgin"}}
+  ]
+}

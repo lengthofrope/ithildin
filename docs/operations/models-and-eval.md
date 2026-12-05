@@ -120,3 +120,13 @@ make artisan ithildin:eval-report 4 2
 `ithildin:eval-judge {run}` walks the unjudged answers of a run: it shows the question, the expected answer, the given answer and its cited notes, and asks correct, partially correct or wrong. Every judgement is stored at once, so an interrupted session can be resumed by running the command again.
 
 `ithildin:eval-report {run} [other]` prints both runs' headers and, per question type, recall@k and the counts correct / partial / wrong side by side. It also prints, per question type, how many answers used a graph tool, `search_notes` and the fallback ("graph / search / fallback"; a RAG run shows `rag`), and per question who answered and which tools ran. Without `other` it compares the run with the realm's baseline. Change one thing at a time (prompt, model, k, minimum similarity), run `make eval`, judge, and compare with the baseline.
+
+## Recorded enrichment
+
+The graph fixtures also enrich the Eval realm's works, without any network. `evals/fixtures/enrichment/` holds recorded source answers written by hand from the documented formats (not captured from the live APIs): `discogs/release-{id}.json` for the six releases of `discogs.csv` (labels Warp, Ninja Tune and Blue Note) and `tmdb/{movie|tv}-{id}.json` for the eight films of q07 and the shared-taste questions, whose `tmdb:movie/{id}` ids sit on the fact ends in `evals/fixtures/graph/facts.json`. `EvalGraphFixtures` puts the recordings in the enrichment cache under the url the gateway would ask for and runs the `Enricher` on a gateway that only serves that cache (`SourceGateway::cacheOnly()`), so a lookup without a recording fails instead of sending. It runs whatever the global enrichment switch says and needs no keys. The enrichments are stored like any other, so a rebuild replays them, and a second load adds nothing. After loading, the owned Warp records share one `Organization` node (q09, q15) and the directors of the films are shared `Artist` nodes (q07).
+
+To add a recording, save the answer under the file name above and give the work its external id in `facts.json` or the CSV.
+
+## Question type coverage
+
+`make artisan ithildin:eval-report {run}` ends with the number of recorded answers per question type over all runs of the run's realm, and names the types that have none ("Types without a recorded answer: ..."). Run `make eval` once to cover every type, including the enriched-link and discovery questions, before comparing runs.

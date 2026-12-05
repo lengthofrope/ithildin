@@ -56,6 +56,6 @@ it('rebuilds a realm that holds a word batch without replaying its rows', functi
 
     $counts = app(GraphRebuilder::class)->rebuild($this->realm);
 
-    expect($counts)->toBe(['facts' => 1, 'rows' => 0, 'amendments' => 0])
+    expect($counts)->toBe(['facts' => 1, 'rows' => 0, 'enrichments' => 0, 'amendments' => 0])
         ->and(personNames($this->realm->id))->toBe(['Anna']);
 });

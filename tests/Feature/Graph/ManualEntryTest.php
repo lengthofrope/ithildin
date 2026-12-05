@@ -172,3 +172,59 @@ it('refuses an existing Note node as an end of a fact', function () {
 
     expect(Note::count())->toBe(1)->and(NoteFact::count())->toBe(1);
 });
+
+it('stores the external ids of a new fact end on its node', function () {
+    [$user, $realm] = manualEntryMember();
+
+    app(ManualEntry::class)->addFact(
+        $user,
+        $realm,
+        ['label' => 'Person', 'name' => 'Bas'],
+        'LIKES',
+        ['label' => 'Work', 'name' => 'Arrival', 'external_ids' => ['tmdb:movie/329865']],
+    );
+
+    $rows = manualEntryRows('MATCH (w:Work {realm_id: $realm}) RETURN w.external_ids AS ids', ['realm' => $realm->id]);
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0]['ids']->toArray())->toBe(['tmdb:movie/329865']);
+});
+
+it('refuses malformed external ids on a new fact end and writes nothing', function (mixed $externalIds) {
+    [$user, $realm] = manualEntryMember();
+
+    expect(fn () => app(ManualEntry::class)->addFact(
+        $user,
+        $realm,
+        ['label' => 'Person', 'name' => 'Bas'],
+        'LIKES',
+        ['label' => 'Work', 'name' => 'Arrival', 'external_ids' => $externalIds],
+    ))->toThrow(GraphWriteRefused::class);
+
+    expect(Note::count())->toBe(0)
+        ->and(manualEntryRows('MATCH (n) RETURN n'))->toBe([]);
+})->with([
+    'not a list' => ['tmdb:movie/329865'],
+    'no source' => [['329865']],
+    'empty value' => [['tmdb:']],
+    'empty source' => [[':329865']],
+    'not a string' => [[329865]],
+    'blank' => [['  ']],
+    'trailing newline' => [["tmdb:movie/329865\n"]],
+]);
+
+it('keeps each external id of a new fact end once', function () {
+    [$user, $realm] = manualEntryMember();
+
+    app(ManualEntry::class)->addFact(
+        $user,
+        $realm,
+        ['label' => 'Person', 'name' => 'Bas'],
+        'LIKES',
+        ['label' => 'Work', 'name' => 'Arrival', 'external_ids' => ['tmdb:movie/329865', 'tmdb:movie/329865']],
+    );
+
+    $rows = manualEntryRows('MATCH (w:Work {realm_id: $realm}) RETURN w.external_ids AS ids', ['realm' => $realm->id]);
+
+    expect($rows[0]['ids']->toArray())->toBe(['tmdb:movie/329865']);
+});

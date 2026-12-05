@@ -179,9 +179,79 @@
                 "label": "Person",
                 "name": "Me"
             }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "OWNS",
+            "object": {
+                "label": "Work",
+                "name": "Blade Runner 2049",
+                "external_ids": [
+                    "tmdb:movie/335984"
+                ]
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "OWNS",
+            "object": {
+                "label": "Work",
+                "name": "Prisoners",
+                "external_ids": [
+                    "tmdb:movie/146233"
+                ]
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "OWNS",
+            "object": {
+                "label": "Work",
+                "name": "Memories of Murder",
+                "external_ids": [
+                    "tmdb:movie/11423"
+                ]
+            }
+        },
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "OWNS",
+            "object": {
+                "label": "Work",
+                "name": "Interstellar",
+                "external_ids": [
+                    "tmdb:movie/157336"
+                ]
+            }
         }
     ],
     "likes": [
+        {
+            "subject": {
+                "label": "Person",
+                "name": "Me"
+            },
+            "type": "LIKES",
+            "object": {
+                "label": "Work",
+                "name": "Parasite",
+                "external_ids": [
+                    "tmdb:movie/496243"
+                ]
+            }
+        },
         {
             "subject": {
                 "label": "Person",
@@ -245,7 +315,10 @@
             "type": "LIKES",
             "object": {
                 "label": "Work",
-                "name": "Dune"
+                "name": "Dune",
+                "external_ids": [
+                    "tmdb:movie/438631"
+                ]
             }
         },
         {
@@ -256,7 +329,10 @@
             "type": "LIKES",
             "object": {
                 "label": "Work",
-                "name": "Arrival"
+                "name": "Arrival",
+                "external_ids": [
+                    "tmdb:movie/329865"
+                ]
             }
         },
         {
@@ -267,7 +343,10 @@
             "type": "LIKES",
             "object": {
                 "label": "Work",
-                "name": "Tenet"
+                "name": "Tenet",
+                "external_ids": [
+                    "tmdb:movie/577922"
+                ]
             }
         },
         {

@@ -138,6 +138,8 @@ final class GetNeighbors implements AgentTool
             'to' => $edge['to'],
             'direction' => $depths[$edge['from']] <= $depths[$edge['to']] ? 'out' : 'in',
             'origin' => $edge['origin'],
+            'enrichment_source' => $edge['enrichment_source'] ?? null,
+            'external_id' => $edge['external_id'] ?? null,
             'source_note_id' => $edge['source_note_id'],
             'valid_from' => $edge['valid_from'],
             'valid_to' => $edge['valid_to'],

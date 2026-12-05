@@ -59,7 +59,7 @@ it('loads the collection through the import pipeline, auto-approved', function (
         ->and($batch->preset->name)->toBe('Eval Discogs')
         ->and(evalGraphNames('Work', $realm->id))->toContain('Geogaddi', "Moanin'", 'Isles')
         ->and(evalGraphNames('Collection', $realm->id))->toBe(['Vinyl collection'])
-        ->and(evalGraphNames('Genre', $realm->id))->toBe(['Ambient', 'Electronic', 'Jazz']);
+        ->and(evalGraphNames('Genre', $realm->id))->toContain('Ambient', 'Electronic', 'Jazz');
 });
 
 it('loads people, relations and likes by hand, reusing the nodes the import made', function () {

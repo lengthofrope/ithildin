@@ -6,12 +6,13 @@ use App\Graph\Neo4jConnection;
 use App\Graph\Ontology;
 use App\Models\Realm;
 use App\Models\User;
+use App\Permissions\CypherCondition;
 use App\Permissions\PermissionFilter;
 use App\Permissions\Validity;
 use Laudis\Neo4j\Types\CypherList;
 
 /**
- * Matches an imported entity to the existing nodes of its label in the realm that the user may see now: by external id first, then by normalised name or alias.
+ * Matches an entity to the existing nodes of its label in the realm, those the user may see now or (for system steps) all of them: by external id first, then by normalised name or alias.
  */
 class EntityMatcher
 {
@@ -50,7 +51,27 @@ class EntityMatcher
      */
     public function match(User $user, Realm $realm, string $label, string $name, array $externalIds): EntityMatch
     {
-        $index = $this->index($user, $realm, $label);
+        return $this->matchIn($this->index($user->id.'|'.$realm->id.'|'.$label, $label, fn (): CypherCondition => $this->permissions->visibleNode($user, $realm, 'n', Validity::now())), $name, $externalIds);
+    }
+
+    /**
+     * Match the entity against every node of the label in the realm, without a user filter, for system steps such as enrichment; the realm's nodes of the label are read once per matcher.
+     *
+     * @param array<string, string> $externalIds external ids keyed by source
+     */
+    public function matchInRealm(Realm $realm, string $label, string $name, array $externalIds): EntityMatch
+    {
+        return $this->matchIn($this->index('realm|'.$realm->id.'|'.$label, $label, fn (): CypherCondition => new CypherCondition('n.realm_id = $matchRealmId', ['matchRealmId' => $realm->id])), $name, $externalIds);
+    }
+
+    /**
+     * Match the entity in an index: a node with one of its external ids first, then the nodes with its normalised name or alias.
+     *
+     * @param array{byName: array<string, list<array{id: string, name: string, aliases: list<string>, external_ids: list<string>}>>, byExternalId: array<string, list<array{id: string, name: string, aliases: list<string>, external_ids: list<string>}>>} $index
+     * @param array<string, string> $externalIds external ids keyed by source
+     */
+    private function matchIn(array $index, string $name, array $externalIds): EntityMatch
+    {
         $keys = $this->externalKeys($externalIds);
 
         $byExternalId = $this->unique(array_merge(...array_map(fn (string $key) => $index['byExternalId'][$key] ?? [], $keys)));
@@ -124,23 +145,23 @@ class EntityMatcher
     }
 
     /**
-     * Read the realm's nodes of the label the user may see now once and index them by normalised name, alias and external id.
+     * Read the nodes of the label that pass the condition once per cache key and index them by normalised name, alias and external id; the condition is only built when the index is read.
      *
+     * @param string $cacheKey what the index is kept under in this matcher
+     * @param callable(): CypherCondition $condition builds the Cypher condition on `n`
      * @return array{byName: array<string, list<array{id: string, name: string, aliases: list<string>, external_ids: list<string>}>>, byExternalId: array<string, list<array{id: string, name: string, aliases: list<string>, external_ids: list<string>}>>}
      */
-    private function index(User $user, Realm $realm, string $label): array
+    private function index(string $cacheKey, string $label, callable $condition): array
     {
-        $cacheKey = $user->id.'|'.$realm->id.'|'.$label;
-
         if (isset($this->indexes[$cacheKey])) {
             return $this->indexes[$cacheKey];
         }
 
         $index = ['byName' => [], 'byExternalId' => []];
-        $visible = $this->permissions->visibleNode($user, $realm, 'n', Validity::now());
+        $where = $condition();
         $rows = $this->connection->client()->run(
-            sprintf('MATCH (n:`%s`) WHERE %s RETURN n.id AS id, n[$naming] AS name, n.aliases AS aliases, n.external_ids AS external_ids ORDER BY n.id', str_replace('`', '``', $label), $visible->where),
-            [...$visible->parameters, 'naming' => $this->ontology->namingProperty($label)],
+            sprintf('MATCH (n:`%s`) WHERE %s RETURN n.id AS id, n[$naming] AS name, n.aliases AS aliases, n.external_ids AS external_ids ORDER BY n.id', str_replace('`', '``', $label), $where->where),
+            [...$where->parameters, 'naming' => $this->ontology->namingProperty($label)],
         );
 
         foreach ($rows as $row) {

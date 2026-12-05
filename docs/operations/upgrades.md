@@ -2,6 +2,28 @@
 
 Steps an existing install needs beyond `make rebuild` (which runs the new migrations), newest first. After every upgrade also run `make assets`: `public/build` is not rebuilt by `make rebuild`, and an old build lacks the scripts and styles of new screens.
 
+## Enrichment and discovery (PLAN-009)
+
+The new migrations add the enrichment settings, `enrichments`, `enrichment_calls`, discovery suggestions and interest clusters, and `ithildin:graph-schema` adds the `RELEASED` type. Enrichment is off by default, globally and per source, so nothing leaves the machine until an admin switches it on under Admin > Models. The `queue` worker now also runs the `enrichment` queue, so restart the stack with the new `compose.yaml`:
+
+```sh
+make rebuild
+make assets
+```
+
+After switching enrichment on, queue the existing works and artists with an external id once with `make enrich REALM=3`. Discovery runs nightly; see [enrichment-and-discovery.md](enrichment-and-discovery.md).
+
+## Agentic querying and model providers (PLAN-008)
+
+The new migrations add provider administration, model settings per realm, provider checks, embedding switches and the agent columns on the eval tables. Chunks are now stored per embeddings model, so existing chunks are replaced on their next write. Run:
+
+```sh
+make rebuild
+make assets
+```
+
+Providers and model defaults are managed under Admin > Model providers and Admin > Models; the seeded local Ollama provider stays the default.
+
 ## Edge ids and graph amendments (PLAN-006)
 
 Every edge now has a deterministic `id`: the uuid5 of realm, source kind (`note` or `row`), source id, canonical relationship type and both endpoint ids. The write path merges edges on that id, so writing a source again never doubles a fact, and an edge already in the graph keeps its properties. Changes that are not new facts, such as closing an edge with `valid_to`, are recorded in the `graph_amendments` table and replayed by `make rebuild-graph` (ADR-018).

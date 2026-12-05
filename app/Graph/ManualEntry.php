@@ -61,12 +61,12 @@ class ManualEntry
     /**
      * Add a fact: a relationship between two nodes, each an existing node id or a new node given as `['label' => ..., 'name' => ...]`.
      *
-     * @param string|array{label: string, name: string} $subject
-     * @param string|array{label: string, name: string} $object
+     * @param string|array{label: string, name: string, external_ids?: list<string>} $subject
+     * @param string|array{label: string, name: string, external_ids?: list<string>} $object
      *
      * @throws AuthorizationException when the user may not write in the realm
      * @throws UnknownOntologyType when a label or the relationship type is unknown or the ontology does not allow the pair
-     * @throws GraphWriteRefused when an existing node is not in the realm, not visible to the user or a Note
+     * @throws GraphWriteRefused when an existing node is not in the realm, not visible to the user or a Note, or a new end's external ids are malformed
      */
     public function addFact(User $user, Realm $realm, string|array $subject, string $type, string|array $object, NoteVisibility $visibility = NoteVisibility::Shared): NoteFact
     {
@@ -107,9 +107,31 @@ class ManualEntry
     }
 
     /**
+     * The external ids of a new fact end, each once and in the `source:value` form the matcher and enrichment read.
+     *
+     * @return list<string>
+     *
+     * @throws GraphWriteRefused when the ids are not a list of `source:value` strings with a non-empty source and value
+     */
+    private function externalIds(mixed $externalIds): array
+    {
+        if (! is_array($externalIds) || ! array_is_list($externalIds)) {
+            throw new GraphWriteRefused('The external ids of a fact end must be a list.');
+        }
+
+        foreach ($externalIds as $externalId) {
+            if (! is_string($externalId) || preg_match('/^[a-z0-9_]+:\S+$/D', $externalId) !== 1) {
+                throw new GraphWriteRefused('An external id of a fact end must look like source:value.');
+            }
+        }
+
+        return array_values(array_unique($externalIds));
+    }
+
+    /**
      * Turn one end of a fact into its id, label, name and properties, looking existing nodes up among those the user may see in the realm.
      *
-     * @param string|array{label: string, name: string} $end
+     * @param string|array{label: string, name: string, external_ids?: list<string>} $end
      * @return array{id: string, label: string, name: string, properties: array<string, mixed>, new: bool}
      */
     private function resolve(User $user, Realm $realm, string|array $end): array
@@ -123,12 +145,16 @@ class ManualEntry
         }
 
         $this->ontology->assertLabel($end['label']);
+        $externalIds = $this->externalIds($end['external_ids'] ?? []);
 
         return [
             'id' => (string) Str::uuid(),
             'label' => $end['label'],
             'name' => $end['name'],
-            'properties' => [$this->ontology->namingProperty($end['label']) => $end['name']],
+            'properties' => [
+                $this->ontology->namingProperty($end['label']) => $end['name'],
+                ...($externalIds === [] ? [] : ['external_ids' => $externalIds]),
+            ],
             'new' => true,
         ];
     }

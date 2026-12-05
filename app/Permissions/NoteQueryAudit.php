@@ -18,6 +18,7 @@ class NoteQueryAudit
      * `Graph/GraphRebuilder.php` reads note facts and their notes only to replay them through `GraphWriter`.
      * `Graph/GraphAmendments.php` checks only that an amendment's source note belongs to the realm before recording it.
      * `Querying/Tools/RunCypher.php` names the `Note` and `NoteChunk` labels only to keep them out of citations; the tool is global-admin only.
+     * `Enrichment/Enricher.php` names the `Note` label only to refuse enriching a note node; it reads no note content.
      * `ModelProviders/ProviderUsage.php` only checks whether `note_embeddings` rows reference a provider or model, to refuse deleting it; it reads no note content.
      * `Imports/Word/WordImportUndo.php` withdraws the notes of an undone `word` batch: it is the only code that sets `withdrawn_at`.
      * The `Models/Note*.php` files, `Models/Extraction.php`, `Models/GraphAmendment.php` and `Models/Realm.php` only define relations to notes.
@@ -35,6 +36,7 @@ class NoteQueryAudit
         'Retrieval/NoteSearch.php',
         'Querying/Tools/RunCypher.php',
         'ModelProviders/ProviderUsage.php',
+        'Enrichment/Enricher.php',
         'Eval/EvalFixtureLoader.php',
         'Eval/EvalRunner.php',
         'Backups/',

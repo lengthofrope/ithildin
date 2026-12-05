@@ -20,11 +20,13 @@
             <p class="account__notice" role="status">{{ __('Model settings saved.') }}</p>
         @elseif ($status === 'model-measured')
             <p class="account__notice" role="status">{{ __('Measurement recorded.') }}</p>
+        @elseif ($status === 'enrichment-updated')
+            <p class="account__notice" role="status">{{ __('Enrichment settings saved.') }}</p>
         @elseif ($status === 'switch-retried')
             <p class="account__notice" role="status">{{ __('Embedding switch queued again.') }}</p>
         @endif
 
-        @foreach (['model', 'local_only', 'tokens_per_second'] as $field)
+        @foreach (['model', 'local_only', 'tokens_per_second', 'enrichment'] as $field)
             @error($field)
                 <p class="form__error" role="alert">{{ $message }}</p>
             @enderror
@@ -118,6 +120,55 @@
             </section>
         @endif
 
+        @if ($realm === null)
+            <section class="admin-models__card admin-enrichment">
+                <h2 class="account__subtitle">{{ __('Enrichment') }}</h2>
+                <p class="form__hint">{{ __('Only titles and external IDs go out. Never notes or personal facts.') }}</p>
+
+                <form class="admin-models__form" method="POST" action="{{ route('admin.enrichment.settings.update') }}">
+                    @csrf
+                    @method('PATCH')
+                    <input type="hidden" name="enabled" value="0">
+                    <label class="form__label" for="enrichment-enabled">
+                        <input id="enrichment-enabled" type="checkbox" name="enabled" value="1" @checked($enrichmentEnabled)>
+                        {{ __('Enrich entities from external sources') }}
+                    </label>
+                    <button class="button" type="submit">{{ __('Save') }}</button>
+                </form>
+
+                @foreach ($enrichmentSources as $entry)
+                    @php($source = $entry['source'])
+                    <form class="admin-enrichment__source" method="POST" action="{{ route('admin.enrichment.settings.source', $source->value) }}">
+                        @csrf
+                        @method('PATCH')
+                        <input type="hidden" name="enabled" value="0">
+                        <label class="form__label" for="source-{{ $source->value }}">
+                            <input id="source-{{ $source->value }}" type="checkbox" name="enabled" value="1" @checked($entry['record']->enabled)>
+                            {{ $source->label() }}
+                        </label>
+                        <p class="form__hint">{{ $source->description() }}</p>
+
+                        @if ($source->needsKey())
+                            <label class="form__label" for="key-{{ $source->value }}">{{ __('Key') }}</label>
+                            <input class="form__input" id="key-{{ $source->value }}" type="password" name="api_key" value="" autocomplete="off">
+                            @if ($entry['masked'] !== null)
+                                <p class="form__hint">{{ __('Key saved, ends in :key', ['key' => $entry['masked']]) }}</p>
+                                <label class="form__label" for="remove-{{ $source->value }}">
+                                    <input id="remove-{{ $source->value }}" type="checkbox" name="remove_key" value="1">
+                                    {{ __('Remove key') }}
+                                </label>
+                            @endif
+                        @else
+                            <p class="form__hint">{{ __('Contact') }}: {{ $enrichmentContact ?: __('Not set. Add ENRICHMENT_CONTACT to the environment.') }}</p>
+                        @endif
+
+                        <p class="admin-models__leaves"><strong>{{ __('What goes out') }}:</strong> {{ $entry['goesOut'] }}</p>
+                        <button class="button" type="submit">{{ __('Save') }}</button>
+                    </form>
+                @endforeach
+            </section>
+        @endif
+
         <section class="admin-models__calls">
             <h2 class="account__subtitle">{{ __('Recent calls') }}</h2>
             @if ($calls->isEmpty())
@@ -137,14 +188,14 @@
                     </thead>
                     <tbody>
                         @foreach ($calls as $call)
-                            <tr data-call-row @class(['admin-models__failed' => ! $call->succeeded])>
-                                <td>{{ $call->created_at->diffForHumans() }}</td>
-                                <td>{{ $realmNames[$call->realm_id] ?? '' }}</td>
-                                <td>{{ $call->role->value }}</td>
-                                <td>{{ $call->provider->name }}</td>
-                                <td>{{ $call->providerModel->name }}</td>
-                                <td>{{ $call->duration_ms }}</td>
-                                <td>{{ $call->succeeded ? __('OK') : __('Failed') }}@if ($call->error_class): {{ class_basename($call->error_class) }}@endif</td>
+                            <tr data-call-row @class(['admin-models__failed' => ! $call['succeeded']])>
+                                <td>{{ $call['at']->diffForHumans() }}</td>
+                                <td>{{ $realmNames[$call['realm_id']] ?? '' }}</td>
+                                <td>{{ $call['role'] }}</td>
+                                <td>{{ $call['provider'] }}</td>
+                                <td>{{ $call['model'] }}</td>
+                                <td>{{ $call['duration_ms'] }}</td>
+                                <td>{{ $call['succeeded'] ? __('OK') : __('Failed') }}@if ($call['error_class']): {{ class_basename($call['error_class']) }}@endif</td>
                             </tr>
                         @endforeach
                     </tbody>

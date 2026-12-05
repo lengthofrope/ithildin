@@ -2,6 +2,8 @@
 
 namespace App\Querying;
 
+use App\Enrichment\EnrichmentSource;
+
 /**
  * Every node, edge and note the tool calls of one answer returned; only these can be cited, so an invented or invisible id never reaches the answer.
  */
@@ -12,7 +14,7 @@ final class CitationLedger
     /** @var array<string, array{id: string, label: string, name: string|null, origin: string}> */
     private array $nodes = [];
 
-    /** @var array<string, array{id: string, type: string, from: string|null, to: string|null, origin: string, source_note_id: string|null, valid_from: string|null, valid_to: string|null}> */
+    /** @var array<string, array{id: string, type: string, from: string|null, to: string|null, origin: string, source_note_id: string|null, valid_from: string|null, valid_to: string|null, enrichment_source?: string|null, external_id?: string|null}> */
     private array $edges = [];
 
     /** @var array<string, array{id: string, excerpt: string, created_at: string}> */
@@ -61,7 +63,7 @@ final class CitationLedger
         }
 
         foreach ($this->known($edgeIds, $this->edges) as $edge) {
-            $citations[] = new Citation(Citation::KIND_EDGE, $edge['id'], $this->edgeLabel($edge), $edge['origin'] ?: self::DEFAULT_ORIGIN);
+            $citations[] = new Citation(Citation::KIND_EDGE, $edge['id'], $this->edgeLabel($edge), $edge['origin'] ?: self::DEFAULT_ORIGIN, source: $this->sourceName($edge['enrichment_source'] ?? null));
         }
 
         foreach ($this->known($noteIds, $this->notes) as $note) {
@@ -96,6 +98,14 @@ final class CitationLedger
     }
 
     /**
+     * The shown name of the external database an enrichment edge came from, null for no or an unknown source.
+     */
+    private function sourceName(?string $stored): ?string
+    {
+        return $stored === null ? null : EnrichmentSource::tryFrom($stored)?->label();
+    }
+
+    /**
      * The name of a node, else its label.
      *
      * @param array{id: string, label: string, name: string|null, origin: string} $node
@@ -108,7 +118,7 @@ final class CitationLedger
     /**
      * "from TYPE to" with the names of the end nodes when a tool returned both, else the type.
      *
-     * @param array{id: string, type: string, from: string|null, to: string|null, origin: string, source_note_id: string|null, valid_from: string|null, valid_to: string|null} $edge
+     * @param array{id: string, type: string, from: string|null, to: string|null, origin: string, source_note_id: string|null, valid_from: string|null, valid_to: string|null, enrichment_source?: string|null, external_id?: string|null} $edge
      */
     private function edgeLabel(array $edge): string
     {

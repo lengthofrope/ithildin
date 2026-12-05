@@ -30,6 +30,10 @@ This directory contains ADRs for the project. Each ADR captures a significant ar
 | [ADR-022](ADR-022-hybrid-note-search-with-postgres-fulltext-and-rrf.md) | data | Hybrid note search with a PostgreSQL fulltext expression index and RRF | PLAN-008 Phase 6 | Accepted | 2026-12-05 |
 | [ADR-023](ADR-023-own-agent-loop-with-answer-tool-and-fallback.md) | api | Own agent loop with a terminal answer tool and a fixed fallback | PLAN-008 Phase 7 | Accepted | 2026-12-05 |
 | [ADR-024](ADR-024-embedding-switch-with-chunks-per-model.md) | data | Embedding switch with coexisting chunks per model | PLAN-008 Phase 10 | Accepted | 2026-12-05 |
+| [ADR-025](ADR-025-record-labels-as-organizations-with-released.md) | data | Record labels as Organization with external ids and RELEASED | PLAN-009 Phase 1 | Accepted | 2026-12-05 |
+| [ADR-026](ADR-026-enrichment-edges-visible-through-the-enriched-entity.md) | security | Enrichment edges visible through the enriched entity | PLAN-009 Phase 3 | Accepted | 2026-12-05 |
+| [ADR-027](ADR-027-interest-clusters-in-plain-cypher-without-gds.md) | data | Interest clusters in plain Cypher without GDS | PLAN-009 Phase 14 | Accepted | 2026-12-05 |
+| [ADR-028](ADR-028-id-only-gateway-and-stored-enrichment-results.md) | data | Id-only gateway per source and stored enrichment results replayed by the rebuild | PLAN-009 Phase 9 | Accepted | 2026-12-05 |
 
 ## Tags
 

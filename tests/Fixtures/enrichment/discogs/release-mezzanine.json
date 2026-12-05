@@ -1,0 +1,15 @@
+{
+  "id": 1234,
+  "title": "Mezzanine",
+  "artists": [
+    {"id": 4321, "name": "Massive Attack", "anv": "", "join": "", "role": ""}
+  ],
+  "labels": [
+    {"id": 1003, "name": "Virgin (3)", "catno": "WBRCD4", "entity_type": "1"}
+  ],
+  "extraartists": [
+    {"id": 7777, "name": "Neil Davidge", "role": "Producer"}
+  ],
+  "genres": ["Electronic"],
+  "styles": ["Trip-Hop"]
+}

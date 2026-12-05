@@ -1,0 +1,41 @@
+{
+    "nodes": [
+        {"label": "Person", "id": "person-alex", "name": "Alex"},
+        {"label": "Person", "id": "person-sam", "name": "Sam"},
+        {"label": "Person", "id": "person-robin", "name": "Robin"},
+        {"label": "Person", "id": "person-kim", "name": "Kim"},
+        {"label": "Person", "id": "person-lou", "name": "Lou"},
+        {"label": "Person", "id": "person-noor", "name": "Noor"},
+        {"label": "Person", "id": "person-pat", "name": "Pat"},
+        {"label": "Work", "id": "work-juno-sessions", "title": "Juno-60 Sessions", "kind": "album"},
+        {"label": "Artist", "id": "artist-boards", "name": "Boards of Canada"},
+        {"label": "Activity", "id": "activity-making-music", "name": "Making music"},
+        {"label": "Genre", "id": "genre-ambient", "name": "Ambient"},
+        {"label": "Work", "id": "work-arrival", "title": "Arrival", "kind": "film"},
+        {"label": "Work", "id": "work-severance", "title": "Severance", "kind": "series"},
+        {"label": "Work", "id": "work-dune", "title": "Dune", "kind": "film"},
+        {"label": "Artist", "id": "artist-villeneuve", "name": "Denis Villeneuve"},
+        {"label": "Genre", "id": "genre-science-fiction", "name": "Science fiction"},
+        {"label": "Activity", "id": "activity-cooking", "name": "Cooking"}
+    ],
+    "facts": [
+        ["person-alex", "LIKES", "work-juno-sessions"],
+        ["person-alex", "DOES", "activity-making-music"],
+        ["person-alex", "LISTENS_TO", "genre-ambient"],
+        ["person-sam", "OWNS", "work-juno-sessions"],
+        ["person-sam", "DOES", "activity-making-music"],
+        ["person-sam", "LISTENS_TO", "artist-boards"],
+        ["person-robin", "LIKES", "artist-boards"],
+        ["person-robin", "DOES", "activity-making-music"],
+        ["person-robin", "LISTENS_TO", "genre-ambient"],
+        ["person-kim", "WATCHED", "work-arrival"],
+        ["person-kim", "LIKES", "work-severance"],
+        ["person-kim", "LIKES", "genre-science-fiction"],
+        ["person-lou", "WATCHED", "work-arrival"],
+        ["person-lou", "LIKES", "artist-villeneuve"],
+        ["person-lou", "LIKES", "genre-science-fiction"],
+        ["person-noor", "WATCHED", "work-severance"],
+        ["person-noor", "LIKES", "artist-villeneuve"],
+        ["person-noor", "LIKES", "work-dune"]
+    ]
+}

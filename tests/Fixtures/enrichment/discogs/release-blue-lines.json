@@ -1,0 +1,12 @@
+{
+  "id": 5678,
+  "title": "Blue Lines",
+  "artists": [
+    {"id": 4321, "name": "Massive Attack", "anv": "", "join": "", "role": ""}
+  ],
+  "labels": [
+    {"id": 1003, "name": "Virgin (3)", "catno": "WBRCD1", "entity_type": "1"}
+  ],
+  "genres": ["Electronic"],
+  "styles": ["Downtempo"]
+}

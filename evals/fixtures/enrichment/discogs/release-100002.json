@@ -1,0 +1,29 @@
+{
+  "id": 100002,
+  "title": "Geogaddi",
+  "artists": [
+    {
+      "id": 2308,
+      "name": "Boards Of Canada",
+      "anv": "",
+      "join": "",
+      "role": ""
+    }
+  ],
+  "labels": [
+    {
+      "id": 23528,
+      "name": "Warp",
+      "catno": "",
+      "entity_type": "1"
+    }
+  ],
+  "extraartists": [],
+  "genres": [
+    "Electronic"
+  ],
+  "styles": [
+    "IDM",
+    "Downtempo"
+  ]
+}

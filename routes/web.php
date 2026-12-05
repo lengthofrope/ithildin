@@ -6,6 +6,8 @@ use App\Http\Controllers\Account\SecurityController;
 use App\Http\Controllers\Account\TotpController;
 use App\Http\Controllers\Account\TrustedDeviceController;
 use App\Http\Controllers\Account\WebAuthnCredentialController;
+use App\Http\Controllers\Admin\EnrichmentController;
+use App\Http\Controllers\Admin\EnrichmentSettingsController;
 use App\Http\Controllers\Admin\GraphConsoleController;
 use App\Http\Controllers\Admin\InvitationController as AdminInvitationController;
 use App\Http\Controllers\Admin\MemberController;
@@ -35,6 +37,7 @@ use App\Http\Controllers\Graph\FactHidingController;
 use App\Http\Controllers\Graph\NodeMergeController;
 use App\Http\Controllers\Graph\NodeSearchController;
 use App\Http\Controllers\Graph\PeopleController;
+use App\Http\Controllers\DiscoveryController;
 use App\Http\Controllers\Graph\PersonController;
 use App\Http\Controllers\Graph\PersonPageController;
 use App\Http\Controllers\Graph\RelationController;
@@ -89,6 +92,7 @@ Route::get('/ask', [AskController::class, 'show'])->middleware('auth')->name('as
 Route::post('/ask', [AskController::class, 'store'])->middleware('auth')->name('ask.store');
 Route::delete('/ask', [AskController::class, 'clear'])->middleware('auth')->name('ask.clear');
 Route::get('/search', [SearchController::class, 'show'])->middleware('auth')->name('search');
+Route::get('/discovery', [DiscoveryController::class, 'show'])->middleware('auth')->name('discovery');
 
 Route::middleware('auth')->prefix('graph')->name('graph.')->group(function () {
     Route::get('/people', [PeopleController::class, 'index'])->name('people');
@@ -181,6 +185,19 @@ Route::middleware('auth')->prefix('admin/models')->name('admin.models.')->group(
     Route::patch('/realms/{realm}/local-only', [ModelSettingsController::class, 'updateLocalOnly'])->whereNumber('realm')->name('local-only');
     Route::post('/tokens-per-second', [ModelSettingsController::class, 'measure'])->name('measure');
     Route::post('/switches/{switch}/retry', [ModelSettingsController::class, 'retrySwitch'])->whereNumber('switch')->name('retry-switch');
+});
+
+Route::middleware('auth')->prefix('admin/enrichment/settings')->name('admin.enrichment.settings.')->group(function () {
+    Route::patch('/', [EnrichmentSettingsController::class, 'update'])->name('update');
+    Route::patch('/sources/{source}', [EnrichmentSettingsController::class, 'updateSource'])->name('source');
+});
+
+Route::middleware('auth')->prefix('admin/enrichment')->name('admin.enrichment.')->group(function () {
+    Route::get('/', [EnrichmentController::class, 'index'])->name('index');
+    Route::post('/{enrichment}/retry', [EnrichmentController::class, 'retry'])->whereNumber('enrichment')->name('retry');
+    Route::post('/{enrichment}/reenrich', [EnrichmentController::class, 'reenrich'])->whereNumber('enrichment')->name('reenrich');
+    Route::get('/{enrichment}/remove', [EnrichmentController::class, 'confirmRemove'])->whereNumber('enrichment')->name('confirm-remove');
+    Route::delete('/{enrichment}', [EnrichmentController::class, 'destroy'])->whereNumber('enrichment')->name('destroy');
 });
 
 Route::middleware('auth')->prefix('admin/graph')->name('admin.graph.')->group(function () {
