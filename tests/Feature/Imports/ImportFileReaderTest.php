@@ -172,3 +172,12 @@ it('reads every row after a chunk of an XLSX sheet that holds no cells', functio
         7 => ['Artist' => 'Delta', 'Title' => 'Two'],
         8 => ['Artist' => 'Cobalt', 'Title' => 'Three'],
     ]);
+});
+
+it('reads the columns of a tab-delimited CSV', function () {
+    $path = tempImportFile('tabs.csv', "Artist\tTitle\tNotes\nNova\tNight Signals\tSigned, numbered\n");
+    $reader = new ImportFileReader();
+
+    expect($reader->headers($path))->toBe(['Artist', 'Title', 'Notes'])
+        ->and($reader->preview($path))->toBe([['Artist' => 'Nova', 'Title' => 'Night Signals', 'Notes' => 'Signed, numbered']]);
+});
