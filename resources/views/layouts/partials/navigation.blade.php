@@ -3,7 +3,7 @@
     $items = [
         ['label' => __('Home'), 'route' => 'home', 'icon' => '<path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'],
         ['label' => __('People and facts'), 'route' => 'graph.people', 'match' => 'graph.*', 'icon' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/>'],
-        ['label' => __('Review'), 'route' => null, 'icon' => '<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>'],
+        ['label' => __('Review'), 'route' => 'review.index', 'match' => 'review.*', 'badge' => $openReviews ?? 0, 'icon' => '<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>'],
         ['label' => __('Ask'), 'route' => 'ask.show', 'match' => 'ask.*', 'icon' => '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>'],
         ['label' => __('Data'), 'route' => 'account.data.show', 'match' => 'account.data.*', 'icon' => '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>'],
         ['label' => __('Security'), 'route' => 'account.security.show', 'match' => ['account.security.*', 'account.totp.*', 'account.recovery-codes.*', 'account.webauthn.*', 'account.trusted-devices.*'], 'icon' => '<path d="M20 13c0 5-3.5 7.5-7.7 8.9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1Z"/>'],
@@ -29,6 +29,9 @@
             <a class="shell__nav-item" href="{{ route($item['route']) }}" @if (request()->routeIs(...\Illuminate\Support\Arr::wrap($item['match'] ?? $item['route']))) aria-current="page" @endif>
                 {!! $icon($item['icon']) !!}
                 <span>{{ $item['label'] }}</span>
+                @if (($item['badge'] ?? 0) > 0)
+                    <span class="shell__badge" aria-label="{{ __(':count open', ['count' => $item['badge']]) }}">{{ $item['badge'] }}</span>
+                @endif
             </a>
         @else
             <span class="shell__nav-item shell__nav-item--soon" aria-disabled="true">

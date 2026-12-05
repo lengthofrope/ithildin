@@ -1,0 +1,111 @@
+<?php
+
+use App\Extraction\ExtractionItemStatus;
+use App\Extraction\ExtractionStatus;
+use App\Models\Realm;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\RefreshesGraph;
+use Tests\Support\ReviewScreens;
+
+uses(RefreshDatabase::class, RefreshesGraph::class);
+
+beforeEach(function () {
+    $this->withoutVite();
+    $this->realm = Realm::factory()->create();
+    $this->author = ReviewScreens::member($this->realm);
+    $this->extraction = ReviewScreens::likes(ReviewScreens::extraction($this->author, $this->realm), ['id' => 'artist-1', 'label' => 'Artist', 'name' => 'Björk']);
+    $this->item = fn (string $key) => $this->extraction->items()->where('key', $key)->firstOrFail();
+});
+
+it('approves an item and writes it to the graph', function () {
+    $this->actingAs($this->author)->post(route('review.items.approve', [$this->extraction, ($this->item)('me')]))->assertRedirect(route('review.show', $this->extraction));
+
+    expect(($this->item)('me')->status)->toBe(ExtractionItemStatus::Approved);
+    $rows = $this->graph()->run('MATCH (n:Person {realm_id: $realm}) RETURN n.name AS name', ['realm' => $this->realm->id]);
+    expect(collect($rows)->map(fn ($row) => $row->get('name'))->all())->toBe(['Bas']);
+});
+
+it('rejects an item without writing anything', function () {
+    $this->actingAs($this->author)->post(route('review.items.reject', [$this->extraction, ($this->item)('bjork')]));
+
+    expect(($this->item)('bjork')->status)->toBe(ExtractionItemStatus::Rejected);
+    expect(collect($this->graph()->run('MATCH (n {realm_id: $realm}) RETURN n', ['realm' => $this->realm->id]))->count())->toBe(0);
+});
+
+it('edits an edge and approves the edited version next to the stored proposal', function () {
+    $this->actingAs($this->author)->post(route('review.items.approve', [$this->extraction, ($this->item)('me')]));
+    $this->actingAs($this->author)->post(route('review.items.approve', [$this->extraction, ($this->item)('bjork')]));
+    $edge = ($this->item)('me-LIKES->bjork');
+
+    $this->actingAs($this->author)->post(route('review.items.edit', [$this->extraction, $edge]), ['type' => 'LISTENS_TO', 'valid_from' => '2019-06']);
+
+    $edge->refresh();
+    expect($edge->status)->toBe(ExtractionItemStatus::Approved)
+        ->and($edge->edited['type'])->toBe('LISTENS_TO')
+        ->and($edge->edited['valid_from'])->toBe('2019-06')
+        ->and($edge->proposal['type'])->toBe('LIKES');
+});
+
+it('edits a node label and properties', function () {
+    $this->actingAs($this->author)->post(route('review.items.edit', [$this->extraction, ($this->item)('bjork')]), ['label' => 'Artist', 'properties' => ['name' => 'Björk G.', 'country' => '']]);
+
+    $node = ($this->item)('bjork');
+    expect($node->status)->toBe(ExtractionItemStatus::Approved)->and($node->edited['properties'])->toBe(['name' => 'Björk G.']);
+});
+
+it('links a node to its suggested match', function () {
+    $this->actingAs($this->author)->post(route('review.items.link', [$this->extraction, ($this->item)('bjork')]));
+
+    expect(($this->item)('bjork')->linked_node_id)->toBe('artist-1');
+});
+
+it('shows a refused decision next to the item and leaves it proposed', function () {
+    $edge = ($this->item)('me-LIKES->bjork');
+
+    $this->actingAs($this->author)->followingRedirects()->post(route('review.items.approve', [$this->extraction, $edge]))
+        ->assertOk()
+        ->assertSee('id="item-'.$edge->id.'"', false)
+        ->assertSee('Approve or link node');
+
+    expect($edge->refresh()->status)->toBe(ExtractionItemStatus::Proposed);
+});
+
+it('shows a refused edit next to the item', function () {
+    $this->actingAs($this->author)->followingRedirects()->post(route('review.items.edit', [$this->extraction, ($this->item)('bjork')]), ['label' => 'Spaceship', 'properties' => ['name' => 'x']])
+        ->assertOk()->assertSee('Unknown label');
+
+    expect(($this->item)('bjork')->status)->toBe(ExtractionItemStatus::Proposed);
+});
+
+it('approves all items of the note and closes the extraction', function () {
+    $this->actingAs($this->author)->post(route('review.approve-all', $this->extraction))->assertRedirect(route('review.show', $this->extraction));
+
+    expect($this->extraction->items()->where('status', ExtractionItemStatus::Approved->value)->count())->toBe(3)
+        ->and($this->extraction->refresh()->status)->toBe(ExtractionStatus::Reviewed);
+});
+
+it('gives 403 on every decision to a contributor on another author\'s note, and writes nothing', function (string $route, array $data) {
+    $other = ReviewScreens::member($this->realm);
+    $item = ($this->item)('me');
+
+    $this->actingAs($other)->post(route($route, [$this->extraction, $item]), $data)->assertForbidden();
+
+    expect($item->refresh()->status)->toBe(ExtractionItemStatus::Proposed);
+})->with([
+    'approve' => ['review.items.approve', []],
+    'edit' => ['review.items.edit', ['label' => 'Person']],
+    'link' => ['review.items.link', []],
+    'reject' => ['review.items.reject', []],
+]);
+
+it('gives 403 on approve all to a contributor on another author\'s note', function () {
+    $other = ReviewScreens::member($this->realm);
+
+    $this->actingAs($other)->post(route('review.approve-all', $this->extraction))->assertForbidden();
+});
+
+it('does not resolve an item of another extraction', function () {
+    $second = ReviewScreens::likes(ReviewScreens::extraction($this->author, $this->realm));
+
+    $this->actingAs($this->author)->post(route('review.items.approve', [$this->extraction, $second->items()->first()]))->assertNotFound();
+});

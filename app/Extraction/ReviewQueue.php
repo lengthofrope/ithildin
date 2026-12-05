@@ -38,7 +38,27 @@ class ReviewQueue
      */
     public function extractions(User $user, Realm $realm): Builder
     {
-        $query = Extraction::query()->where('realm_id', $realm->id)->where('status', ExtractionStatus::Proposed->value);
+        return $this->reviewable($user, $realm, ExtractionStatus::Proposed);
+    }
+
+    /**
+     * A query for the failed extractions of notes the user may review in the realm; a re-queued one is superseded and no longer listed.
+     *
+     * @return Builder<Extraction>
+     */
+    public function failed(User $user, Realm $realm): Builder
+    {
+        return $this->reviewable($user, $realm, ExtractionStatus::Failed);
+    }
+
+    /**
+     * The extractions in the status of notes the user may review.
+     *
+     * @return Builder<Extraction>
+     */
+    private function reviewable(User $user, Realm $realm, ExtractionStatus $status): Builder
+    {
+        $query = Extraction::query()->where('realm_id', $realm->id)->where('status', $status->value);
 
         if ($this->policy->reviewsEveryNote($user, $realm)) {
             return $query->whereHas('note', fn (Builder $notes) => $this->permissions->apply($notes, $user, $realm));
