@@ -53,21 +53,46 @@ class GraphAmendments
     /**
      * Add names to the aliases of a node of the realm: record the amendment and add every name the node does not carry yet (normalised) as name or alias, all or nothing;
      * writes that belong with the alias, such as the fact of a review link, go first in the same graph transaction, so a refused alias leaves none of them behind;
-     * it takes the node lock of the node and of the survivor it was merged into, so a merge of that node waits for it and reads its names afterwards.
+     * it takes the node lock of the node and of the survivor it was merged into, so a merge of that node waits for it and reads its names afterwards;
+     * a merge that redirected the node elsewhere between reading the redirects and taking the locks refuses the alias, so the caller rolls back and tries again.
      *
      * @param User $actor who adds the names
      * @param string $nodeId the id of the node
      * @param list<string> $names the names to add
      * @param list<GraphWrite> $writes facts written before the alias in the same graph transaction
      *
-     * @throws GraphWriteRefused when the node is unknown or of another realm, or a write is refused
+     * @throws GraphWriteRefused when the node is unknown or of another realm, was merged meanwhile, or a write is refused
      * @throws UnknownOntologyType when a write or the aliases do not fit the ontology
      */
     public function alias(User $actor, Realm $realm, string $nodeId, array $names, array $writes = []): GraphAmendment
     {
         $locks = $this->nodeLocks([$nodeId, ...array_values($this->redirects->resolve($realm->id, [$nodeId]))]);
 
-        return $this->record($realm, $actor, GraphAmendmentKind::Alias, ['node_ids' => [$nodeId], 'payload' => ['names' => array_values($names)]], $locks, $writes);
+        return $this->record(
+            $realm,
+            $actor,
+            GraphAmendmentKind::Alias,
+            ['node_ids' => [$nodeId], 'payload' => ['names' => array_values($names)]],
+            $locks,
+            $writes,
+            fn () => $this->refuseUnlockedTarget($realm, $nodeId, $locks),
+        );
+    }
+
+    /**
+     * Refuse when the node now resolves to a survivor whose node lock was not taken, because a merge redirected it after the locks were chosen.
+     *
+     * @param list<string> $locks the locks taken for the node
+     *
+     * @throws GraphWriteRefused when the node was merged meanwhile
+     */
+    private function refuseUnlockedTarget(Realm $realm, string $nodeId, array $locks): void
+    {
+        $target = $this->redirects->resolve($realm->id, [$nodeId])[$nodeId] ?? $nodeId;
+
+        if (! in_array(self::nodeLock($target), $locks, true)) {
+            throw new GraphWriteRefused('The node was merged meanwhile; try again.');
+        }
     }
 
     /**
@@ -151,11 +176,16 @@ class GraphAmendments
      * @param array<string, mixed> $attributes the columns of the amendment besides realm, kind and actor
      * @param list<string> $locks the advisory locks of what the amendment touches, in a fixed order, so concurrent amendments of it run one after the other
      * @param list<GraphWrite> $writes facts written before the amendment's change in the same graph transaction
+     * @param (callable(): void)|null $locked a check run once the locks are held, before anything is recorded
      */
-    private function record(Realm $realm, User $actor, GraphAmendmentKind $kind, array $attributes, array $locks, array $writes = []): GraphAmendment
+    private function record(Realm $realm, User $actor, GraphAmendmentKind $kind, array $attributes, array $locks, array $writes = [], ?callable $locked = null): GraphAmendment
     {
-        return DB::transaction(function () use ($realm, $actor, $kind, $attributes, $locks, $writes): GraphAmendment {
+        return DB::transaction(function () use ($realm, $actor, $kind, $attributes, $locks, $writes, $locked): GraphAmendment {
             $this->takeLocks($locks);
+
+            if ($locked !== null) {
+                $locked();
+            }
 
             $amendment = GraphAmendment::create([...$attributes, 'realm_id' => $realm->id, 'kind' => $kind, 'actor_id' => $actor->id]);
 

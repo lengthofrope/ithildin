@@ -6,12 +6,14 @@ use App\Extraction\ExtractionStatus;
 use App\Extraction\ReviewDecisionRefused;
 use App\Graph\GraphAmendmentKind;
 use App\Graph\GraphRebuilder;
+use App\Graph\GraphWriteRefused;
 use App\Graph\UnknownOntologyType;
 use App\Graph\ManualEntry;
 use App\Graph\NodeMerge;
 use App\Models\Extraction;
 use App\Models\ExtractionItem;
 use App\Models\GraphAmendment;
+use App\Models\NodeRedirect;
 use App\Models\Note;
 use App\Models\NoteFact;
 use App\Models\Realm;
@@ -20,7 +22,9 @@ use App\Notes\NoteOrigin;
 use App\Notes\NoteVisibility;
 use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\RefreshesGraph;
 
 uses(RefreshDatabase::class, RefreshesGraph::class);
@@ -203,4 +207,25 @@ it('leaves no node or mention behind when the alias of a link is refused', funct
         ->and(NoteFact::query()->where('note_id', $this->extraction->note_id)->count())->toBe(0)
         ->and($this->graph()->run('MATCH (:Person {realm_id: $r}) RETURN count(*) AS c', ['r' => $this->realm->id])->first()->get('c'))->toBe(1)
         ->and($this->graph()->run('MATCH ()-[m:MENTIONED_IN {source_note_id: $note}]->() RETURN count(m) AS c', ['note' => $this->extraction->note_id])->first()->get('c'))->toBe(0);
+});
+
+it('refuses the alias of a link when the node is merged after its redirects were read', function () {
+    $johannes = app(ManualEntry::class)->addPerson($this->author, $this->realm, 'Johannes')->payload['nodes'][0]['id'];
+    $merge = GraphAmendment::create(['realm_id' => $this->realm->id, 'kind' => GraphAmendmentKind::Alias, 'node_ids' => [$johannes, $this->jan], 'payload' => ['names' => ['Jan']], 'actor_id' => $this->admin->id]);
+    $seeded = false;
+    DB::listen(function (QueryExecuted $query) use (&$seeded, $johannes, $merge): void {
+        if (! $seeded && str_contains($query->sql, 'from "node_redirects"')) {
+            $seeded = true;
+            NodeRedirect::create(['realm_id' => $this->realm->id, 'from_id' => $this->jan, 'to_id' => $johannes, 'amendment_id' => $merge->id]);
+        }
+    });
+
+    expect(fn () => app(ExtractionReview::class)->link($this->author, linkItem($this->extraction, 'p'), $this->jan))
+        ->toThrow(GraphWriteRefused::class, 'The node was merged meanwhile; try again.');
+
+    expect($seeded)->toBeTrue()
+        ->and(linkItem($this->extraction, 'p')->status)->toBe(ExtractionItemStatus::Proposed)
+        ->and(GraphAmendment::query()->pluck('id')->all())->toBe([$merge->id])
+        ->and(NoteFact::query()->where('note_id', $this->extraction->note_id)->count())->toBe(0)
+        ->and(linkedAliases($this->jan))->toBe(['dad']);
 });
