@@ -11,4 +11,4 @@ This directory contains implementation plans for the project. Each plan captures
 | [PLAN-003](archive/PLAN-003-multi-user-access-and-roles.md) | Multi-user access and roles | Complete | 2026-12-04 |
 | [PLAN-004](archive/PLAN-004-graph-and-structured-import.md) | Hand-built graph and structured import | Complete | 2026-12-05 |
 | [PLAN-005](archive/PLAN-005-llm-extraction-and-review.md) | LLM extraction, review and Word import | Complete | 2026-12-05 |
-| [PLAN-006](PLAN-006-entity-resolution-and-temporal-edges.md) | Entity resolution, temporal edges and realm links | In Progress | 2026-12-05 |
+| [PLAN-006](archive/PLAN-006-entity-resolution-and-temporal-edges.md) | Entity resolution, temporal edges and realm links | Complete | 2026-12-05 |
