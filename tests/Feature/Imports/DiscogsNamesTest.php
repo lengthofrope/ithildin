@@ -73,3 +73,12 @@ it('matches an imported name with a Discogs number to the existing node', functi
     expect($artist)->toMatchArray(['id' => 'oasis-1', 'match' => 'matched'])
         ->and($artist['properties']['name'])->toBe('Oasis');
 });
+
+it('strips the trailing number of a name from the Discogs API without needing a mapping', function (string $name, string $expected) {
+    expect((new DiscogsNames())->stripNumber($name))->toBe($expected);
+})->with([
+    'disambiguation' => ['Oasis (2)', 'Oasis'],
+    'padded' => ['  Nova (12) ', 'Nova'],
+    'no number' => ['Oasis', 'Oasis'],
+    'words in brackets' => ['Oasis (live)', 'Oasis (live)'],
+]);
