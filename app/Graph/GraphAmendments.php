@@ -3,6 +3,7 @@
 namespace App\Graph;
 
 use App\Models\GraphAmendment;
+use App\Models\NodeRedirect;
 use App\Models\Note;
 use App\Models\Realm;
 use App\Models\User;
@@ -59,6 +60,37 @@ class GraphAmendments
     public function alias(User $actor, Realm $realm, string $nodeId, array $names): GraphAmendment
     {
         return $this->record($realm, $actor, GraphAmendmentKind::Alias, ['node_ids' => [$nodeId], 'payload' => ['names' => array_values($names)]], "node:{$nodeId}");
+    }
+
+    /**
+     * Fold the removed node into the survivor: record an alias amendment with the removed node's names and the redirect of its id, move its edges onto the survivor, delete it and add its names to the survivor's aliases, all or nothing.
+     *
+     * @param User $actor who merges the nodes
+     * @param string $survivorId the node that stays
+     * @param string $removedId the node that is folded into it
+     * @param list<string> $names the name and aliases of the removed node
+     *
+     * @throws GraphWriteRefused when a node is missing, of another realm or of another label than the other
+     */
+    public function merge(User $actor, Realm $realm, string $survivorId, string $removedId, array $names): GraphAmendment
+    {
+        return DB::transaction(function () use ($actor, $realm, $survivorId, $removedId, $names): GraphAmendment {
+            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ["graph-amendment:merge:{$realm->id}"]);
+
+            $amendment = GraphAmendment::create([
+                'realm_id' => $realm->id,
+                'kind' => GraphAmendmentKind::Alias,
+                'node_ids' => [$survivorId, $removedId],
+                'payload' => ['names' => array_values($names)],
+                'actor_id' => $actor->id,
+            ]);
+
+            NodeRedirect::create(['realm_id' => $realm->id, 'from_id' => $removedId, 'to_id' => $survivorId, 'amendment_id' => $amendment->id]);
+
+            $this->writer->writeAll([new NodeMergeChange($realm->id, $survivorId, $removedId), $this->change($amendment)]);
+
+            return $amendment;
+        });
     }
 
     /**

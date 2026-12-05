@@ -44,7 +44,7 @@ class GraphWriter
     /**
      * Write every write and apply every amendment change in order in one transaction, all or nothing; a later write sees the nodes an earlier one created.
      *
-     * @param iterable<GraphWrite|EdgeClosure|AliasAddition> $writes
+     * @param iterable<GraphWrite|EdgeClosure|AliasAddition|NodeMergeChange> $writes
      * @param (callable(TransactionInterface): void)|null $prepare runs first in the same transaction, so what it changes is rolled back with a failed write
      *
      * @throws UnknownOntologyType when a label, property or relationship type is not in the ontology
@@ -63,6 +63,7 @@ class GraphWriter
                 match (true) {
                     $write instanceof EdgeClosure => $this->closeIn($tx, $write),
                     $write instanceof AliasAddition => $this->aliasIn($tx, $write),
+                    $write instanceof NodeMergeChange => $this->foldIn($tx, $write),
                     default => $this->writeIn($tx, $write),
                 };
             }
@@ -214,6 +215,56 @@ class GraphWriter
         $this->ontology->assertProperties($node->get('label'), ['aliases' => $aliases]);
 
         $tx->run('MATCH (n {id: $id, realm_id: $realmId}) SET n.aliases = $aliases', ['id' => $nodeId, 'realmId' => $addition->realmId, 'aliases' => $aliases]);
+    }
+
+    /**
+     * Fold the removed node into the survivor in the open transaction: fill the survivor's missing properties, move every edge (a mention of a note the survivor is already mentioned in is dropped) and delete the removed node.
+     *
+     * @throws GraphWriteRefused when a node is missing, of another realm or of another label than the other
+     */
+    private function foldIn(TransactionInterface $tx, NodeMergeChange $merge): void
+    {
+        $nodes = [];
+
+        foreach ($tx->run('MATCH (n) WHERE n.id IN $ids RETURN n.id AS id, n.realm_id AS realm_id, labels(n) AS labels, properties(n) AS properties', ['ids' => [$merge->survivorId, $merge->removedId]]) as $row) {
+            $nodes[$row->get('id')] = ['realm_id' => $row->get('realm_id'), 'labels' => $row->get('labels')->toArray(), 'properties' => $row->get('properties')->toArray()];
+        }
+
+        foreach ([$merge->survivorId, $merge->removedId] as $id) {
+            if (($nodes[$id]['realm_id'] ?? null) !== $merge->realmId) {
+                throw new GraphWriteRefused("Node {$id} is not a node of realm {$merge->realmId}.");
+            }
+        }
+
+        if ($nodes[$merge->survivorId]['labels'] !== $nodes[$merge->removedId]['labels']) {
+            throw new GraphWriteRefused("Node {$merge->removedId} has another label than node {$merge->survivorId}.");
+        }
+
+        $parameters = ['survivor' => $merge->survivorId, 'removed' => $merge->removedId, 'realmId' => $merge->realmId];
+        $fill = array_diff_key($nodes[$merge->removedId]['properties'], $nodes[$merge->survivorId]['properties'], array_flip(['id', 'realm_id', 'created_by_batch']));
+        $tx->run('MATCH (a {id: $survivor, realm_id: $realmId}) SET a += $fill', [...$parameters, 'fill' => array_map(fn (mixed $value) => is_object($value) && method_exists($value, 'toArray') ? $value->toArray() : $value, $fill)]);
+
+        $tx->run(
+            <<<'CYPHER'
+                MATCH (b {id: $removed, realm_id: $realmId})-[m:MENTIONED_IN]->(note)
+                MATCH (a {id: $survivor, realm_id: $realmId})
+                OPTIONAL MATCH (a)-[kept:MENTIONED_IN {source_note_id: m.source_note_id}]->(note)
+                WITH a, m, note, count(kept) AS kept
+                FOREACH (_ IN CASE WHEN kept = 0 THEN [1] ELSE [] END | CREATE (a)-[moved:MENTIONED_IN]->(note) SET moved = properties(m))
+                DELETE m
+                CYPHER,
+            $parameters,
+        );
+
+        $types = $tx->run('MATCH ({id: $removed, realm_id: $realmId})-[r]-() RETURN DISTINCT type(r) AS type', $parameters);
+
+        foreach ($types as $row) {
+            $type = $this->identifier($row->get('type'));
+            $tx->run("MATCH (b {id: \$removed, realm_id: \$realmId})-[old:{$type}]->(o) MATCH (a {id: \$survivor, realm_id: \$realmId}) CREATE (a)-[moved:{$type}]->(o) SET moved = properties(old) DELETE old", $parameters);
+            $tx->run("MATCH (o)-[old:{$type}]->(b {id: \$removed, realm_id: \$realmId}) MATCH (a {id: \$survivor, realm_id: \$realmId}) CREATE (o)-[moved:{$type}]->(a) SET moved = properties(old) DELETE old", $parameters);
+        }
+
+        $tx->run('MATCH (b {id: $removed, realm_id: $realmId}) DETACH DELETE b', $parameters);
     }
 
     /**
