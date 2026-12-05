@@ -368,12 +368,12 @@ sequenceDiagram
 - **Depends on:** Phase 7
 - **PRD criteria:** #16
 - **Specs:**
-  - [ ] Migration `2026_12_05_902500_add_agent_columns_to_eval_tables.php`: `eval_runs.mode` (`agent` or `rag`, existing rows `rag`), `eval_answers.mode_used` (`agent`, `fallback`, `rag`), `fallback_reason` and `tool_calls` JSON (nullable for old rows).
-  - [ ] `EvalRunner` asks through `AgentAnswerer` by default and through `RagAnswerer` with `--rag`; for agent answers `retrieved_note_ids` are the notes returned by `search_notes` calls, so recall@k still works.
-  - [ ] Each answer stores the tool log (names, arguments, item counts) and whether the fallback answered and why. Test with a scripted fake model over the fixture: a shared-taste question logs `find_entity` and `common_neighbors`.
-  - [ ] `ithildin:eval-report` prints per question the tools used and per question type the count of answers that used graph tools, `search_notes` and the fallback, next to the compared run (baseline or given run); a RAG run shows "rag" in those columns.
-  - [ ] `EvalSetFilesTest` asserts all eight question types are present.
-  - [ ] `make eval RAG=1` runs the RAG mode; the CLAUDE.md eval row and `docs/operations/models-and-eval.md` describe agent mode, the tool log and the fallback rate.
+  - [x] Migration `2026_12_05_902500_add_agent_columns_to_eval_tables.php`: `eval_runs.mode` (`agent` or `rag`, existing rows `rag`), `eval_answers.mode_used` (`agent`, `fallback`, `rag`), `fallback_reason` and `tool_calls` JSON (nullable for old rows).
+  - [x] `EvalRunner` asks through `AgentAnswerer` by default and through `RagAnswerer` with `--rag`; for agent answers `retrieved_note_ids` are the notes returned by `search_notes` calls, so recall@k still works.
+  - [x] Each answer stores the tool log (names, arguments, item counts) and whether the fallback answered and why. Test with a scripted fake model over the fixture: a shared-taste question logs `find_entity` and `common_neighbors`.
+  - [x] `ithildin:eval-report` prints per question the tools used and per question type the count of answers that used graph tools, `search_notes` and the fallback, next to the compared run (baseline or given run); a RAG run shows "rag" in those columns.
+  - [x] `EvalSetFilesTest` asserts all eight question types are present.
+  - [x] `make eval RAG=1` runs the RAG mode; the CLAUDE.md eval row and `docs/operations/models-and-eval.md` describe agent mode, the tool log and the fallback rate.
 - **Files:** `database/migrations/2026_12_05_902500_add_agent_columns_to_eval_tables.php`, `app/Eval/EvalRunner.php`, `app/Eval/EvalRunSummary.php`, `app/Eval/EvalReport.php`, `app/Models/EvalRun.php`, `app/Models/EvalAnswer.php`, `app/Console/Commands/EvalCommand.php`, `app/Console/Commands/EvalReportCommand.php`, `tests/Feature/Eval/`, `Makefile`, `CLAUDE.md`, `docs/operations/models-and-eval.md`
 
 ### Phase 13: Model settings domain
@@ -618,6 +618,11 @@ All questions below were settled at planning on 2026-12-05 by the orchestrator o
 | 145 | 11 | TokensPerSecond target | the default query model from `ModelClientFactory::model(Query, null)`; refused with new `TokensPerSecondRefused` when its provider is not `local` or not on the Ollama driver; a failing call is recorded as a failed check (tokens_per_second null) and returned, not thrown | the settings page can show the last result either way | detail | Builder | |
 | 146 | 11 | TokensPerSecond prompt and rounding | `TokensPerSecond::PROMPT` = "Write three short sentences about moonlight on a river."; rate stored rounded to 0.1; message "30.0 tokens per second on \"model\"." | fixed prompt keeps measurements comparable | detail | Builder | |
 | 147 | 11 | `OllamaDriver::measure(model, prompt): float` | POST /api/chat (stream false, think false, num_ctx), `eval_count / (eval_duration / 1e9)`; missing or non-integer timing raises `ModelResponseInvalid` | plan's `/api/chat` timing source | detail | Builder | |
+| 148 | 12 | Tool log needs note ids | added note_ids to every ToolCallLog entry (Phase 7 files ToolCallLog, QueryAnswer, FallbackPipeline, AgentStopped docblocks, AgentLoopTest expectation updated) | retrieved notes cannot be derived from counts | detail | Builder | |
+| 149 | 12 | Existing EvalCommandTest | now runs with --rag | agent is the default mode | detail | Builder | |
+| 150 | 12 | Report layout | separate tool tables (per type, per question) instead of extra columns in the recall table | keeps existing report tests and columns intact | detail | Builder | |
+| 151 | 12 | Agent CouldNotAnswer | stored with empty retrieved ids | no hits are known | detail | Builder | |
+| 152 | 12 | EvalSummary files EvalRunSummary/EvalReport: EvalReport unchanged |  |  | detail | Builder | |
 
 ## Amendment Log
 
