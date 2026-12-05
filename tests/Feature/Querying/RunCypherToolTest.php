@@ -170,3 +170,18 @@ it('keeps the row limit note when the payload is also cut at the character limit
 
     expect($result->truncated)->toBeTrue()->and($result->payload)->toContain('cut at 100 rows');
 });
+
+it('does not cite withdrawn or cross-realm relationships, which the permission filter hides even from admins', function () {
+    $context = adminToolContext();
+    $linked = Realm::factory()->create();
+    $this->graph()->run(
+        "CREATE (p:Person {id: 'p-1', realm_id: \$realm, name: 'Bas'})
+        CREATE (p)-[:LIKES {id: 'e-w', realm_id: \$realm, withdrawn_at: datetime('2026-02-01T00:00:00Z')}]->(:Artist {id: 'a-1', realm_id: \$realm, name: 'Portishead'})
+        CREATE (p)-[:SAME_AS {id: 'e-s', realm_id: \$realm, linked_realm_id: \$linked}]->(:Person {id: 'p-2', realm_id: \$linked, name: 'Bas'})",
+        ['realm' => $context->realm->id, 'linked' => $linked->id],
+    );
+
+    $result = app(RunCypher::class)->run($context, ['query' => "MATCH (:Person {id: 'p-1'})-[r]->() RETURN r"]);
+
+    expect($result->error)->toBeFalse()->and($result->edges)->toBe([]);
+});

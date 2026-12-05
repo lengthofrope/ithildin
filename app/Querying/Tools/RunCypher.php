@@ -103,7 +103,7 @@ final class RunCypher implements AgentTool
 
         $properties = $value['properties'] ?? null;
 
-        if (is_array($properties) && isset($properties['id']) && (int) ($properties['realm_id'] ?? 0) === $realmId) {
+        if ($this->isCitableInRealm($properties, $realmId)) {
             if (is_array($value['labels'] ?? null) && array_intersect($value['labels'], self::NOT_CITABLE_LABELS) === []) {
                 $nodes[(string) $properties['id']] ??= [
                     'id' => (string) $properties['id'],
@@ -130,5 +130,20 @@ final class RunCypher implements AgentTool
                 $this->collectCitable($child, $realmId, $nodes, $edges);
             }
         }
+    }
+
+    /**
+     * Whether the properties belong to an item of the realm that the permission filter would let even an admin see: it has an id, is not withdrawn and does not cross into a linked realm.
+     *
+     * @param mixed $properties the properties of a plain node or relationship value
+     * @param int $realmId the context realm
+     */
+    private function isCitableInRealm(mixed $properties, int $realmId): bool
+    {
+        return is_array($properties)
+            && isset($properties['id'])
+            && (int) ($properties['realm_id'] ?? 0) === $realmId
+            && ($properties['withdrawn_at'] ?? null) === null
+            && ($properties['linked_realm_id'] ?? null) === null;
     }
 }
