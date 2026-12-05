@@ -51,7 +51,6 @@ services:
       retries: 3
       start_period: 15s
 
-  # --timeout matches the default ithildin.extraction.timeout (2 x OLLAMA_TIMEOUT + 30); ExtractNote sets its own $timeout from that config, which the worker prefers.
   queue-extraction:
     <<: *app
     command: ["php", "artisan", "queue:work", "redis-extraction", "--queue=extraction", "--timeout=270", "--tries=3", "--max-time=3600"]
