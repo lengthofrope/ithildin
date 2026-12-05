@@ -7,6 +7,16 @@
         <h1 class="account__title">{{ __('Users and roles') }}</h1>
         <p class="account__lede">{{ $realm->name }}</p>
 
+        @if (session('status') === 'role-changed')
+            <p class="account__notice" role="status">{{ __('Role changed.') }}</p>
+        @elseif (session('status') === 'member-removed')
+            <p class="account__notice" role="status">{{ __('Member removed.') }}</p>
+        @elseif (session('status') === 'person-added')
+            <p class="account__notice" role="status">{{ __('Person added.') }}</p>
+        @elseif (session('status') === 'invitation-revoked')
+            <p class="account__notice" role="status">{{ __('Invitation revoked.') }}</p>
+        @endif
+
         <h2 class="admin-users__heading">{{ __('Members') }}</h2>
         <div class="admin-users__scroll">
             <table class="admin-users__table">

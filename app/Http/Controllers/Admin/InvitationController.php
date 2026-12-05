@@ -71,7 +71,7 @@ class InvitationController extends Controller
     {
         $this->invitations->revoke($request->user(), $invitation);
 
-        return redirect()->route('admin.users.index');
+        return redirect()->route('admin.users.index')->with('status', 'invitation-revoked');
     }
 
     /**

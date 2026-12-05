@@ -42,7 +42,7 @@ class MemberController extends Controller
 
         $this->administration->changeRole($request->user(), $member, $realm, RealmRole::from($role));
 
-        return redirect()->route('admin.users.index');
+        return redirect()->route('admin.users.index')->with('status', 'role-changed');
     }
 
     /**
@@ -72,7 +72,7 @@ class MemberController extends Controller
     {
         $this->administration->remove($request->user(), $member, $this->managedRealm($request, $this->resolver));
 
-        return redirect()->route('admin.users.index');
+        return redirect()->route('admin.users.index')->with('status', 'member-removed');
     }
 
     /**
@@ -87,6 +87,6 @@ class MemberController extends Controller
 
         $this->administration->addSubject($request->user(), $realm, $data['name'], $data['relation'] ?? null);
 
-        return redirect()->route('admin.users.index');
+        return redirect()->route('admin.users.index')->with('status', 'person-added');
     }
 }
