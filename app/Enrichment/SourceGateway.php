@@ -4,6 +4,7 @@ namespace App\Enrichment;
 
 use App\Enrichment\Exceptions\ExternalIdUnknown;
 use App\Enrichment\Exceptions\SourceFailure;
+use App\Enrichment\Exceptions\SourceInactive;
 use App\Enrichment\Exceptions\SourceRateLimited;
 use App\Enrichment\Exceptions\SourceRefused;
 use App\Enrichment\Exceptions\SourceResponseInvalid;
@@ -42,6 +43,11 @@ class SourceGateway
     ];
 
     /**
+     * Whether this gateway only serves cached answers and never sends.
+     */
+    private bool $cacheOnly = false;
+
+    /**
      * Create the gateway.
      */
     public function __construct(
@@ -53,16 +59,38 @@ class SourceGateway
     }
 
     /**
+     * A copy of the gateway that only serves cached answers, whatever the settings, and throws on a miss without sending (used by the eval).
+     */
+    public function cacheOnly(): self
+    {
+        $gateway = clone $this;
+        $gateway->cacheOnly = true;
+
+        return $gateway;
+    }
+
+    /**
      * Look the external id up at the source and return the decoded JSON answer.
      *
      * @param  array<string, string>  $query
      * @return array<mixed>
      *
      * @throws InvalidArgumentException when the template or query is not allowed
+     * @throws SourceFailure when the source is inactive, rate limited or gave no usable answer
      */
     public function get(Realm $realm, EnrichmentSource $source, string $operation, string $pathTemplate, string $externalId, array $query = []): array
     {
         $url = $this->url($source, $pathTemplate, $externalId, $query);
+
+        if ($this->cacheOnly) {
+            return $this->cache->get($source, $url)
+                ?? throw new SourceInactive("{$source->label()} has no recorded answer for this lookup and the gateway serves only from the cache.");
+        }
+
+        if (! $this->settings->isActive($source)) {
+            throw new SourceInactive("{$source->label()} enrichment is switched off or lacks its key.");
+        }
+
         $cached = $this->cache->get($source, $url);
 
         if ($cached !== null) {

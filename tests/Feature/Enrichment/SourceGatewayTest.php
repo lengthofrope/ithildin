@@ -1,8 +1,10 @@
 <?php
 
+use App\Enrichment\EnrichmentCache;
 use App\Enrichment\EnrichmentSettings;
 use App\Enrichment\EnrichmentSource;
 use App\Enrichment\Exceptions\ExternalIdUnknown;
+use App\Enrichment\Exceptions\SourceInactive;
 use App\Enrichment\Exceptions\SourceRateLimited;
 use App\Enrichment\Exceptions\SourceRefused;
 use App\Enrichment\Exceptions\SourceResponseInvalid;
@@ -284,17 +286,17 @@ it('turns a failed answer into its typed exception, logs it as a failed call and
     expect(fn () => $gateway->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '249504'))->toThrow($exception)
         ->and(EnrichmentCall::query()->count())->toBe(2);
 })->with([
-    '429' => [fn () => fn () => Http::response('', 429, ['Retry-After' => '30']), SourceRateLimited::class, 429],
-    '500' => [fn () => fn () => Http::response('', 500), SourceUnavailable::class, 500],
-    '503' => [fn () => fn () => Http::response('', 503), SourceUnavailable::class, 503],
-    'timeout' => [fn () => fn () => throw new ConnectionException('cURL error 28: Operation timed out'), SourceUnavailable::class, null],
-    'connection refused' => [fn () => fn () => throw new ConnectionException('cURL error 7: Failed to connect'), SourceUnavailable::class, null],
-    '404' => [fn () => fn () => Http::response(['message' => 'Release not found.'], 404), ExternalIdUnknown::class, 404],
-    '401' => [fn () => fn () => Http::response(['message' => 'You must authenticate.'], 401), SourceRefused::class, 401],
-    '403' => [fn () => fn () => Http::response(['message' => 'Forbidden.'], 403), SourceRefused::class, 403],
-    'other 4xx' => [fn () => fn () => Http::response('', 400), SourceResponseInvalid::class, 400],
-    'not json' => [fn () => fn () => Http::response('<html>maintenance</html>', 200), SourceResponseInvalid::class, 200],
-    'json scalar' => [fn () => fn () => Http::response('true', 200), SourceResponseInvalid::class, 200],
+    '429' => [fn () => Http::response('', 429, ['Retry-After' => '30']), SourceRateLimited::class, 429],
+    '500' => [fn () => Http::response('', 500), SourceUnavailable::class, 500],
+    '503' => [fn () => Http::response('', 503), SourceUnavailable::class, 503],
+    'timeout' => [fn () => throw new ConnectionException('cURL error 28: Operation timed out'), SourceUnavailable::class, null],
+    'connection refused' => [fn () => throw new ConnectionException('cURL error 7: Failed to connect'), SourceUnavailable::class, null],
+    '404' => [fn () => Http::response(['message' => 'Release not found.'], 404), ExternalIdUnknown::class, 404],
+    '401' => [fn () => Http::response(['message' => 'You must authenticate.'], 401), SourceRefused::class, 401],
+    '403' => [fn () => Http::response(['message' => 'Forbidden.'], 403), SourceRefused::class, 403],
+    'other 4xx' => [fn () => Http::response('', 400), SourceResponseInvalid::class, 400],
+    'not json' => [fn () => Http::response('<html>maintenance</html>', 200), SourceResponseInvalid::class, 200],
+    'json scalar' => [fn () => Http::response('true', 200), SourceResponseInvalid::class, 200],
 ]);
 
 it('passes the Retry-After of a 429 on, in seconds or as a date', function (array $headers, ?int $retryAfter) {
@@ -314,3 +316,60 @@ it('passes the Retry-After of a 429 on, in seconds or as a date', function (arra
     'absent' => [[], null],
     'garbage' => [['Retry-After' => 'soon'], null],
 ]);
+
+it('throws SourceInactive and sends nothing when enrichment or the source is off', function (Closure $switchOff) {
+    activateSource(EnrichmentSource::Discogs);
+    fakeSources();
+    $switchOff(app(EnrichmentSettings::class), User::factory()->globalAdmin()->create());
+
+    expect(fn () => app(SourceGateway::class)->get(Realm::factory()->create(), EnrichmentSource::Discogs, 'release', '/releases/{id}', '1'))
+        ->toThrow(SourceInactive::class);
+    Http::assertNothingSent();
+    expect(EnrichmentCall::query()->count())->toBe(0);
+})->with([
+    'globally off' => fn (EnrichmentSettings $settings, User $admin) => $settings->disable($admin),
+    'source off' => fn (EnrichmentSettings $settings, User $admin) => $settings->disableSource($admin, EnrichmentSource::Discogs),
+    'key removed' => fn (EnrichmentSettings $settings, User $admin) => $settings->removeKey($admin, EnrichmentSource::Discogs),
+]);
+
+it('does not serve cached answers of a source that is switched off', function () {
+    activateSource(EnrichmentSource::Discogs);
+    fakeSources();
+    $gateway = app(SourceGateway::class);
+    $realm = Realm::factory()->create();
+
+    $gateway->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '1');
+    app(EnrichmentSettings::class)->disableSource(User::factory()->globalAdmin()->create(), EnrichmentSource::Discogs);
+
+    expect(fn () => $gateway->get($realm, EnrichmentSource::Discogs, 'release', '/releases/{id}', '1'))->toThrow(SourceInactive::class);
+});
+
+it('serves cached answers in cache-only mode whatever the settings', function () {
+    fakeSources();
+    $gateway = app(SourceGateway::class)->cacheOnly();
+    app(EnrichmentCache::class)->put(EnrichmentSource::Discogs, $gateway->url(EnrichmentSource::Discogs, '/releases/{id}', '249504'), ['id' => 249504, 'title' => 'Recorded']);
+
+    expect($gateway->get(Realm::factory()->create(), EnrichmentSource::Discogs, 'release', '/releases/{id}', '249504'))->toBe(['id' => 249504, 'title' => 'Recorded']);
+    Http::assertNothingSent();
+    expect(EnrichmentCall::query()->count())->toBe(0);
+});
+
+it('throws on a cache miss in cache-only mode without sending, also when the source is active', function () {
+    activateSource(EnrichmentSource::Discogs);
+    fakeSources();
+
+    expect(fn () => app(SourceGateway::class)->cacheOnly()->get(Realm::factory()->create(), EnrichmentSource::Discogs, 'release', '/releases/{id}', '1'))
+        ->toThrow(SourceInactive::class);
+    Http::assertNothingSent();
+});
+
+it('leaves the shared gateway sending after a cache-only copy was made', function () {
+    activateSource(EnrichmentSource::Discogs);
+    fakeSources();
+    $gateway = app(SourceGateway::class);
+    $gateway->cacheOnly();
+
+    $gateway->get(Realm::factory()->create(), EnrichmentSource::Discogs, 'release', '/releases/{id}', '1');
+
+    Http::assertSentCount(1);
+});
