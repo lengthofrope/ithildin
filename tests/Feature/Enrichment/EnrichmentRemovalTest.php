@@ -1,5 +1,6 @@
 <?php
 
+use App\Enrichment\EnrichEntity;
 use App\Enrichment\Enricher;
 use App\Enrichment\EnrichmentChangeRefused;
 use App\Enrichment\EnrichmentRemoval;
@@ -23,6 +24,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\RefreshesGraph;
 
 uses(RefreshDatabase::class, RefreshesGraph::class);
@@ -192,3 +194,47 @@ it('refuses to remove an enrichment that is running', function () {
 
     app(EnrichmentRemoval::class)->remove($this->realmAdmin, $enrichment);
 })->throws(EnrichmentChangeRefused::class);
+
+it('queues a removed, failed, not found or skipped enrichment again and dispatches its job', function (EnrichmentStatus $status) {
+    Queue::fake();
+    $enrichment = Enrichment::create(['realm_id' => $this->realm->id, 'node_id' => 'rw-1', 'label' => 'Work', 'source' => EnrichmentSource::Discogs, 'external_id' => '1234', 'status' => $status, 'reason' => 'timeout', 'attempts' => 3, 'removed_at' => now(), 'removed_by' => $this->realmAdmin->id]);
+
+    app(EnrichmentRemoval::class)->reenrich($this->realmAdmin, $enrichment);
+
+    expect($enrichment->fresh()->status)->toBe(EnrichmentStatus::Queued)
+        ->and($enrichment->fresh()->reason)->toBeNull()
+        ->and($enrichment->fresh()->attempts)->toBe(0)
+        ->and($enrichment->fresh()->removed_at)->toBeNull()
+        ->and($enrichment->fresh()->removed_by)->toBeNull();
+
+    Queue::assertPushedOn('enrichment', EnrichEntity::class, fn (EnrichEntity $job) => $job->enrichmentId === $enrichment->id);
+    Queue::assertPushed(EnrichEntity::class, 1);
+})->with([EnrichmentStatus::Removed, EnrichmentStatus::Failed, EnrichmentStatus::NotFound, EnrichmentStatus::Skipped]);
+
+it('refuses to queue a done, running or queued enrichment again', function (EnrichmentStatus $status) {
+    Queue::fake();
+    $enrichment = Enrichment::create(['realm_id' => $this->realm->id, 'node_id' => 'rw-1', 'label' => 'Work', 'source' => EnrichmentSource::Discogs, 'external_id' => '1234', 'status' => $status]);
+
+    try {
+        app(EnrichmentRemoval::class)->reenrich($this->realmAdmin, $enrichment);
+        $this->fail('Enriching again was not refused.');
+    } catch (EnrichmentChangeRefused) {
+        expect($enrichment->fresh()->status)->toBe($status);
+        Queue::assertNothingPushed();
+    }
+})->with([EnrichmentStatus::Done, EnrichmentStatus::Running, EnrichmentStatus::Queued]);
+
+it('refuses a contributor who asks to enrich again', function () {
+    Queue::fake();
+    $contributor = User::factory()->create();
+    app(MembershipManager::class)->add($contributor, $this->realm, RealmRole::Contributor);
+    $enrichment = Enrichment::create(['realm_id' => $this->realm->id, 'node_id' => 'rw-1', 'label' => 'Work', 'source' => EnrichmentSource::Discogs, 'external_id' => '1234', 'status' => EnrichmentStatus::Failed]);
+
+    try {
+        app(EnrichmentRemoval::class)->reenrich($contributor, $enrichment);
+        $this->fail('Enriching again was not refused.');
+    } catch (AuthorizationException) {
+        expect($enrichment->fresh()->status)->toBe(EnrichmentStatus::Failed);
+        Queue::assertNothingPushed();
+    }
+});

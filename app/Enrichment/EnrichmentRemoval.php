@@ -10,10 +10,17 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Throwable;
 
 /**
- * Takes the enrichment of one entity off the graph again: its edges, then the edgeless nodes of its realm that a removed enrichment created.
+ * Takes the enrichment of one entity off the graph again (its edges, then the edgeless nodes of its realm that a removed enrichment created) and queues an enrichment that was removed or did not succeed again.
  */
 class EnrichmentRemoval
 {
+    private const array REENRICHABLE = [
+        EnrichmentStatus::Removed,
+        EnrichmentStatus::Failed,
+        EnrichmentStatus::NotFound,
+        EnrichmentStatus::Skipped,
+    ];
+
     /**
      * @param  RealmAccess  $access  the rule for who may manage which realm
      * @param  Neo4jConnection  $connection  the app's Neo4j client binding
@@ -32,9 +39,7 @@ class EnrichmentRemoval
      */
     public function remove(User $user, Enrichment $enrichment): void
     {
-        if (! $this->access->mayManageMembers($user, $enrichment->realm)) {
-            throw new AuthorizationException('Only realm admins and global admins may remove an enrichment.');
-        }
+        $this->authorize($user, $enrichment, 'remove');
 
         $marked = Enrichment::query()
             ->whereKey($enrichment->id)
@@ -47,6 +52,41 @@ class EnrichmentRemoval
 
         $this->removeFromGraph($enrichment);
         $enrichment->refresh();
+    }
+
+    /**
+     * Turn a removed, failed, not found or skipped enrichment back into a queued one with a fresh count of attempts and dispatch its job.
+     *
+     * @throws AuthorizationException when the user is neither a realm admin of the enrichment's realm nor a global admin
+     * @throws EnrichmentChangeRefused when the enrichment is queued, running or done
+     */
+    public function reenrich(User $user, Enrichment $enrichment): void
+    {
+        $this->authorize($user, $enrichment, 'enrich again');
+
+        $queued = Enrichment::query()
+            ->whereKey($enrichment->id)
+            ->whereIn('status', array_map(fn (EnrichmentStatus $status) => $status->value, self::REENRICHABLE))
+            ->update(['status' => EnrichmentStatus::Queued->value, 'reason' => null, 'attempts' => 0, 'removed_at' => null, 'removed_by' => null]);
+
+        if ($queued === 0) {
+            throw new EnrichmentChangeRefused("Enrichment {$enrichment->id} is {$enrichment->fresh()->status->value}; only a removed, failed, not found or skipped enrichment can be enriched again.");
+        }
+
+        $enrichment->refresh();
+        EnrichEntity::dispatch($enrichment->id);
+    }
+
+    /**
+     * Throw unless the user may manage the enrichment's realm.
+     *
+     * @throws AuthorizationException
+     */
+    private function authorize(User $user, Enrichment $enrichment, string $action): void
+    {
+        if (! $this->access->mayManageMembers($user, $enrichment->realm)) {
+            throw new AuthorizationException("Only realm admins and global admins may {$action} an enrichment.");
+        }
     }
 
     /**
