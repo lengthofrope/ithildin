@@ -45,9 +45,11 @@ class ProviderController extends Controller
         $this->authorizeGlobalAdmin($request);
 
         $providers = ModelProvider::query()->with('models')->orderBy('name')->get();
-        $checks = $providers->mapWithKeys(fn (ModelProvider $provider) => [
-            $provider->id => ProviderCheck::query()->where('model_provider_id', $provider->id)->latest('id')->first(),
-        ]);
+        $latest = ProviderCheck::query()
+            ->whereIn('id', ProviderCheck::query()->selectRaw('max(id)')->groupBy('model_provider_id'))
+            ->get()
+            ->keyBy('model_provider_id');
+        $checks = $providers->mapWithKeys(fn (ModelProvider $provider) => [$provider->id => $latest->get($provider->id)]);
 
         return view('admin.providers.index', ['providers' => $providers, 'checks' => $checks]);
     }
