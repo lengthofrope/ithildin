@@ -3,6 +3,7 @@
 namespace App\RealmLinks;
 
 use App\Graph\Neo4jConnection;
+use App\Graph\Ontology;
 use App\Imports\NameNormaliser;
 use App\Models\RealmLink;
 use App\Models\SameAsProposal;
@@ -16,8 +17,6 @@ class ProposeSameAs implements ShouldQueue
 {
     use Queueable;
 
-    private const NOT_ENTITIES = ['Note', 'NoteChunk'];
-
     /**
      * @param int $realmLinkId the link whose realms to pair
      */
@@ -29,7 +28,7 @@ class ProposeSameAs implements ShouldQueue
     /**
      * Propose the pairs of an active link; an unlinked or deleted link proposes nothing.
      */
-    public function handle(Neo4jConnection $connection, NameNormaliser $normaliser): void
+    public function handle(Neo4jConnection $connection, NameNormaliser $normaliser, Ontology $ontology): void
     {
         $link = RealmLink::query()->find($this->realmLinkId);
 
@@ -37,11 +36,12 @@ class ProposeSameAs implements ShouldQueue
             return;
         }
 
+        $labels = array_values(array_filter($ontology->labels(), fn (string $label): bool => $label !== 'Note'));
         $decided = $this->decidedPairs($link);
-        $nodesA = $this->nodes($connection, $normaliser, $link->realm_a_id);
+        $nodesA = $this->nodes($connection, $normaliser, $labels, $link->realm_a_id);
         $byTerm = [];
 
-        foreach ($this->nodes($connection, $normaliser, $link->realm_b_id) as $node) {
+        foreach ($this->nodes($connection, $normaliser, $labels, $link->realm_b_id) as $node) {
             foreach ($node['terms'] as $term) {
                 $byTerm[$node['label']][$term][$node['id']] = $node;
             }
@@ -83,16 +83,17 @@ class ProposeSameAs implements ShouldQueue
     }
 
     /**
-     * The entity nodes of the realm with their label, name and the normalised forms of name and aliases.
+     * The entity nodes of the realm (nodes of an ontology label other than Note) with their label, name and the normalised forms of name and aliases.
      *
+     * @param list<string> $labels the entity labels
      * @return list<array{id: string, label: string, name: string, terms: list<string>}>
      */
-    private function nodes(Neo4jConnection $connection, NameNormaliser $normaliser, int $realmId): array
+    private function nodes(Neo4jConnection $connection, NameNormaliser $normaliser, array $labels, int $realmId): array
     {
         $rows = $connection->client()->run(
-            'MATCH (n {realm_id: $realmId}) WHERE none(label IN labels(n) WHERE label IN $skip) AND coalesce(n.name, n.title) IS NOT NULL '
+            'MATCH (n {realm_id: $realmId}) WHERE labels(n)[0] IN $labels AND coalesce(n.name, n.title) IS NOT NULL '
             .'RETURN n.id AS id, labels(n)[0] AS label, coalesce(n.name, n.title) AS name, coalesce(n.aliases, []) AS aliases ORDER BY id',
-            ['realmId' => $realmId, 'skip' => self::NOT_ENTITIES],
+            ['realmId' => $realmId, 'labels' => $labels],
         );
         $nodes = [];
 
