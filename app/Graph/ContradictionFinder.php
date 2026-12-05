@@ -9,7 +9,8 @@ use App\Permissions\Validity;
 use DateTimeInterface;
 
 /**
- * Finds the open facts a proposed fact would close: for an ended fact the open edge of the same type between the same ends, for a single type the open edges of that type from the same start to another end.
+ * Finds the open facts a proposed fact would close: for an ended fact the open edge of the same type between the same ends, for a single type the open edges of that type from the same start to another end;
+ * a symmetric type is matched in either direction, so a single symmetric type also closes the open edges of the proposed end to another node.
  */
 class ContradictionFinder
 {
@@ -53,11 +54,14 @@ class ContradictionFinder
         $fromId = $survivors[$fromId] ?? $fromId;
         $toId = $survivors[$toId] ?? $toId;
         $edge = $this->permissions->cypher($user, $realm, 'r', Validity::now());
-        $target = $ended ? 'b.id = $contradiction_to' : 'b.id <> $contradiction_to';
+        $symmetric = $this->ontology->isSymmetric($canonical);
+        $pattern = $symmetric ? '(a)-[r:`'.$canonical.'`]-(b)' : '(a)-[r:`'.$canonical.'`]->(b)';
 
         $rows = $this->connection->client()->run(
-            "MATCH (a {id: \$contradiction_from})-[r:`{$canonical}`]->(b)
-            WHERE {$target} AND r.id IS NOT NULL AND r.valid_to IS NULL AND r.valid_from < datetime(\$contradiction_moment) AND {$edge->where}
+            "MATCH {$pattern}
+            WHERE {$this->endsCondition($ended, $symmetric)} AND r.id IS NOT NULL AND r.valid_to IS NULL AND r.valid_from < datetime(\$contradiction_moment) AND {$edge->where}
+            WITH DISTINCT r
+            WITH r, startNode(r) AS a, endNode(r) AS b
             RETURN r.id AS id, coalesce(a.name, a.title) AS from_name, coalesce(b.name, b.title) AS to_name, toString(date(r.valid_from)) AS since
             ORDER BY r.valid_from, r.id",
             [
@@ -78,5 +82,20 @@ class ContradictionFinder
         }
 
         return $closes;
+    }
+
+    /**
+     * The Cypher condition on the matched ends a and b: for an ended fact the edge between the two proposed ends, for a single type the edges from the proposed start to another end;
+     * a symmetric type matches undirected, so its single condition also takes the edges of the proposed end to a node other than the proposed start.
+     */
+    private function endsCondition(bool $ended, bool $symmetric): string
+    {
+        if ($ended) {
+            return 'a.id = $contradiction_from AND b.id = $contradiction_to';
+        }
+
+        $fromStart = 'a.id = $contradiction_from AND b.id <> $contradiction_to';
+
+        return $symmetric ? "(({$fromStart}) OR (a.id = \$contradiction_to AND b.id <> \$contradiction_from))" : $fromStart;
     }
 }

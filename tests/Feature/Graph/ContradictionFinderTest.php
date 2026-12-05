@@ -123,6 +123,45 @@ it('leaves out an edge hidden for another member', function () {
     expect($this->finder->closes($this->author, $this->realm, 'LIVES_IN', $this->bas, 'some-new-place', false, $this->later))->toBe([]);
 });
 
+it('closes a reversed partner edge when the partnership ends', function () {
+    $closes = $this->finder->closes($this->author, $this->realm, 'PARTNER_OF', contradictionNodeId('Eva'), $this->bas, true, $this->later);
+
+    expect(array_column($closes, 'id'))->toBe([contradictionEdgeId('PARTNER_OF')])
+        ->and($closes[0]['description'])->toStartWith('Bas PARTNER_OF Eva');
+});
+
+it('closes a reversed partner edge when the end of that edge gets a new partner', function () {
+    $closes = $this->finder->closes($this->author, $this->realm, 'PARTNER_OF', contradictionNodeId('Eva'), 'someone-new', false, $this->later);
+
+    expect(array_column($closes, 'id'))->toBe([contradictionEdgeId('PARTNER_OF')]);
+});
+
+it('closes the open partner edges of both proposed partners, in either direction', function () {
+    $this->entry->addFact($this->author, $this->realm, ['label' => 'Person', 'name' => 'Fenna'], 'PARTNER_OF', ['label' => 'Person', 'name' => 'Dirk']);
+    $fennaDirk = $this->graph()->run('MATCH (:Person {name: "Fenna"})-[r:PARTNER_OF]->() RETURN r.id AS id')->first()->get('id');
+    $basEva = $this->graph()->run('MATCH (:Person {name: "Bas"})-[r:PARTNER_OF]->() RETURN r.id AS id')->first()->get('id');
+
+    $closes = $this->finder->closes($this->author, $this->realm, 'PARTNER_OF', $this->bas, contradictionNodeId('Dirk'), false, $this->later);
+
+    expect(array_column($closes, 'id'))->toEqualCanonicalizing([$basEva, $fennaDirk]);
+});
+
+it('keeps the direction of a type that is not symmetric', function () {
+    $this->entry->addFact($this->author, $this->realm, ['label' => 'Person', 'name' => 'Jan'], 'PARENT_OF', $this->bas);
+
+    expect($this->finder->closes($this->author, $this->realm, 'PARENT_OF', $this->bas, contradictionNodeId('Jan'), true, $this->later))->toBe([]);
+});
+
+it('closes a reversed sibling edge when it ends, but not the edge to another sibling', function () {
+    $this->entry->addFact($this->author, $this->realm, $this->bas, 'SIBLING_OF', ['label' => 'Person', 'name' => 'Anna']);
+    $this->entry->addFact($this->author, $this->realm, $this->bas, 'SIBLING_OF', ['label' => 'Person', 'name' => 'Kees']);
+    $basAnna = $this->graph()->run('MATCH ()-[r:SIBLING_OF]->(:Person {name: "Anna"}) RETURN r.id AS id')->first()->get('id');
+
+    $closes = $this->finder->closes($this->author, $this->realm, 'SIBLING_OF', contradictionNodeId('Anna'), $this->bas, true, $this->later);
+
+    expect(array_column($closes, 'id'))->toBe([$basAnna]);
+});
+
 it('refuses an unknown relationship type', function () {
     $this->finder->closes($this->author, $this->realm, 'FROBNICATES', $this->bas, 'x', false, $this->later);
 })->throws(UnknownOntologyType::class, 'FROBNICATES');
