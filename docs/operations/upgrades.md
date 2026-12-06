@@ -2,6 +2,17 @@
 
 Steps an existing install needs beyond `make rebuild` (which runs the new migrations), newest first. After every upgrade also run `make assets`: `public/build` is not rebuilt by `make rebuild`, and an old build lacks the scripts and styles of new screens.
 
+## Proposed import mapping (PLAN-010)
+
+A new migration adds the mapping suggestion columns to `import_batches`. Uploads now recognise a saved preset by its headers or queue a mapping suggestion on the `extraction` queue, so the `queue-extraction` worker must run the new code:
+
+```sh
+make rebuild
+make assets
+```
+
+A suggestion sends the headers, at most 10 sample rows and candidate node names to the realm's extraction model; keep it on a local model (or mark the realm local-only) to keep that data on the machine. See [models-and-eval.md](models-and-eval.md).
+
 ## Enrichment and discovery (PLAN-009)
 
 The new migrations add the enrichment settings, `enrichments`, `enrichment_calls`, discovery suggestions and interest clusters, and `ithildin:graph-schema` adds the `RELEASED` type. Enrichment is off by default, globally and per source, so nothing leaves the machine until an admin switches it on under Admin > Models. The `queue` worker now also runs the `enrichment` queue, so restart the stack with the new `compose.yaml`:
