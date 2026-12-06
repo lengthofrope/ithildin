@@ -212,6 +212,7 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
 |---|-------|----------|----------|---------------------------|-------|----|-----|
 | 1 | Planning | Open questions at planning | Defaults in Open Questions accepted on the user's behalf (back-to-back run); extraction role per the user's answer | User asked for PRD, plan and build at once | planning | Orchestrator | ADR-029 |
+| 2 | 2 | How MappingSuggestionSchema validates without duplicating ExtractionSchema's checker | Extract the generic JSON Schema subset checker to app/ModelProviders/JsonSchemaValidator.php; ExtractionSchema delegates unchanged, MappingSuggestionSchema uses it | One validator for every structured model reply; rejected: subclassing ExtractionSchema (false is-a), a hand-written copy (duplication), a new app/Support module | detail | Oracle | |
 
 ## Amendment Log
 
