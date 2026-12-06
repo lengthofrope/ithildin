@@ -153,6 +153,7 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | 6 | 2 | Fixtures | generated with tests/Fixtures/imports/generate-pdfs.py (reportlab + pypdf), PDFs committed | reproducible; encrypted one uses user password "secret" | detail | Builder | |
 | 7 | 2 | Hyphen joining | poppler already dehyphenates the real fixture, so a Process::fake test exercises the splitter's own hyphen rule | otherwise the rule would be untested | detail | Builder | |
 | 8 | 2 | Also added a test that the command is an argument array with timeout 60 | review note asks for no shell string |  | detail | Builder | |
+| 9 | 2 | Does 'an encrypted PDF is rejected' cover owner-password-only PDFs (print or copy restrictions, empty user password)? | No: such a PDF opens without a password, so its text is imported; only a PDF that needs a password to open is rejected as unreadable | The user can read it, so importing it serves the goal; rejected: refusing every PDF with an Encrypted flag via pdfinfo | detail | Orchestrator | |
 
 ## Amendment Log
 
