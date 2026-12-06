@@ -28,7 +28,7 @@
             <p class="imports__meta">{{ __('Leaves this machine: :data', ['data' => $suggestionLeaves]) }}</p>
         @endif
 
-        @if (! $suggestionActive && in_array($batch->status->value, ['uploaded', 'review', 'failed'], true))
+        @if ($status !== 'running' && in_array($batch->status->value, ['uploaded', 'review', 'failed'], true))
             <form method="POST" action="{{ route('imports.suggestion.store', $batch) }}">
                 @csrf
                 <button class="button" type="submit">{{ __('Suggest again') }}</button>

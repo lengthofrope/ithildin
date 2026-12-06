@@ -80,7 +80,7 @@ class ImportBatchController extends Controller
             'suggestionStatus' => $batch->mapping_suggestion_status,
             'suggestionActive' => in_array($batch->mapping_suggestion_status, [MappingSuggestionStatus::Queued, MappingSuggestionStatus::Running], true),
             'suggestionDone' => $this->suggestionDone($batch),
-            'suggestionFills' => $this->suggestionDone($batch) && $batch->mapping === null && ! $this->hasSubmitted($request),
+            'suggestionFills' => $this->suggestionFills($request, $batch),
             'suggestionLeaves' => $this->leavesThisMachine->forRole($batch->realm, ModelRole::Extraction),
         ]);
     }
@@ -96,6 +96,14 @@ class ImportBatchController extends Controller
     }
 
     /**
+     * Whether the finished suggestion fills the form: no submitted values come back and the batch has no proposed mapping.
+     */
+    private function suggestionFills(Request $request, ImportBatch $batch): bool
+    {
+        return $this->suggestionDone($batch) && $batch->mapping === null && ! $this->hasSubmitted($request);
+    }
+
+    /**
      * Whether the batch holds a finished suggestion with a mapping.
      */
     private function suggestionDone(ImportBatch $batch): bool
@@ -104,15 +112,15 @@ class ImportBatchController extends Controller
     }
 
     /**
-     * The values of "Whose data is this?": what was submitted when the form comes back with errors, else the owner saved on the batch, else the uploader's linked person without a relation.
+     * The values of "Whose data is this?": what was submitted when the form comes back with errors, else the owner saved on the batch, else the owner of a suggestion that fills the form, else the uploader's linked person without a relation.
      *
      * @return array{node_id: string, name: string, relation: string, label: string}
      */
     private function ownerValues(Request $request, ImportBatch $batch): array
     {
-        $old = $request->session()->getOldInput();
+        if ($this->hasSubmitted($request)) {
+            $old = $request->session()->getOldInput();
 
-        if ($old !== [] && isset($old['columns'])) {
             return [
                 'node_id' => (string) ($old['owner_node_id'] ?? ''),
                 'name' => (string) ($old['owner_name'] ?? ''),
@@ -122,7 +130,7 @@ class ImportBatchController extends Controller
         }
 
         $owner = ImportBatchOwner::fromBatch($batch);
-        $suggested = $owner === null && $this->suggestionDone($batch) ? ($batch->mapping_suggestion['owner'] ?? null) : null;
+        $suggested = $owner === null && $this->suggestionFills($request, $batch) ? ($batch->mapping_suggestion['owner'] ?? null) : null;
         $nodeId = $owner?->nodeId ?? $suggested['node_id'] ?? $this->personLinks->personOf($request->user(), $batch->realm) ?? '';
 
         return [
@@ -200,9 +208,8 @@ class ImportBatchController extends Controller
      */
     private function formValues(Request $request, ImportBatch $batch): array
     {
-        $old = $request->session()->getOldInput();
-
-        if ($old !== [] && isset($old['columns'])) {
+        if ($this->hasSubmitted($request)) {
+            $old = $request->session()->getOldInput();
             $headers = $this->reader->headers(Storage::disk('local')->path($batch->stored_path), $batch->sheet);
 
             return $this->form->fromInput($old, $headers);

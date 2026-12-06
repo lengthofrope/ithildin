@@ -101,7 +101,7 @@
 
         <div class="field">
             <label for="import-preset-name">{{ __('Preset name') }}</label>
-            <input class="capture__text" id="import-preset-name" name="preset_name" type="text" value="{{ old('preset_name', $batch->preset?->name ?? ($suggestionFills ? ($suggestion['description'] ?? '') : '')) }}" @error('preset_name') aria-invalid="true" aria-describedby="import-preset-name-error" @enderror>
+            <input class="capture__text" id="import-preset-name" name="preset_name" type="text" value="{{ old('preset_name', $suggestionFills ? ($suggestion['description'] ?? '') : $batch->preset?->name) }}" @error('preset_name') aria-invalid="true" aria-describedby="import-preset-name-error" @enderror>
             @error('preset_name')<p class="capture__error" id="import-preset-name-error" role="alert">{{ $message }}</p>@enderror
         </div>
         <button class="button" type="submit">{{ __('Save as preset') }}</button>

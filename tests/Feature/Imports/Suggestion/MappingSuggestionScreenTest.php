@@ -2,6 +2,7 @@
 
 use App\Imports\Suggestion\MappingSuggestionStatus;
 use App\Models\ImportBatch;
+use App\Models\ImportPreset;
 use App\Models\ImportRow;
 use App\Models\Realm;
 use App\Models\User;
@@ -113,9 +114,38 @@ it('shows that a suggestion is being made and polls while queued or running', fu
     $this->actingAs($user)->get(route('imports.show', $batch))
         ->assertOk()
         ->assertSee('Ithildin is suggesting a mapping')
-        ->assertSee('data-suggestion-status="'.$status->value.'"', false)
-        ->assertDontSee('Suggest again');
+        ->assertSee('data-suggestion-status="'.$status->value.'"', false);
 })->with([MappingSuggestionStatus::Queued, MappingSuggestionStatus::Running]);
+
+it('offers Suggest again for a batch left at queued but not while the suggestion runs', function () {
+    $user = suggestionScreenMember();
+
+    $this->actingAs($user)->get(route('imports.show', suggestionScreenBatch($user, MappingSuggestionStatus::Queued)))->assertSee('Suggest again');
+    $this->actingAs($user)->get(route('imports.show', suggestionScreenBatch($user, MappingSuggestionStatus::Running)))->assertDontSee('Suggest again');
+});
+
+it('prefills the preset name with the description, not the name of a preset recognised before', function () {
+    $user = suggestionScreenMember();
+    $preset = ImportPreset::query()->create(['realm_id' => $user->active_realm_id, 'creator_id' => $user->id, 'name' => 'Discogs export', 'mapping' => suggestionScreenData()['mapping']]);
+    $batch = suggestionScreenBatch($user, MappingSuggestionStatus::Done, suggestionScreenData(), ['import_preset_id' => $preset->id]);
+
+    $this->actingAs($user)->get(route('imports.show', $batch))
+        ->assertOk()
+        ->assertSee('value="Vinyl collection export"', false)
+        ->assertDontSee('value="Discogs export"', false);
+});
+
+it('leaves the suggested owner out when the batch was proposed with a mapping', function () {
+    $user = suggestionScreenMember();
+    $suggestion = [...suggestionScreenData(), 'owner' => ['node_id' => 'p-1', 'relation' => 'OWNS', 'label' => 'Work']];
+    $batch = suggestionScreenBatch($user, MappingSuggestionStatus::Done, $suggestion, [
+        'mapping' => ['columns' => ['Artist' => 'Artist.name'], 'edges' => [], 'constants' => [], 'check_labels' => []],
+    ]);
+
+    $this->actingAs($user)->get(route('imports.show', $batch))
+        ->assertOk()
+        ->assertDontSee('<option value="OWNS" selected', false);
+});
 
 it('shows the failure reason above an empty form', function () {
     $user = suggestionScreenMember();
