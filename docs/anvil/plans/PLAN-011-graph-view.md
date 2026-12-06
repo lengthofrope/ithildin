@@ -43,7 +43,7 @@ The graph is only visible as lists, and Neo4j Browser bypasses realms, roles and
 - `app/Graph/NodeSearch::anyLabel(user, realm, typed)`: fulltext over names and aliases of every entity label, permission-filtered (the existing route `graph.nodes` requires write access, so the graph page gets its own read route).
 - `app/Realms/PersonLinks::personOf(user, realm)`, `app/Realms/ActiveRealmResolver`, `app/Realms/RealmAccess`.
 - `app/View/Composers/NavigationComposer::realmItems()` and `item()`.
-- Node pages: `route('graph.people.show', $id)` already opens any entity node (search links every entity there); notes: `route('notes.show', $id)`.
+- Node pages: `route('graph.people.show', $id)` opens Person nodes only (amended at the wave 2 review); other nodes link to `explore.show?node={id}`; notes: `route('notes.show', $id)`.
 - `resources/ts/graph/NodePicker.ts`: debounced search that drops stale answers; extend it rather than copying it.
 - Design tokens in `resources/scss/_tokens.scss` and `docs/design/theme.css`; card and panel patterns in `_graph.scss` and `_ask.scss`.
 
@@ -164,6 +164,7 @@ No migrations. Nothing is written.
   - [x] `GET /explore/overview` returns the overview JSON of the active realm.
   - [x] `GET /explore/search?q=` returns `{nodes: [{id, label, name}]}` of visible nodes of any label for every member, readers included; an empty `q` returns an empty list; `q` longer than 200 characters is a validation error.
   - [x] Every `/explore` route answers 404 for a signed-in user without an active realm and redirects a guest to the login page.
+  - [ ] Phase check fix: `<p data-explore-notice>` has `role="status"` and the search input has a visible label; a feature test checks both.
 - **Files:** `routes/web.php`, `app/Http/Controllers/Explore/`, `app/View/Composers/NavigationComposer.php`, `resources/views/explore/`, `tests/Feature/Explore/`, `tests/Feature/Layout/NavigationComposerTest.php`, `tests/Feature/Layout/SidebarNavigationTest.php`, `tests/Feature/Layout/MenuPageTest.php`
 
 ### Phase 3: Drawing in the browser
@@ -184,7 +185,10 @@ No migrations. Nothing is written.
   - [x] The list view follows additions, replacement and filters.
   - [x] `CytoscapeRenderer` loads Cytoscape through a dynamic import, colours nodes from `--explore-label-{label}` (fallback `--explore-label-default`) and reports taps through `onSelect` (test with a fake Cytoscape module); `make npm run build` emits Cytoscape in a chunk separate from the `app` entry.
   - [x] `_explore.scss` lays out canvas and details beside each other on desktop and stacked on a phone, defines `--explore-label-*` from existing tokens, uses no px; `app.ts` binds a `GraphExplorer` per `[data-graph-explorer]`.
-- **Files:** `package.json`, `package-lock.json`, `resources/ts/explore/`, `resources/ts/graph/NodePicker.ts`, `resources/ts/app.ts`, `resources/scss/_explore.scss`, `resources/scss/app.scss`, `tests/js/explore/`, `tests/js/graph/`
+  - [ ] Phase check fix: `_explore.scss` label colours follow `config/ontology.php`: `--explore-label-organization` (not `organisation`), plus `--explore-label-activity` and `--explore-label-genre` from existing tokens.
+  - [ ] Phase check fix: a node whose `name` is null shows its id in the list view, the details and the Cytoscape label; `ExploreNode.name` is typed `string | null`; a GraphExplorer test covers it.
+  - [ ] Review fix: the details panel's page link and the script-drawn list rows link a Person to `data-node-page-url` and every other node to a new `data-explore-url` (`route('explore.show', ['node' => '__ID__'])`, added to the root in `resources/views/explore/show.blade.php`), because `graph.people.show` only opens Person nodes; tests for both.
+- **Files:** `package.json`, `package-lock.json`, `resources/ts/explore/`, `resources/views/explore/show.blade.php`, `resources/ts/graph/NodePicker.ts`, `resources/ts/app.ts`, `resources/scss/_explore.scss`, `resources/scss/app.scss`, `tests/js/explore/`, `tests/js/graph/`
 
 ### Phase 4: Docs and ADR
 - **Goal:** the graph view and its dependency are documented.
@@ -253,9 +257,13 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | 22 | 2 | Navigation icon | new ICON_GRAPH constant | none existed | detail | Builder | |
 | 23 | 2 | List-view edge text uses node names from the start slice, falling back to the id |  |  | detail | Builder | |
 | 24 | 2 | Hint text "Search for a node to start." in a graph__meta paragraph |  |  | detail | Builder | |
+| 9 | 3 | Phase check of Phase 3 | Fixes added as specs: label colour names, null name falls back to id; search URL and Enter submit were already fixed by the wave 1 review | Phase check verdict fix | detail | Oracle | |
+| 10 | 2 | Phase check note for Phase 2 (notice and search label accessibility) | Added as a Phase 2 fix spec | Screen reader users must hear notices and the search needs a name | detail | Oracle | |
+| 11 | 3 | Review: `graph.people.show` only opens Person nodes | Person nodes link to their page, other nodes restart the graph view at them (`data-explore-url`); plan text amended | The plan's assumption was wrong; rejected: a generic node page (out of scope) | detail | Oracle | |
 
 ## Amendment Log
 
 | Date | Change | Reason |
 |------|--------|--------|
 | 2026-12-06 | Initial plan | n/a |
+| 2026-12-06 | Node page link: Person only; fix specs from the phase check and wave 2 review | Review finding |
