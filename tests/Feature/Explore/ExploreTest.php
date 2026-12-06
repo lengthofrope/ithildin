@@ -174,6 +174,14 @@ it('links a person in the list view to its page and any other node back to the g
         ->not->toContain('href="'.route('graph.people.show', $ids['work']).'"');
 });
 
+it('gives the explorer root a template for graph page links', function () {
+    $user = exploreMember();
+
+    $html = $this->actingAs($user)->get('/explore')->getContent();
+
+    expect($html)->toContain('data-explore-url="'.e(route('explore.show', ['node' => '__ID__'])).'"');
+});
+
 it('announces notices as a status and labels the search input', function () {
     $user = exploreMember();
 

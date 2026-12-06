@@ -12,6 +12,7 @@
         data-overview-url="{{ route('explore.overview') }}"
         data-search-url="{{ route('explore.search') }}"
         data-node-page-url="{{ route('graph.people.show', '__ID__') }}"
+        data-explore-url="{{ route('explore.show', ['node' => '__ID__']) }}"
         data-note-url="{{ route('notes.show', '__ID__') }}"
         data-start-node="{{ $start['id'] ?? '' }}">
         <form class="explore__search" data-explore-search role="search">
