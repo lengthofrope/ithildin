@@ -35,9 +35,12 @@
             @if ($start === null)
                 <p class="graph__meta">{{ __('Search for a node to start.') }}</p>
             @endif
+            @if ($cut)
+                <p class="graph__meta">{{ __('Not every neighbour is shown.') }}</p>
+            @endif
             <ul data-explore-list-nodes>
                 @foreach ($nodes as $node)
-                    <li data-node-id="{{ $node['id'] }}"><a class="graph__link" href="{{ route('graph.people.show', $node['id']) }}">{{ $node['name'] }}</a> <span class="graph__meta">{{ $node['label'] }}</span></li>
+                    <li data-node-id="{{ $node['id'] }}"><a class="graph__link" href="{{ $node['label'] === 'Person' ? route('graph.people.show', $node['id']) : route('explore.show', ['node' => $node['id']]) }}">{{ $node['name'] ?? $node['id'] }}</a> <span class="graph__meta">{{ $node['label'] }}</span></li>
                 @endforeach
             </ul>
             <ul data-explore-list-edges>

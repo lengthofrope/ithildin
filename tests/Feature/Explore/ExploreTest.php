@@ -162,3 +162,14 @@ it('returns an empty list for an empty query and rejects one over 200 characters
     $this->actingAs($user)->getJson('/explore/search?q=')->assertOk()->assertExactJson(['nodes' => []]);
     $this->actingAs($user)->getJson('/explore/search?q='.str_repeat('a', 201))->assertUnprocessable();
 });
+
+it('links a person in the list view to its page and any other node back to the graph', function () {
+    $user = exploreMember();
+    $ids = exploreFact($user);
+
+    $html = $this->actingAs($user)->get('/explore?node='.$ids['person'])->assertOk()->getContent();
+
+    expect($html)->toContain('href="'.route('graph.people.show', $ids['person']).'"')
+        ->toContain('href="'.e(route('explore.show', ['node' => $ids['work']])).'"')
+        ->not->toContain('href="'.route('graph.people.show', $ids['work']).'"');
+});

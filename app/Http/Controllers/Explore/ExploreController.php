@@ -53,6 +53,7 @@ class ExploreController extends Controller
             'start' => $slice?->node,
             'nodes' => $slice?->nodes ?? [],
             'edges' => $slice?->edges ?? [],
+            'cut' => $slice?->cut ?? false,
         ]);
     }
 
