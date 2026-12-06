@@ -98,7 +98,7 @@ it('rejects files that are not docx without creating a batch', function () {
     $result = app(WordImport::class)->import($this->user, $this->realm, [new UploadedFile($txt, 'notes.txt', null, null, true)], NoteVisibility::Shared);
 
     expect($result->batch)->toBeNull()
-        ->and($result->rejected)->toBe([['file' => 'notes.txt', 'reason' => 'Upload a .docx file.']])
+        ->and($result->rejected)->toBe([['file' => 'notes.txt', 'reason' => 'Upload a .docx or .pdf file.']])
         ->and(ImportBatch::count())->toBe(0);
 });
 
