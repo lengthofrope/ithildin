@@ -134,3 +134,101 @@ it('converts a valid reply into a mapping the one mapping validation accepts', f
         ->and($suggestion['dropped'])->toBe([])
         ->and($suggestion['preset_id'])->toBeNull();
 });
+
+/**
+ * The discogs reply with one more column entry.
+ *
+ * @param array<string, mixed> $column
+ * @return array<string, mixed>
+ */
+function discogsReplyWithColumn(array $column): array
+{
+    $reply = discogsReply();
+    $reply['columns'][] = $column;
+
+    return $reply;
+}
+
+it('drops a column with a reason and keeps the rest', function (array $column, string $reason) {
+    $suggestion = convertReply(discogsReplyWithColumn($column), $this->person);
+
+    expect($suggestion['dropped'])->toBe([['part' => "Column {$column['header']}", 'reason' => $reason]])
+        ->and($suggestion['mapping']['columns'])->toHaveCount(6)
+        ->and($suggestion['reasons'])->toHaveCount(6)
+        ->and(ImportMapping::fromArray($suggestion['mapping'])->toArray())->toBe($suggestion['mapping']);
+})->with([
+    'unknown header' => [['header' => 'Barcode', 'target' => 'Work.title', 'reason' => 'x'], 'The file has no header "Barcode".'],
+    'unknown label' => [['header' => 'Catalog#', 'target' => 'Record.catalog', 'reason' => 'x'], 'Unknown label "Record".'],
+    'the Note label' => [['header' => 'Catalog#', 'target' => 'Note.text', 'reason' => 'x'], 'Unknown label "Note".'],
+    'unknown property' => [['header' => 'Catalog#', 'target' => 'Work.catalog', 'reason' => 'x'], 'Work has no property "catalog".'],
+    'unknown source' => [['header' => 'Catalog#', 'target' => 'Work.external_ids', 'source' => 'spotify', 'reason' => 'x'], 'Unknown external id source "spotify".'],
+    'missing source' => [['header' => 'Catalog#', 'target' => 'Work.external_ids', 'reason' => 'x'], 'An external id column needs a source.'],
+    'source on a plain property' => [['header' => 'Catalog#', 'target' => 'Work.aliases', 'source' => 'discogs', 'reason' => 'x'], 'Only an external id column takes a source.'],
+    'target already mapped' => [['header' => 'Catalog#', 'target' => 'Work.title', 'reason' => 'x'], 'Work.title is already mapped from column Title.'],
+    'header mapped twice' => [['header' => 'Title', 'target' => 'Work.aliases', 'reason' => 'x'], 'Column Title is already mapped.'],
+]);
+
+it('drops the columns of a label without a column for its naming property', function () {
+    $suggestion = convertReply(discogsReplyWithColumn(['header' => 'Catalog#', 'target' => 'Genre.aliases', 'reason' => 'x']), $this->person);
+
+    expect($suggestion['dropped'])->toBe([['part' => 'Column Catalog#', 'reason' => 'Genre has no column for its name.']])
+        ->and($suggestion['mapping']['columns'])->not->toHaveKey('Catalog#');
+});
+
+it('drops an edge the ontology does not allow, or between labels that are not mapped', function (array $edge, string $reason) {
+    $reply = discogsReply();
+    $reply['edges'][] = $edge;
+
+    $suggestion = convertReply($reply, $this->person);
+
+    expect($suggestion['dropped'])->toBe([['part' => "Edge {$edge['from']} {$edge['type']} {$edge['to']}", 'reason' => $reason]])
+        ->and($suggestion['mapping']['edges'])->toHaveCount(2);
+})->with([
+    'wrong direction' => [['type' => 'MADE', 'from' => 'Work', 'to' => 'Artist'], 'MADE does not run from Work to Artist.'],
+    'unknown type' => [['type' => 'PRESSED', 'from' => 'Organization', 'to' => 'Work'], 'Unknown relationship type "PRESSED".'],
+    'excluded type' => [['type' => 'SAME_AS', 'from' => 'Work', 'to' => 'Work'], 'Unknown relationship type "SAME_AS".'],
+    'unmapped end' => [['type' => 'HAS_GENRE', 'from' => 'Work', 'to' => 'Genre'], 'Genre is not a mapped label.'],
+]);
+
+it('drops a fixed node whose id is not a visible node of that label, or whose relationship is not allowed', function (Closure $setUp, array $fixed, string $reason) {
+    $setUp();
+    $suggestion = convertReply(discogsReply(['fixed' => [$fixed]]), $this->person);
+
+    expect($suggestion['dropped'])->toBe([['part' => "Fixed {$fixed['label']} {$fixed['name']}", 'reason' => $reason]])
+        ->and($suggestion['mapping']['constants'])->toBe([]);
+})->with([
+    'unknown id' => [fn () => null, ['label' => 'Collection', 'id' => 'collection-gone', 'name' => 'Gone', 'type' => 'PART_OF', 'direction' => 'out', 'mapped' => 'Work'], 'Fixed Collection node collection-gone is not a visible Collection of this realm.'],
+    'other realm' => [fn () => conversionNode('Collection', 'collection-other', test()->otherRealm, ['name' => 'Other'], NoteVisibility::Shared, test()->other), ['label' => 'Collection', 'id' => 'collection-other', 'name' => 'Other', 'type' => 'PART_OF', 'direction' => 'out', 'mapped' => 'Work'], 'Fixed Collection node collection-other is not a visible Collection of this realm.'],
+    'private of someone else' => [fn () => conversionNode('Collection', 'collection-private', test()->realm, ['name' => 'Private'], NoteVisibility::Private, test()->other), ['label' => 'Collection', 'id' => 'collection-private', 'name' => 'Private', 'type' => 'PART_OF', 'direction' => 'out', 'mapped' => 'Work'], 'Fixed Collection node collection-private is not a visible Collection of this realm.'],
+    'other label' => [fn () => null, ['label' => 'Genre', 'id' => 'collection-vinyl', 'name' => 'Vinyl Collection', 'type' => 'HAS_GENRE', 'direction' => 'out', 'mapped' => 'Work'], 'Fixed Genre node collection-vinyl is not a visible Genre of this realm.'],
+    'wrong direction' => [fn () => null, ['label' => 'Collection', 'id' => 'collection-vinyl', 'name' => 'Vinyl Collection', 'type' => 'PART_OF', 'direction' => 'in', 'mapped' => 'Work'], 'PART_OF does not run from Collection to Work.'],
+    'unknown label' => [fn () => null, ['label' => 'Shelf', 'name' => 'Top shelf', 'type' => 'PART_OF', 'direction' => 'out', 'mapped' => 'Work'], 'Unknown label "Shelf".'],
+    'unmapped label' => [fn () => null, ['label' => 'Collection', 'name' => 'Vinyl', 'type' => 'PART_OF', 'direction' => 'out', 'mapped' => 'Event'], 'Event is not a mapped label.'],
+]);
+
+it('drops an owner relation not allowed from Person to a mapped label, or without a linked person', function (?array $owner, ?array $person, string $reason) {
+    $suggestion = convertReply(discogsReply(['owner' => $owner]), $person);
+
+    expect($suggestion['dropped'])->toBe([['part' => 'Owner', 'reason' => $reason]])
+        ->and($suggestion['owner'])->toBeNull()
+        ->and($suggestion['mapping']['columns'])->toHaveCount(6);
+})->with([
+    'not from Person' => [['relation' => 'RELEASED'], ['id' => 'person-bas', 'label' => 'Person', 'name' => 'Bas'], 'RELEASED does not run from Person to a mapped label.'],
+    'unknown relation' => [['relation' => 'HOARDS'], ['id' => 'person-bas', 'label' => 'Person', 'name' => 'Bas'], 'Unknown relationship type "HOARDS".'],
+    'no linked person' => [['relation' => 'OWNS'], null, 'You have no linked person in this realm.'],
+]);
+
+it('drops a label that no edge or fixed node connects', function () {
+    $reply = discogsReply();
+    $reply['edges'] = [['type' => 'MADE', 'from' => 'Artist', 'to' => 'Work']];
+
+    $suggestion = convertReply($reply, $this->person);
+
+    expect($suggestion['dropped'])->toBe([['part' => 'Column Label', 'reason' => 'Organization is not connected by any edge.']])
+        ->and($suggestion['mapping']['columns'])->not->toHaveKey('Label');
+});
+
+it('refuses a reply of which no valid mapping is left', function () {
+    expect(fn () => convertReply(discogsReply(['columns' => [['header' => 'Rating', 'target' => 'skip', 'reason' => 'x']]]), $this->person))
+        ->toThrow(InvalidImportMapping::class, 'Map at least one column.');
+});
