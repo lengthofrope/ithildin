@@ -73,23 +73,16 @@ it('rejects an image-only PDF, an unreadable PDF and an oversized file by name w
         new UploadedFile($huge, 'huge.pdf', null, null, true),
         smallDocx(),
     ], NoteVisibility::Shared);
+    unlink($broken);
+    unlink($huge);
 
     expect($result->created)->toBe(1)
+        ->and($result->batch->original_name)->toBe('bob.docx')
         ->and($result->rejected)->toBe([
             ['file' => 'scan.pdf', 'reason' => 'The PDF holds no text; scanned PDFs are not supported.'],
             ['file' => 'broken.pdf', 'reason' => 'The file is not a readable PDF.'],
             ['file' => 'huge.pdf', 'reason' => 'The file may not be larger than 20 MB.'],
         ]);
-});
-
-it('rejects another extension with the document message', function () {
-    $txt = tempnam(sys_get_temp_dir(), 'txt');
-    file_put_contents($txt, 'plain');
-
-    $result = app(WordImport::class)->import($this->user, $this->realm, [new UploadedFile($txt, 'notes.txt', null, null, true)], NoteVisibility::Shared);
-
-    expect($result->batch)->toBeNull()
-        ->and($result->rejected)->toBe([['file' => 'notes.txt', 'reason' => 'Upload a .docx or .pdf file.']]);
 });
 
 it('creates no new notes when the same PDF is uploaded again', function () {

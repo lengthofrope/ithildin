@@ -115,9 +115,9 @@ The reply is checked against the ontology. Invalid parts are dropped with a reas
 
 "Suggest again" on the batch page replaces the stored suggestion. It is available to members who may write in the realm, only while the batch is uploaded, in review or failed. To keep the data local, use a local model for the extraction role or a local-only realm; a local-only realm never sends a suggestion to an external provider.
 
-## Word import chunk size
+## Document import chunk size
 
-`WORD_IMPORT_MAX_CHARS` (`ithildin.word_import.max_chars`, default 2000) is the longest chunk a Word document is split into. Changing it re-chunks documents, so the row hashes of an already imported document no longer match and importing it again adds new notes next to the old ones. Undo the old `word` batch first, then import the document again.
+`WORD_IMPORT_MAX_CHARS` (`ithildin.word_import.max_chars`, default 2000) is the longest chunk a Word document or a PDF page is split into. A chunk is recognised by the file's content and its position, not by its text, so after changing it a document imported earlier is still seen as imported up to its old number of chunks: undo the old `word` batch first, then import the document again.
 
 ## Judge and compare runs
 

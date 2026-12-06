@@ -68,8 +68,10 @@ class WordImport
             return new WordImportResult(null, 0, $skipped, $rejected);
         }
 
-        $batch = DB::transaction(function () use ($user, $realm, $visibility, $files, $created, $skipped, $chunks): ImportBatch {
-            $batch = $this->createBatch($user, $realm, $visibility, $files, $created, $skipped);
+        $names = array_values(array_unique(array_column($chunks, 'file')));
+
+        $batch = DB::transaction(function () use ($user, $realm, $visibility, $names, $created, $skipped, $chunks): ImportBatch {
+            $batch = $this->createBatch($user, $realm, $visibility, $names, $created, $skipped);
 
             foreach ($chunks as $number => $chunk) {
                 $this->writeRow($user, $realm, $batch, $visibility, $number + 1, $chunk);
@@ -152,14 +154,12 @@ class WordImport
     }
 
     /**
-     * Create the finished batch that holds the rows.
+     * Create the finished batch that holds the rows, named after the files that gave chunks.
      *
-     * @param list<UploadedFile> $files
+     * @param list<string> $names
      */
-    private function createBatch(User $user, Realm $realm, NoteVisibility $visibility, array $files, int $created, int $skipped): ImportBatch
+    private function createBatch(User $user, Realm $realm, NoteVisibility $visibility, array $names, int $created, int $skipped): ImportBatch
     {
-        $names = array_map(fn (UploadedFile $file): string => $file->getClientOriginalName(), $files);
-
         return ImportBatch::create([
             'realm_id' => $realm->id,
             'kind' => self::KIND,
