@@ -131,12 +131,12 @@ Three nullable columns on `import_batches` (forward migration only).
 - **Depends on:** Phase 1, 2
 - **PRD criteria:** #5, #6, #7, #9, #11, #12 (local-only and log)
 - **Specs:**
-  - [ ] With a fake extraction client replying a valid suggestion for the Discogs fixture (Artist.name, Work.title, Organization.name, release_id as Work.external_ids discogs, Work.kind, Work.year, MADE, RELEASED, fixed Collection by candidate id, owner OWNS), `MappingSuggester::suggest()` returns a mapping that `ImportMapping::fromArray()` accepts, the description, a reason per mapped header and owner relation OWNS with the linked person.
-  - [ ] Unknown label, property, header or source, an edge the ontology does not allow, a fixed id that is not a visible node of that label, and an owner relation not allowed from Person are each dropped with a reason; the rest is kept.
-  - [ ] A fixed node without id becomes a fixed node by name and is listed in `new_fixed`; a fixed node with a candidate id keeps id and name.
-  - [ ] Malformed or truncated JSON, or a schema-invalid reply, is sent back once with the errors; a valid second reply is used; a second invalid reply gives a failed result "No suggestion could be made" with the errors.
-  - [ ] No extraction model, a refused external provider for a local-only realm, a timeout and an HTTP error each give a failed result with the reason and no exception; a local-only realm never calls an external provider (fake HTTP asserts nothing sent).
-  - [ ] Each model call of a suggestion is a `model_calls` row with role extraction.
+  - [x] With a fake extraction client replying a valid suggestion for the Discogs fixture (Artist.name, Work.title, Organization.name, release_id as Work.external_ids discogs, Work.kind, Work.year, MADE, RELEASED, fixed Collection by candidate id, owner OWNS), `MappingSuggester::suggest()` returns a mapping that `ImportMapping::fromArray()` accepts, the description, a reason per mapped header and owner relation OWNS with the linked person.
+  - [x] Unknown label, property, header or source, an edge the ontology does not allow, a fixed id that is not a visible node of that label, and an owner relation not allowed from Person are each dropped with a reason; the rest is kept.
+  - [x] A fixed node without id becomes a fixed node by name and is listed in `new_fixed`; a fixed node with a candidate id keeps id and name.
+  - [x] Malformed or truncated JSON, or a schema-invalid reply, is sent back once with the errors; a valid second reply is used; a second invalid reply gives a failed result "No suggestion could be made" with the errors.
+  - [x] No extraction model, a refused external provider for a local-only realm, a timeout and an HTTP error each give a failed result with the reason and no exception; a local-only realm never calls an external provider (fake HTTP asserts nothing sent).
+  - [x] Each model call of a suggestion is a `model_calls` row with role extraction.
 - **Files:** `app/Imports/Suggestion/MappingSuggester.php`, `app/Imports/Suggestion/MappingSuggestionResult.php`, `app/Imports/Suggestion/SuggestionToMapping.php`, `tests/Feature/Imports/Suggestion/MappingSuggesterTest.php`, `tests/Feature/Imports/Suggestion/SuggestionToMappingTest.php`
 
 ### Phase 4: Job, trigger on upload and "Suggest again"
@@ -224,6 +224,17 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | 11 | 2 | Target syntax in the schema | pattern ^(skip/[A-Za-z]+\.[A-Za-z_]+)$, optional "source" (string or null), "reason" required string, fixed "id" optional string or null, owner object {relation} or null | unknown labels/properties are Phase 3's ontology check | detail | Builder | |
 | 12 | 2 | Small duplication | the label and relationship line formatting (~15 lines) is repeated from ExtractionPrompt, whose helpers are private and outside the phase; the suggestion version leaves out "(one at a time)" | not worth a shared class yet | detail | Builder | |
 | 13 | 2 | JSON schema checker (Oracle answer 1) | moved to app/ModelProviders/JsonSchemaValidator.php; ExtractionSchema::validate() delegates (all 315 Extraction tests green unchanged); no separate validator unit test, the extraction and schema tests cover it | live decision 2 | detail | Builder | |
+| 14 | 3 | Signature of the converter | `SuggestionToMapping::convert(ImportBatch $batch, array $reply, list<string> $headers, ?array $person): array` returning the stored suggestion shape; throws InvalidImportMapping/UnknownOntologyType when what is left is refused as a whole | the suggester already holds the sample headers and the candidates' person, no second read | detail | Builder | |
+| 15 | 3 | Stored owner shape | `{node_id, relation, label}` (plan named `{node_id, relation}`); label = first mapped label (column order) the relation may point to from Person | ImportBatchOwner and Phase 5's ownerValues() need the kind; additive to the plan's shape | detail | Builder | |
+| 16 | 3 | Result shape | `MappingSuggestionResult` final readonly with public `?array $suggestion` and `?string $failure`, named constructors `suggested()` / `failed()` | two states only; Phase 4's job stores done or failed from it | detail | Builder | |
+| 17 | 3 | A mapping refused as a whole counts as an invalid reply | the `ImportMapping::fromArray()` message (e.g. "Map at least one column.") is a validation error that triggers the one retry, and after the second ends in "No suggestion could be made: ..." | PRD-010 #7 "one retry with the validation errors"; the model can repair it | detail | Builder | |
+| 18 | 3 | Extra drops so the rest stays valid (PRD #6) | also dropped with a reason: a header mapped twice, a target already mapped by another column, a source on a non-external-id property, an external id column without source, the columns of a label without its naming column, the columns of a label no edge or fixed node connects, an edge or fixed node whose end is not a mapped label | each would otherwise make ImportMapping::fromArray() refuse the whole suggestion | detail | Builder | |
+| 19 | 3 | Allowed labels and types | `ExtractableTypes` (no Note, SAME_AS, MENTIONED_IN), the same set the prompt lists; types are canonicalised (synonyms accepted) | the prompt and the check use one list | detail | Builder | |
+| 20 | 3 | Fixed node by id | name taken from `FixedNodes::name()` (the node's current name), its refusal message is the drop reason | one rule for visible fixed nodes | detail | Builder | |
+| 21 | 3 | `new_fixed` | indexes into `mapping.constants` of constants whose fixed node has no id | Phase 5 marks those "new" | detail | Builder | |
+| 22 | 3 | Dropped part names | "Column {header}", "Edge {from} {type} {to}", "Fixed {label} {name}", "Owner" | readable on the batch page | detail | Builder | |
+| 23 | 3 | Failure catch scope | only ModelNotConfigured (incl. ExternalModelRefused), ModelCapabilityMissing and ModelCallFailed (timeout, HTTP error, auth, invalid response) become failed results; a Neo4j failure still throws | plan: "model and transport failures"; a graph outage should not look like a model refusal | detail | Builder | |
+| 24 | 3 | Retry wording | same RETRY text as Extractor; failure "No suggestion could be made: {errors joined by '; '}" | consistent with the extraction pattern | detail | Builder | |
 
 ## Amendment Log
 
