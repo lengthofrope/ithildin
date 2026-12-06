@@ -242,6 +242,7 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | 29 | 4 | Job connection | redis-extraction, queue extraction, timeout config ithildin.extraction.timeout, like ExtractNote | existing pattern | detail | Builder | |
 | 30 | 4 | Existing tests ImportScreensTest, ImportMappingFormTest, ImportScreensLayoutTest | Queue::fake([SuggestImportMapping::class]) in beforeEach; assertNothingPushed became assertNotPushed(ProposeImportBatch); the preset test now expects automatic recognition of the second upload | upload now dispatches the job (sync queue ran it with the fake model driver) | detail | Builder | |
 | 31 | 4 | Unreadable-preset (InvalidImportMapping on apply) | falls back to queueing a suggestion |  | detail | Builder | |
+| 32 | 4 | Review: Suggest again does nothing for a batch stuck at queued after a lost job | re-dispatch unless running; the job's claim stops a duplicate run (overrides the builder's queued-or-running skip) | a lost job would block suggestions for that batch forever | detail | Orchestrator | |
 
 ## Amendment Log
 
