@@ -2,6 +2,7 @@ import { NodePicker } from '../graph/NodePicker';
 import { GraphModel } from './GraphModel';
 import type { GraphRenderer, Selection } from './GraphRenderer';
 import type { ExploreEdge, ExploreNode, GraphSlice } from './types';
+import { displayName } from './types';
 
 /**
  * Drives the graph page: loads slices from the endpoints, draws them through the renderer and keeps the filters, details, list view and search in step.
@@ -231,7 +232,7 @@ export class GraphExplorer {
         item.dataset.nodeId = node.id;
         const link = document.createElement('a');
         link.href = this.template('nodePageUrl', node.id);
-        link.textContent = node.name;
+        link.textContent = displayName(node);
         item.append(link, ` (${node.label})`);
 
         return item;
@@ -289,7 +290,7 @@ export class GraphExplorer {
      * The detail rows of a node: label, name, non-empty properties and the page link.
      */
     private nodeDetails(node: ExploreNode): HTMLElement[] {
-        const rows = [this.row('Kind', node.label), this.row('Name', node.name)];
+        const rows = [this.row('Kind', node.label), this.row('Name', displayName(node))];
 
         Object.entries(node.details).forEach(([key, value]) => {
             if (value !== null && value !== '') {

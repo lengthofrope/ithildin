@@ -1,6 +1,7 @@
 import type cytoscape from 'cytoscape';
 import type { GraphRenderer, Selection } from './GraphRenderer';
 import type { ExploreEdge, ExploreNode } from './types';
+import { displayName } from './types';
 
 type CytoscapeFactory = typeof cytoscape;
 
@@ -60,7 +61,7 @@ export class CytoscapeRenderer implements GraphRenderer {
         }
 
         cy.add([
-            ...nodes.map((node) => ({ group: 'nodes' as const, data: { id: node.id, name: node.name, color: this.colour(node.label) } })),
+            ...nodes.map((node) => ({ group: 'nodes' as const, data: { id: node.id, name: displayName(node), color: this.colour(node.label) } })),
             ...edges.map((edge) => ({ group: 'edges' as const, data: { id: edge.id, source: edge.from, target: edge.to } })),
         ]);
         cy.layout({ name: 'cose', animate: false }).run();

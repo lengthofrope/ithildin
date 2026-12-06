@@ -175,6 +175,18 @@ describe('GraphExplorer', () => {
         expect(details.querySelector('a')?.getAttribute('href')).toBe('/graph/people/a');
     });
 
+    it('falls back to the id for a node without a name in the list, the edges and the details', async () => {
+        answers['/explore/neighbourhood/a'] = slice([{ ...node('a'), name: null }, node('b')], [edge('e1', 'a', 'b')]);
+        await start('a');
+
+        expect(q('[data-explore-list-nodes] li a').textContent).toBe('a');
+        expect(q('[data-explore-list-edges] li').textContent).toContain('a OWNS Name b');
+
+        renderer.callback({ kind: 'node', id: 'a' });
+
+        expect(q('[data-explore-details]').textContent).toContain('Name: a');
+    });
+
     it('shows edge details with valid to only when set and a note link when present', async () => {
         await start('a');
         renderer.callback({ kind: 'node', id: 'b' });
