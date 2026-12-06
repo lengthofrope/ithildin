@@ -25,7 +25,10 @@ class WordImport
 {
     public const KIND = 'word';
 
-    public const READ_BUDGET_SECONDS = 240;
+    /**
+     * Seconds an upload may spend reading files; a PDF started just before it ends may take 60 more, which still fits in PHP's 300-second request limit.
+     */
+    public const READ_BUDGET_SECONDS = 220;
 
     /**
      * @param RealmAccess $access the rule for who may write in which realm
