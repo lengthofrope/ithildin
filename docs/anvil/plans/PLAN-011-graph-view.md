@@ -157,13 +157,13 @@ No migrations. Nothing is written.
 - **Depends on:** Phase 1
 - **PRD criteria:** #1, #2, #3, #5, #9, #10
 - **Specs:**
-  - [ ] The realm navigation has a "Graph" item (route `explore.show`, match `explore.*`) for every member of the active realm, readers included, after "People and facts"; no item without an active realm.
-  - [ ] `GET /explore?node={id}` renders the page contract with `data-start-node` set and the start neighbourhood in the list view; an unknown, invisible or other-realm id answers 404.
-  - [ ] Without `node`, the page starts at the user's linked person in the realm when it is visible; otherwise `data-start-node` is empty, the list is empty and a hint asks to search.
-  - [ ] `GET /explore/neighbourhood/{node}` returns the JSON of the design for a visible node, for readers too, and 404 for an unknown, invisible or other-realm id.
-  - [ ] `GET /explore/overview` returns the overview JSON of the active realm.
-  - [ ] `GET /explore/search?q=` returns `{nodes: [{id, label, name}]}` of visible nodes of any label for every member, readers included; an empty `q` returns an empty list; `q` longer than 200 characters is a validation error.
-  - [ ] Every `/explore` route answers 404 for a signed-in user without an active realm and redirects a guest to the login page.
+  - [x] The realm navigation has a "Graph" item (route `explore.show`, match `explore.*`) for every member of the active realm, readers included, after "People and facts"; no item without an active realm.
+  - [x] `GET /explore?node={id}` renders the page contract with `data-start-node` set and the start neighbourhood in the list view; an unknown, invisible or other-realm id answers 404.
+  - [x] Without `node`, the page starts at the user's linked person in the realm when it is visible; otherwise `data-start-node` is empty, the list is empty and a hint asks to search.
+  - [x] `GET /explore/neighbourhood/{node}` returns the JSON of the design for a visible node, for readers too, and 404 for an unknown, invisible or other-realm id.
+  - [x] `GET /explore/overview` returns the overview JSON of the active realm.
+  - [x] `GET /explore/search?q=` returns `{nodes: [{id, label, name}]}` of visible nodes of any label for every member, readers included; an empty `q` returns an empty list; `q` longer than 200 characters is a validation error.
+  - [x] Every `/explore` route answers 404 for a signed-in user without an active realm and redirects a guest to the login page.
 - **Files:** `routes/web.php`, `app/Http/Controllers/Explore/`, `app/View/Composers/NavigationComposer.php`, `resources/views/explore/`, `tests/Feature/Explore/`, `tests/Feature/Layout/NavigationComposerTest.php`, `tests/Feature/Layout/SidebarNavigationTest.php`, `tests/Feature/Layout/MenuPageTest.php`
 
 ### Phase 3: Drawing in the browser
@@ -246,6 +246,13 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | 15 | 1 | Neighbourhood query | two reads: neighbours (limit + 1, for `cut`), then the edges between start and kept neighbours | edges to left-out neighbours are never fetched | detail | Builder | |
 | 16 | 1 | Test for an incoming edge | uses `MADE` (Artist/Person to Work) since the ontology refuses LIKES Artist to Person | ontology constraint | detail | Builder | |
 | 17 | 1 | Test-first order | `overview()` was written together with `neighbourhood()` in the first green cycle; its tests passed at once, so I checked them by mutation (tie order, name order, cut threshold all made tests fail) | record of a TDD deviation | detail | Builder | |
+| 18 | 2 | Controller placement | single App\Http\Controllers\Explore\ExploreController with four actions | simple thin controller, no extra logic | detail | Builder | |
+| 19 | 2 | Start-node 404 | node query param rejected via GraphView::neighbourhood null (same rule as phase 1) | consistent with the JSON endpoint | detail | Builder | |
+| 20 | 2 | Linked person invisible | silently falls back to empty start | spec says so | detail | Builder | |
+| 21 | 2 | Search response | maps NodeSearch::anyLabel rows to id/label/name only | drops aliases/origin per contract | detail | Builder | |
+| 22 | 2 | Navigation icon | new ICON_GRAPH constant | none existed | detail | Builder | |
+| 23 | 2 | List-view edge text uses node names from the start slice, falling back to the id |  |  | detail | Builder | |
+| 24 | 2 | Hint text "Search for a node to start." in a graph__meta paragraph |  |  | detail | Builder | |
 
 ## Amendment Log
 
