@@ -4,7 +4,7 @@
 
 @section('content')
     <h1 class="shell__title">{{ $batch->original_name }}</h1>
-    <p class="shell__lede"><a href="{{ route('imports.word.index') }}">{{ __('All Word imports') }}</a> · <span class="imports__status">{{ $batch->status->value }}</span> · {{ __(':count chunks', ['count' => $batch->total_rows]) }}</p>
+    <p class="shell__lede"><a href="{{ route('imports.word.index') }}">{{ __('All document imports') }}</a> · <span class="imports__status">{{ $batch->status->value }}</span> · {{ __(':count chunks', ['count' => $batch->total_rows]) }}</p>
 
     @if (session('status'))
         <p class="capture__notice" role="status">{{ session('status') }}</p>
