@@ -53,16 +53,36 @@ test('the lede names the realm with its note and member counts', function () {
     expect(preg_replace('/\s+/', ' ', strip_tags($html)))->toContain('Music · 3 notes · 2 members');
 });
 
-test('the note form and recent notes are in the main column and the counters and Ask in the aside', function () {
+test('Ask and recent notes are in the main column and the counters and the note form in the aside', function () {
     $user = ReviewScreens::member($this->realm);
     Note::factory()->create(['realm_id' => $this->realm->id, 'author_id' => $user->id, 'text' => 'Recent thing']);
 
     $html = $this->actingAs($user)->get('/')->assertOk()->getContent();
     [$main, $aside] = explode('<aside class="page__aside">', $html);
 
-    expect($main)->toContain('data-capture-form')->toContain('data-recent-notes')->toContain('Recent thing')
-        ->and($aside)->toContain('data-counter="review"')->toContain('action="'.route('ask.store').'"')
-        ->and($main)->not->toContain('data-counter');
+    expect($main)->toContain('action="'.route('ask.store').'"')->toContain('data-recent-notes')->toContain('Recent thing')
+        ->and($aside)->toContain('data-counter="review"')->toContain('data-capture-form')
+        ->and($main)->not->toContain('data-counter')->not->toContain('data-capture-form')
+        ->and($aside)->not->toContain('action="'.route('ask.store').'"');
+});
+
+test('Ask comes before the recent notes in the main column', function () {
+    $user = ReviewScreens::member($this->realm);
+
+    $html = $this->actingAs($user)->get('/')->assertOk()->getContent();
+
+    expect(strpos($html, 'id="home-ask-title"'))->toBeLessThan(strpos($html, 'id="recent-title"'));
+});
+
+test('a reader sees the read-only notice in the aside and Ask in the main column', function () {
+    $user = ReviewScreens::member($this->realm, RealmRole::ReaderAll);
+
+    $html = $this->actingAs($user)->get('/')->assertOk()->getContent();
+    [$main, $aside] = explode('<aside class="page__aside">', $html);
+
+    expect($main)->toContain('action="'.route('ask.store').'"')
+        ->and($aside)->toContain('Your role in this realm is read-only.')
+        ->and($html)->not->toContain('data-capture-form');
 });
 
 test('the counters count what the user may review, what is extracting and open merge candidates', function () {

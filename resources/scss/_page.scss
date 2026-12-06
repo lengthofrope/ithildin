@@ -61,6 +61,16 @@
         min-width: 0;
     }
 
+    &__aside {
+        display: grid;
+        align-content: start;
+        gap: var(--space-4, 1rem);
+
+        > * {
+            margin-block: 0;
+        }
+    }
+
     @media (min-width: 64rem) {
         &__body:has(> .page__aside) {
             grid-template-columns: minmax(0, 1fr) 20rem;
