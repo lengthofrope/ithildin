@@ -164,7 +164,7 @@ No migrations. Nothing is written.
   - [x] `GET /explore/overview` returns the overview JSON of the active realm.
   - [x] `GET /explore/search?q=` returns `{nodes: [{id, label, name}]}` of visible nodes of any label for every member, readers included; an empty `q` returns an empty list; `q` longer than 200 characters is a validation error.
   - [x] Every `/explore` route answers 404 for a signed-in user without an active realm and redirects a guest to the login page.
-  - [ ] Phase check fix: `<p data-explore-notice>` has `role="status"` and the search input has a visible label; a feature test checks both.
+  - [x] Phase check fix: `<p data-explore-notice>` has `role="status"` and the search input has a visible label; a feature test checks both.
 - **Files:** `routes/web.php`, `app/Http/Controllers/Explore/`, `app/View/Composers/NavigationComposer.php`, `resources/views/explore/`, `tests/Feature/Explore/`, `tests/Feature/Layout/NavigationComposerTest.php`, `tests/Feature/Layout/SidebarNavigationTest.php`, `tests/Feature/Layout/MenuPageTest.php`
 
 ### Phase 3: Drawing in the browser
