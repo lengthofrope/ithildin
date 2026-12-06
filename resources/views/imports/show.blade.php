@@ -40,6 +40,7 @@
         @include('imports._preview')
 
         @if ($mayWrite && ! $running && in_array($batch->status->value, ['uploaded', 'review', 'failed'], true))
+            @include('imports._suggestion')
             @include('imports._mapping')
         @endif
     </x-page>
