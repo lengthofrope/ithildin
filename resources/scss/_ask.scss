@@ -24,9 +24,13 @@
         }
     }
 
-    &__state,
-    &__answer {
+    &__state {
         margin-top: var(--space-5, 1.25rem);
+        color: var(--text-body);
+    }
+
+    &__answer {
+        margin-top: var(--space-3);
         color: var(--text-body);
     }
 
@@ -36,8 +40,13 @@
         color: var(--text-primary);
     }
 
+    &__sources {
+        margin-top: var(--space-4, 1rem);
+    }
+
     &__sources-title {
-        margin: var(--space-4, 1rem) 0 var(--space-2);
+        margin: 0 0 var(--space-2);
+        cursor: pointer;
         font-size: 0.75rem;
         font-weight: 600;
         letter-spacing: 0.04em;
@@ -45,7 +54,7 @@
         color: var(--text-secondary);
     }
 
-    &__sources {
+    &__source-list {
         display: grid;
         gap: var(--space-2);
         margin: 0;
@@ -63,6 +72,28 @@
         text-decoration: none;
         overflow-wrap: anywhere;
     }
+}
+
+.ask__turns {
+    display: grid;
+    gap: var(--space-3);
+    margin: var(--space-5, 1.25rem) 0 var(--space-3);
+    padding: 0;
+    list-style: none;
+}
+
+.ask__turn {
+    padding: var(--space-4, 1rem) var(--space-5, 1.25rem);
+    border: 0.0625rem solid var(--border-default);
+    border-radius: var(--radius-2xl);
+    background: var(--surface-card);
+}
+
+.ask__question {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
 }
 
 .ask__suggestions {
