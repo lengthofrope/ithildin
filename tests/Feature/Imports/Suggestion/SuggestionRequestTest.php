@@ -1,6 +1,7 @@
 <?php
 
 use App\Imports\ImportBatches;
+use App\Imports\Suggestion\MappingSuggestionPrompt;
 use App\Imports\Suggestion\SuggestionSample;
 use App\Models\ImportBatch;
 use App\Models\Realm;
@@ -67,4 +68,34 @@ it('cuts every cell to 200 characters', function () {
 
     expect($sample->rows[0]['Title'])->toBe(str_repeat('é', 200))
         ->and($sample->rows[0]['Artist'])->toBe('Short');
+});
+
+it('holds the ontology, the external id sources, the headers, the sample rows and the candidates, and no other rows', function () {
+    $sample = SuggestionSample::of(uploadSuggestionCsv(numberedSuggestionCsv(30), $this->realm, $this->user));
+    $candidates = [
+        'person' => ['id' => 'person-bas', 'label' => 'Person', 'name' => 'Bas'],
+        'collections' => [['id' => 'collection-vinyl', 'label' => 'Collection', 'name' => 'Vinyl Collection']],
+        'matches' => [['value' => 'Artist 3', 'column' => 'Artist', 'id' => 'artist-3', 'label' => 'Artist', 'name' => 'Artist 3']],
+    ];
+
+    $messages = app(MappingSuggestionPrompt::class)->messages($sample, $candidates);
+    [$system, $user] = [$messages[0]['content'], $messages[1]['content']];
+    $everything = $system."\n".$user;
+
+    expect(array_column($messages, 'role'))->toBe(['system', 'user'])
+        ->and($system)->toContain('Work (named by title; properties: title, aliases, kind, year, external_ids)')
+        ->and($system)->toContain('Collection (named by name; properties: name, aliases, owner)')
+        ->and($system)->toContain('MADE: Artist | Person -> Work')
+        ->and($system)->toContain('PART_OF: Work -> Collection')
+        ->and($system)->toContain('discogs, tmdb, musicbrainz')
+        ->and($everything)->not->toContain('Note')
+        ->and($everything)->not->toContain('MENTIONED_IN')
+        ->and($everything)->not->toContain('SAME_AS')
+        ->and($user)->toContain('"headers":["Artist","Title"]')
+        ->and($user)->toContain('Row 1 text')
+        ->and($user)->toContain('Row 10 text')
+        ->and($user)->not->toContain('Row 11 text')
+        ->and($user)->toContain('person-bas')
+        ->and($user)->toContain('collection-vinyl')
+        ->and($user)->toContain('artist-3');
 });
