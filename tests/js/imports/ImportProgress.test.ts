@@ -4,7 +4,7 @@ import { ImportProgress } from '../../../resources/ts/imports/ImportProgress';
 describe('ImportProgress', () => {
     let root: HTMLElement;
     let reload: ReturnType<typeof vi.fn>;
-    let responses: Array<{ status: string; processed_rows: number; total_rows: number; proposal_run?: number } | Error>;
+    let responses: Array<{ status: string; processed_rows: number; total_rows: number; proposal_run?: number; suggestion?: string | null } | Error>;
     let fetcher: ReturnType<typeof vi.fn>;
 
     const bind = (): void => {
@@ -133,5 +133,19 @@ describe('ImportProgress', () => {
         await vi.advanceTimersByTimeAsync(1000);
 
         expect(text()).toBe('2 van 4 regels');
+    });
+
+    it('keeps polling while a mapping suggestion is queued or running and reloads when it is done', async () => {
+        root.dataset.status = 'uploaded';
+        root.dataset.suggestionStatus = 'queued';
+        responses.push({ status: 'uploaded', processed_rows: 0, total_rows: 4, suggestion: 'queued' }, { status: 'uploaded', processed_rows: 0, total_rows: 4, suggestion: 'running' }, { status: 'uploaded', processed_rows: 0, total_rows: 4, suggestion: 'done' });
+        bind();
+
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(fetcher).toHaveBeenCalledTimes(2);
+        expect(reload).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(reload).toHaveBeenCalledTimes(1);
     });
 });
