@@ -71,7 +71,7 @@ class ChunkPacker
 
             $separator = "\n\n";
 
-            foreach (preg_split('/(?<=[.!?])\s+/u', $paragraph, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $sentence) {
+            foreach (preg_split('/(?<=[.!?])\s+/u', $paragraph, -1, PREG_SPLIT_NO_EMPTY) ?: [$paragraph] as $sentence) {
                 foreach (mb_str_split($sentence, $this->maxChars) as $slice) {
                     $units[] = ['text' => $slice, 'separator' => $separator];
                     $separator = ' ';

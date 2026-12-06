@@ -43,3 +43,9 @@ it('never returns a text over the maximum', function () {
         expect(mb_strlen($text))->toBeLessThanOrEqual(12);
     }
 });
+
+it('keeps a long paragraph with invalid UTF-8 by slicing it instead of dropping it', function () {
+    $paragraph = "abcdefgh\xFFijkl. Mnop.";
+
+    expect(implode('', (new ChunkPacker(5))->pack([$paragraph])))->toBe($paragraph);
+});
