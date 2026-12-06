@@ -115,3 +115,60 @@ it('returns null for an unknown id, a node of another realm and a node the user 
         ->and($view->neighbourhood($scene['viewer'], $scene['realm'], 'p-secret'))->toBeNull()
         ->and($view->neighbourhood($scene['viewer'], $scene['realm'], 'p-a'))->not->toBeNull();
 });
+
+/**
+ * Create an edge by hand with the provenance of a shared note of the author, so only the case under test can hide it.
+ *
+ * @param array{realm: Realm, author: User} $scene
+ */
+function graphViewRawEdge(array $scene, string $type, string $from, string $toLabel, string $to): void
+{
+    $note = graphViewNote($scene['author'], $scene['realm']);
+    queryingCypher(
+        "MATCH (a {id: \$from}) MERGE (b:`{$toLabel}` {id: \$to}) SET b.realm_id = \$realm, b.name = 'Bad'
+        CREATE (a)-[:`{$type}` {id: 'bad-edge', realm_id: \$realm, visibility: 'shared', author_id: \$author, source_note_id: \$note, origin: 'user', valid_from: datetime('2020-01-01T00:00:00Z')}]->(b)",
+        ['from' => $from, 'to' => $to, 'realm' => $scene['realm']->id, 'author' => $scene['author']->id, 'note' => $note->id],
+    );
+}
+
+it('leaves out what the user may not see, in the neighbourhood and in the overview', function (RealmRole $role, Closure $arrange) {
+    $scene = graphViewScene($role);
+    queryingWrite(graphViewNote($scene['viewer'], $scene['realm']), ['p-me' => ['Person', 'Me'], 'a-ok' => ['Artist', 'Ok']], [['LIKES', 'p-me', 'a-ok']]);
+    $arrange($scene);
+
+    $view = app(GraphView::class);
+    $neighbourhood = $view->neighbourhood($scene['viewer'], $scene['realm'], 'p-me');
+    $overview = $view->overview($scene['viewer'], $scene['realm']);
+
+    foreach ([$neighbourhood, $overview] as $slice) {
+        expect(graphViewNodeIds($slice))->toBe(['a-ok', 'p-me'])
+            ->and(graphViewEdges($slice))->toBe(['p-me LIKES a-ok']);
+    }
+})->with([
+    'another user\'s private note' => [RealmRole::ReaderAll, function (array $scene) {
+        queryingWrite(graphViewNote($scene['author'], $scene['realm'], private: true), ['p-me' => ['Person', 'Me'], 'x-bad' => ['Artist', 'Bad']], [['LIKES', 'p-me', 'x-bad']]);
+    }],
+    'a fact a reader_own user did not author' => [RealmRole::ReaderOwn, function (array $scene) {
+        queryingWrite(graphViewNote($scene['author'], $scene['realm']), ['p-me' => ['Person', 'Me'], 'x-bad' => ['Artist', 'Bad']], [['LIKES', 'p-me', 'x-bad']]);
+    }],
+    'a hidden edge' => [RealmRole::ReaderAll, function (array $scene) {
+        queryingWrite(graphViewNote($scene['author'], $scene['realm']), ['p-me' => ['Person', 'Me'], 'x-bad' => ['Artist', 'Bad']], [['LIKES', 'p-me', 'x-bad']]);
+        queryingCypher("MATCH ({id: 'p-me'})-[r]->({id: 'x-bad'}) SET r.hidden_for = \$user", ['user' => $scene['author']->id]);
+    }],
+    'a closed edge' => [RealmRole::ReaderAll, function (array $scene) {
+        queryingWrite(graphViewNote($scene['author'], $scene['realm']), ['p-me' => ['Person', 'Me'], 'x-bad' => ['Artist', 'Bad']], [['LIKES', 'p-me', 'x-bad']]);
+        queryingCypher("MATCH ({id: 'p-me'})-[r]->({id: 'x-bad'}) SET r.valid_to = datetime('2021-01-01T00:00:00Z')");
+    }],
+    'a MENTIONED_IN edge' => [RealmRole::ReaderAll, fn (array $scene) => graphViewRawEdge($scene, 'MENTIONED_IN', 'p-me', 'Artist', 'x-bad')],
+    'a SAME_AS edge' => [RealmRole::ReaderAll, fn (array $scene) => graphViewRawEdge($scene, 'SAME_AS', 'p-me', 'Artist', 'x-bad')],
+    'a Note node' => [RealmRole::ReaderAll, fn (array $scene) => graphViewRawEdge($scene, 'LIKES', 'p-me', 'Note', 'x-bad')],
+    'another realm' => [RealmRole::ReaderAll, function (array $scene) {
+        $foreign = graphViewNote($scene['viewer'], $scene['otherRealm']);
+        queryingWrite($foreign, ['x-hub' => ['Person', 'Hub'], 'x-bad' => ['Artist', 'Bad']], [['LIKES', 'x-hub', 'x-bad']]);
+        queryingCypher(
+            "MATCH (me {id: 'p-me'}), (bad {id: 'x-bad'})
+            CREATE (me)-[:LIKES {id: 'stray', realm_id: \$other, visibility: 'shared', author_id: \$viewer, source_note_id: \$note, origin: 'user', valid_from: datetime('2020-01-01T00:00:00Z')}]->(bad)",
+            ['other' => $scene['otherRealm']->id, 'viewer' => $scene['viewer']->id, 'note' => $foreign->id],
+        );
+    }],
+]);
