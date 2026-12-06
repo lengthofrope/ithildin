@@ -231,7 +231,7 @@ export class GraphExplorer {
         const item = document.createElement('li');
         item.dataset.nodeId = node.id;
         const link = document.createElement('a');
-        link.href = this.template('nodePageUrl', node.id);
+        link.href = this.pageUrl(node);
         link.textContent = displayName(node);
         item.append(link, ` (${node.label})`);
 
@@ -297,7 +297,7 @@ export class GraphExplorer {
                 rows.push(this.row(key, String(value)));
             }
         });
-        rows.push(this.link('Open page', this.template('nodePageUrl', node.id)));
+        rows.push(this.link('Open page', this.pageUrl(node)));
 
         return rows;
     }
@@ -349,9 +349,16 @@ export class GraphExplorer {
     }
 
     /**
+     * The page of a node: the person page for a Person, the graph page at that node for every other kind.
+     */
+    private pageUrl(node: ExploreNode): string {
+        return this.template(node.label === 'Person' ? 'nodePageUrl' : 'exploreUrl', node.id);
+    }
+
+    /**
      * Fill the `__ID__` placeholder of a URL template data attribute with an encoded id.
      */
-    private template(key: 'neighbourhoodUrl' | 'nodePageUrl' | 'noteUrl', id: string): string {
+    private template(key: 'neighbourhoodUrl' | 'nodePageUrl' | 'exploreUrl' | 'noteUrl', id: string): string {
         return (this.root.dataset[key] ?? '').replace('__ID__', encodeURIComponent(id));
     }
 

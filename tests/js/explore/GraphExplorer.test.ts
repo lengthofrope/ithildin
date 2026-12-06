@@ -30,6 +30,7 @@ const html = (start: string) => `
   data-overview-url="/explore/overview"
   data-search-url="/explore/search"
   data-node-page-url="/graph/people/__ID__"
+  data-explore-url="/explore?node=__ID__"
   data-note-url="/notes/__ID__"
   data-start-node="${start}">
   <form data-explore-search><input type="search" data-explore-search-input><ul data-explore-search-results></ul></form>
@@ -173,6 +174,16 @@ describe('GraphExplorer', () => {
         expect(details.textContent).toContain('1980');
         expect(details.querySelector('b')).toBeNull();
         expect(details.querySelector('a')?.getAttribute('href')).toBe('/graph/people/a');
+    });
+
+    it('links a node that is not a person to the graph page in the details and the list', async () => {
+        await start('a');
+
+        renderer.callback({ kind: 'node', id: 'b' });
+
+        expect(q('[data-explore-details] a').getAttribute('href')).toBe('/explore?node=b');
+        expect(q('[data-node-id="b"] a').getAttribute('href')).toBe('/explore?node=b');
+        expect(q('[data-node-id="a"] a').getAttribute('href')).toBe('/graph/people/a');
     });
 
     it('falls back to the id for a node without a name in the list, the edges and the details', async () => {
