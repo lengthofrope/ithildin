@@ -173,17 +173,17 @@ No migrations. Nothing is written.
 - **Depends on:** none
 - **PRD criteria:** #4, #7, #8, #9, #10, #11, #12
 - **Specs:**
-  - [ ] `cytoscape` is a dependency (`make npm install cytoscape`); `GraphModel.add()` adds nodes and edges once by id and returns only the new ones; `replace()` drops what was drawn before.
-  - [ ] `GraphModel` lists the labels and types present and hides an edge when its type or either end node's label is hidden.
-  - [ ] `GraphExplorer` loads the start neighbourhood from `data-neighbourhood-url` when `data-start-node` is set and draws it through the renderer; without a start node it draws nothing and fetches nothing.
-  - [ ] Selecting a node enables "Show neighbours"; using it fetches that node's neighbourhood, adds only new nodes and edges, and a `cut` answer shows the notice; a failed request shows an error notice and keeps the drawing.
-  - [ ] "Whole graph" fetches the overview and replaces the drawing; a `cut` answer shows that the drawing is limited to the best connected nodes.
-  - [ ] The label and type toggles list what is present; turning one off hides those nodes or edges in the renderer and the list view, turning it on shows them again.
-  - [ ] Selecting a node shows its label, name, non-empty details and a link from `data-node-page-url`; selecting an edge shows its type, valid from, valid to when set, origin and a link from `data-note-url` when it has a source note.
-  - [ ] Typing in the search lists results from `data-search-url` (debounced, stale answers dropped, through the extended `NodePicker` behaviour); choosing one restarts the drawing at that node and sets `?node=` with `history.replaceState`.
-  - [ ] The list view follows additions, replacement and filters.
-  - [ ] `CytoscapeRenderer` loads Cytoscape through a dynamic import, colours nodes from `--explore-label-{label}` (fallback `--explore-label-default`) and reports taps through `onSelect` (test with a fake Cytoscape module); `make npm run build` emits Cytoscape in a chunk separate from the `app` entry.
-  - [ ] `_explore.scss` lays out canvas and details beside each other on desktop and stacked on a phone, defines `--explore-label-*` from existing tokens, uses no px; `app.ts` binds a `GraphExplorer` per `[data-graph-explorer]`.
+  - [x] `cytoscape` is a dependency (`make npm install cytoscape`); `GraphModel.add()` adds nodes and edges once by id and returns only the new ones; `replace()` drops what was drawn before.
+  - [x] `GraphModel` lists the labels and types present and hides an edge when its type or either end node's label is hidden.
+  - [x] `GraphExplorer` loads the start neighbourhood from `data-neighbourhood-url` when `data-start-node` is set and draws it through the renderer; without a start node it draws nothing and fetches nothing.
+  - [x] Selecting a node enables "Show neighbours"; using it fetches that node's neighbourhood, adds only new nodes and edges, and a `cut` answer shows the notice; a failed request shows an error notice and keeps the drawing.
+  - [x] "Whole graph" fetches the overview and replaces the drawing; a `cut` answer shows that the drawing is limited to the best connected nodes.
+  - [x] The label and type toggles list what is present; turning one off hides those nodes or edges in the renderer and the list view, turning it on shows them again.
+  - [x] Selecting a node shows its label, name, non-empty details and a link from `data-node-page-url`; selecting an edge shows its type, valid from, valid to when set, origin and a link from `data-note-url` when it has a source note.
+  - [x] Typing in the search lists results from `data-search-url` (debounced, stale answers dropped, through the extended `NodePicker` behaviour); choosing one restarts the drawing at that node and sets `?node=` with `history.replaceState`.
+  - [x] The list view follows additions, replacement and filters.
+  - [x] `CytoscapeRenderer` loads Cytoscape through a dynamic import, colours nodes from `--explore-label-{label}` (fallback `--explore-label-default`) and reports taps through `onSelect` (test with a fake Cytoscape module); `make npm run build` emits Cytoscape in a chunk separate from the `app` entry.
+  - [x] `_explore.scss` lays out canvas and details beside each other on desktop and stacked on a phone, defines `--explore-label-*` from existing tokens, uses no px; `app.ts` binds a `GraphExplorer` per `[data-graph-explorer]`.
 - **Files:** `package.json`, `package-lock.json`, `resources/ts/explore/`, `resources/ts/graph/NodePicker.ts`, `resources/ts/app.ts`, `resources/scss/_explore.scss`, `resources/scss/app.scss`, `tests/js/explore/`, `tests/js/graph/`
 
 ### Phase 4: Docs and ADR
@@ -232,6 +232,12 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | 1 | Planning | Open questions at planning | Defaults in Open Questions accepted on the user's behalf (back-to-back run) | User asked for PRD, plan and build at once | planning | Orchestrator | ADR-030 |
 | 2 | 4 | Neo4j Browser note location | upgrades.md PLAN-011 section, not duplicates.md | upgrades is where operators read what changed; duplicates.md is about merge candidates. | detail | Builder | |
 | 3 | 4 | Briefing paragraph placement | after "Plain search", before "Discovery" | keeps the Querying section's bold-lead paragraph style. | detail | Builder | |
+| 4 | 3 | Renderer methods async | GraphRenderer methods return Promises | dynamic import makes mount async | detail | Builder | |
+| 5 | 3 | NodePicker options (onPick, selector overrides) and omitting empty label param | extends rather than copies | keeps existing tests | detail | Builder | |
+| 6 | 3 | Start node is selected after load (Show neighbours enabled) | convenient | none | detail | Builder | |
+| 7 | 3 | types.ts shared types; GraphRenderer.ts interface file | structure |  | detail | Builder | |
+| 8 | 3 | Label colours in SCSS map to avatar/brand/ember tokens (no new colours) |  |  | detail | Builder | |
+| 9 | 3 | Edge list item text uses node names; node list has link + label |  |  | detail | Builder | |
 
 ## Amendment Log
 
