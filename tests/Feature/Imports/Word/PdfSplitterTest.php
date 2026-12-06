@@ -35,6 +35,15 @@ it('joins a line broken after a hyphen without the hyphen and other lines with a
     expect($chunks[0]->text)->toBe("A word split international and a well- Known name on two lines.\n\nSecond paragraph.");
 });
 
+it('drops control characters and invalid UTF-8 bytes from the pdftotext output', function () {
+    Process::fake(['*' => Process::result("Null\x00 byte and bad\xFF byte.\n\f")]);
+
+    $chunks = (new PdfSplitter(new ChunkPacker(2000)))->split(pdfFixture('two-pages.pdf'));
+
+    expect($chunks[0]->text)->toBe('Null byte and bad? byte.')
+        ->and(mb_check_encoding($chunks[0]->text, 'UTF-8'))->toBeTrue();
+});
+
 it('runs pdftotext with the path as an argument and a timeout of 60 seconds', function () {
     Process::fake(['*' => Process::result("Text.\n\f")]);
 
@@ -62,13 +71,15 @@ it('refuses an encrypted PDF', function () {
 })->throws(InvalidDocumentFile::class, 'The file is not a readable PDF.');
 
 it('refuses a text file named .pdf', function () {
-    $path = tempnam(sys_get_temp_dir(), 'pdf').'.pdf';
+    $base = tempnam(sys_get_temp_dir(), 'pdf');
+    $path = $base.'.pdf';
     file_put_contents($path, 'Just some text.');
 
     try {
         (new PdfSplitter(new ChunkPacker(2000)))->split($path);
     } finally {
         unlink($path);
+        unlink($base);
     }
 })->throws(InvalidDocumentFile::class, 'The file is not a readable PDF.');
 

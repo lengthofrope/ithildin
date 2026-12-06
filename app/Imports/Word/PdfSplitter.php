@@ -44,7 +44,7 @@ class PdfSplitter
     }
 
     /**
-     * The text of the whole PDF with a form feed after every page.
+     * The text of the whole PDF with a form feed after every page, as valid UTF-8 without control characters other than line and page breaks.
      *
      * @throws InvalidDocumentFile when pdftotext fails or times out
      */
@@ -60,7 +60,7 @@ class PdfSplitter
             throw new InvalidDocumentFile('The file is not a readable PDF.');
         }
 
-        return $result->output();
+        return preg_replace('/[\x00-\x08\x0B\x0E-\x1F\x7F]/', '', mb_scrub($result->output(), 'UTF-8')) ?? '';
     }
 
     /**
