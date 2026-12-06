@@ -168,6 +168,22 @@ it('drops a column with a reason and keeps the rest', function (array $column, s
     'header mapped twice' => [['header' => 'Title', 'target' => 'Work.aliases', 'reason' => 'x'], 'Column Title is already mapped.'],
 ]);
 
+it('reads an empty source as no source', function (string $target, string $source) {
+    $suggestion = convertReply(discogsReplyWithColumn(['header' => 'Catalog#', 'target' => $target, 'source' => $source, 'reason' => 'x']), $this->person);
+
+    expect($suggestion['dropped'])->toBe([['part' => 'Column Catalog#', 'reason' => 'An external id column needs a source.']]);
+})->with([
+    'external id with an empty source' => ['Work.external_ids', ''],
+    'external id with a blank source' => ['Work.external_ids', '  '],
+]);
+
+it('keeps a plain column whose source is empty', function () {
+    $suggestion = convertReply(discogsReplyWithColumn(['header' => 'Catalog#', 'target' => 'Work.aliases', 'source' => '', 'reason' => 'x']), $this->person);
+
+    expect($suggestion['dropped'])->toBe([])
+        ->and($suggestion['mapping']['columns'])->toHaveKey('Catalog#', 'Work.aliases');
+});
+
 it('drops the columns of a label without a column for its naming property', function () {
     $suggestion = convertReply(discogsReplyWithColumn(['header' => 'Catalog#', 'target' => 'Genre.aliases', 'reason' => 'x']), $this->person);
 
@@ -204,6 +220,8 @@ it('drops a fixed node whose id is not a visible node of that label, or whose re
     'wrong direction' => [fn () => null, ['label' => 'Collection', 'id' => 'collection-vinyl', 'name' => 'Vinyl Collection', 'type' => 'PART_OF', 'direction' => 'in', 'mapped' => 'Work'], 'PART_OF does not run from Collection to Work.'],
     'unknown label' => [fn () => null, ['label' => 'Shelf', 'name' => 'Top shelf', 'type' => 'PART_OF', 'direction' => 'out', 'mapped' => 'Work'], 'Unknown label "Shelf".'],
     'unmapped label' => [fn () => null, ['label' => 'Collection', 'name' => 'Vinyl', 'type' => 'PART_OF', 'direction' => 'out', 'mapped' => 'Event'], 'Event is not a mapped label.'],
+    'blank name' => [fn () => null, ['label' => 'Collection', 'name' => '  ', 'type' => 'PART_OF', 'direction' => 'out', 'mapped' => 'Work'], 'The fixed Collection node needs a name.'],
+    'node without a name' => [fn () => conversionNode('Collection', 'collection-nameless', test()->realm, ['owner' => 'Bas'], NoteVisibility::Shared, test()->uploader), ['label' => 'Collection', 'id' => 'collection-nameless', 'name' => 'Nameless', 'type' => 'PART_OF', 'direction' => 'out', 'mapped' => 'Work'], 'The fixed Collection node needs a name.'],
 ]);
 
 it('drops an owner relation not allowed from Person to a mapped label, or without a linked person', function (?array $owner, ?array $person, string $reason) {

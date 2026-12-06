@@ -90,7 +90,8 @@ class SuggestionToMapping
 
             $header = $column['header'];
             [$label, $property] = explode('.', $column['target'], 2);
-            $source = $column['source'] ?? null;
+            $source = trim((string) ($column['source'] ?? ''));
+            $source = $source === '' ? null : $source;
             $target = $source === null ? $column['target'] : "{$column['target']}.{$source}";
             $reason = match (true) {
                 ! in_array($header, $headers, true) => "The file has no header \"{$header}\".",
@@ -220,7 +221,7 @@ class SuggestionToMapping
     }
 
     /**
-     * The fixed node by name, or by id with the node's current name when it is a visible node of that label; null with the reason set when it is not.
+     * The fixed node by name, or by id with the node's current name when it is a visible node of that label; null with the reason set when it is not, or when the name is blank.
      *
      * @param array<string, mixed> $fixed
      * @return array{label: string, name: string, id?: string}|null
@@ -229,17 +230,21 @@ class SuggestionToMapping
     {
         $id = trim((string) ($fixed['id'] ?? ''));
 
-        if ($id === '') {
-            return ['label' => $fixed['label'], 'name' => $fixed['name']];
-        }
-
         try {
-            return ['label' => $fixed['label'], 'id' => $id, 'name' => $this->fixedNodes->name($batch, $fixed['label'], $id)];
+            $name = trim($id === '' ? $fixed['name'] : $this->fixedNodes->name($batch, $fixed['label'], $id));
         } catch (InvalidImportMapping $invisible) {
             $reason = $invisible->getMessage();
 
             return null;
         }
+
+        if ($name === '') {
+            $reason = "The fixed {$fixed['label']} node needs a name.";
+
+            return null;
+        }
+
+        return $id === '' ? ['label' => $fixed['label'], 'name' => $name] : ['label' => $fixed['label'], 'id' => $id, 'name' => $name];
     }
 
     /**
