@@ -171,7 +171,7 @@ export class NodePicker {
                 button.type = 'button';
                 button.dataset.pickerResult = '';
                 button.dataset.id = node.id;
-                button.textContent = node.name;
+                button.textContent = node.name !== '' ? node.name : node.id;
                 item.appendChild(button);
 
                 return item;

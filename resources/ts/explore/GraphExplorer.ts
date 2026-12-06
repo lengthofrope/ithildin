@@ -231,9 +231,13 @@ export class GraphExplorer {
         const item = document.createElement('li');
         item.dataset.nodeId = node.id;
         const link = document.createElement('a');
+        link.className = 'graph__link';
         link.href = this.pageUrl(node);
         link.textContent = displayName(node);
-        item.append(link, ` (${node.label})`);
+        const label = document.createElement('span');
+        label.className = 'graph__meta';
+        label.textContent = node.label;
+        item.append(link, ' ', label);
 
         return item;
     }
@@ -244,9 +248,18 @@ export class GraphExplorer {
     private edgeItem(edge: ExploreEdge): HTMLElement {
         const item = document.createElement('li');
         item.dataset.edgeId = edge.id;
-        item.textContent = `${this.model.node(edge.from)?.name ?? edge.from} ${edge.type} ${this.model.node(edge.to)?.name ?? edge.to}`;
+        item.textContent = `${this.endName(edge.from)} ${edge.type} ${this.endName(edge.to)}`;
 
         return item;
+    }
+
+    /**
+     * The display name of an edge end, or its id when the node is not loaded.
+     */
+    private endName(id: string): string {
+        const node = this.model.node(id);
+
+        return node === null ? id : displayName(node);
     }
 
     /**

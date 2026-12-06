@@ -186,6 +186,13 @@ describe('GraphExplorer', () => {
         expect(q('[data-node-id="a"] a').getAttribute('href')).toBe('/graph/people/a');
     });
 
+    it('renders list rows with the same link and label markup as the server', async () => {
+        await start('a');
+
+        expect(q('[data-node-id="b"] a').className).toBe('graph__link');
+        expect(q('[data-node-id="b"] span.graph__meta').textContent).toBe('Work');
+    });
+
     it('falls back to the id for a node without a name in the list, the edges and the details', async () => {
         answers['/explore/neighbourhood/a'] = slice([{ ...node('a'), name: null }, node('b')], [edge('e1', 'a', 'b')]);
         await start('a');

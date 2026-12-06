@@ -44,6 +44,13 @@ describe('NodePicker', () => {
         expect(results().map((result) => result.textContent)).toEqual(['Vinyl collection']);
     });
 
+    it('shows the id of a result without a name', async () => {
+        nodes = [{ id: 'n9', label: 'Work', name: '' }];
+        await type('vin');
+
+        expect(results().map((result) => result.textContent)).toEqual(['n9']);
+    });
+
     it('searches once for the last text typed within the delay', async () => {
         name().value = 'v';
         name().dispatchEvent(new Event('input', { bubbles: true }));
