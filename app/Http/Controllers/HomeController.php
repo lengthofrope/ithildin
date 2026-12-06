@@ -37,12 +37,12 @@ class HomeController extends Controller
     }
 
     /**
-     * Show the home page; a guest, a user without a realm and a reader get no capture form.
+     * Show the home page; a user without a realm and a reader get no capture form.
      */
     public function show(Request $request): View
     {
         $user = $request->user();
-        $realm = $user ? $this->resolver->resolve($user) : null;
+        $realm = $this->resolver->resolve($user);
 
         $notes = $realm
             ? $this->filter->notes($user, $realm)->with(['author', 'embedding'])->newestFirst()->limit(self::RECENT_NOTES)->get()
@@ -53,11 +53,11 @@ class HomeController extends Controller
             'canCapture' => $realm && $this->access->mayWrite($user, $realm),
             'maxLength' => NoteCapture::MAX_LENGTH,
             'notes' => $notes,
-            'greeting' => $user ? $this->overview->greeting().', '.$user->name : config('app.name'),
+            'greeting' => $this->overview->greeting().', '.$user->name,
             'lede' => $realm ? $this->overview->lede($user, $realm) : null,
             'counters' => $realm ? $this->overview->counters($user, $realm) : [],
             'statuses' => $this->overview->statuses($notes),
-            'discovery' => $realm && $user ? $this->discovery->for($user, $realm, self::HIDDEN_CONNECTIONS) : null,
+            'discovery' => $realm ? $this->discovery->for($user, $realm, self::HIDDEN_CONNECTIONS) : null,
         ]);
     }
 }

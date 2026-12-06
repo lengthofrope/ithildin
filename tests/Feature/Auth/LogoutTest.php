@@ -43,5 +43,5 @@ it('ends the forced factor setup of a global admin on logout', function () {
 
     $this->assertGuest();
     expect(session()->has(PendingSecondStep::SESSION_KEY))->toBeFalse();
-    $this->get('/')->assertOk();
+    $this->get('/')->assertRedirect('/login');
 });

@@ -83,13 +83,13 @@ it('stops redirecting app pages to the second step once it has expired', functio
     $this->travel(10)->minutes();
     $this->travel(1)->seconds();
 
-    $this->get('/')->assertOk();
+    $this->get('/')->assertRedirect('/login');
 });
 
 it('treats a malformed pending entry as no pending second step and drops it', function () {
     $this->withSession([PendingSecondStep::SESSION_KEY => ['user_id' => 1]]);
 
-    $this->get('/')->assertOk();
+    $this->get('/')->assertRedirect('/login');
 
     expect(session()->has(PendingSecondStep::SESSION_KEY))->toBeFalse();
 });

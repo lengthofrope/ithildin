@@ -25,7 +25,7 @@ test('the home page uses the shell with the home entry marked as current', funct
 });
 
 test('the shell has no inline styles, inline event handlers or inline scripts', function () {
-    $html = $this->get('/')->getContent();
+    $html = $this->actingAs(ReviewScreens::member(Realm::factory()->create()))->get('/')->getContent();
 
     expect($html)->not->toMatch('/\sstyle\s*=/i')
         ->and($html)->not->toMatch('/\son[a-z]+\s*=/i')

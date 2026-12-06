@@ -67,8 +67,8 @@ it('marks the capture form with the signed-in user id', function () {
         ->assertSee('data-user-id="'.$user->id.'"', false);
 });
 
-it('does not show the capture form to a guest', function () {
-    $this->get('/')->assertOk()->assertDontSee('data-capture-form', false);
+it('sends a guest from the home page to the sign-in page', function () {
+    $this->get('/')->assertRedirect('/login');
 });
 
 it('asks a user without a realm to choose one instead of showing the form', function () {

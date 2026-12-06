@@ -46,7 +46,7 @@ it('offers every realm to a global admin', function () {
 });
 
 it('shows no switcher to a guest', function () {
-    $this->get('/')->assertOk()->assertDontSee('data-realm-switch-form', false);
+    $this->get('/offline')->assertOk()->assertDontSee('data-realm-switch-form', false);
 });
 
 it('switches the active realm and returns to the page it came from', function () {

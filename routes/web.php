@@ -63,7 +63,7 @@ use App\Http\Controllers\Review\ItemDecisionController;
 use App\Http\Controllers\Review\ReviewController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [HomeController::class, 'show'])->name('home');
+Route::get('/', [HomeController::class, 'show'])->middleware('auth')->name('home');
 Route::get('/menu', [MenuController::class, 'show'])->middleware('auth')->name('menu');
 Route::view('/offline', 'offline')->name('offline');
 Route::get('/manifest.webmanifest', [ManifestController::class, 'show'])->name('pwa.manifest');

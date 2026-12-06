@@ -43,7 +43,7 @@ test('the phone bar of a global admin still has exactly five links', function ()
 });
 
 test('a guest gets no Sign out in the More sheet template', function () {
-    $html = $this->get('/')->assertOk()->getContent();
+    $html = $this->get('/offline')->assertOk()->getContent();
 
     expect($html)->not->toContain('Sign out');
 });
