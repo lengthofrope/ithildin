@@ -3,6 +3,7 @@
 namespace App\Imports\Suggestion;
 
 use App\Enrichment\EnrichmentSource;
+use App\Extraction\ExtractableTypes;
 use App\Graph\Neo4jConnection;
 use App\Imports\EntityMatcher;
 use App\Imports\MatchStatus;
@@ -21,19 +22,19 @@ class SuggestionCandidates
 
     public const MAX_LOOKUPS = 40;
 
-    public const MATCH_LABELS = ['Artist', 'Work', 'Organization', 'Person', 'Genre', 'Place', 'Collection', 'Event', 'Activity'];
-
     /**
      * @param Neo4jConnection $connection the app's Neo4j client binding
      * @param PermissionFilter $permissions the one permission rule for graph reads
      * @param EntityMatcher $matcher matches sample values to the visible nodes of a label
      * @param PersonLinks $personLinks which person node describes the uploader
+     * @param ExtractableTypes $types the entity labels sample values are matched against
      */
     public function __construct(
         private readonly Neo4jConnection $connection,
         private readonly PermissionFilter $permissions,
         private readonly EntityMatcher $matcher,
         private readonly PersonLinks $personLinks,
+        private readonly ExtractableTypes $types,
     ) {
     }
 
@@ -112,7 +113,7 @@ class SuggestionCandidates
         $matches = [];
 
         foreach (array_slice($this->lookups($sample), 0, self::MAX_LOOKUPS) as [$column, $value]) {
-            foreach (self::MATCH_LABELS as $label) {
+            foreach ($this->types->labels() as $label) {
                 $candidate = $this->matchedCandidate($user, $realm, $label, $value);
 
                 if ($candidate !== null) {
