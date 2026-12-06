@@ -2,6 +2,8 @@ import { AskForm } from './ask/AskForm';
 import { SecurityKeyRemoval } from './auth/SecurityKeyRemoval';
 import { SecurityKeySignIn } from './auth/SecurityKeySignIn';
 import { SecurityKeySetup } from './auth/SecurityKeySetup';
+import { CytoscapeRenderer } from './explore/CytoscapeRenderer';
+import { GraphExplorer } from './explore/GraphExplorer';
 import { NodePicker } from './graph/NodePicker';
 import { ImportMappingRows } from './imports/ImportMappingRows';
 import { ImportProgress } from './imports/ImportProgress';
@@ -56,6 +58,10 @@ document.querySelectorAll<HTMLFormElement>('.ask__form').forEach((form) => {
 
 document.querySelectorAll<HTMLElement>('[data-import-progress]').forEach((root) => {
     new ImportProgress(root, (input, init) => window.fetch(input, init), window).bind();
+});
+
+document.querySelectorAll<HTMLElement>('[data-graph-explorer]').forEach((root) => {
+    new GraphExplorer(root, new CytoscapeRenderer(), (input, init) => window.fetch(input, init), window, window.history).bind();
 });
 
 const bindNodePickers = (scope: ParentNode): void => {
