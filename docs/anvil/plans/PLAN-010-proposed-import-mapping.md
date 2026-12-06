@@ -146,11 +146,11 @@ Three nullable columns on `import_batches` (forward migration only).
 - **Depends on:** Phase 3
 - **PRD criteria:** #1, #2, #10, #11, #14
 - **Specs:**
-  - [ ] Uploading a CSV that fits a realm preset (direct and after picking a sheet) applies it, stores status `recognised` with the preset id in the suggestion, and dispatches nothing (`Queue::fake`).
-  - [ ] Uploading a CSV that fits no preset stores status `queued` and dispatches exactly one `SuggestImportMapping` on queue `extraction`.
-  - [ ] The job claims `queued` to `running` (a second run exits), stores `done` with the suggestion, or `failed` with the reason; it never changes `mapping`, the rows or the graph.
-  - [ ] `POST imports/{batch}/suggestion` re-queues for a member who may write in the batch's realm while the batch is `uploaded`, `review` or `failed`, replacing the stored suggestion when done; a reader, a member of another realm and a batch in `proposing`, `writing` or `done` get 404.
-  - [ ] The progress JSON has `suggestion` with the status.
+  - [x] Uploading a CSV that fits a realm preset (direct and after picking a sheet) applies it, stores status `recognised` with the preset id in the suggestion, and dispatches nothing (`Queue::fake`).
+  - [x] Uploading a CSV that fits no preset stores status `queued` and dispatches exactly one `SuggestImportMapping` on queue `extraction`.
+  - [x] The job claims `queued` to `running` (a second run exits), stores `done` with the suggestion, or `failed` with the reason; it never changes `mapping`, the rows or the graph.
+  - [x] `POST imports/{batch}/suggestion` re-queues for a member who may write in the batch's realm while the batch is `uploaded`, `review` or `failed`, replacing the stored suggestion when done; a reader, a member of another realm and a batch in `proposing`, `writing` or `done` get 404.
+  - [x] The progress JSON has `suggestion` with the status.
 - **Files:** `app/Imports/Suggestion/MappingSuggestions.php`, `app/Imports/Suggestion/SuggestImportMapping.php`, `app/Http/Controllers/Imports/ImportController.php`, `app/Http/Controllers/Imports/MappingSuggestionController.php`, `app/Http/Controllers/Imports/ImportProgressController.php`, `routes/web.php`, `tests/Feature/Imports/Suggestion/MappingSuggestionFlowTest.php`
 
 ### Phase 5: Pre-filled mapping form
@@ -236,6 +236,12 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | 23 | 3 | Failure catch scope | only ModelNotConfigured (incl. ExternalModelRefused), ModelCapabilityMissing and ModelCallFailed (timeout, HTTP error, auth, invalid response) become failed results; a Neo4j failure still throws | plan: "model and transport failures"; a graph outage should not look like a model refusal | detail | Builder | |
 | 24 | 3 | Retry wording | same RETRY text as Extractor; failure "No suggestion could be made: {errors joined by '; '}" | consistent with the extraction pattern | detail | Builder | |
 | 25 | 4 | Full suite died with "Allowed memory size of 134217728 bytes exhausted" in an XLSX upload test after the merge (the test passes alone) | memory_limit 512M for the test run in phpunit.xml | Memory builds up over 3100+ tests; this also explains earlier first-run SUITE RED results; rejected: splitting the suite | detail | Orchestrator | |
+| 26 | 4 | Suggestion shape when recognised | {preset_id, preset_name} | plan says preset id; name added for Phase 5 display | detail | Builder | |
+| 27 | 4 | Failed run | suggestion set to null, reason stored | a failure means no suggestion; Phase 5 shows reason above an empty form | detail | Builder | |
+| 28 | 4 | Suggest again while already queued/running | no second dispatch, silent redirect | avoids duplicate jobs | detail | Builder | |
+| 29 | 4 | Job connection | redis-extraction, queue extraction, timeout config ithildin.extraction.timeout, like ExtractNote | existing pattern | detail | Builder | |
+| 30 | 4 | Existing tests ImportScreensTest, ImportMappingFormTest, ImportScreensLayoutTest | Queue::fake([SuggestImportMapping::class]) in beforeEach; assertNothingPushed became assertNotPushed(ProposeImportBatch); the preset test now expects automatic recognition of the second upload | upload now dispatches the job (sync queue ran it with the fake model driver) | detail | Builder | |
+| 31 | 4 | Unreadable-preset (InvalidImportMapping on apply) | falls back to queueing a suggestion |  | detail | Builder | |
 
 ## Amendment Log
 
