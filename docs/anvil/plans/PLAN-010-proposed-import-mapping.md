@@ -164,6 +164,8 @@ Three nullable columns on `import_batches` (forward migration only).
   - [x] While `queued` or `running`, the page shows "Ithildin is suggesting a mapping…" and the poller reloads when the status changes; `failed` shows the reason above an empty form; `recognised` shows "Recognised as preset {name}".
   - [x] The page shows whether the suggestion's data leaves the machine for the realm's extraction model, and a "Suggest again" button for members who may write.
   - [x] The preset name field is prefilled with the description.
+  - [ ] "Suggest again" shows while the suggestion is `queued` (a lost job must be recoverable) and is hidden only while `running`; test in MappingSuggestionScreenTest for both states.
+  - [ ] The privacy line names what a suggestion sends: `LeavesThisMachine::forImportSuggestion(Realm)` reuses the extraction model resolution and returns "Nothing." for a local or unconfigured model, else "Column headers, up to 10 sample rows and candidate node names go to {provider} in the {location}." plus the upstream sentence; `ImportBatchController` uses it. Tests: external extraction model shows the sentence with the provider name; a local or local-only realm shows "Nothing.".
 - **Files:** `app/Http/Controllers/Imports/ImportBatchController.php`, `resources/views/imports/`, `resources/ts/imports/ImportProgress.ts`, `tests/js/imports/ImportProgress.test.ts`, `resources/scss/_imports.scss`, `tests/Feature/Imports/Suggestion/MappingSuggestionScreenTest.php`
 
 ### Phase 6: Briefing, operations docs and ADR
@@ -252,6 +254,8 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | 39 | 5 | Privacy line | "Leaves this machine: {LeavesThisMachine::forRole text}", hidden when recognised (no model call) |  | detail | Builder | |
 | 40 | 5 | Owner from suggestion | node_id/relation/label of stored owner, only when the batch has no saved owner |  | detail | Builder | |
 | 41 | 5 | Full Imports filter showed 9 Neo4j test failures (ImportOwnerTest etc.) that pass alone; shared neo4j-test is used by parallel lanes, not caused by this phase |  |  | detail | Builder | |
+| 42 | 5 | Phase check: Suggest again hidden while queued conflicts with the re-dispatch decision | show it while queued, hide only while running | lost jobs must be recoverable from the screen | detail | Oracle | |
+| 43 | 5 | Phase check: privacy line uses the extraction role's generic text | a suggestion-specific sentence through LeavesThisMachine::forImportSuggestion | the user should see exactly what a suggestion sends | detail | Oracle | |
 
 ## Amendment Log
 
