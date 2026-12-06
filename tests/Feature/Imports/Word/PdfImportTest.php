@@ -2,6 +2,8 @@
 
 use App\Imports\ImportBatchStatus;
 use App\Imports\ImportRowStatus;
+use App\Imports\Word\ChunkPacker;
+use App\Imports\Word\DocxSplitter;
 use App\Imports\Word\WordImport;
 use App\Imports\Word\WordImportUndo;
 use App\Models\ImportBatch;
@@ -14,6 +16,7 @@ use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__.'/../../../Fixtures/word/docx-fixture.php';
@@ -103,4 +106,24 @@ it('withdraws the notes of a PDF batch on undo like a Word batch', function () {
 
     expect($batch->fresh()->status)->toBe(ImportBatchStatus::Undone)
         ->and(Note::query()->where('import_batch_id', $batch->id)->whereNull('withdrawn_at')->count())->toBe(0);
+});
+
+it('rejects the files not read yet by name once the upload time budget is spent and imports the ones read so far', function () {
+    Carbon::setTestNow(Carbon::parse('2026-12-06 10:00:00'));
+    $slow = new class(new ChunkPacker(2000)) extends DocxSplitter {
+        public function split(string $path): array
+        {
+            Carbon::setTestNow(Carbon::now()->addSeconds(241));
+
+            return parent::split($path);
+        }
+    };
+    app()->instance(DocxSplitter::class, $slow);
+
+    $result = app(WordImport::class)->import($this->user, $this->realm, [smallDocx(), pdfUpload('two-pages.pdf', 'late.pdf')], NoteVisibility::Shared);
+    Carbon::setTestNow();
+
+    expect($result->created)->toBe(1)
+        ->and($result->batch->original_name)->toBe('bob.docx')
+        ->and($result->rejected)->toBe([['file' => 'late.pdf', 'reason' => 'Not read: the upload took too long. Import this file on its own.']]);
 });

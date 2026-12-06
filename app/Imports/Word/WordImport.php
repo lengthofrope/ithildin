@@ -15,6 +15,7 @@ use App\Notes\NoteVisibility;
 use App\Realms\RealmAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -23,6 +24,8 @@ use Illuminate\Support\Facades\DB;
 class WordImport
 {
     public const KIND = 'word';
+
+    public const READ_BUDGET_SECONDS = 240;
 
     /**
      * @param RealmAccess $access the rule for who may write in which realm
@@ -84,7 +87,7 @@ class WordImport
     }
 
     /**
-     * Split the acceptable files into chunks with their hash and metadata; the others land in the rejected list.
+     * Split the acceptable files into chunks with their hash and metadata; the others, and every file left once the total reading budget is spent, land in the rejected list.
      *
      * @param list<UploadedFile> $files
      * @param list<array{file: string, reason: string}> $rejected
@@ -94,9 +97,16 @@ class WordImport
     private function readFiles(array $files, array &$rejected): array
     {
         $chunks = [];
+        $deadline = Carbon::now()->addSeconds(self::READ_BUDGET_SECONDS);
 
         foreach ($files as $file) {
             $name = $file->getClientOriginalName();
+
+            if (Carbon::now()->greaterThanOrEqualTo($deadline)) {
+                $rejected[] = ['file' => $name, 'reason' => 'Not read: the upload took too long. Import this file on its own.'];
+
+                continue;
+            }
 
             $extension = strtolower($file->getClientOriginalExtension());
 
