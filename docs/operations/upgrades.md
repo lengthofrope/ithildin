@@ -2,6 +2,17 @@
 
 Steps an existing install needs beyond `make rebuild` (which runs the new migrations), newest first. After every upgrade also run `make assets`: `public/build` is not rebuilt by `make rebuild`, and an old build lacks the scripts and styles of new screens.
 
+## Graph view (PLAN-011)
+
+The Graph page at `/explore` (navigation item "Graph") draws the active realm with Cytoscape.js. The library is a new npm dependency and is loaded only on that page, in its own chunk, so `make assets` must run once to install it and rebuild `public/build`:
+
+```sh
+make rebuild
+make assets
+```
+
+The page shows only what the user may see, unlike Neo4j Browser on port 7474, which bypasses realms, roles and private notes. Use the Graph page for day-to-day browsing and Neo4j Browser only for administration. See [the briefing](../briefing/ithildin-project-briefing.md#retrieval-and-querying).
+
 ## Proposed import mapping (PLAN-010)
 
 A new migration adds the mapping suggestion columns to `import_batches`. Uploads now recognise a saved preset by its headers or queue a mapping suggestion on the `extraction` queue, so the `queue-extraction` worker must run the new code:

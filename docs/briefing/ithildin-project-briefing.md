@@ -214,6 +214,8 @@ Questions go to a local LLM with a small set of read-only tools; it chooses betw
 
 **Plain search**: a search box that runs `find_entity` and `search_notes` without an LLM and shows results with links into the graph.
 
+**Graph view**: the Graph page (`/explore`) draws the active realm as the user may see it. It uses the same permission filter as the agent tools, so it never shows notes, `MENTIONED_IN` or `SAME_AS` edges, edges of another user's private note, or anything of another realm (unlike Neo4j Browser). It starts at a node or at the user's linked person, expands one node at a time ("Show neighbours", at most 100 neighbours), draws the whole realm up to 300 nodes (the best connected ones when there are more), filters per kind and relationship type, shows node and edge details with links, and offers a list view as text. Drawing happens in the browser with Cytoscape.js; the filters run there over data the server already filtered.
+
 **Discovery**: scheduled graph algorithms surface connections nobody asked about. Community detection finds clusters of interests; common-neighbour scoring suggests "you might both like" links. Start with plain Cypher; add the Neo4j Graph Data Science plugin for community detection later, after checking its current licence limits for Community edition.
 
 ## Model providers
