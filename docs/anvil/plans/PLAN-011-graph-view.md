@@ -257,9 +257,9 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | 22 | 2 | Navigation icon | new ICON_GRAPH constant | none existed | detail | Builder | |
 | 23 | 2 | List-view edge text uses node names from the start slice, falling back to the id |  |  | detail | Builder | |
 | 24 | 2 | Hint text "Search for a node to start." in a graph__meta paragraph |  |  | detail | Builder | |
-| 9 | 3 | Phase check of Phase 3 | Fixes added as specs: label colour names, null name falls back to id; search URL and Enter submit were already fixed by the wave 1 review | Phase check verdict fix | detail | Oracle | |
-| 10 | 2 | Phase check note for Phase 2 (notice and search label accessibility) | Added as a Phase 2 fix spec | Screen reader users must hear notices and the search needs a name | detail | Oracle | |
-| 11 | 3 | Review: `graph.people.show` only opens Person nodes | Person nodes link to their page, other nodes restart the graph view at them (`data-explore-url`); plan text amended | The plan's assumption was wrong; rejected: a generic node page (out of scope) | detail | Oracle | |
+| 25 | 3 | Phase check of Phase 3 | Fixes added as specs: label colour names, null name falls back to id; search URL and Enter submit were already fixed by the wave 1 review | Phase check verdict fix | detail | Oracle | |
+| 26 | 2 | Phase check note for Phase 2 (notice and search label accessibility) | Added as a Phase 2 fix spec | Screen reader users must hear notices and the search needs a name | detail | Oracle | |
+| 27 | 3 | Review: `graph.people.show` only opens Person nodes | Person nodes link to their page, other nodes restart the graph view at them (`data-explore-url`); plan text amended | The plan's assumption was wrong; rejected: a generic node page (out of scope) | detail | Oracle | |
 
 ## Amendment Log
 
