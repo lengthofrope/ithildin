@@ -125,7 +125,7 @@ describe('NodePicker with options', () => {
             </form>`;
         const root = document.querySelector<HTMLElement>('[data-explore-search]') as HTMLElement;
         const node = { id: 'n9', label: 'Work', name: 'Abbey Road' };
-        const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({ nodes: [node] }) }) as Response);
+        const fetcher = vi.fn(async (_url: string) => ({ ok: true, json: async () => ({ nodes: [node] }) }) as Response);
         const onPick = vi.fn((_node: unknown) => undefined);
         new NodePicker(root, fetcher as unknown as typeof fetch, window, 250, {
             onPick,
