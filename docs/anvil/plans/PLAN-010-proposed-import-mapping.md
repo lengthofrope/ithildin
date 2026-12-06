@@ -173,9 +173,9 @@ Three nullable columns on `import_batches` (forward migration only).
 - **Depends on:** none
 - **PRD criteria:** #15
 - **Specs:**
-  - [ ] The briefing's Architecture step 2 and Bulk import section say that a structured import's column mapping is suggested by the extraction model (or recognised from a preset) and reviewed by the user, while rows are mapped without an LLM.
-  - [ ] `docs/operations/models-and-eval.md` has an "Import mapping suggestions" section: what is sent (headers, 10 sample rows cut to 200 characters, node names and ids), the extraction role, how to keep it local (local model or local-only realm), and "Suggest again".
-  - [ ] ADR-029 (LLM-suggested mappings for structured imports) and its row in the ADR index.
+  - [x] The briefing's Architecture step 2 and Bulk import section say that a structured import's column mapping is suggested by the extraction model (or recognised from a preset) and reviewed by the user, while rows are mapped without an LLM.
+  - [x] `docs/operations/models-and-eval.md` has an "Import mapping suggestions" section: what is sent (headers, 10 sample rows cut to 200 characters, node names and ids), the extraction role, how to keep it local (local model or local-only realm), and "Suggest again".
+  - [x] ADR-029 (LLM-suggested mappings for structured imports) and its row in the ADR index.
 - **Files:** `docs/briefing/ithildin-project-briefing.md`, `docs/operations/models-and-eval.md`, `docs/anvil/adrs/ADR-029-llm-suggested-mappings-for-structured-imports.md`, `docs/anvil/adrs/README.md`
 
 ## Parallelization
