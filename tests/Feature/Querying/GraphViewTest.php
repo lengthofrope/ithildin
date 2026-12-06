@@ -172,3 +172,20 @@ it('leaves out what the user may not see, in the neighbourhood and in the overvi
         );
     }],
 ]);
+
+it('returns at most the neighbour limit, ordered by name then id, and marks the neighbourhood as cut', function () {
+    $scene = graphViewScene();
+    queryingWrite(graphViewNote($scene['author'], $scene['realm']), [
+        'p-hub' => ['Person', 'Hub'],
+        'a-5' => ['Artist', 'Echo'], 'a-4' => ['Artist', 'Bravo'], 'a-3' => ['Artist', 'Alpha'], 'a-2' => ['Artist', 'Bravo'], 'a-1' => ['Artist', 'Delta'],
+    ], [['LIKES', 'p-hub', 'a-1'], ['LIKES', 'p-hub', 'a-2'], ['LIKES', 'p-hub', 'a-3'], ['LIKES', 'p-hub', 'a-4'], ['LIKES', 'p-hub', 'a-5']]);
+
+    $slice = (new GraphView(app(GraphTraversal::class), neighbourLimit: 3))->neighbourhood($scene['viewer'], $scene['realm'], 'p-hub');
+    $full = (new GraphView(app(GraphTraversal::class), neighbourLimit: 5))->neighbourhood($scene['viewer'], $scene['realm'], 'p-hub');
+
+    expect(array_column($slice->nodes, 'id'))->toBe(['p-hub', 'a-3', 'a-2', 'a-4'])
+        ->and(graphViewEdges($slice))->toBe(['p-hub LIKES a-2', 'p-hub LIKES a-3', 'p-hub LIKES a-4'])
+        ->and($slice->cut)->toBeTrue()
+        ->and($full->cut)->toBeFalse()
+        ->and($full->nodes)->toHaveCount(6);
+});
