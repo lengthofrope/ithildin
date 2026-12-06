@@ -235,6 +235,7 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | 22 | 3 | Dropped part names | "Column {header}", "Edge {from} {type} {to}", "Fixed {label} {name}", "Owner" | readable on the batch page | detail | Builder | |
 | 23 | 3 | Failure catch scope | only ModelNotConfigured (incl. ExternalModelRefused), ModelCapabilityMissing and ModelCallFailed (timeout, HTTP error, auth, invalid response) become failed results; a Neo4j failure still throws | plan: "model and transport failures"; a graph outage should not look like a model refusal | detail | Builder | |
 | 24 | 3 | Retry wording | same RETRY text as Extractor; failure "No suggestion could be made: {errors joined by '; '}" | consistent with the extraction pattern | detail | Builder | |
+| 25 | 4 | Full suite died with "Allowed memory size of 134217728 bytes exhausted" in an XLSX upload test after the merge (the test passes alone) | memory_limit 512M for the test run in phpunit.xml | Memory builds up over 3100+ tests; this also explains earlier first-run SUITE RED results; rejected: splitting the suite | detail | Orchestrator | |
 
 ## Amendment Log
 
