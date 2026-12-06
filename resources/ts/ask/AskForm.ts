@@ -31,11 +31,10 @@ export class AskForm {
     }
 
     /**
-     * Bring the newest answer of the history list into view.
+     * Bring the newest answer, the first of the history list, into view.
      */
     private scrollToNewestAnswer(): void {
-        const turns = this.form.ownerDocument.querySelectorAll<HTMLElement>('.ask__turn');
-        turns[turns.length - 1]?.scrollIntoView({ block: 'start' });
+        this.form.ownerDocument.querySelector<HTMLElement>('.ask__turn')?.scrollIntoView({ block: 'start' });
     }
 
     /**

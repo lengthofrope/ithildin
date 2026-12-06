@@ -22,53 +22,57 @@
 
             @if ($turns !== [])
                 <ol class="ask__turns">
-                    @foreach ($turns as $turn)
-                        <li class="ask__turn" @if ($loop->last) id="ask-latest" @endif>
-                            <p class="ask__question">{{ $turn['question'] }}</p>
-                            <section class="ask__answer" aria-label="{{ __('Answer') }}">
-                                @if ($turn['mode'] === 'fallback')
-                                    <p class="ask__notice" role="status">
-                                        {{ __('Answered by the fixed search pipeline') }}@if ($reason = \App\Querying\FallbackReason::tryFrom((string) $turn['fallback_reason'])): {{ __($reason->description()) }}@endif
-                                    </p>
-                                @endif
-                                <p class="ask__text">{{ $turn['answer'] }}</p>
-                                @if ($turn['citations'] === [])
-                                    <p class="ask__hint">{{ __('No cited sources') }}</p>
-                                @else
-                                    <h3 class="ask__sources-title">{{ __('Sources') }}</h3>
-                                    <ul class="ask__sources">
-                                        @foreach ($turn['citations'] as $citation)
-                                            <li class="ask__source">
-                                                @php
-                                                    $href = match (true) {
-                                                        $citation['kind'] === 'note' => route('notes.show', $citation['id']),
-                                                        $citation['kind'] === 'node' && $citation['type'] === 'Person' => route('graph.people.show', $citation['id']),
-                                                        default => null,
-                                                    };
-                                                @endphp
-                                                @if ($href)
-                                                    <a href="{{ $href }}"><span class="ask__kind">{{ __($citation['kind']) }}</span> <span>{{ \Illuminate\Support\Str::limit($citation['label'], 140) }}</span></a>
-                                                @else
-                                                    <span><span class="ask__kind">{{ __($citation['kind']) }}</span> <span>{{ \Illuminate\Support\Str::limit($citation['label'], 140) }}</span></span>
-                                                @endif
-                                                @if ($citation['origin'] === 'enrichment')
-                                                    <span class="ask__enrichment">{{ __('Added by enrichment') }}@if (! empty($citation['source'])), {{ __('from :source', ['source' => $citation['source']]) }}@endif</span>
-                                                @endif
-                                            </li>
-                                        @endforeach
-                                    </ul>
-                                @endif
-                                @if ($turn['tool_log'] !== [])
-                                    <details class="ask__knows">
-                                        <summary>{{ __('How Ithildin knows') }}</summary>
-                                        <ul>
-                                            @foreach ($turn['tool_log'] as $call)
-                                                <li>{{ $call['name'] }}: {{ __(':nodes entities, :edges facts, :notes notes', ['nodes' => $call['nodes'], 'edges' => $call['edges'], 'notes' => $call['notes']]) }}@if ($call['error']) ({{ $call['error'] }})@endif</li>
-                                            @endforeach
-                                        </ul>
-                                    </details>
-                                @endif
-                            </section>
+                    @foreach (array_reverse($turns) as $turn)
+                        <li class="ask__item" @if ($loop->first) id="ask-latest" @endif>
+                            <details class="ask__turn" @if ($loop->first) open @endif>
+                                <summary class="ask__question">{{ $turn['question'] }}</summary>
+                                <section class="ask__answer" aria-label="{{ __('Answer') }}">
+                                    @if ($turn['mode'] === 'fallback')
+                                        <p class="ask__notice" role="status">
+                                            {{ __('Answered by the fixed search pipeline') }}@if ($reason = \App\Querying\FallbackReason::tryFrom((string) $turn['fallback_reason'])): {{ __($reason->description()) }}@endif
+                                        </p>
+                                    @endif
+                                    <p class="ask__text">{{ $turn['answer'] }}</p>
+                                    @if ($turn['citations'] === [])
+                                        <p class="ask__hint">{{ __('No cited sources') }}</p>
+                                    @else
+                                        <details class="ask__sources">
+                                            <summary class="ask__sources-title">{{ __('Sources') }} ({{ count($turn['citations']) }})</summary>
+                                            <ul class="ask__source-list">
+                                                @foreach ($turn['citations'] as $citation)
+                                                    <li class="ask__source">
+                                                        @php
+                                                            $href = match (true) {
+                                                                $citation['kind'] === 'note' => route('notes.show', $citation['id']),
+                                                                $citation['kind'] === 'node' && $citation['type'] === 'Person' => route('graph.people.show', $citation['id']),
+                                                                default => null,
+                                                            };
+                                                        @endphp
+                                                        @if ($href)
+                                                            <a href="{{ $href }}"><span class="ask__kind">{{ __($citation['kind']) }}</span> <span>{{ \Illuminate\Support\Str::limit($citation['label'], 140) }}</span></a>
+                                                        @else
+                                                            <span><span class="ask__kind">{{ __($citation['kind']) }}</span> <span>{{ \Illuminate\Support\Str::limit($citation['label'], 140) }}</span></span>
+                                                        @endif
+                                                        @if ($citation['origin'] === 'enrichment')
+                                                            <span class="ask__enrichment">{{ __('Added by enrichment') }}@if (! empty($citation['source'])), {{ __('from :source', ['source' => $citation['source']]) }}@endif</span>
+                                                        @endif
+                                                    </li>
+                                                @endforeach
+                                            </ul>
+                                        </details>
+                                    @endif
+                                    @if ($turn['tool_log'] !== [])
+                                        <details class="ask__knows">
+                                            <summary>{{ __('How Ithildin knows') }}</summary>
+                                            <ul>
+                                                @foreach ($turn['tool_log'] as $call)
+                                                    <li>{{ $call['name'] }}: {{ __(':nodes entities, :edges facts, :notes notes', ['nodes' => $call['nodes'], 'edges' => $call['edges'], 'notes' => $call['notes']]) }}@if ($call['error']) ({{ $call['error'] }})@endif</li>
+                                                @endforeach
+                                            </ul>
+                                        </details>
+                                    @endif
+                                </section>
+                            </details>
                         </li>
                     @endforeach
                 </ol>

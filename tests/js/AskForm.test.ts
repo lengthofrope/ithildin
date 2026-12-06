@@ -83,7 +83,7 @@ describe('AskForm', () => {
     });
 
     describe('with a history list', () => {
-        it('scrolls the newest answer into view when the page loads', () => {
+        it('scrolls the newest answer, the first of the list, into view when the page loads', () => {
             document.body.innerHTML += `<ol><li class="ask__turn" id="first"></li><li class="ask__turn" id="last"></li></ol>`;
             const scrolled: string[] = [];
             document.querySelectorAll<HTMLElement>('.ask__turn').forEach((turn) => {
@@ -95,7 +95,7 @@ describe('AskForm', () => {
 
             new AskForm(fresh).bind();
 
-            expect(scrolled).toEqual(['last']);
+            expect(scrolled).toEqual(['first']);
         });
 
         it('does nothing without a history', () => {

@@ -76,7 +76,7 @@ it('answers through the agent with cited notes and people as links and the tools
         ->assertDontSeeText('Answered by the fixed search pipeline');
 });
 
-it('shows the turns of the session in order and sends them to the agent', function () {
+it('shows the newest turn first and sends the earlier turns to the agent', function () {
     $this->fakeModels()
         ->replyWithToolCalls(agentCall('answer', ['answer' => 'First answer.']))
         ->replyWithToolCalls(agentCall('answer', ['answer' => 'Second answer.']));
@@ -84,7 +84,7 @@ it('shows the turns of the session in order and sends them to the agent', functi
     $this->actingAs($this->member)->post('/ask', ['question' => 'First question']);
     $response = $this->actingAs($this->member)->post('/ask', ['question' => 'Second question']);
 
-    $response->assertSeeTextInOrder(['First question', 'First answer.', 'Second question', 'Second answer.']);
+    $response->assertSeeTextInOrder(['Second question', 'Second answer.', 'First question', 'First answer.']);
     $messages = array_map(fn ($m) => $m->content, $this->fakeModels()->toolChatRequests()[1]['messages']);
     expect($messages)->toContain('First question')->toContain('First answer.');
 });
@@ -102,6 +102,26 @@ it('shows another realm no history and clears the history on request', function 
     $this->actingAs($this->member->refresh())->get('/ask')->assertSeeText('First question');
     $this->actingAs($this->member)->delete('/ask')->assertRedirect(route('ask.show'));
     $this->actingAs($this->member)->get('/ask')->assertDontSeeText('First question');
+});
+
+it('expands only the newest turn and collapses the sources of every turn', function () {
+    $turn = fn (string $question, string $answer) => [
+        'question' => $question, 'answer' => $answer,
+        'citations' => [['kind' => 'node', 'id' => 'w1', 'label' => 'Dummy', 'origin' => 'user', 'type' => 'Work']],
+        'mode' => 'agent', 'fallback_reason' => null, 'tool_log' => [],
+    ];
+
+    $html = $this->actingAs($this->member)
+        ->withSession(['ask.history.'.$this->realm->id => [$turn('Older question', 'Older answer.'), $turn('Newest question', 'Newest answer.')]])
+        ->get('/ask')->assertOk()->getContent();
+
+    preg_match_all('/<details class="ask__turn"([^>]*)>\s*<summary class="ask__question">([^<]*)<\/summary>/', $html, $turns);
+    preg_match_all('/<details class="ask__sources"([^>]*)>/', $html, $sources);
+
+    expect(array_map('trim', $turns[2]))->toBe(['Newest question', 'Older question'])
+        ->and(array_map(fn ($attributes) => str_contains($attributes, ' open'), $turns[1]))->toBe([true, false])
+        ->and($sources[1])->toHaveCount(2)
+        ->and(array_filter($sources[1], fn ($attributes) => str_contains($attributes, ' open')))->toBe([]);
 });
 
 it('marks enrichment facts', function () {

@@ -22,7 +22,7 @@
                 @else
                     @if ($results['entities'] !== [])
                         <h2 class="ask__sources-title">{{ __('Entities') }}</h2>
-                        <ul class="ask__sources">
+                        <ul class="ask__source-list">
                             @foreach ($results['entities'] as $entity)
                                 <li class="ask__source">
                                     @if ($entity['label'] === 'Person')
@@ -39,7 +39,7 @@
                     @endif
                     @if ($results['notes'] !== [])
                         <h2 class="ask__sources-title">{{ __('Notes') }}</h2>
-                        <ul class="ask__sources">
+                        <ul class="ask__source-list">
                             @foreach ($results['notes'] as $note)
                                 <li class="ask__source">
                                     <a href="{{ route('notes.show', $note['id']) }}">
