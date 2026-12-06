@@ -17,4 +17,4 @@ This directory contains implementation plans for the project. Each plan captures
 | [PLAN-009](archive/PLAN-009-enrichment-and-discovery.md) | Enrichment and discovery | Complete | 2026-12-05 |
 | [PLAN-010](archive/PLAN-010-proposed-import-mapping.md) | Proposed import mapping | Complete | 2026-12-06 |
 | [PLAN-011](archive/PLAN-011-graph-view.md) | Graph view | Complete | 2026-12-06 |
-| [PLAN-012](PLAN-012-pdf-import.md) | PDF import | Approved | 2026-12-06 |
+| [PLAN-012](PLAN-012-pdf-import.md) | PDF import | In Progress | 2026-12-06 |
