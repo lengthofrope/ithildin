@@ -47,3 +47,4 @@ Use consistent tags to group related decisions:
 - `perf`: Performance trade-offs
 - `security`: Security boundaries and policies
 - `stack`: Technology and dependency choices
+| [ADR-029](ADR-029-llm-suggested-mappings-for-structured-imports.md) | data | LLM-suggested mappings for structured imports | PLAN-010 Phase 6 | Accepted | 2026-12-06 |
