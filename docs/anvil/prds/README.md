@@ -16,3 +16,4 @@ This directory contains PRDs for the project. Each PRD captures the *what* and *
 | [PRD-008](PRD-008-enrichment-and-discovery.md) | Enrichment and discovery | Approved | 2026-12-04 |
 | [PRD-009](PRD-009-layout-and-spacing.md) | Layout and spacing | Approved | 2026-12-05 |
 | [PRD-010](PRD-010-proposed-import-mapping.md) | Proposed import mapping | Approved | 2026-12-06 |
+| [PRD-011](PRD-011-graph-view.md) | Graph view | Approved | 2026-12-06 |
