@@ -178,6 +178,7 @@ Files are imported in two ways: structured rows are mapped to the ontology witho
 | CSV | Discogs collection export | Structured: column mapping |
 | Excel | Sheet of films watched, a game collection | Structured: column mapping, one sheet at a time |
 | Word (multiple files) | Old notes, a music diary, a family history | Unstructured: split per heading or paragraph into notes, then extraction |
+| PDF (text PDFs, multiple files) | A scanned-in letter archive with a text layer, a printed manual | Unstructured: split per page and paragraph into notes, then extraction; scans without text are refused (no OCR) |
 
 **Structured route (CSV, Excel)**
 
@@ -189,7 +190,7 @@ Files are imported in two ways: structured rows are mapped to the ontology witho
 
 **Unstructured route (Word)**
 
-Each document is split into chunks of manageable size, each stored as a `Note` with the file name and position as metadata, then queued for the normal extraction and review flow.
+Each document is split into chunks of manageable size, each stored as a `Note` with the file name and position as metadata, then queued for the normal extraction and review flow. DOCX and PDF files share one upload; a PDF is read with `pdftotext` (poppler-utils), chunks never span pages, and a PDF without a text layer is rejected.
 
 **Rules for every import**
 
