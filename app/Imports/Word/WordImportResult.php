@@ -5,7 +5,7 @@ namespace App\Imports\Word;
 use App\Models\ImportBatch;
 
 /**
- * What a Word import did: the batch (null when nothing new was found), the notes created, the chunks skipped as already imported and the uploads refused with their reason.
+ * What a document import did: the batch (null when nothing new was found), the notes created, the chunks skipped as already imported and the uploads refused with their reason.
  */
 final readonly class WordImportResult
 {

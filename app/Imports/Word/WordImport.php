@@ -15,23 +15,31 @@ use App\Notes\NoteVisibility;
 use App\Realms\RealmAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Turns uploaded Word documents into notes in one reviewable, idempotent and undoable batch, one note per chunk.
+ * Turns uploaded Word and PDF documents into notes in one reviewable, idempotent and undoable batch, one note per chunk.
  */
 class WordImport
 {
     public const KIND = 'word';
 
     /**
+     * Seconds an upload may spend reading files; a PDF started just before it ends may take 60 more, which still fits in PHP's 300-second request limit.
+     */
+    public const READ_BUDGET_SECONDS = 220;
+
+    /**
      * @param RealmAccess $access the rule for who may write in which realm
-     * @param DocxSplitter $splitter splits a document into chunks
+     * @param DocxSplitter $docx splits a Word document into chunks
+     * @param PdfSplitter $pdf splits a PDF into chunks
      * @param NoteCapture $capture the single write path for notes
      */
     public function __construct(
         private readonly RealmAccess $access,
-        private readonly DocxSplitter $splitter,
+        private readonly DocxSplitter $docx,
+        private readonly PdfSplitter $pdf,
         private readonly NoteCapture $capture,
     ) {
     }
@@ -66,8 +74,10 @@ class WordImport
             return new WordImportResult(null, 0, $skipped, $rejected);
         }
 
-        $batch = DB::transaction(function () use ($user, $realm, $visibility, $files, $created, $skipped, $chunks): ImportBatch {
-            $batch = $this->createBatch($user, $realm, $visibility, $files, $created, $skipped);
+        $names = array_values(array_unique(array_column($chunks, 'file')));
+
+        $batch = DB::transaction(function () use ($user, $realm, $visibility, $names, $created, $skipped, $chunks): ImportBatch {
+            $batch = $this->createBatch($user, $realm, $visibility, $names, $created, $skipped);
 
             foreach ($chunks as $number => $chunk) {
                 $this->writeRow($user, $realm, $batch, $visibility, $number + 1, $chunk);
@@ -80,22 +90,31 @@ class WordImport
     }
 
     /**
-     * Split the acceptable files into chunks with their hash and metadata; the others land in the rejected list.
+     * Split the acceptable files into chunks with their hash and metadata; the others, and every file left once the total reading budget is spent, land in the rejected list.
      *
      * @param list<UploadedFile> $files
      * @param list<array{file: string, reason: string}> $rejected
      *
-     * @return list<array{hash: string, file: string, chunk: DocxChunk, duplicate?: bool}>
+     * @return list<array{hash: string, file: string, chunk: DocumentChunk, duplicate?: bool}>
      */
     private function readFiles(array $files, array &$rejected): array
     {
         $chunks = [];
+        $deadline = Carbon::now()->addSeconds(self::READ_BUDGET_SECONDS);
 
         foreach ($files as $file) {
             $name = $file->getClientOriginalName();
 
-            if (strtolower($file->getClientOriginalExtension()) !== 'docx') {
-                $rejected[] = ['file' => $name, 'reason' => 'Upload a .docx file.'];
+            if (Carbon::now()->greaterThanOrEqualTo($deadline)) {
+                $rejected[] = ['file' => $name, 'reason' => 'Not read: the upload took too long. Import this file on its own.'];
+
+                continue;
+            }
+
+            $extension = strtolower($file->getClientOriginalExtension());
+
+            if (! in_array($extension, ['docx', 'pdf'], true)) {
+                $rejected[] = ['file' => $name, 'reason' => 'Upload a .docx or .pdf file.'];
 
                 continue;
             }
@@ -107,8 +126,8 @@ class WordImport
             }
 
             try {
-                $parts = $this->splitter->split($file->getRealPath());
-            } catch (InvalidDocxFile $invalid) {
+                $parts = ($extension === 'pdf' ? $this->pdf : $this->docx)->split($file->getRealPath());
+            } catch (InvalidDocumentFile $invalid) {
                 $rejected[] = ['file' => $name, 'reason' => $invalid->getMessage()];
 
                 continue;
@@ -148,19 +167,17 @@ class WordImport
     }
 
     /**
-     * Create the finished batch that holds the rows.
+     * Create the finished batch that holds the rows, named after the files that gave chunks.
      *
-     * @param list<UploadedFile> $files
+     * @param list<string> $names
      */
-    private function createBatch(User $user, Realm $realm, NoteVisibility $visibility, array $files, int $created, int $skipped): ImportBatch
+    private function createBatch(User $user, Realm $realm, NoteVisibility $visibility, array $names, int $created, int $skipped): ImportBatch
     {
-        $names = array_map(fn (UploadedFile $file): string => $file->getClientOriginalName(), $files);
-
         return ImportBatch::create([
             'realm_id' => $realm->id,
             'kind' => self::KIND,
             'uploader_id' => $user->id,
-            'original_name' => count($names) === 1 ? $names[0] : count($names).' Word documents',
+            'original_name' => count($names) === 1 ? $names[0] : count($names).' documents',
             'stored_path' => '',
             'visibility' => $visibility,
             'status' => ImportBatchStatus::Done,
@@ -173,7 +190,7 @@ class WordImport
     /**
      * Create the row of a chunk and, unless it is a duplicate, its import note.
      *
-     * @param array{hash: string, file: string, chunk: DocxChunk, duplicate?: bool} $chunk
+     * @param array{hash: string, file: string, chunk: DocumentChunk, duplicate?: bool} $chunk
      */
     private function writeRow(User $user, Realm $realm, ImportBatch $batch, NoteVisibility $visibility, int $number, array $chunk): void
     {

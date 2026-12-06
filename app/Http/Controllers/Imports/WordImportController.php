@@ -19,7 +19,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
- * The Word import pages: the upload form with the Word batches of the active realm, one batch with its notes, and the undo.
+ * The document import pages (Word and PDF): the upload form with the document batches of the active realm, one batch with its notes, and the undo.
  */
 class WordImportController extends Controller
 {
@@ -42,7 +42,7 @@ class WordImportController extends Controller
     }
 
     /**
-     * Show the Word batches the user may see and, for writers, the upload form.
+     * Show the document batches the user may see and, for writers, the upload form.
      */
     public function index(Request $request): View
     {

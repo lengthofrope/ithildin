@@ -2,6 +2,17 @@
 
 Steps an existing install needs beyond `make rebuild` (which runs the new migrations), newest first. After every upgrade also run `make assets`: `public/build` is not rebuilt by `make rebuild`, and an old build lacks the scripts and styles of new screens.
 
+## PDF import (PLAN-012)
+
+The document import reads text PDFs as well as Word files, through `pdftotext` from poppler-utils. The app image now installs `poppler-utils`, so the image must be rebuilt, and the test image uses the same Dockerfile. No migration is needed. Run:
+
+```sh
+make rebuild
+make assets
+```
+
+Check the tool inside the app container with `make shell`, then `pdftotext -v`. Scanned PDFs without a text layer are refused; see [the briefing](../briefing/ithildin-project-briefing.md#bulk-import) and ADR-031.
+
 ## Streamed XLSX imports
 
 XLSX files are now read row by row with OpenSpout, so a large sheet no longer runs out of PHP memory, and uploads may be up to 32 MB (`upload_max_filesize` 32M, `post_max_size` 40M in `docker/app/Caddyfile`). Install the new Composer package and rebuild the image for the Caddyfile:

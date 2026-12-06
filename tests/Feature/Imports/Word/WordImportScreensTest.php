@@ -130,3 +130,18 @@ it('does not show structured batches or other realms on the word pages', functio
     $this->actingAs($user)->get(route('imports.word.show', $structured))->assertNotFound();
     $this->actingAs($user)->get(route('imports.word.show', $foreign))->assertNotFound();
 });
+
+it('says document import and accepts docx and pdf files', function () {
+    $this->actingAs(wordMember(RealmRole::Contributor, $this->realm))->get('/imports/word')
+        ->assertOk()
+        ->assertSeeText('Document import')
+        ->assertSeeText('Upload documents')
+        ->assertSeeText('DOCX or PDF files')
+        ->assertSee('accept=".docx,.pdf"', false);
+});
+
+it('labels the imports index button Document imports', function () {
+    $this->actingAs(wordMember(RealmRole::Contributor, $this->realm))->get('/imports')
+        ->assertOk()
+        ->assertSeeText('Document imports');
+});

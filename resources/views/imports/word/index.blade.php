@@ -1,9 +1,9 @@
 @extends('layouts.app')
 
-@section('title', __('Word import').' · '.config('app.name'))
+@section('title', __('Document import').' · '.config('app.name'))
 
 @section('content')
-    <h1 class="shell__title">{{ __('Word import') }}</h1>
+    <h1 class="shell__title">{{ __('Document import') }}</h1>
 
     @if ($realm === null)
         <p class="shell__lede">{{ __('Choose a realm to import into.') }}</p>
@@ -18,11 +18,11 @@
 
         @if ($mayWrite)
             <section class="graph__form-card" aria-labelledby="word-upload-title">
-                <h2 class="capture__title" id="word-upload-title">{{ __('Upload Word documents') }}</h2>
+                <h2 class="capture__title" id="word-upload-title">{{ __('Upload documents') }}</h2>
                 <form class="graph__form" method="POST" action="{{ route('imports.word.store') }}" enctype="multipart/form-data">
                     @csrf
-                    <label class="capture__label" for="word-files">{{ __('DOCX files') }}</label>
-                    <input class="capture__text" id="word-files" name="files[]" type="file" accept=".docx" multiple required @error('files') aria-invalid="true" aria-describedby="word-files-error" @enderror>
+                    <label class="capture__label" for="word-files">{{ __('DOCX or PDF files') }}</label>
+                    <input class="capture__text" id="word-files" name="files[]" type="file" accept=".docx,.pdf" multiple required @error('files') aria-invalid="true" aria-describedby="word-files-error" @enderror>
                     @error('files')<p class="capture__error" id="word-files-error" role="alert">{{ $message }}</p>@enderror
                     @error('files.*')<p class="capture__error" role="alert">{{ $message }}</p>@enderror
 
@@ -33,7 +33,7 @@
         @endif
 
         @if ($batches->isEmpty())
-            <p class="shell__lede">{{ __('No Word imports in :realm yet.', ['realm' => $realm->name]) }}</p>
+            <p class="shell__lede">{{ __('No document imports in :realm yet.', ['realm' => $realm->name]) }}</p>
         @else
             <ul class="imports__batches">
                 @foreach ($batches as $batch)
