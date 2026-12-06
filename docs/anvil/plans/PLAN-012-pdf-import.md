@@ -97,10 +97,10 @@ No migrations.
 - **Depends on:** Phase 2
 - **PRD criteria:** #1, #4, #5, #6, #7, #8, #9
 - **Specs:**
-  - [ ] `WordImport` imports a PDF and a DOCX in one upload into one batch with a row and a note per chunk in file order, notes with the chosen visibility and an extraction queued per note, as for Word.
-  - [ ] An image-only PDF, an unreadable `.pdf` and a file over 20 MB are rejected by name with their reasons while the other files of the upload are imported; another extension is rejected with "Upload a .docx or .pdf file.".
-  - [ ] Uploading the same PDF again after its batch is done creates no new notes; undoing a batch with PDF chunks withdraws its notes like a Word batch.
-  - [ ] The screens say "Document import", "Upload documents" and "DOCX or PDF files", the file input accepts `.docx,.pdf`, and the imports index button says "Document imports"; feature tests check the labels and the accept attribute.
+  - [x] `WordImport` imports a PDF and a DOCX in one upload into one batch with a row and a note per chunk in file order, notes with the chosen visibility and an extraction queued per note, as for Word.
+  - [x] An image-only PDF, an unreadable `.pdf` and a file over 20 MB are rejected by name with their reasons while the other files of the upload are imported; another extension is rejected with "Upload a .docx or .pdf file.".
+  - [x] Uploading the same PDF again after its batch is done creates no new notes; undoing a batch with PDF chunks withdraws its notes like a Word batch.
+  - [x] The screens say "Document import", "Upload documents" and "DOCX or PDF files", the file input accepts `.docx,.pdf`, and the imports index button says "Document imports"; feature tests check the labels and the accept attribute.
 - **Files:** `app/Imports/Word/WordImport.php`, `app/Http/Controllers/Imports/WordImportController.php`, `resources/views/imports/word/`, `resources/views/imports/index.blade.php`, `tests/Feature/Imports/Word/`, `tests/Feature/Imports/ImportScreensTest.php`
 
 ### Phase 4: Docs and ADR
@@ -154,6 +154,10 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | 7 | 2 | Hyphen joining | poppler already dehyphenates the real fixture, so a Process::fake test exercises the splitter's own hyphen rule | otherwise the rule would be untested | detail | Builder | |
 | 8 | 2 | Also added a test that the command is an argument array with timeout 60 | review note asks for no shell string |  | detail | Builder | |
 | 9 | 2 | Does 'an encrypted PDF is rejected' cover owner-password-only PDFs (print or copy restrictions, empty user password)? | No: such a PDF opens without a password, so its text is imported; only a PDF that needs a password to open is rejected as unreadable | The user can read it, so importing it serves the goal; rejected: refusing every PDF with an Encrypted flag via pdfinfo | detail | Orchestrator | |
+| 10 | 3 | Constructor | WordImport takes DocxSplitter and PdfSplitter separately ($docx, $pdf) | simplest dispatch on extension | detail | Builder | |
+| 11 | 3 | Batch name | multi-file batch name is now "N documents" instead of "N Word documents" | files may be PDFs | detail | Builder | |
+| 12 | 3 | Extra copy | "No document imports in :realm yet." and "All document imports" on show page | consistent naming | detail | Builder | |
+| 13 | 3 | Tests | PDF tests in new PdfImportTest.php; label tests were added after the view change, not red first | trivial copy | detail | Builder | |
 
 ## Amendment Log
 
