@@ -72,8 +72,8 @@ No migrations.
 - **Depends on:** none
 - **PRD criteria:** #3
 - **Specs:**
-  - [ ] `ChunkPacker::pack()` holds the packing that `DocxSplitter` had (paragraph, sentence, character boundaries, max length from `ithildin.word_import.max_chars`) with its own unit tests for each boundary; `DocxSplitter` uses it and its tests stay green unchanged in behaviour.
-  - [ ] `DocxChunk` is renamed `DocumentChunk` and `InvalidDocxFile` `InvalidDocumentFile` everywhere (app and tests); the full suite stays green.
+  - [x] `ChunkPacker::pack()` holds the packing that `DocxSplitter` had (paragraph, sentence, character boundaries, max length from `ithildin.word_import.max_chars`) with its own unit tests for each boundary; `DocxSplitter` uses it and its tests stay green unchanged in behaviour.
+  - [x] `DocxChunk` is renamed `DocumentChunk` and `InvalidDocxFile` `InvalidDocumentFile` everywhere (app and tests); the full suite stays green.
 - **Files:** `app/Imports/Word/`, `tests/Feature/Imports/Word/`, `tests/Unit/Imports/`
 
 ### Phase 2: PdfSplitter with pdftotext
@@ -146,6 +146,7 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
 |---|-------|----------|----------|---------------------------|-------|----|-----|
 | 1 | Planning | Open questions at planning | Defaults in Open Questions accepted on the user's behalf (back-to-back run) | User asked for PRD, plan and build at once | planning | Orchestrator | ADR-031 |
+| 2 | 1 | DocxSplitter constructor | now takes a ChunkPacker (container-injected) instead of int maxChars | packer owns the config; DocxSplitterTest constructions updated to new DocxSplitter(new ChunkPacker(n)), behaviour unchanged | detail | Builder | |
 
 ## Amendment Log
 
