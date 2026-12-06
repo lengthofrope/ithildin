@@ -160,10 +160,10 @@ Three nullable columns on `import_batches` (forward migration only).
 - **Depends on:** Phase 4
 - **PRD criteria:** #2, #8, #9, #12 (notice), #13
 - **Specs:**
-  - [ ] With a `done` suggestion and no proposed mapping, the form shows its columns, sources, edges, fixed nodes and owner, "Ithildin thinks this is: {description}", the reason per mapped column, "new" on a fixed node by name, and the dropped parts; a submitted or proposed mapping still wins over the suggestion.
-  - [ ] While `queued` or `running`, the page shows "Ithildin is suggesting a mapping…" and the poller reloads when the status changes; `failed` shows the reason above an empty form; `recognised` shows "Recognised as preset {name}".
-  - [ ] The page shows whether the suggestion's data leaves the machine for the realm's extraction model, and a "Suggest again" button for members who may write.
-  - [ ] The preset name field is prefilled with the description.
+  - [x] With a `done` suggestion and no proposed mapping, the form shows its columns, sources, edges, fixed nodes and owner, "Ithildin thinks this is: {description}", the reason per mapped column, "new" on a fixed node by name, and the dropped parts; a submitted or proposed mapping still wins over the suggestion.
+  - [x] While `queued` or `running`, the page shows "Ithildin is suggesting a mapping…" and the poller reloads when the status changes; `failed` shows the reason above an empty form; `recognised` shows "Recognised as preset {name}".
+  - [x] The page shows whether the suggestion's data leaves the machine for the realm's extraction model, and a "Suggest again" button for members who may write.
+  - [x] The preset name field is prefilled with the description.
 - **Files:** `app/Http/Controllers/Imports/ImportBatchController.php`, `resources/views/imports/`, `resources/ts/imports/ImportProgress.ts`, `tests/js/imports/ImportProgress.test.ts`, `resources/scss/_imports.scss`, `tests/Feature/Imports/Suggestion/MappingSuggestionScreenTest.php`
 
 ### Phase 6: Briefing, operations docs and ADR
@@ -243,6 +243,15 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | 30 | 4 | Existing tests ImportScreensTest, ImportMappingFormTest, ImportScreensLayoutTest | Queue::fake([SuggestImportMapping::class]) in beforeEach; assertNothingPushed became assertNotPushed(ProposeImportBatch); the preset test now expects automatic recognition of the second upload | upload now dispatches the job (sync queue ran it with the fake model driver) | detail | Builder | |
 | 31 | 4 | Unreadable-preset (InvalidImportMapping on apply) | falls back to queueing a suggestion |  | detail | Builder | |
 | 32 | 4 | Review: Suggest again does nothing for a batch stuck at queued after a lost job | re-dispatch unless running; the job's claim stops a duplicate run (overrides the builder's queued-or-running skip) | a lost job would block suggestions for that batch forever | detail | Orchestrator | |
+| 33 | 5 | Order of form values | submitted, proposed mapping, done suggestion, applied preset | plan | detail | Builder | |
+| 34 | 5 | Reason per column | extra "Why" column in the mapping table | next to the target select | detail | Builder | |
+| 35 | 5 | "new" marker and prefilled preset name only when the suggestion actually fills the form (no submitted values, no batch mapping) | otherwise indexes could not match |  | detail | Builder | |
+| 36 | 5 | Suggestion section only inside the mayWrite block; hidden from readers | PRD #14 |  | detail | Builder | |
+| 37 | 5 | Poller | new data-suggestion-status attribute; keeps polling while progress.suggestion is queued/running | no change for other roots | detail | Builder | |
+| 38 | 5 | Suggest again hidden while queued/running | controller no-ops anyway |  | detail | Builder | |
+| 39 | 5 | Privacy line | "Leaves this machine: {LeavesThisMachine::forRole text}", hidden when recognised (no model call) |  | detail | Builder | |
+| 40 | 5 | Owner from suggestion | node_id/relation/label of stored owner, only when the batch has no saved owner |  | detail | Builder | |
+| 41 | 5 | Full Imports filter showed 9 Neo4j test failures (ImportOwnerTest etc.) that pass alone; shared neo4j-test is used by parallel lanes, not caused by this phase |  |  | detail | Builder | |
 
 ## Amendment Log
 
