@@ -22,7 +22,8 @@
         @error('undo')<p class="capture__error" role="alert">{{ $message }}</p>@enderror
         @if ($errors->has('mapping'))<p class="capture__error" role="alert">{{ $errors->first('mapping') }}</p>@endif
 
-        @if ($running || session('queued'))
+        @php($progressShown = $running || session('queued'))
+        @if ($progressShown)
             @include('imports._progress')
         @endif
 

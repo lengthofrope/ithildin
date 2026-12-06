@@ -304,6 +304,16 @@ it('shows the progress of a running batch with the URL the page polls', function
         ->assertSeeText('1 of 2 rows');
 });
 
+it('renders a single progress poller when a proposal and a suggestion are both queued', function () {
+    $user = importMember();
+    $batch = importBatchOf($user);
+    $batch->update(['mapping_suggestion_status' => 'queued']);
+
+    $html = $this->actingAs($user)->withSession(['queued' => true])->get("/imports/{$batch->id}")->assertOk()->getContent();
+
+    expect(substr_count($html, 'data-import-progress '))->toBe(1);
+});
+
 it('does not offer the mapping form while the batch is proposing', function () {
     $user = importMember();
     $batch = importBatchOf($user);

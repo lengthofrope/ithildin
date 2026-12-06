@@ -166,7 +166,7 @@ Three nullable columns on `import_batches` (forward migration only).
   - [x] The preset name field is prefilled with the description.
   - [x] "Suggest again" shows while the suggestion is `queued` (a lost job must be recoverable) and is hidden only while `running`; test in MappingSuggestionScreenTest for both states.
   - [x] The privacy line names what a suggestion sends: `LeavesThisMachine::forImportSuggestion(Realm)` reuses the extraction model resolution and returns "Nothing." for a local or unconfigured model, else "Column headers, up to 10 sample rows and candidate node names go to {provider} in the {location}." plus the upstream sentence; `ImportBatchController` uses it. Tests: external extraction model shows the sentence with the provider name; a local or local-only realm shows "Nothing.".
-  - [ ] Only one progress poller renders on the batch page: when the proposal progress (`_progress`) is shown, the suggestion section renders no second `[data-import-progress]` root; test that a batch with a queued proposal and a queued suggestion has exactly one.
+  - [x] Only one progress poller renders on the batch page: when the proposal progress (`_progress`) is shown, the suggestion section renders no second `[data-import-progress]` root; test that a batch with a queued proposal and a queued suggestion has exactly one.
 - **Files:** `app/Http/Controllers/Imports/ImportBatchController.php`, `resources/views/imports/`, `resources/ts/imports/ImportProgress.ts`, `tests/js/imports/ImportProgress.test.ts`, `resources/scss/_imports.scss`, `tests/Feature/Imports/Suggestion/MappingSuggestionScreenTest.php`
 
 ### Phase 6: Briefing, operations docs and ADR

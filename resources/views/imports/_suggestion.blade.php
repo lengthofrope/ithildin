@@ -3,7 +3,7 @@
     <section class="graph__form-card imports__suggestion" aria-labelledby="import-suggestion-title">
         <h2 class="capture__title" id="import-suggestion-title">{{ __('Suggestion') }}</h2>
 
-        @if ($suggestionActive)
+        @if ($suggestionActive && ! $progressShown)
             <div data-import-progress data-url="{{ route('imports.progress', $batch) }}" data-status="{{ $batch->status->value }}" data-run="{{ $batch->proposal_run }}" data-suggestion-status="{{ $status }}">
                 <p class="imports__meta" role="status" aria-live="polite">{{ __('Ithildin is suggesting a mapping…') }}</p>
                 <span data-import-progress-text hidden></span>
