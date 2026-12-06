@@ -116,6 +116,16 @@ it('returns the direct neighbours and their edges at depth 1 by default', functi
         ->and($likes['valid_from'])->toBeString();
 });
 
+it('shows the describing properties of a node, such as the kind and year of a work, and leaves out empty ones', function () {
+    $scene = queryingMusicScene();
+    queryingCypher("MATCH (w {id: 'w-dummy'}) SET w.kind = 'LP, Album', w.year = '1994'");
+
+    $payload = queryingPayload(app(GetNeighbors::class)->run($scene['context'], ['id' => 'p-bas']));
+
+    expect(collect($payload['neighbours'])->firstWhere('id', 'w-dummy'))
+        ->toEqual(['id' => 'w-dummy', 'label' => 'Work', 'name' => 'Dummy', 'kind' => 'LP, Album', 'year' => '1994', 'depth' => 1]);
+});
+
 it('cites the start node, the neighbours and the edges it returned', function () {
     $scene = queryingMusicScene();
 

@@ -23,6 +23,8 @@ final class GraphTraversal
 
     private const NOTE_LABEL = 'Note';
 
+    private const NOT_DESCRIBING = ['aliases', 'external_ids'];
+
     /**
      * @param Neo4jConnection $connection the app's Neo4j client binding
      * @param Ontology $ontology the only reader of the ontology config
@@ -38,7 +40,7 @@ final class GraphTraversal
     /**
      * The entity node with the id when the caller may see it in the realm now, as a node map; null when it is unknown, in another realm or invisible.
      *
-     * @return array{id: string, label: string, name: string|null, origin: string}|null
+     * @return array{id: string, label: string, name: string|null, origin: string, details: array<string, mixed>}|null
      */
     public function visibleNode(ToolContext $context, string $id, Validity $validity): ?array
     {
@@ -113,11 +115,38 @@ final class GraphTraversal
     }
 
     /**
-     * A Cypher map of a node alias as the tools return it; needs {@see parameters()}.
+     * A Cypher map of a node alias as the tools return it, with its describing properties under details; needs {@see parameters()}.
      */
     public function nodeMap(string $alias): string
     {
-        return "{id: {$alias}.id, label: [l IN labels({$alias}) WHERE l IN \$traversal_labels][0], name: coalesce({$alias}.name, {$alias}.title), origin: coalesce({$alias}.origin, 'user')}";
+        $details = implode(', ', array_map(
+            fn (string $property) => "`{$property}`: {$alias}.`{$property}`",
+            $this->describingProperties(),
+        ));
+
+        return "{id: {$alias}.id, label: [l IN labels({$alias}) WHERE l IN \$traversal_labels][0], name: coalesce({$alias}.name, {$alias}.title), origin: coalesce({$alias}.origin, 'user'), details: {{$details}}}";
+    }
+
+    /**
+     * The properties of the entity labels that describe a node beyond its name, such as a work's kind and year; aliases and external ids are left out.
+     *
+     * @return list<string>
+     */
+    private function describingProperties(): array
+    {
+        $properties = [];
+
+        foreach (array_diff($this->ontology->labels(), [self::NOTE_LABEL]) as $label) {
+            $naming = $this->ontology->namingProperty($label);
+
+            foreach ($this->ontology->properties($label) as $property) {
+                if ($property !== $naming && ! in_array($property, self::NOT_DESCRIBING, true)) {
+                    $properties[$property] = $property;
+                }
+            }
+        }
+
+        return array_values($properties);
     }
 
     /**
@@ -150,15 +179,17 @@ final class GraphTraversal
     }
 
     /**
-     * A node map without its origin, as the model reads it.
+     * A node map without its origin, as the model reads it, with the describing properties the node has.
      *
-     * @param array{id: string, label: string, name: string|null, origin: string} $node
+     * @param array{id: string, label: string, name: string|null, origin: string, details?: array<string, mixed>} $node
      *
-     * @return array{id: string, label: string, name: string|null}
+     * @return array<string, mixed>
      */
     public function shown(array $node): array
     {
-        return ['id' => $node['id'], 'label' => $node['label'], 'name' => $node['name']];
+        $details = array_filter($node['details'] ?? [], fn (mixed $value) => $value !== null);
+
+        return ['id' => $node['id'], 'label' => $node['label'], 'name' => $node['name'], ...$details];
     }
 
     /**
