@@ -3,9 +3,9 @@
 namespace App\Imports\Word;
 
 /**
- * One piece of a Word document that becomes a note: its text, its 1-based position in the file and the heading it sits under.
+ * One piece of a document that becomes a note: its text, its 1-based position in the file and the heading it sits under.
  */
-final readonly class DocxChunk
+final readonly class DocumentChunk
 {
     /**
      * @param int $position 1-based position of the chunk in the document

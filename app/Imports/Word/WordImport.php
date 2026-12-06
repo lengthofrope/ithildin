@@ -85,7 +85,7 @@ class WordImport
      * @param list<UploadedFile> $files
      * @param list<array{file: string, reason: string}> $rejected
      *
-     * @return list<array{hash: string, file: string, chunk: DocxChunk, duplicate?: bool}>
+     * @return list<array{hash: string, file: string, chunk: DocumentChunk, duplicate?: bool}>
      */
     private function readFiles(array $files, array &$rejected): array
     {
@@ -108,7 +108,7 @@ class WordImport
 
             try {
                 $parts = $this->splitter->split($file->getRealPath());
-            } catch (InvalidDocxFile $invalid) {
+            } catch (InvalidDocumentFile $invalid) {
                 $rejected[] = ['file' => $name, 'reason' => $invalid->getMessage()];
 
                 continue;
@@ -173,7 +173,7 @@ class WordImport
     /**
      * Create the row of a chunk and, unless it is a duplicate, its import note.
      *
-     * @param array{hash: string, file: string, chunk: DocxChunk, duplicate?: bool} $chunk
+     * @param array{hash: string, file: string, chunk: DocumentChunk, duplicate?: bool} $chunk
      */
     private function writeRow(User $user, Realm $realm, ImportBatch $batch, NoteVisibility $visibility, int $number, array $chunk): void
     {

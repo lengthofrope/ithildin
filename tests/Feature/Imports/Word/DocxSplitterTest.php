@@ -1,7 +1,8 @@
 <?php
 
+use App\Imports\Word\ChunkPacker;
 use App\Imports\Word\DocxSplitter;
-use App\Imports\Word\InvalidDocxFile;
+use App\Imports\Word\InvalidDocumentFile;
 use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\PhpWord;
 
@@ -14,7 +15,7 @@ it('starts a chunk at every heading and keeps the heading text in it', function 
         ['heading', 'Plans'], ['paragraph', 'A trip to Lisbon.'],
     ]);
 
-    $chunks = (new DocxSplitter(2000))->split($path);
+    $chunks = (new DocxSplitter(new ChunkPacker(2000)))->split($path);
 
     expect($chunks)->toHaveCount(3)
         ->and(array_map(fn ($c) => $c->position, $chunks))->toBe([1, 2, 3])
@@ -25,7 +26,7 @@ it('starts a chunk at every heading and keeps the heading text in it', function 
 it('splits a document without headings per paragraph', function () {
     $path = docxFixture([['paragraph', 'First paragraph.'], ['paragraph', 'Second paragraph.'], ['paragraph', '   '], ['paragraph', 'Third paragraph.']]);
 
-    $chunks = (new DocxSplitter(2000))->split($path);
+    $chunks = (new DocxSplitter(new ChunkPacker(2000)))->split($path);
 
     expect(array_map(fn ($c) => $c->text, $chunks))->toBe(['First paragraph.', 'Second paragraph.', 'Third paragraph.'])
         ->and(array_map(fn ($c) => $c->heading, $chunks))->toBe([null, null, null])
@@ -38,7 +39,7 @@ it('never returns a chunk over the maximum, splitting on paragraphs and then sen
         ['heading', 'Long'], ['paragraph', 'Short intro.'], ['paragraph', $sentences],
     ]);
 
-    $chunks = (new DocxSplitter(100))->split($path);
+    $chunks = (new DocxSplitter(new ChunkPacker(100)))->split($path);
 
     expect(count($chunks))->toBeGreaterThan(2)
         ->and(collect($chunks)->every(fn ($c) => mb_strlen($c->text) <= 100))->toBeTrue()
@@ -49,7 +50,7 @@ it('never returns a chunk over the maximum, splitting on paragraphs and then sen
 it('cuts a single word longer than the maximum', function () {
     $path = docxFixture([['paragraph', str_repeat('x', 250)]]);
 
-    $chunks = (new DocxSplitter(100))->split($path);
+    $chunks = (new DocxSplitter(new ChunkPacker(100)))->split($path);
 
     expect(collect($chunks)->every(fn ($c) => mb_strlen($c->text) <= 100))->toBeTrue()
         ->and(implode('', array_map(fn ($c) => $c->text, $chunks)))->toBe(str_repeat('x', 250));
@@ -59,12 +60,12 @@ it('throws a named error for a file that is not a docx', function () {
     $path = tempnam(sys_get_temp_dir(), 'bad').'.docx';
     file_put_contents($path, 'not a word document');
 
-    (new DocxSplitter(2000))->split($path);
-})->throws(InvalidDocxFile::class);
+    (new DocxSplitter(new ChunkPacker(2000)))->split($path);
+})->throws(InvalidDocumentFile::class);
 
 it('throws a named error for a docx without text', function () {
-    (new DocxSplitter(2000))->split(docxFixture([['paragraph', '  ']]));
-})->throws(InvalidDocxFile::class);
+    (new DocxSplitter(new ChunkPacker(2000)))->split(docxFixture([['paragraph', '  ']]));
+})->throws(InvalidDocumentFile::class);
 
 it('keeps a space between the paragraphs of a table cell', function () {
     $word = new PhpWord();
@@ -75,7 +76,7 @@ it('keeps a space between the paragraphs of a table cell', function () {
     $path = tempnam(sys_get_temp_dir(), 'docx').'.docx';
     IOFactory::createWriter($word, 'Word2007')->save($path);
 
-    $chunks = (new DocxSplitter(2000))->split($path);
+    $chunks = (new DocxSplitter(new ChunkPacker(2000)))->split($path);
 
     expect(array_map(fn ($c) => $c->text, $chunks))->toBe(['Anna Bob']);
 });
