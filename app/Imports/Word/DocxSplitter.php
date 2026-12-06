@@ -24,9 +24,9 @@ class DocxSplitter
     /**
      * Read the document and return its chunks in order, numbered from 1.
      *
-     * @return list<DocxChunk>
+     * @return list<DocumentChunk>
      *
-     * @throws InvalidDocxFile when the file cannot be read as a Word document or holds no text
+     * @throws InvalidDocumentFile when the file cannot be read as a Word document or holds no text
      */
     public function split(string $path): array
     {
@@ -35,12 +35,12 @@ class DocxSplitter
 
         foreach ($this->groups($blocks) as $group) {
             foreach ($this->packer->pack($group['paragraphs']) as $text) {
-                $chunks[] = new DocxChunk(count($chunks) + 1, $group['heading'], $text);
+                $chunks[] = new DocumentChunk(count($chunks) + 1, $group['heading'], $text);
             }
         }
 
         if ($chunks === []) {
-            throw new InvalidDocxFile('The document holds no text.');
+            throw new InvalidDocumentFile('The document holds no text.');
         }
 
         return $chunks;
@@ -56,7 +56,7 @@ class DocxSplitter
         try {
             $document = IOFactory::load($path, 'Word2007');
         } catch (Throwable $failure) {
-            throw new InvalidDocxFile('The file is not a readable Word document.', 0, $failure);
+            throw new InvalidDocumentFile('The file is not a readable Word document.', 0, $failure);
         }
 
         $blocks = [];

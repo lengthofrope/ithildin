@@ -2,7 +2,7 @@
 
 use App\Imports\Word\ChunkPacker;
 use App\Imports\Word\DocxSplitter;
-use App\Imports\Word\InvalidDocxFile;
+use App\Imports\Word\InvalidDocumentFile;
 use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\PhpWord;
 
@@ -61,11 +61,11 @@ it('throws a named error for a file that is not a docx', function () {
     file_put_contents($path, 'not a word document');
 
     (new DocxSplitter(new ChunkPacker(2000)))->split($path);
-})->throws(InvalidDocxFile::class);
+})->throws(InvalidDocumentFile::class);
 
 it('throws a named error for a docx without text', function () {
     (new DocxSplitter(new ChunkPacker(2000)))->split(docxFixture([['paragraph', '  ']]));
-})->throws(InvalidDocxFile::class);
+})->throws(InvalidDocumentFile::class);
 
 it('keeps a space between the paragraphs of a table cell', function () {
     $word = new PhpWord();
