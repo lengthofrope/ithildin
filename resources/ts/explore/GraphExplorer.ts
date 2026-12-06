@@ -11,6 +11,10 @@ export class GraphExplorer {
 
     private selected: string | null = null;
 
+    private ready: Promise<void> = Promise.resolve();
+
+    private loadCount = 0;
+
     /**
      * @param root The `[data-graph-explorer]` element.
      * @param renderer Draws the graph.
@@ -39,6 +43,8 @@ export class GraphExplorer {
         const search = this.part('[data-explore-search]');
 
         if (search !== null) {
+            search.dataset.url ??= this.root.dataset.searchUrl;
+            search.addEventListener('submit', (event) => event.preventDefault());
             new NodePicker(search, this.fetcher, this.win, this.searchDelayMs, {
                 nameSelector: '[data-explore-search-input]',
                 resultsSelector: '[data-explore-search-results]',
@@ -49,7 +55,11 @@ export class GraphExplorer {
         const canvas = this.part('[data-explore-canvas]');
         const start = this.root.dataset.startNode ?? '';
 
-        void (canvas === null ? Promise.resolve() : this.renderer.mount(canvas)).then(() => (start !== '' ? this.restart(start, false) : undefined));
+        this.ready = (canvas === null ? Promise.resolve() : this.renderer.mount(canvas)).catch(() => this.notice('The drawing could not be loaded.'));
+
+        if (start !== '') {
+            void this.restart(start, false);
+        }
     }
 
     /**
@@ -117,21 +127,29 @@ export class GraphExplorer {
     }
 
     /**
-     * Fetch a slice; a failed request shows an error notice and gives null.
+     * Fetch a slice once the renderer is mounted; a failed request shows an error notice and gives null, and the answer of a load that a newer one replaced is dropped as null.
      */
     private async load(url: string): Promise<GraphSlice | null> {
+        const current = ++this.loadCount;
+        await this.ready;
+
         try {
             const response = await this.fetcher(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+            const slice = response.ok ? ((await response.json()) as GraphSlice) : null;
 
-            if (!response.ok) {
-                this.notice('The graph could not be loaded.');
-
+            if (current !== this.loadCount) {
                 return null;
             }
 
-            return (await response.json()) as GraphSlice;
+            if (slice === null) {
+                this.notice('The graph could not be loaded.');
+            }
+
+            return slice;
         } catch {
-            this.notice('The graph could not be loaded.');
+            if (current === this.loadCount) {
+                this.notice('The graph could not be loaded.');
+            }
 
             return null;
         }

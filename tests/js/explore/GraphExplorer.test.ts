@@ -32,7 +32,7 @@ const html = (start: string) => `
   data-node-page-url="/graph/people/__ID__"
   data-note-url="/notes/__ID__"
   data-start-node="${start}">
-  <form data-explore-search data-url="/explore/search"><input type="search" data-explore-search-input><ul data-explore-search-results></ul></form>
+  <form data-explore-search><input type="search" data-explore-search-input><ul data-explore-search-results></ul></form>
   <button type="button" data-explore-overview>Whole graph</button>
   <button type="button" data-explore-expand disabled>Show neighbours</button>
   <p data-explore-notice hidden></p>
@@ -231,5 +231,54 @@ describe('GraphExplorer', () => {
         expect(renderer.replaced.at(-1)).toEqual({ nodes: ['a', 'b'], edges: ['e1'] });
         expect(history.replaceState).toHaveBeenCalledWith(null, '', '?node=a');
         expect(renderer.selectedId).toBe('a');
+    });
+    it('does not submit the search form on Enter', async () => {
+        await start('');
+        const submit = new Event('submit', { bubbles: true, cancelable: true });
+        q('[data-explore-search]').dispatchEvent(submit);
+
+        expect(submit.defaultPrevented).toBe(true);
+    });
+
+    it('drops the answer of a load that a newer one replaced', async () => {
+        await start('a');
+        let release: (value: Response) => void = () => undefined;
+        fetcher.mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
+        renderer.callback({ kind: 'node', id: 'b' });
+        q('[data-explore-expand]').click();
+        await flush();
+        q('[data-explore-overview]').click();
+        await flush();
+
+        release({ ok: true, status: 200, json: async () => answers['/explore/neighbourhood/b'] } as Response);
+        await flush();
+
+        expect(renderer.added).toEqual([]);
+        expect(renderer.replaced.at(-1)).toEqual({ nodes: ['x', 'y'], edges: ['e9'] });
+    });
+
+    it('waits for the renderer to mount before drawing', async () => {
+        let mounted: () => void = () => undefined;
+        renderer.mount = () => new Promise<void>((resolve) => { mounted = () => { renderer.mounted = true; resolve(); }; });
+        renderer.replace = async (nodes: ExploreNode[], edges: ExploreEdge[]) => {
+            expect(renderer.mounted).toBe(true);
+            renderer.replaced.push({ nodes: nodes.map((n) => n.id), edges: edges.map((e) => e.id) });
+        };
+        await start('');
+        q('[data-explore-overview]').click();
+        await flush();
+        expect(renderer.replaced).toEqual([]);
+
+        mounted();
+        await flush();
+
+        expect(renderer.replaced).toEqual([{ nodes: ['x', 'y'], edges: ['e9'] }]);
+    });
+
+    it('shows a notice when the renderer cannot be loaded', async () => {
+        renderer.mount = async () => { throw new Error('chunk failed'); };
+        await start('');
+
+        expect(q('[data-explore-notice]').hidden).toBe(false);
     });
 });
