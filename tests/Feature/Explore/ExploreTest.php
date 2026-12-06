@@ -173,3 +173,14 @@ it('links a person in the list view to its page and any other node back to the g
         ->toContain('href="'.e(route('explore.show', ['node' => $ids['work']])).'"')
         ->not->toContain('href="'.route('graph.people.show', $ids['work']).'"');
 });
+
+it('announces notices as a status and labels the search input', function () {
+    $user = exploreMember();
+
+    $html = $this->actingAs($user)->get('/explore')->getContent();
+
+    expect($html)
+        ->toMatch('/<p[^>]*role="status"[^>]*data-explore-notice|<p[^>]*data-explore-notice[^>]*role="status"/')
+        ->toMatch('/<label[^>]*for="explore-search"[^>]*>\s*Search the graph\s*<\/label>/')
+        ->toMatch('/<input[^>]*id="explore-search"/');
+});
