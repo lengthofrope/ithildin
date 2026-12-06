@@ -107,3 +107,21 @@ it('ignores a disabled external override like the factory does', function () {
 
     expect($this->notice->forRole($this->realm, ModelRole::Query))->toBe('Nothing.');
 });
+
+it('names what an import suggestion sends and where for an external extraction model', function () {
+    noticeOverride($this->realm, ModelRole::Extraction, noticeModel('Router EU', 'eu', forwardsUpstream: true));
+
+    expect($this->notice->forImportSuggestion($this->realm))->toBe(
+        'Column headers, up to 10 sample rows and candidate node names go to Router EU in the EU. '
+        .'Router EU forwards each request to an upstream model host, whose data policy applies.'
+    );
+});
+
+it('says an import suggestion sends nothing for a local model or a local-only realm', function () {
+    expect($this->notice->forImportSuggestion($this->realm))->toBe('Nothing.');
+
+    DB::table('realms')->where('id', $this->realm->id)->update(['local_models_only' => true]);
+    noticeOverride($this->realm, ModelRole::Extraction, noticeModel('Claude', 'us'));
+
+    expect($this->notice->forImportSuggestion($this->realm->refresh()))->toBe('Nothing.');
+});

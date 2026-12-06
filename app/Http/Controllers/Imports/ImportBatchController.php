@@ -8,7 +8,6 @@ use App\Imports\ImportBatchOwner;
 use App\Imports\InvalidImportMapping;
 use App\Imports\Suggestion\MappingSuggestionStatus;
 use App\ModelProviders\LeavesThisMachine;
-use App\ModelProviders\ModelRole;
 use App\Realms\PersonLinks;
 use App\Http\Controllers\Controller;
 use App\Imports\ImportBatchStatus;
@@ -81,7 +80,7 @@ class ImportBatchController extends Controller
             'suggestionActive' => in_array($batch->mapping_suggestion_status, [MappingSuggestionStatus::Queued, MappingSuggestionStatus::Running], true),
             'suggestionDone' => $this->suggestionDone($batch),
             'suggestionFills' => $this->suggestionFills($request, $batch),
-            'suggestionLeaves' => $this->leavesThisMachine->forRole($batch->realm, ModelRole::Extraction),
+            'suggestionLeaves' => $this->leavesThisMachine->forImportSuggestion($batch->realm),
         ]);
     }
 
