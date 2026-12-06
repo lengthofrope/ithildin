@@ -22,7 +22,7 @@ class ImportProgressController extends Controller
     }
 
     /**
-     * The status and the processed and total rows and the proposal run of the batch.
+     * The status and the processed and total rows the proposal run and the suggestion status of the batch.
      */
     public function show(Request $request, int $batch): JsonResponse
     {
@@ -33,6 +33,7 @@ class ImportProgressController extends Controller
             'processed_rows' => $batch->processed_rows,
             'total_rows' => $batch->total_rows,
             'proposal_run' => $batch->proposal_run,
+            'suggestion' => $batch->mapping_suggestion_status?->value,
         ]);
     }
 }

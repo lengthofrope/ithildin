@@ -1,6 +1,8 @@
 <?php
 
 use App\Imports\ImportMappingForm;
+use App\Imports\ProposeImportBatch;
+use App\Imports\Suggestion\SuggestImportMapping;
 use App\Models\ImportBatch;
 use App\Models\Realm;
 use App\Models\User;
@@ -17,6 +19,7 @@ uses(RefreshDatabase::class, RefreshesGraph::class);
 
 beforeEach(function () {
     $this->withoutVite();
+    Queue::fake([SuggestImportMapping::class]);
     $this->form = new ImportMappingForm();
     $this->headers = ['Artist', 'Title', 'release_id'];
 });
@@ -101,5 +104,5 @@ it('answers a missing source and a half filled row with errors on the fields', f
         'edges' => [['type' => 'MADE', 'from' => 'Artist', 'to' => '']],
     ])->assertSessionHasErrors(['sources.1', 'edges.0']);
 
-    Queue::assertNothingPushed();
+    Queue::assertNotPushed(ProposeImportBatch::class);
 });

@@ -45,6 +45,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Imports\ImportBatchController;
 use App\Http\Controllers\Imports\ImportController;
 use App\Http\Controllers\Imports\ImportPresetController;
+use App\Http\Controllers\Imports\MappingSuggestionController;
 use App\Http\Controllers\Imports\ImportProgressController;
 use App\Http\Controllers\Imports\ImportProposalController;
 use App\Http\Controllers\Imports\ImportReviewController;
@@ -118,6 +119,7 @@ Route::middleware('auth')->prefix('imports')->name('imports.')->group(function (
     Route::delete('/word/{batch}/undo', [WordImportController::class, 'destroy'])->whereNumber('batch')->name('word.undo.destroy');
     Route::get('/{batch}', [ImportBatchController::class, 'show'])->whereNumber('batch')->name('show');
     Route::post('/{batch}/proposals', [ImportProposalController::class, 'store'])->whereNumber('batch')->name('proposals.store');
+    Route::post('/{batch}/suggestion', [MappingSuggestionController::class, 'store'])->whereNumber('batch')->name('suggestion.store');
     Route::get('/{batch}/progress', [ImportProgressController::class, 'show'])->whereNumber('batch')->name('progress');
     Route::get('/{batch}/review', [ImportReviewController::class, 'show'])->whereNumber('batch')->name('review');
     Route::post('/{batch}/decisions', [ImportReviewController::class, 'decide'])->whereNumber('batch')->name('decisions.store');
