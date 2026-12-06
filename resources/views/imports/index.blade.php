@@ -6,7 +6,7 @@
     <x-page :title="__('Import')" :lede="$realm ? __(':realm realm', ['realm' => $realm->name]) : __('Choose a realm to import into.')">
         @if ($realm !== null)
             <x-slot:actions>
-                <a class="button" href="{{ route('imports.word.index') }}">{{ __('Word imports') }}</a>
+                <a class="button" href="{{ route('imports.word.index') }}">{{ __('Document imports') }}</a>
             </x-slot:actions>
 
             @if (session('status'))

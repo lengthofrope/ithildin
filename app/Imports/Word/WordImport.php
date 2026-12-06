@@ -18,7 +18,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Turns uploaded Word documents into notes in one reviewable, idempotent and undoable batch, one note per chunk.
+ * Turns uploaded Word and PDF documents into notes in one reviewable, idempotent and undoable batch, one note per chunk.
  */
 class WordImport
 {
@@ -26,12 +26,14 @@ class WordImport
 
     /**
      * @param RealmAccess $access the rule for who may write in which realm
-     * @param DocxSplitter $splitter splits a document into chunks
+     * @param DocxSplitter $docx splits a Word document into chunks
+     * @param PdfSplitter $pdf splits a PDF into chunks
      * @param NoteCapture $capture the single write path for notes
      */
     public function __construct(
         private readonly RealmAccess $access,
-        private readonly DocxSplitter $splitter,
+        private readonly DocxSplitter $docx,
+        private readonly PdfSplitter $pdf,
         private readonly NoteCapture $capture,
     ) {
     }
@@ -94,8 +96,10 @@ class WordImport
         foreach ($files as $file) {
             $name = $file->getClientOriginalName();
 
-            if (strtolower($file->getClientOriginalExtension()) !== 'docx') {
-                $rejected[] = ['file' => $name, 'reason' => 'Upload a .docx file.'];
+            $extension = strtolower($file->getClientOriginalExtension());
+
+            if (! in_array($extension, ['docx', 'pdf'], true)) {
+                $rejected[] = ['file' => $name, 'reason' => 'Upload a .docx or .pdf file.'];
 
                 continue;
             }
@@ -107,7 +111,7 @@ class WordImport
             }
 
             try {
-                $parts = $this->splitter->split($file->getRealPath());
+                $parts = ($extension === 'pdf' ? $this->pdf : $this->docx)->split($file->getRealPath());
             } catch (InvalidDocumentFile $invalid) {
                 $rejected[] = ['file' => $name, 'reason' => $invalid->getMessage()];
 
@@ -160,7 +164,7 @@ class WordImport
             'realm_id' => $realm->id,
             'kind' => self::KIND,
             'uploader_id' => $user->id,
-            'original_name' => count($names) === 1 ? $names[0] : count($names).' Word documents',
+            'original_name' => count($names) === 1 ? $names[0] : count($names).' documents',
             'stored_path' => '',
             'visibility' => $visibility,
             'status' => ImportBatchStatus::Done,
