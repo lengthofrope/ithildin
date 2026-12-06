@@ -15,4 +15,4 @@ This directory contains implementation plans for the project. Each plan captures
 | [PLAN-007](archive/PLAN-007-layout-and-spacing.md) | Layout and spacing | Complete | 2026-12-05 |
 | [PLAN-008](archive/PLAN-008-agentic-querying-and-model-providers.md) | Agentic querying and model providers | Complete | 2026-12-05 |
 | [PLAN-009](archive/PLAN-009-enrichment-and-discovery.md) | Enrichment and discovery | Complete | 2026-12-05 |
-| [PLAN-010](PLAN-010-proposed-import-mapping.md) | Proposed import mapping | Approved | 2026-12-06 |
+| [PLAN-010](PLAN-010-proposed-import-mapping.md) | Proposed import mapping | In Progress | 2026-12-06 |

@@ -1,7 +1,7 @@
 # PLAN-010: Proposed import mapping
 
 **Created:** 2026-12-06
-**Status:** Approved
+**Status:** In Progress
 **Author:** Bas de Kort
 **PRDs:** PRD-010
 
