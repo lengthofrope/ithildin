@@ -8,6 +8,7 @@ use App\Imports\Suggestion\MappingSuggestionResult;
 use App\Imports\Suggestion\MappingSuggestionStatus;
 use App\Imports\Suggestion\SuggestImportMapping;
 use App\Models\ImportBatch;
+use App\Models\ImportPreset;
 use App\Models\ImportRow;
 use App\Models\Realm;
 use App\Models\User;
@@ -113,6 +114,22 @@ it('applies a fitting preset after the sheet was picked', function () {
     Queue::assertNothingPushed();
 });
 
+it('queues a suggestion instead of failing the upload when the fitting preset names a type the ontology no longer has', function () {
+    $user = suggestionMember();
+    ImportPreset::factory()->create([
+        'realm_id' => $user->active_realm_id,
+        'creator_id' => $user->id,
+        'mapping' => ['columns' => ['Artist' => 'Gone.name'], 'edges' => []],
+    ]);
+
+    $this->actingAs($user)->post('/imports', ['file' => suggestionCsv("Artist,Title\nNova,Night\n"), 'visibility' => 'shared'])->assertRedirect();
+
+    $batch = ImportBatch::query()->firstOrFail();
+    expect($batch->mapping_suggestion_status)->toBe(MappingSuggestionStatus::Queued)
+        ->and($batch->import_preset_id)->toBeNull();
+    Queue::assertPushed(SuggestImportMapping::class, 1);
+});
+
 it('queues exactly one suggestion job on the extraction queue when no preset fits', function () {
     $user = suggestionMember();
 
@@ -182,6 +199,18 @@ it('queues a new suggestion for a writer while the batch waits for a mapping', f
     expect($batch->fresh()->mapping_suggestion_status)->toBe(MappingSuggestionStatus::Queued);
     Queue::assertPushed(SuggestImportMapping::class, 1);
 })->with([ImportBatchStatus::Uploaded, ImportBatchStatus::Review, ImportBatchStatus::Failed]);
+
+it('dispatches again for a batch stuck at queued, but not while a run is going', function (MappingSuggestionStatus $status, int $pushed) {
+    $user = suggestionMember();
+    $batch = suggestionBatch($user, $status);
+
+    $this->actingAs($user)->post("/imports/{$batch->id}/suggestion")->assertRedirect("/imports/{$batch->id}");
+
+    Queue::assertPushed(SuggestImportMapping::class, $pushed);
+})->with([
+    'lost job at queued' => [MappingSuggestionStatus::Queued, 1],
+    'running' => [MappingSuggestionStatus::Running, 0],
+]);
 
 it('replaces the stored suggestion when the repeated run is done', function () {
     $user = suggestionMember();

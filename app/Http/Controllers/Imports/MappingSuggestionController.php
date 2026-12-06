@@ -32,7 +32,7 @@ class MappingSuggestionController extends Controller
     }
 
     /**
-     * Queue a new suggestion; readers, other realms and batches past review are not found.
+     * Queue a new suggestion; readers, other realms and batches that are proposing, writing, done or undone are not found.
      */
     public function store(Request $request, int $batch): RedirectResponse
     {

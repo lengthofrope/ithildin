@@ -99,8 +99,8 @@ class ImportController extends Controller
         }
 
         $batch = $this->batches->upload($user, $realm, $file, $visibility, $sheets[0] ?? null);
-        $this->suggestions->begin($batch);
         $this->forgetPending($request);
+        $this->suggestions->begin($batch);
 
         return redirect()->route('imports.show', $batch)->with('status', __('File uploaded.'));
     }
@@ -154,8 +154,8 @@ class ImportController extends Controller
         $file = new UploadedFile(Storage::disk('local')->path($pending['path']), $pending['name'], null, null, true);
 
         $batch = $this->batches->upload($request->user(), $realm, $file, NoteVisibility::from($pending['visibility']), $data['sheet']);
-        $this->suggestions->begin($batch);
         $this->forgetPending($request);
+        $this->suggestions->begin($batch);
 
         return redirect()->route('imports.show', $batch)->with('status', __('File uploaded.'));
     }

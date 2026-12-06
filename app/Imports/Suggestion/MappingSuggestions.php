@@ -2,6 +2,7 @@
 
 namespace App\Imports\Suggestion;
 
+use App\Graph\UnknownOntologyType;
 use App\Imports\ImportPresets;
 use App\Imports\InvalidImportMapping;
 use App\Models\ImportBatch;
@@ -38,7 +39,7 @@ class MappingSuggestions
                 ]);
 
                 return;
-            } catch (InvalidImportMapping) {
+            } catch (InvalidImportMapping|UnknownOntologyType) {
             }
         }
 
@@ -46,13 +47,11 @@ class MappingSuggestions
     }
 
     /**
-     * Mark the batch queued and dispatch the suggestion job, unless one is already queued or running.
+     * Mark the batch queued and dispatch the suggestion job, unless one is running; a batch left at queued by a lost job is dispatched again, and the job's claim keeps a duplicate from running twice.
      */
     public function queue(ImportBatch $batch): void
     {
-        $open = [MappingSuggestionStatus::Queued, MappingSuggestionStatus::Running];
-
-        if (in_array($batch->mapping_suggestion_status, $open, true)) {
+        if ($batch->mapping_suggestion_status === MappingSuggestionStatus::Running) {
             return;
         }
 
