@@ -2,17 +2,19 @@
 
 namespace App\Imports;
 
+use DateInterval;
+use DateTimeInterface;
 use Generator;
-use PhpOffice\PhpSpreadsheet\Cell\Cell;
-use PhpOffice\PhpSpreadsheet\IOFactory;
-use PhpOffice\PhpSpreadsheet\Reader\Csv;
-use PhpOffice\PhpSpreadsheet\Reader\BaseReader;
-use PhpOffice\PhpSpreadsheet\Shared\Date;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use OpenSpout\Common\Entity\Cell;
+use OpenSpout\Common\Entity\Cell\FormulaCell;
+use OpenSpout\Reader\XLSX\Options;
+use OpenSpout\Reader\XLSX\Reader;
+use OpenSpout\Reader\XLSX\Sheet;
 use RuntimeException;
 
 /**
- * Reads CSV and XLSX files: sheet names, headers, a preview and every data row of one sheet.
+ * Reads CSV and XLSX files: sheet names, headers, a preview and every data row of one sheet. Both are streamed row by row,
+ * so the memory a read takes does not grow with the size of the file.
  */
 class ImportFileReader
 {
@@ -24,23 +26,30 @@ class ImportFileReader
 
     private const DATE_TIME_FORMAT = 'Y-m-d H:i:s';
 
-    /**
-     * @param int $chunkSize spreadsheet rows loaded into memory at a time
-     */
-    public function __construct(private readonly int $chunkSize = 1000)
-    {
-    }
+    private const TIME_FORMAT = '%H:%I:%S';
+
+    private const CSV_SHEET = 'Worksheet';
+
+    private const ZIP_SIGNATURE = "PK\x03\x04";
 
     /**
-     * Return the sheet names of the file; a CSV has one sheet.
+     * Return the sheet names of the file; a CSV has one sheet, named Worksheet.
      *
      * @return list<string>
      */
     public function sheetNames(string $path): array
     {
-        $reader = $this->reader($path);
+        if (! $this->isSpreadsheet($path)) {
+            return [self::CSV_SHEET];
+        }
 
-        return array_values($reader->listWorksheetNames($path));
+        $names = [];
+
+        foreach ($this->sheets($path) as $sheet) {
+            $names[] = $sheet->getName();
+        }
+
+        return $names;
     }
 
     /**
@@ -138,15 +147,13 @@ class ImportFileReader
      */
     private function cells(string $path, ?string $sheet): Generator
     {
-        $reader = $this->reader($path);
-
-        if ($reader instanceof Csv) {
-            yield from $this->csvCells($path);
+        if ($this->isSpreadsheet($path)) {
+            yield from $this->spreadsheetCells($path, $sheet);
 
             return;
         }
 
-        yield from $this->spreadsheetCells($reader, $path, $sheet);
+        yield from $this->csvCells($path);
     }
 
     /**
@@ -195,102 +202,80 @@ class ImportFileReader
     }
 
     /**
-     * Yield the rows of one sheet of a spreadsheet file, loading them a chunk at a time and releasing every chunk before the next, so a large sheet never sits in memory whole.
+     * Stream the rows of one sheet of an XLSX file, the first sheet when none is given, keyed by their row number in the sheet, each row keyed by column index; a row without cells is yielded empty, so the numbers stay true.
      *
      * @return Generator<int, list<mixed>>
-     */
-    private function spreadsheetCells(BaseReader $reader, string $path, ?string $sheet): Generator
-    {
-        $info = $this->sheetInfo($reader, $path, $sheet);
-        $reader->setLoadSheetsOnly($info['worksheetName']);
-
-        for ($first = 1; $first <= $info['totalRows']; $first += $this->chunkSize) {
-            $last = min($first + $this->chunkSize - 1, $info['totalRows']);
-            $reader->setReadFilter(new RowChunkFilter($first, $last));
-            $spreadsheet = $reader->load($path);
-
-            try {
-                $chunk = $this->values($spreadsheet->getSheet(0), $first, $last);
-            } finally {
-                $spreadsheet->disconnectWorksheets();
-                unset($spreadsheet);
-            }
-
-            yield from $chunk;
-        }
-    }
-
-    /**
-     * Return the name and row count of the named sheet, or of the first sheet when none is given.
      *
-     * @return array{worksheetName: string, totalRows: int}
+     * @throws RuntimeException when the file has no sheet with the name
      */
-    private function sheetInfo(BaseReader $reader, string $path, ?string $sheet): array
+    private function spreadsheetCells(string $path, ?string $sheet): Generator
     {
-        foreach ($reader->listWorksheetInfo($path) as $info) {
-            if ($sheet === null || $info['worksheetName'] === $sheet) {
-                return $info;
+        foreach ($this->sheets($path) as $candidate) {
+            if ($sheet !== null && $candidate->getName() !== $sheet) {
+                continue;
             }
+
+            foreach ($candidate->getRowIterator() as $number => $row) {
+                yield $number => array_map(fn (Cell $cell): mixed => $this->cellValue($cell), $row->cells);
+            }
+
+            return;
         }
 
         throw new RuntimeException("The file has no sheet named {$sheet}.");
     }
 
     /**
-     * Read every cell of the given rows of the worksheet, keyed by row number: the stored result of a formula and a date cell as a date, without other formatting; rows past the last loaded cell are skipped.
+     * Open the XLSX file and yield its sheets in order; the file is closed when the caller stops reading.
      *
-     * @return array<int, list<mixed>>
+     * @return Generator<int, Sheet>
      */
-    private function values(Worksheet $worksheet, int $firstRow, int $lastRow): array
+    private function sheets(string $path): Generator
     {
-        $rows = [];
-        $highestRow = $worksheet->getHighestRow();
+        $reader = new Reader(new Options(SHOULD_PRESERVE_EMPTY_ROWS: true));
+        $reader->open($path);
 
-        if ($firstRow > $highestRow) {
-            return $rows;
+        try {
+            yield from $reader->getSheetIterator();
+        } finally {
+            $reader->close();
         }
-
-        foreach ($worksheet->getRowIterator($firstRow, min($lastRow, $highestRow)) as $row) {
-            $cells = [];
-
-            foreach ($row->getCellIterator() as $cell) {
-                $cells[] = $this->cellValue($cell);
-            }
-
-            $rows[$row->getRowIndex()] = $cells;
-        }
-
-        return $rows;
     }
 
     /**
-     * Return the value of one cell: a formula's last calculated result, a date as Y-m-d (with the time when it has one), anything else as stored.
+     * Return the value of one cell: a formula's last calculated result, a date as Y-m-d (with the time when it has one), a duration as H:i:s, anything else as stored.
      */
     private function cellValue(Cell $cell): mixed
     {
-        $value = $cell->isFormula() ? $cell->getOldCalculatedValue() ?? $cell->getCalculatedValue() : $cell->getValue();
+        $value = $cell instanceof FormulaCell ? $cell->getComputedValue() : $cell->getValue();
 
-        if (is_numeric($value) && ! is_string($value) && Date::isDateTime($cell, $value)) {
-            $date = Date::excelToDateTimeObject((float) $value);
+        if ($value instanceof DateTimeInterface) {
+            return $value->format($value->format('H:i:s') === '00:00:00' ? self::DATE_FORMAT : self::DATE_TIME_FORMAT);
+        }
 
-            return $date->format($date->format('H:i:s') === '00:00:00' ? self::DATE_FORMAT : self::DATE_TIME_FORMAT);
+        if ($value instanceof DateInterval) {
+            return $value->format(self::TIME_FORMAT);
         }
 
         return $value;
     }
 
     /**
-     * Create the PhpSpreadsheet reader that matches the file; it reads XLSX number formats, so dates are recognised.
+     * Whether the file is an XLSX (a zip archive) rather than a CSV, judged by its first bytes.
      */
-    private function reader(string $path): BaseReader
+    private function isSpreadsheet(string $path): bool
     {
-        $reader = IOFactory::createReaderForFile($path);
+        $handle = fopen($path, 'r');
 
-        if (! $reader instanceof BaseReader) {
-            throw new RuntimeException("The file {$path} has no supported reader.");
+        if ($handle === false) {
+            throw new RuntimeException("The file {$path} could not be opened.");
         }
 
-        return $reader;
+        try {
+            return fread($handle, strlen(self::ZIP_SIGNATURE)) === self::ZIP_SIGNATURE;
+        } finally {
+            fclose($handle);
+        }
     }
 
     /**
