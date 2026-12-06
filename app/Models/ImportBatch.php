@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Imports\ImportBatchStatus;
+use App\Imports\Suggestion\MappingSuggestionStatus;
 use App\Notes\NoteVisibility;
 use Database\Factories\ImportBatchFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -75,6 +76,8 @@ class ImportBatch extends Model
             'visibility' => NoteVisibility::class,
             'counts' => 'array',
             'mapping' => 'array',
+            'mapping_suggestion' => 'array',
+            'mapping_suggestion_status' => MappingSuggestionStatus::class,
         ];
     }
 }
