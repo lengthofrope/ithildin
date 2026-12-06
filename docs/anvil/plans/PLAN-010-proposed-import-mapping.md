@@ -105,9 +105,9 @@ Three nullable columns on `import_batches` (forward migration only).
 - **Depends on:** none
 - **PRD criteria:** #1, #10 (storage)
 - **Specs:**
-  - [ ] Migration adds `mapping_suggestion` (json), `mapping_suggestion_status` and `mapping_suggestion_reason` (nullable) to `import_batches`; `ImportBatch` casts the suggestion to array and the status to `MappingSuggestionStatus` (`recognised`, `queued`, `running`, `done`, `failed`).
-  - [ ] `PresetRecognition::for($batch)` returns the realm preset whose mapped headers are all in the batch's headers; with several, the one mapping the most headers, then the newest; null when none fits, and presets of other realms are never returned.
-  - [ ] A preset with a header the file lacks is not recognised, also when every other header fits.
+  - [x] Migration adds `mapping_suggestion` (json), `mapping_suggestion_status` and `mapping_suggestion_reason` (nullable) to `import_batches`; `ImportBatch` casts the suggestion to array and the status to `MappingSuggestionStatus` (`recognised`, `queued`, `running`, `done`, `failed`).
+  - [x] `PresetRecognition::for($batch)` returns the realm preset whose mapped headers are all in the batch's headers; with several, the one mapping the most headers, then the newest; null when none fits, and presets of other realms are never returned.
+  - [x] A preset with a header the file lacks is not recognised, also when every other header fits.
 - **Files:** `database/migrations/2026_12_07_900000_add_mapping_suggestion_to_import_batches.php`, `app/Models/ImportBatch.php`, `app/Imports/Suggestion/MappingSuggestionStatus.php`, `app/Imports/Suggestion/PresetRecognition.php`, `tests/Feature/Imports/Suggestion/PresetRecognitionTest.php`
 
 ### Phase 2: Suggestion request: sample, candidates, prompt and schema
@@ -213,6 +213,7 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 |---|-------|----------|----------|---------------------------|-------|----|-----|
 | 1 | Planning | Open questions at planning | Defaults in Open Questions accepted on the user's behalf (back-to-back run); extraction role per the user's answer | User asked for PRD, plan and build at once | planning | Orchestrator | ADR-029 |
 | 2 | 2 | How MappingSuggestionSchema validates without duplicating ExtractionSchema's checker | Extract the generic JSON Schema subset checker to app/ModelProviders/JsonSchemaValidator.php; ExtractionSchema delegates unchanged, MappingSuggestionSchema uses it | One validator for every structured model reply; rejected: subclassing ExtractionSchema (false is-a), a hand-written copy (duplication), a new app/Support module | detail | Oracle | |
+| 3 | 1 | Recognition tie-break on equal header count | newest by created_at then id | plan says "then newest"; ties in created_at resolved by id; presets with empty columns are never recognised / an empty preset would match every file | detail | Builder | |
 
 ## Amendment Log
 
