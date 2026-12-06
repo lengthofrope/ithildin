@@ -1,0 +1,94 @@
+.explore {
+    --explore-label-default: var(--brand-400);
+    --explore-label-person: var(--avatar-1);
+    --explore-label-artist: var(--avatar-2);
+    --explore-label-work: var(--avatar-3);
+    --explore-label-place: var(--avatar-4);
+    --explore-label-event: var(--ember);
+    --explore-label-collection: var(--brand-300);
+    --explore-label-organization: var(--brand-500);
+    --explore-label-activity: var(--link);
+    --explore-label-genre: var(--brand-600);
+
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-4);
+    border: 0.0625rem solid var(--border-default);
+    border-radius: var(--radius-2xl);
+    background: var(--surface-card);
+
+    &__search {
+        display: grid;
+        gap: var(--space-2);
+    }
+
+    &__toolbar,
+    &__filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-3);
+        align-items: center;
+    }
+
+    &__filters fieldset {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-3);
+        margin: 0;
+        padding: var(--space-2);
+        border: 0.0625rem solid var(--border-default);
+        border-radius: var(--radius-lg);
+        color: var(--text-body);
+    }
+
+    &__canvas {
+        min-height: 60vh;
+        border: 0.0625rem solid var(--border-default);
+        border-radius: var(--radius-lg);
+        background: var(--surface-sunken);
+    }
+
+    &__details {
+        padding: var(--space-3);
+        border: 0.0625rem solid var(--border-default);
+        border-radius: var(--radius-lg);
+        background: var(--surface-raised);
+        color: var(--text-body);
+        overflow-wrap: anywhere;
+
+        p {
+            margin: 0 0 var(--space-1);
+        }
+    }
+
+    &__list {
+        color: var(--text-body);
+
+        ul {
+            margin: var(--space-2) 0;
+            padding-left: var(--space-5);
+        }
+    }
+
+    @media (min-width: 64rem) {
+        grid-template-columns: minmax(0, 1fr) 20rem;
+
+        &__search,
+        &__toolbar,
+        &__filters,
+        &__list {
+            grid-column: 1 / -1;
+        }
+
+        &__canvas {
+            grid-column: 1;
+            min-height: 70vh;
+        }
+
+        &__details {
+            grid-column: 2;
+            align-self: start;
+        }
+    }
+}

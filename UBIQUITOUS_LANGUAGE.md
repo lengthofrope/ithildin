@@ -2,8 +2,8 @@
 
 The canonical glossary for this project. Every role and every team member uses these terms with these meanings. When a term in code, conversation, or documentation diverges from this glossary, one of them is wrong.
 
-**Last audited:** 2026-12-04
-**Last audited commit:** 228fcf1
+**Last audited:** 2026-12-06
+**Last audited commit:** 9a965be
 
 ---
 
@@ -247,6 +247,20 @@ The canonical glossary for this project. Every role and every team member uses t
 **Definition:** An append-only record of a change to the graph that is not a new fact: closing an edge, adding an alias, a SAME_AS link or its closing, unlinking, hiding or showing a fact. The graph rebuild replays amendments after the notes and import rows.
 **Related:** [[closing]], [[edge-id]], [[hidden-fact]]
 
+
+### Graph slice
+
+**Slug:** `graph-slice`
+**Aliases:** slice
+**Definition:** The part of a realm's graph the graph view draws at once: an optional start node, the nodes and edges the user may see, and a cut flag when the neighbour or overview limit left nodes out.
+**Related:** [[graph-view]], [[permission-filter]]
+
+### Graph view
+
+**Slug:** `graph-view`
+**Aliases:** Graph page, explore
+**Definition:** The Graph page at `/explore` that draws the active realm's graph as the user may see it, starting at a node or the linked person, expanding per node, drawing the whole graph up to 300 nodes, with filters per kind and relationship and a list view.
+**Related:** [[graph-slice]], [[permission-filter]]
 
 ### Hidden fact
 

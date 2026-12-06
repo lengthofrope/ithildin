@@ -40,9 +40,19 @@ beforeEach(function () {
 test('a contributor gets the realm and account groups and no admin items', function () {
     $navigation = navigationFor(ReviewScreens::member($this->realm));
 
-    expect(labels($navigation['realm']))->toBe(['Home', 'Review', 'Ask', 'Import', 'People and facts'])
+    expect(labels($navigation['realm']))->toBe(['Home', 'Review', 'Ask', 'Import', 'People and facts', 'Graph'])
         ->and(labels($navigation['account']))->toBe(['Security', 'Data'])
         ->and($navigation['admin'])->toBe([]);
+});
+
+test('a reader gets the Graph item after People and facts', function () {
+    $navigation = navigationFor(ReviewScreens::member($this->realm, RealmRole::ReaderOwn));
+
+    expect(labels($navigation['realm']))->toBe(['Home', 'Review', 'Ask', 'People and facts', 'Graph']);
+});
+
+test('a user without an active realm gets no Graph item', function () {
+    expect(navigationFor(User::factory()->create())['realm'])->toBe([]);
 });
 
 test('a reader gets no Import item', function () {

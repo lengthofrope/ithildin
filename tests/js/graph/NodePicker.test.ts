@@ -44,6 +44,13 @@ describe('NodePicker', () => {
         expect(results().map((result) => result.textContent)).toEqual(['Vinyl collection']);
     });
 
+    it('shows the id of a result without a name', async () => {
+        nodes = [{ id: 'n9', label: 'Work', name: '' }];
+        await type('vin');
+
+        expect(results().map((result) => result.textContent)).toEqual(['n9']);
+    });
+
     it('searches once for the last text typed within the delay', async () => {
         name().value = 'v';
         name().dispatchEvent(new Event('input', { bubbles: true }));
@@ -108,5 +115,39 @@ describe('NodePicker', () => {
         await vi.advanceTimersByTimeAsync(0);
 
         expect(results().map((result) => result.textContent)).toEqual(['Vinyl singles']);
+    });
+});
+
+describe('NodePicker with options', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('searches without a label, uses custom selectors and reports the chosen node', async () => {
+        vi.useFakeTimers();
+        document.body.innerHTML = `
+            <form data-explore-search data-url="/explore/search">
+                <input type="search" data-explore-search-input>
+                <ul data-explore-search-results></ul>
+            </form>`;
+        const root = document.querySelector<HTMLElement>('[data-explore-search]') as HTMLElement;
+        const node = { id: 'n9', label: 'Work', name: 'Abbey Road' };
+        const fetcher = vi.fn(async (_url: string) => ({ ok: true, json: async () => ({ nodes: [node] }) }) as Response);
+        const onPick = vi.fn((_node: unknown) => undefined);
+        new NodePicker(root, fetcher as unknown as typeof fetch, window, 250, {
+            onPick,
+            nameSelector: '[data-explore-search-input]',
+            resultsSelector: '[data-explore-search-results]',
+        }).bind();
+
+        const input = root.querySelector<HTMLInputElement>('[data-explore-search-input]') as HTMLInputElement;
+        input.value = 'abb';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        await vi.advanceTimersByTimeAsync(300);
+
+        expect(String(fetcher.mock.calls[0][0])).toBe('/explore/search?q=abb');
+        root.querySelector<HTMLElement>('[data-picker-result]')?.click();
+
+        expect(onPick).toHaveBeenCalledWith(node);
     });
 });
