@@ -110,8 +110,8 @@ No migrations.
 - **Depends on:** none
 - **PRD criteria:** #10
 - **Specs:**
-  - [ ] The briefing's Bulk import table gets a PDF row (text PDFs split per page and paragraph into notes, then extraction; scans are refused, no OCR), and `docs/operations/upgrades.md` gets a "PDF import (PLAN-012)" section with `make rebuild` (the image now installs poppler-utils) and `make assets`.
-  - [ ] ADR-031 (pdftotext for PDF import) with its row in the ADR index: why poppler's `pdftotext` (fast, accurate reading order, low PHP memory, separate process with a timeout) over a pure-PHP parser such as smalot/pdfparser (slower, memory-hungry on large files, weaker text order), and that the batch kind stays `word`.
+  - [x] The briefing's Bulk import table gets a PDF row (text PDFs split per page and paragraph into notes, then extraction; scans are refused, no OCR), and `docs/operations/upgrades.md` gets a "PDF import (PLAN-012)" section with `make rebuild` (the image now installs poppler-utils) and `make assets`.
+  - [x] ADR-031 (pdftotext for PDF import) with its row in the ADR index: why poppler's `pdftotext` (fast, accurate reading order, low PHP memory, separate process with a timeout) over a pure-PHP parser such as smalot/pdfparser (slower, memory-hungry on large files, weaker text order), and that the batch kind stays `word`.
 - **Files:** `docs/briefing/ithildin-project-briefing.md`, `docs/operations/upgrades.md`, `docs/anvil/adrs/ADR-031-pdftotext-for-pdf-import.md`, `docs/anvil/adrs/README.md`
 
 ## Parallelization
@@ -147,6 +147,9 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 |---|-------|----------|----------|---------------------------|-------|----|-----|
 | 1 | Planning | Open questions at planning | Defaults in Open Questions accepted on the user's behalf (back-to-back run) | User asked for PRD, plan and build at once | planning | Orchestrator | ADR-031 |
 | 2 | 1 | DocxSplitter constructor | now takes a ChunkPacker (container-injected) instead of int maxChars | packer owns the config; DocxSplitterTest constructions updated to new DocxSplitter(new ChunkPacker(n)), behaviour unchanged | detail | Builder | |
+| 3 | 4 | Briefing Unstructured route (Word) got one extra sentence on the shared DOCX/PDF upload, chunking per page and the refusal of PDFs without a text layer | docs describe the built behaviour | the phase only named the table row | detail | Builder | |
+| 4 | 4 | ADR-031 tag "stack", index phase "PLAN-012 Phase 4", date 2026-12-06 | fits the other ADRs of this run | none | detail | Builder | |
+| 5 | 4 | No Pest or Vitest run; the phase changed only Markdown, so the lane skipped the setup command and tests | nothing executable changed | none | detail | Builder | |
 
 ## Amendment Log
 
