@@ -7,7 +7,6 @@ use App\Imports\Suggestion\MappingSuggestionSchema;
 use App\ModelProviders\Exceptions\ModelHttpError;
 use App\ModelProviders\Exceptions\ModelTimeout;
 use App\ModelProviders\ModelRole;
-use App\Models\ImportBatch;
 use App\Models\ModelCall;
 use App\Models\ModelProvider;
 use App\Models\ModelRoleDefault;
