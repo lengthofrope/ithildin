@@ -2,6 +2,14 @@
 
 Steps an existing install needs beyond `make rebuild` (which runs the new migrations), newest first. After every upgrade also run `make assets`: `public/build` is not rebuilt by `make rebuild`, and an old build lacks the scripts and styles of new screens.
 
+## Streamed XLSX imports
+
+XLSX files are now read row by row with OpenSpout, so a large sheet no longer runs out of PHP memory, and uploads may be up to 32 MB (`upload_max_filesize` 32M, `post_max_size` 40M in `docker/app/Caddyfile`). The new Composer package and the Caddyfile are part of the image:
+
+```sh
+make rebuild
+```
+
 ## Proposed import mapping (PLAN-010)
 
 A new migration adds the mapping suggestion columns to `import_batches`. Uploads now recognise a saved preset by its headers or queue a mapping suggestion on the `extraction` queue, so the `queue-extraction` worker must run the new code:
