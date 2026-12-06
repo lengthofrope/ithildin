@@ -1,6 +1,8 @@
 {
 	frankenphp {
 		php_ini max_execution_time 300
+		php_ini upload_max_filesize 32M
+		php_ini post_max_size 40M
 	}
 	auto_https disable_redirects
 }

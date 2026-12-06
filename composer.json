@@ -11,6 +11,7 @@
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
         "laudis/neo4j-php-client": "^3.7",
+        "openspout/openspout": "^5.15",
         "phpoffice/phpspreadsheet": "^5.12",
         "phpoffice/phpword": "^1.4",
         "pragmarx/google2fa": "^9.1",

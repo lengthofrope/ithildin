@@ -2,6 +2,15 @@
 
 Steps an existing install needs beyond `make rebuild` (which runs the new migrations), newest first. After every upgrade also run `make assets`: `public/build` is not rebuilt by `make rebuild`, and an old build lacks the scripts and styles of new screens.
 
+## Streamed XLSX imports
+
+XLSX files are now read row by row with OpenSpout, so a large sheet no longer runs out of PHP memory, and uploads may be up to 32 MB (`upload_max_filesize` 32M, `post_max_size` 40M in `docker/app/Caddyfile`). Install the new Composer package and rebuild the image for the Caddyfile:
+
+```sh
+make composer install
+make rebuild
+```
+
 ## Graph view (PLAN-011)
 
 The Graph page at `/explore` (navigation item "Graph") draws the active realm with Cytoscape.js. The library is a new npm dependency and is loaded only on that page, in its own chunk, so `make assets` must run once to install it and rebuild `public/build`:

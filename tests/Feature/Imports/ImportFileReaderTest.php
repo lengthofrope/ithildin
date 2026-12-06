@@ -141,9 +141,9 @@ it('streams the rows of a 5,000-row CSV without holding the file in memory', fun
         ->and(memory_get_peak_usage() - $before)->toBeLessThan(1024 * 1024);
 });
 
-it('reads a large XLSX sheet in chunks, every row once with its row number', function () {
+it('reads a large XLSX sheet row by row, every row once with its row number', function () {
     $path = base_path('tests/Fixtures/imports/large-collection.xlsx');
-    $reader = new ImportFileReader(chunkSize: 250);
+    $reader = new ImportFileReader();
     gc_collect_cycles();
     $before = memory_get_usage();
     memory_reset_peak_usage();
@@ -159,7 +159,7 @@ it('reads a large XLSX sheet in chunks, every row once with its row number', fun
         ->and(memory_get_peak_usage() - $before)->toBeLessThan(4 * 1024 * 1024);
 });
 
-it('reads every row after a chunk of an XLSX sheet that holds no cells', function () {
+it('keeps the row numbers of an XLSX sheet after rows that hold no cells', function () {
     $spreadsheet = new Spreadsheet();
     $sheet = $spreadsheet->getActiveSheet();
     $sheet->fromArray([['Artist', 'Title'], ['Nova', 'One']], null, 'A1');
@@ -167,7 +167,7 @@ it('reads every row after a chunk of an XLSX sheet that holds no cells', functio
     $path = tempImportFile('gap.xlsx', '');
     (new Xlsx($spreadsheet))->save($path);
 
-    expect(iterator_to_array((new ImportFileReader(chunkSize: 2))->rows($path)))->toBe([
+    expect(iterator_to_array((new ImportFileReader())->rows($path)))->toBe([
         2 => ['Artist' => 'Nova', 'Title' => 'One'],
         7 => ['Artist' => 'Delta', 'Title' => 'Two'],
         8 => ['Artist' => 'Cobalt', 'Title' => 'Three'],
@@ -180,4 +180,44 @@ it('reads the columns of a tab-delimited CSV', function () {
 
     expect($reader->headers($path))->toBe(['Artist', 'Title', 'Notes'])
         ->and($reader->preview($path))->toBe([['Artist' => 'Nova', 'Title' => 'Night Signals', 'Notes' => 'Signed, numbered']]);
+});
+
+/**
+ * Write an XLSX of the given number of eight-column rows with shared strings, as Excel saves it, and return its path.
+ */
+function sharedStringsXlsx(int $rows): string
+{
+    $path = tempImportFile('big.xlsx', '');
+    $writer = new OpenSpout\Writer\XLSX\Writer(new OpenSpout\Writer\XLSX\Options(SHOULD_USE_INLINE_STRINGS: false));
+    $writer->openToFile($path);
+    $writer->addRow(OpenSpout\Common\Entity\Row::fromValues(['Artist', 'Title', 'Label', 'Format', 'Notes', 'Released', 'release_id', 'Rating']));
+
+    for ($row = 1; $row <= $rows; $row++) {
+        $writer->addRow(OpenSpout\Common\Entity\Row::fromValues([
+            "Artist {$row}", "Album title number {$row}", "Label {$row}", 'Vinyl, LP, Album, Reissue',
+            str_repeat("Liner notes for record {$row}. ", 4), 1970 + $row % 50, (string) (500000 + $row), $row % 5,
+        ]));
+    }
+
+    $writer->close();
+
+    return $path;
+}
+
+it('reads a sheet whose XML is far larger than the memory it may use, with every row once', function () {
+    $path = sharedStringsXlsx(30000);
+    $reader = new ImportFileReader();
+    gc_collect_cycles();
+    $before = memory_get_usage();
+    memory_reset_peak_usage();
+    $count = 0;
+
+    foreach ($reader->rows($path) as $number => $row) {
+        $count++;
+        $last = [$number, $row['Title'], $row['release_id']];
+    }
+
+    expect($count)->toBe(30000)
+        ->and($last)->toBe([30001, 'Album title number 30000', '530000'])
+        ->and(memory_get_peak_usage() - $before)->toBeLessThan(24 * 1024 * 1024);
 });
