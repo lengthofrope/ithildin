@@ -189,3 +189,36 @@ it('returns at most the neighbour limit, ordered by name then id, and marks the 
         ->and($full->cut)->toBeFalse()
         ->and($full->nodes)->toHaveCount(6);
 });
+
+it('returns every visible node and edge of the realm in the overview when it is within the limit', function () {
+    $scene = graphViewScene();
+    queryingWrite(graphViewNote($scene['author'], $scene['realm']), ['p-a' => ['Person', 'Ann'], 'a-x' => ['Artist', 'X']], [['LIKES', 'p-a', 'a-x']]);
+    queryingWrite(graphViewNote($scene['author'], $scene['realm']), ['p-b' => ['Person', 'Ben'], 'w-y' => ['Work', 'Y'], 'a-x' => ['Artist', 'X']], [['OWNS', 'p-b', 'w-y'], ['MADE', 'a-x', 'w-y']]);
+
+    $slice = (new GraphView(app(GraphTraversal::class), overviewLimit: 4))->overview($scene['viewer'], $scene['realm']);
+
+    expect($slice->node)->toBeNull()
+        ->and($slice->cut)->toBeFalse()
+        ->and(graphViewNodeIds($slice))->toBe(['a-x', 'p-a', 'p-b', 'w-y'])
+        ->and(graphViewEdges($slice))->toBe(['a-x MADE w-y', 'p-a LIKES a-x', 'p-b OWNS w-y'])
+        ->and($slice->toArray()['nodes'])->toContain(['id' => 'w-y', 'label' => 'Work', 'name' => 'Y', 'details' => []]);
+});
+
+it('keeps the best connected nodes above the overview limit, ties by id, with only the edges between them', function () {
+    $scene = graphViewScene();
+    queryingWrite(graphViewNote($scene['author'], $scene['realm']), [
+        'p-a' => ['Person', 'Ann'], 'p-b' => ['Person', 'Ben'], 'p-c' => ['Person', 'Cas'],
+        'a-x' => ['Artist', 'X'], 'a-y' => ['Artist', 'Y'], 'a-z' => ['Artist', 'Z'],
+    ], [
+        ['LIKES', 'p-a', 'a-x'], ['LIKES', 'p-a', 'a-y'], ['LIKES', 'p-a', 'a-z'],
+        ['LIKES', 'p-b', 'a-x'], ['LIKES', 'p-b', 'a-y'],
+        ['LIKES', 'p-c', 'a-z'],
+    ]);
+
+    $slice = (new GraphView(app(GraphTraversal::class), overviewLimit: 3))->overview($scene['viewer'], $scene['realm']);
+
+    expect($slice->cut)->toBeTrue()
+        ->and($slice->node)->toBeNull()
+        ->and(graphViewNodeIds($slice))->toBe(['a-x', 'a-y', 'p-a'])
+        ->and(graphViewEdges($slice))->toBe(['p-a LIKES a-x', 'p-a LIKES a-y']);
+});
