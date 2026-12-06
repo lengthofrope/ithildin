@@ -35,6 +35,7 @@ This directory contains ADRs for the project. Each ADR captures a significant ar
 | [ADR-027](ADR-027-interest-clusters-in-plain-cypher-without-gds.md) | data | Interest clusters in plain Cypher without GDS | PLAN-009 Phase 14 | Accepted | 2026-12-05 |
 | [ADR-028](ADR-028-id-only-gateway-and-stored-enrichment-results.md) | data | Id-only gateway per source and stored enrichment results replayed by the rebuild | PLAN-009 Phase 9 | Accepted | 2026-12-05 |
 | [ADR-029](ADR-029-llm-suggested-mappings-for-structured-imports.md) | data | LLM-suggested mappings for structured imports | PLAN-010 Phase 6 | Accepted | 2026-12-06 |
+| [ADR-030](ADR-030-cytoscape-for-the-graph-view.md) | frontend | Cytoscape.js for the graph view, filtering in the browser | PLAN-011 Phase 4 | Accepted | 2026-12-06 |
 
 ## Tags
 
