@@ -83,7 +83,7 @@ No migrations.
 - **Depends on:** Phase 1
 - **PRD criteria:** #2, #3, #5, #6, #9
 - **Specs:**
-  - [ ] `docker/app/Dockerfile` installs `poppler-utils`; `make rebuild` gives `pdftotext` in the app and test containers (verify with `docker compose --profile test run --rm --no-deps test pdftotext -v`).
+  - [x] `docker/app/Dockerfile` installs `poppler-utils`; `make rebuild` gives `pdftotext` in the app and test containers (verify with `docker compose --profile test run --rm --no-deps test pdftotext -v`).
   - [ ] `PdfSplitter::split()` on the two-page fixture returns chunks in page order, paragraphs kept together, lines joined with spaces and the hyphen-broken word joined; no chunk spans both pages.
   - [ ] A page longer than the maximum length is packed into several chunks through `ChunkPacker`, numbered across the document.
   - [ ] The image-only fixture throws `InvalidDocumentFile` "The PDF holds no text; scanned PDFs are not supported."; the encrypted fixture and a text file named `.pdf` throw "The file is not a readable PDF."
