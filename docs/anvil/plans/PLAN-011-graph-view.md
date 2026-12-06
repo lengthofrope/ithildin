@@ -143,11 +143,11 @@ No migrations. Nothing is written.
 - **Depends on:** none
 - **PRD criteria:** #3, #5, #6
 - **Specs:**
-  - [ ] `GraphView::neighbourhood()` returns the start node and its visible one-hop neighbours with the edges between them in the node and edge shapes of the design (details only non-null describing properties); null for an unknown id, a node of another realm and a node the user may not see.
-  - [ ] Neither `neighbourhood()` nor `overview()` returns an edge supported only by another user's private note, an edge a reader-own user did not author, a hidden edge, an edge with `valid_to` in the past, a `MENTIONED_IN` or `SAME_AS` edge, a Note node, or anything of another realm; a node reached only through such edges is left out (two users, two realms, one test per case).
-  - [ ] `neighbourhood()` returns at most `neighbourLimit` neighbours ordered by name then id and sets `cut` when there are more (test with a limit of 3 and 5 neighbours); edges to left-out neighbours are not returned.
-  - [ ] `overview()` returns every visible node and edge of the realm with `node` null and `cut` false when there are at most `overviewLimit` visible nodes.
-  - [ ] Above `overviewLimit`, `overview()` keeps the nodes with the most visible edges (ties by id), only edges between kept nodes, and sets `cut` (test with a limit of 3).
+  - [x] `GraphView::neighbourhood()` returns the start node and its visible one-hop neighbours with the edges between them in the node and edge shapes of the design (details only non-null describing properties); null for an unknown id, a node of another realm and a node the user may not see.
+  - [x] Neither `neighbourhood()` nor `overview()` returns an edge supported only by another user's private note, an edge a reader-own user did not author, a hidden edge, an edge with `valid_to` in the past, a `MENTIONED_IN` or `SAME_AS` edge, a Note node, or anything of another realm; a node reached only through such edges is left out (two users, two realms, one test per case).
+  - [x] `neighbourhood()` returns at most `neighbourLimit` neighbours ordered by name then id and sets `cut` when there are more (test with a limit of 3 and 5 neighbours); edges to left-out neighbours are not returned.
+  - [x] `overview()` returns every visible node and edge of the realm with `node` null and `cut` false when there are at most `overviewLimit` visible nodes.
+  - [x] Above `overviewLimit`, `overview()` keeps the nodes with the most visible edges (ties by id), only edges between kept nodes, and sets `cut` (test with a limit of 3).
 - **Files:** `app/Querying/GraphView.php`, `app/Querying/GraphSlice.php`, `app/Querying/Tools/GraphTraversal.php`, `tests/Feature/Querying/GraphViewTest.php`
 
 ### Phase 2: Graph page, endpoints and navigation
@@ -238,6 +238,14 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | 7 | 3 | types.ts shared types; GraphRenderer.ts interface file | structure |  | detail | Builder | |
 | 8 | 3 | Label colours in SCSS map to avatar/brand/ember tokens (no new colours) |  |  | detail | Builder | |
 | 9 | 3 | Edge list item text uses node names; node list has link + label |  |  | detail | Builder | |
+| 10 | 1 | Where the node shape lives | private `GraphView::node()` (nested `details`, nulls dropped) instead of a new `GraphTraversal` method | `shown()` flattens details for the model; the view needs them nested; `GraphTraversal.php` left unchanged | detail | Builder | |
+| 11 | 1 | "Visible" for null-ness of `neighbourhood()` | exactly `GraphTraversal::visibleNode()` (any visible edge, `MENTIONED_IN` to a visible note included) | plan says so; a node only mentioned in a visible note opens with no drawn neighbours, while nothing it reaches through excluded edges is drawn. Phase 2's 404 follows the same rule | detail | Builder | |
+| 12 | 1 | Order of `nodes` | neighbourhood: start node first, then neighbours by name then id; overview: by name then id; edges by id | deterministic output, matches the neighbour ordering spec | detail | Builder | |
+| 13 | 1 | Degree count in the overview | each visible followed edge counts once for each distinct end (a self loop once) | plain reading of "most visible edges" | detail | Builder | |
+| 14 | 1 | Overview computation | one Cypher read of every visible edge with both end nodes, degree ranking and cut in PHP | keeps the query simple; fine at the realm sizes the 300-node limit targets | detail | Builder | |
+| 15 | 1 | Neighbourhood query | two reads: neighbours (limit + 1, for `cut`), then the edges between start and kept neighbours | edges to left-out neighbours are never fetched | detail | Builder | |
+| 16 | 1 | Test for an incoming edge | uses `MADE` (Artist/Person to Work) since the ontology refuses LIKES Artist to Person | ontology constraint | detail | Builder | |
+| 17 | 1 | Test-first order | `overview()` was written together with `neighbourhood()` in the first green cycle; its tests passed at once, so I checked them by mutation (tie order, name order, cut threshold all made tests fail) | record of a TDD deviation | detail | Builder | |
 
 ## Amendment Log
 
