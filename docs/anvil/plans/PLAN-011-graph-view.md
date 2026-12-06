@@ -193,9 +193,9 @@ No migrations. Nothing is written.
 - **Depends on:** none
 - **PRD criteria:** #13
 - **Specs:**
-  - [ ] The briefing's Querying section gets a "Graph view" paragraph: the Graph page draws the active realm as the user may see it (same permission filter as the agent tools, no notes, no `MENTIONED_IN`/`SAME_AS`), starts at a node or the linked person, expands per node, draws the whole graph up to 300 nodes, filters per kind and relationship, and has a list view.
-  - [ ] `docs/operations/upgrades.md` gets a PLAN-011 section (`make assets` to install Cytoscape.js and build), and `docs/operations/duplicates.md` or the most fitting operations doc mentions that the Graph page shows only permitted data, unlike Neo4j Browser on port 7474.
-  - [ ] ADR-030 (Cytoscape.js for the graph view, filtering in the browser) with its row in the ADR index: why a drawing library (MIT, maintained, layouts built in, no server) over a hand-written force layout or Sigma.js, why filters are client-side over data the server already filtered, and that Cytoscape sets styles on its own canvas container (not in our HTML).
+  - [x] The briefing's Querying section gets a "Graph view" paragraph: the Graph page draws the active realm as the user may see it (same permission filter as the agent tools, no notes, no `MENTIONED_IN`/`SAME_AS`), starts at a node or the linked person, expands per node, draws the whole graph up to 300 nodes, filters per kind and relationship, and has a list view.
+  - [x] `docs/operations/upgrades.md` gets a PLAN-011 section (`make assets` to install Cytoscape.js and build), and `docs/operations/duplicates.md` or the most fitting operations doc mentions that the Graph page shows only permitted data, unlike Neo4j Browser on port 7474.
+  - [x] ADR-030 (Cytoscape.js for the graph view, filtering in the browser) with its row in the ADR index: why a drawing library (MIT, maintained, layouts built in, no server) over a hand-written force layout or Sigma.js, why filters are client-side over data the server already filtered, and that Cytoscape sets styles on its own canvas container (not in our HTML).
 - **Files:** `docs/briefing/ithildin-project-briefing.md`, `docs/operations/upgrades.md`, `docs/operations/duplicates.md`, `docs/operations/models-and-eval.md`, `docs/anvil/adrs/ADR-030-cytoscape-for-the-graph-view.md`, `docs/anvil/adrs/README.md`
 
 ## Parallelization
@@ -230,6 +230,8 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | # | Phase | Question | Decision | Why; rejected alternative | Class | By | ADR |
 |---|-------|----------|----------|---------------------------|-------|----|-----|
 | 1 | Planning | Open questions at planning | Defaults in Open Questions accepted on the user's behalf (back-to-back run) | User asked for PRD, plan and build at once | planning | Orchestrator | ADR-030 |
+| 2 | 4 | Neo4j Browser note location | upgrades.md PLAN-011 section, not duplicates.md | upgrades is where operators read what changed; duplicates.md is about merge candidates. | detail | Builder | |
+| 3 | 4 | Briefing paragraph placement | after "Plain search", before "Discovery" | keeps the Querying section's bold-lead paragraph style. | detail | Builder | |
 
 ## Amendment Log
 
