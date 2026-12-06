@@ -6,6 +6,8 @@ use App\Graph\Ontology;
 use App\Imports\FixedNodes;
 use App\Imports\ImportBatchOwner;
 use App\Imports\InvalidImportMapping;
+use App\Imports\Suggestion\MappingSuggestionStatus;
+use App\ModelProviders\LeavesThisMachine;
 use App\Realms\PersonLinks;
 use App\Http\Controllers\Controller;
 use App\Imports\ImportBatchStatus;
@@ -34,6 +36,7 @@ class ImportBatchController extends Controller
      * @param Ontology $ontology the only reader of the ontology config
      * @param PersonLinks $personLinks finds the person the uploader is linked to
      * @param FixedNodes $fixedNodes reads the name of the owner person
+     * @param LeavesThisMachine $leavesThisMachine tells which data of the suggestion leaves the machine
      */
     public function __construct(
         private readonly ActiveRealmResolver $resolver,
@@ -43,6 +46,7 @@ class ImportBatchController extends Controller
         private readonly Ontology $ontology,
         private readonly PersonLinks $personLinks,
         private readonly FixedNodes $fixedNodes,
+        private readonly LeavesThisMachine $leavesThisMachine,
     ) {
     }
 
@@ -71,19 +75,51 @@ class ImportBatchController extends Controller
             'endpoints' => $this->endpoints($relationshipTypes),
             'values' => $this->formValues($request, $batch),
             'owner' => $this->ownerValues($request, $batch),
+            'suggestion' => $batch->mapping_suggestion,
+            'suggestionStatus' => $batch->mapping_suggestion_status,
+            'suggestionActive' => in_array($batch->mapping_suggestion_status, [MappingSuggestionStatus::Queued, MappingSuggestionStatus::Running], true),
+            'suggestionDone' => $this->suggestionDone($batch),
+            'suggestionFills' => $this->suggestionFills($request, $batch),
+            'suggestionLeaves' => $this->leavesThisMachine->forImportSuggestion($batch->realm),
         ]);
     }
 
     /**
-     * The values of "Whose data is this?": what was submitted when the form comes back with errors, else the owner saved on the batch, else the uploader's linked person without a relation.
+     * Whether the form comes back with submitted values.
+     */
+    private function hasSubmitted(Request $request): bool
+    {
+        $old = $request->session()->getOldInput();
+
+        return $old !== [] && isset($old['columns']);
+    }
+
+    /**
+     * Whether the finished suggestion fills the form: no submitted values come back and the batch has no proposed mapping.
+     */
+    private function suggestionFills(Request $request, ImportBatch $batch): bool
+    {
+        return $this->suggestionDone($batch) && $batch->mapping === null && ! $this->hasSubmitted($request);
+    }
+
+    /**
+     * Whether the batch holds a finished suggestion with a mapping.
+     */
+    private function suggestionDone(ImportBatch $batch): bool
+    {
+        return $batch->mapping_suggestion_status === MappingSuggestionStatus::Done && isset($batch->mapping_suggestion['mapping']);
+    }
+
+    /**
+     * The values of "Whose data is this?": what was submitted when the form comes back with errors, else the owner saved on the batch, else the owner of a suggestion that fills the form, else the uploader's linked person without a relation.
      *
      * @return array{node_id: string, name: string, relation: string, label: string}
      */
     private function ownerValues(Request $request, ImportBatch $batch): array
     {
-        $old = $request->session()->getOldInput();
+        if ($this->hasSubmitted($request)) {
+            $old = $request->session()->getOldInput();
 
-        if ($old !== [] && isset($old['columns'])) {
             return [
                 'node_id' => (string) ($old['owner_node_id'] ?? ''),
                 'name' => (string) ($old['owner_name'] ?? ''),
@@ -93,13 +129,14 @@ class ImportBatchController extends Controller
         }
 
         $owner = ImportBatchOwner::fromBatch($batch);
-        $nodeId = $owner?->nodeId ?? $this->personLinks->personOf($request->user(), $batch->realm) ?? '';
+        $suggested = $owner === null && $this->suggestionFills($request, $batch) ? ($batch->mapping_suggestion['owner'] ?? null) : null;
+        $nodeId = $owner?->nodeId ?? $suggested['node_id'] ?? $this->personLinks->personOf($request->user(), $batch->realm) ?? '';
 
         return [
             'node_id' => $nodeId,
             'name' => $this->personName($batch, $nodeId),
-            'relation' => $owner->relation ?? '',
-            'label' => $owner->label ?? '',
+            'relation' => $owner->relation ?? $suggested['relation'] ?? '',
+            'label' => $owner->label ?? $suggested['label'] ?? '',
         ];
     }
 
@@ -164,20 +201,21 @@ class ImportBatchController extends Controller
     }
 
     /**
-     * The values to fill the mapping form with: what was submitted when the form comes back with errors, else the mapping the batch was proposed with, else the applied preset.
+     * The values to fill the mapping form with: what was submitted when the form comes back with errors, else the mapping the batch was proposed with, else the finished suggestion, else the applied preset.
      *
      * @return array<string, mixed>
      */
     private function formValues(Request $request, ImportBatch $batch): array
     {
-        $old = $request->session()->getOldInput();
-
-        if ($old !== [] && isset($old['columns'])) {
+        if ($this->hasSubmitted($request)) {
+            $old = $request->session()->getOldInput();
             $headers = $this->reader->headers(Storage::disk('local')->path($batch->stored_path), $batch->sheet);
 
             return $this->form->fromInput($old, $headers);
         }
 
-        return $this->form->toForm($batch->mapping ?? $batch->preset?->mapping);
+        $suggested = $this->suggestionDone($batch) ? $batch->mapping_suggestion['mapping'] : null;
+
+        return $this->form->toForm($batch->mapping ?? $suggested ?? $batch->preset?->mapping);
     }
 }

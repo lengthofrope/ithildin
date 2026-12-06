@@ -2,6 +2,8 @@
     $blankEdge = ['type' => '', 'from' => '', 'to' => ''];
     $blankConstant = ['type' => '', 'label' => '', 'direction' => 'out', 'fixed_label' => '', 'fixed_name' => '', 'fixed_id' => ''];
     $edgeRows = $values['edges'] === [] ? [$blankEdge] : $values['edges'];
+    $newFixed = $suggestionFills ? array_map('intval', $suggestion['new_fixed'] ?? []) : [];
+    $reasons = $suggestionFills ? ($suggestion['reasons'] ?? []) : [];
     $constantRows = $values['constants'] === [] ? [$blankConstant] : $values['constants'];
 @endphp
 <section class="graph__form-card" aria-labelledby="import-preset-title">
@@ -34,6 +36,7 @@
                         <th scope="col">{{ __('Source column') }}</th>
                         <th scope="col">{{ __('Target') }}</th>
                         <th scope="col">{{ __('External id source') }}</th>
+                        <th scope="col">{{ __('Why') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -56,6 +59,7 @@
                                     @error('sources.'.$position)<p class="capture__error" role="alert">{{ $message }}</p>@enderror
                                 </div>
                             </td>
+                            <td class="imports__reason">{{ $reasons[$header] ?? '' }}</td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -77,7 +81,7 @@
             <legend>{{ __('Edges to a fixed node') }}</legend>
             <div data-rows="constants">
                 @foreach ($constantRows as $index => $constant)
-                    @include('imports._constant-row', ['index' => $index, 'constant' => $constant])
+                    @include('imports._constant-row', ['index' => $index, 'constant' => $constant, 'newFixed' => $newFixed])
                 @endforeach
             </div>
             <template data-row-template="constants">@include('imports._constant-row', ['index' => '__INDEX__', 'constant' => $blankConstant])</template>
@@ -97,7 +101,7 @@
 
         <div class="field">
             <label for="import-preset-name">{{ __('Preset name') }}</label>
-            <input class="capture__text" id="import-preset-name" name="preset_name" type="text" value="{{ old('preset_name', $batch->preset?->name) }}" @error('preset_name') aria-invalid="true" aria-describedby="import-preset-name-error" @enderror>
+            <input class="capture__text" id="import-preset-name" name="preset_name" type="text" value="{{ old('preset_name', $suggestionFills ? ($suggestion['description'] ?? '') : $batch->preset?->name) }}" @error('preset_name') aria-invalid="true" aria-describedby="import-preset-name-error" @enderror>
             @error('preset_name')<p class="capture__error" id="import-preset-name-error" role="alert">{{ $message }}</p>@enderror
         </div>
         <button class="button" type="submit">{{ __('Save as preset') }}</button>

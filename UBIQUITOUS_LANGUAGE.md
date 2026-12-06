@@ -121,6 +121,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Related:** [[provider]]
 
 
+### Dropped part
+
+**Slug:** `dropped-part`
+**Aliases:** none
+**Definition:** A part of a mapping suggestion reply (a column, edge, fixed node or the owner) that is left out with a reason because the ontology, the file or the uploader's view of the graph does not allow it. The rest of the suggestion is kept when it still forms a valid mapping.
+**Related:** [[mapping-suggestion]]
+
 ### Edge id
 
 **Slug:** `edge-id`
@@ -305,6 +312,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Related:** [[import-batch]], [[ontology]]
 
 
+### Mapping suggestion
+
+**Slug:** `mapping-suggestion`
+**Aliases:** suggestion, MappingSuggestion
+**Definition:** The column mapping the extraction model proposes for a structured import batch from its suggestion sample and suggestion candidates, validated against the ontology and stored on the batch. It only pre-fills the mapping form; it is not the row proposal.
+**Related:** [[import-batch]], [[mapping-preset]], [[suggestion-sample]], [[suggestion-candidates]], [[dropped-part]]
+
 ### Merge candidate
 
 **Slug:** `merge-candidate`
@@ -392,6 +406,13 @@ The canonical glossary for this project. Every role and every team member uses t
 **Definition:** The link from a realm membership to the Person node that describes the member (`realm_memberships.person_node_id`), set and changed by an admin on Users and roles. It makes I, me and my resolvable and lets a member correct or hide facts about themselves.
 **Related:** [[realm-membership]], [[relational-term]], [[hidden-fact]]
 
+
+### Preset recognition
+
+**Slug:** `preset-recognition`
+**Aliases:** recognised preset
+**Definition:** Applying a saved mapping preset to an upload without a model call because every header the preset maps is in the file; with several, the one mapping the most headers, then the newest.
+**Related:** [[mapping-preset]], [[mapping-suggestion]]
 
 ### Proposal
 
@@ -584,6 +605,20 @@ The canonical glossary for this project. Every role and every team member uses t
 **Definition:** The person a fact is about. A member's own data is the notes they authored plus the facts with them as subject.
 **Related:** [[visibility]]
 
+
+### Suggestion candidates
+
+**Slug:** `suggestion-candidates`
+**Aliases:** none
+**Definition:** The existing nodes a mapping suggestion may reuse, all visible to the uploader in the batch's realm: their linked person, up to 20 collections, and the nodes that sample values match by name, alias or external id (at most 40 lookups).
+**Related:** [[mapping-suggestion]], [[person-link]]
+
+### Suggestion sample
+
+**Slug:** `suggestion-sample`
+**Aliases:** none
+**Definition:** The headers and at most the first 10 stored rows of an import batch, each cell cut to 200 characters; the only file content a mapping suggestion sends to the model.
+**Related:** [[mapping-suggestion]]
 
 ### Sync round
 

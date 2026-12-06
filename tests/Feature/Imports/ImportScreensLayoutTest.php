@@ -1,5 +1,6 @@
 <?php
 
+use App\Imports\Suggestion\SuggestImportMapping;
 use App\Models\ImportBatch;
 use App\Models\Realm;
 use App\Models\User;
@@ -8,6 +9,7 @@ use App\Realms\MembershipManager;
 use App\Realms\RealmRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\RefreshesGraph;
 
@@ -15,6 +17,7 @@ uses(RefreshDatabase::class, RefreshesGraph::class);
 
 beforeEach(function () {
     $this->withoutVite();
+    Queue::fake([SuggestImportMapping::class]);
     Storage::fake('local');
 });
 

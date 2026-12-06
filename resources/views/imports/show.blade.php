@@ -22,7 +22,8 @@
         @error('undo')<p class="capture__error" role="alert">{{ $message }}</p>@enderror
         @if ($errors->has('mapping'))<p class="capture__error" role="alert">{{ $errors->first('mapping') }}</p>@endif
 
-        @if ($running || session('queued'))
+        @php($progressShown = $running || session('queued'))
+        @if ($progressShown)
             @include('imports._progress')
         @endif
 
@@ -40,6 +41,7 @@
         @include('imports._preview')
 
         @if ($mayWrite && ! $running && in_array($batch->status->value, ['uploaded', 'review', 'failed'], true))
+            @include('imports._suggestion')
             @include('imports._mapping')
         @endif
     </x-page>

@@ -36,6 +36,16 @@
         }
     }
 
+    &__new {
+        color: var(--accent);
+        font-size: 0.875rem;
+    }
+
+    &__reason {
+        color: var(--text-muted);
+        font-size: 0.875rem;
+    }
+
     &__batch-table {
         td {
             overflow-wrap: anywhere;

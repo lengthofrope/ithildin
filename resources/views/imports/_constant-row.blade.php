@@ -34,6 +34,7 @@
             <input name="constants[{{ $index }}][fixed_id]" type="hidden" value="{{ $constant['fixed_id'] }}" data-picker-id>
             <ul class="imports__picker" data-picker-results></ul>
         </div>
+        @if (in_array($index, $newFixed ?? [], true))<span class="imports__new" data-new-fixed>{{ __('new') }}</span>@endif
     </div>
     <button class="button imports__remove" type="button" data-remove-row>{{ __('Remove') }}</button>
     @error('constants.'.$index)<p class="capture__error imports__row-error" role="alert">{{ $message }}</p>@enderror

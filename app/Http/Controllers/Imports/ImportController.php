@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Imports;
 use App\Http\Controllers\Controller;
 use App\Imports\ImportBatches;
 use App\Imports\ImportFileReader;
+use App\Imports\Suggestion\MappingSuggestions;
 use App\Models\ImportBatch;
 use App\Models\Realm;
 use App\Notes\NoteVisibility;
@@ -32,12 +33,14 @@ class ImportController extends Controller
      * @param RealmAccess $access the rule for who may write in which realm
      * @param ImportBatches $batches turns an upload into a batch
      * @param ImportFileReader $reader reads the sheet names of an upload
+     * @param MappingSuggestions $suggestions recognises a preset or queues a mapping suggestion for a new batch
      */
     public function __construct(
         private readonly ActiveRealmResolver $resolver,
         private readonly RealmAccess $access,
         private readonly ImportBatches $batches,
         private readonly ImportFileReader $reader,
+        private readonly MappingSuggestions $suggestions,
     ) {
     }
 
@@ -97,6 +100,7 @@ class ImportController extends Controller
 
         $batch = $this->batches->upload($user, $realm, $file, $visibility, $sheets[0] ?? null);
         $this->forgetPending($request);
+        $this->suggestions->begin($batch);
 
         return redirect()->route('imports.show', $batch)->with('status', __('File uploaded.'));
     }
@@ -151,6 +155,7 @@ class ImportController extends Controller
 
         $batch = $this->batches->upload($request->user(), $realm, $file, NoteVisibility::from($pending['visibility']), $data['sheet']);
         $this->forgetPending($request);
+        $this->suggestions->begin($batch);
 
         return redirect()->route('imports.show', $batch)->with('status', __('File uploaded.'));
     }

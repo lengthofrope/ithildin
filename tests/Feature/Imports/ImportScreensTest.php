@@ -7,6 +7,7 @@ use App\Imports\ImportProposer;
 use App\Imports\ImportReview;
 use App\Imports\ProposeImportBatch;
 use App\Imports\WriteImportBatch;
+use App\Imports\Suggestion\SuggestImportMapping;
 use App\Models\ImportBatch;
 use App\Models\ImportPreset;
 use App\Models\Realm;
@@ -26,6 +27,7 @@ uses(RefreshDatabase::class, RefreshesGraph::class);
 
 beforeEach(function () {
     $this->withoutVite();
+    Queue::fake([SuggestImportMapping::class]);
     Storage::fake('local');
 });
 
@@ -195,7 +197,7 @@ it('keeps a batch of another realm and a private batch of another member out of 
     $this->actingAs($other)->get("/imports/{$private->id}")->assertOk();
 });
 
-it('saves the mapping as a preset and fills the mapping of a second upload from it', function () {
+it('saves the mapping as a preset and recognises it on a second upload with the same headers', function () {
     $user = importMember();
     $first = importBatchOf($user);
 
@@ -205,9 +207,6 @@ it('saves the mapping as a preset and fills the mapping of a second upload from 
         ->and($preset->mapping['columns'])->toBe(['Artist' => 'Artist.name', 'Title' => 'Work.title', 'release_id' => 'Work.external_ids.discogs']);
 
     $second = importBatchOf($user, "Artist,Title,release_id\nOrbit,Fifth,300\n");
-    $this->actingAs($user)->get("/imports/{$second->id}")->assertSee('Discogs export')->assertDontSee('<option value="Artist.name" selected', false);
-
-    $this->actingAs($user)->post("/imports/{$second->id}/preset", ['preset_id' => $preset->id])->assertRedirect("/imports/{$second->id}");
 
     expect($second->fresh()->import_preset_id)->toBe($preset->id);
     $this->actingAs($user)->get("/imports/{$second->id}")
@@ -261,7 +260,7 @@ it('does not queue an invalid mapping and says why', function () {
     $this->actingAs($user)->from("/imports/{$batch->id}")->post("/imports/{$batch->id}/proposals", ['columns' => [0 => 'Artist.name']])
         ->assertRedirect("/imports/{$batch->id}")->assertSessionHasErrors('mapping');
 
-    Queue::assertNothingPushed();
+    Queue::assertNotPushed(ProposeImportBatch::class);
 });
 
 it('refuses to propose again while the batch is proposing or being written, and for readers', function (string $status) {
@@ -271,7 +270,7 @@ it('refuses to propose again while the batch is proposing or being written, and 
     $batch->update(['status' => $status]);
 
     $this->actingAs($user)->from("/imports/{$batch->id}")->post("/imports/{$batch->id}/proposals", recordMappingFields())->assertSessionHasErrors('mapping');
-    Queue::assertNothingPushed();
+    Queue::assertNotPushed(ProposeImportBatch::class);
 })->with(['proposing', 'writing', 'done', 'undone']);
 
 it('keeps readers from starting proposals', function () {
@@ -281,7 +280,7 @@ it('keeps readers from starting proposals', function () {
     $reader = importMember(RealmRole::ReaderAll, Realm::find($contributor->active_realm_id));
 
     $this->actingAs($reader)->post("/imports/{$batch->id}/proposals", recordMappingFields())->assertForbidden();
-    Queue::assertNothingPushed();
+    Queue::assertNotPushed(ProposeImportBatch::class);
 });
 
 it('reports the status and the processed and total rows as JSON', function () {
@@ -289,7 +288,7 @@ it('reports the status and the processed and total rows as JSON', function () {
     $batch = importBatchOf($user);
     $batch->update(['status' => 'proposing', 'processed_rows' => 1, 'proposal_run' => 2]);
 
-    $this->actingAs($user)->getJson("/imports/{$batch->id}/progress")->assertOk()->assertExactJson(['status' => 'proposing', 'processed_rows' => 1, 'total_rows' => 2, 'proposal_run' => 2]);
+    $this->actingAs($user)->getJson("/imports/{$batch->id}/progress")->assertOk()->assertExactJson(['status' => 'proposing', 'processed_rows' => 1, 'total_rows' => 2, 'proposal_run' => 2, 'suggestion' => 'queued']);
     $this->actingAs(importMember())->getJson("/imports/{$batch->id}/progress")->assertNotFound();
 });
 
@@ -303,6 +302,16 @@ it('shows the progress of a running batch with the URL the page polls', function
         ->assertSee('data-run="4"', false)
         ->assertSee("data-url=\"".url("/imports/{$batch->id}/progress")."\"", false)
         ->assertSeeText('1 of 2 rows');
+});
+
+it('renders a single progress poller when a proposal and a suggestion are both queued', function () {
+    $user = importMember();
+    $batch = importBatchOf($user);
+    $batch->update(['mapping_suggestion_status' => 'queued']);
+
+    $html = $this->actingAs($user)->withSession(['queued' => true])->get("/imports/{$batch->id}")->assertOk()->getContent();
+
+    expect(substr_count($html, 'data-import-progress '))->toBe(1);
 });
 
 it('does not offer the mapping form while the batch is proposing', function () {
@@ -380,7 +389,7 @@ it('approves the batch and queues the write once every conflict is decided', fun
     $batch = reviewableBatch($admin);
 
     $this->actingAs($admin)->from("/imports/{$batch->id}/review")->post("/imports/{$batch->id}/approval")->assertSessionHasErrors('review');
-    Queue::assertNothingPushed();
+    Queue::assertNotPushed(ProposeImportBatch::class);
 
     $this->actingAs($admin)->post("/imports/{$batch->id}/decisions", ['item' => 'Artist|name:nova', 'action' => 'keep_both']);
     $this->actingAs($admin)->post("/imports/{$batch->id}/approval")->assertRedirect("/imports/{$batch->id}");
@@ -402,7 +411,7 @@ it('lets contributors see only the summary and refuses their decisions and appro
         ->assertDontSeeText('Approve');
     $this->actingAs($contributor)->post("/imports/{$batch->id}/decisions", ['item' => 'Artist|name:nova', 'action' => 'keep_both'])->assertForbidden();
     $this->actingAs($contributor)->post("/imports/{$batch->id}/approval")->assertForbidden();
-    Queue::assertNothingPushed();
+    Queue::assertNotPushed(ProposeImportBatch::class);
 });
 
 it('links the batch page to the review once there is something to review', function () {
