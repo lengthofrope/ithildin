@@ -17,6 +17,8 @@ class NavigationComposer
 {
     private const ICON_PEOPLE = '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/>';
 
+    private const ICON_GRAPH = '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="8" r="3"/><circle cx="12" cy="19" r="3"/><path d="m8.5 7 6.5 .8M7.5 8.5l3 8M16.5 10.5l-3 6.5"/>';
+
     private const ICON_DATABASE = '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>';
 
     /**
@@ -66,6 +68,7 @@ class NavigationComposer
         }
 
         $items[] = $this->item('People and facts', 'graph.people', self::ICON_PEOPLE, 'graph.*');
+        $items[] = $this->item('Graph', 'explore.show', self::ICON_GRAPH, 'explore.*');
 
         return $items;
     }

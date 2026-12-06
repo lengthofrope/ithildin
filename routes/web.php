@@ -31,6 +31,7 @@ use App\Http\Controllers\Auth\TotpVerificationController;
 use App\Http\Controllers\Auth\WebAuthnSetupController;
 use App\Http\Controllers\Auth\WebAuthnVerificationController;
 use App\Http\Controllers\DefaultRealmController;
+use App\Http\Controllers\Explore\ExploreController;
 use App\Http\Controllers\Graph\FactController;
 use App\Http\Controllers\Graph\FactCorrectionController;
 use App\Http\Controllers\Graph\FactHidingController;
@@ -94,6 +95,13 @@ Route::post('/ask', [AskController::class, 'store'])->middleware('auth')->name('
 Route::delete('/ask', [AskController::class, 'clear'])->middleware('auth')->name('ask.clear');
 Route::get('/search', [SearchController::class, 'show'])->middleware('auth')->name('search');
 Route::get('/discovery', [DiscoveryController::class, 'show'])->middleware('auth')->name('discovery');
+
+Route::middleware('auth')->prefix('explore')->name('explore.')->group(function () {
+    Route::get('/', [ExploreController::class, 'show'])->name('show');
+    Route::get('/overview', [ExploreController::class, 'overview'])->name('overview');
+    Route::get('/search', [ExploreController::class, 'search'])->name('search');
+    Route::get('/neighbourhood/{node}', [ExploreController::class, 'neighbourhood'])->where('node', '[A-Za-z0-9_.:-]+')->name('neighbourhood');
+});
 
 Route::middleware('auth')->prefix('graph')->name('graph.')->group(function () {
     Route::get('/people', [PeopleController::class, 'index'])->name('people');

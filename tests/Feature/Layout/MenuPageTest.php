@@ -32,6 +32,7 @@ test('a contributor sees the non-tab realm items, the account items, Sign out an
     $menu = menuItems($html);
 
     expect($menu)->toContain('People and facts')
+        ->toContain('Graph')
         ->toContain('Security')
         ->toContain('Data')
         ->toContain('Sign out')
