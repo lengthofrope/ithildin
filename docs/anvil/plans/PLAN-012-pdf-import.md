@@ -84,10 +84,10 @@ No migrations.
 - **PRD criteria:** #2, #3, #5, #6, #9
 - **Specs:**
   - [x] `docker/app/Dockerfile` installs `poppler-utils`; `make rebuild` gives `pdftotext` in the app and test containers (verify with `docker compose --profile test run --rm --no-deps test pdftotext -v`).
-  - [ ] `PdfSplitter::split()` on the two-page fixture returns chunks in page order, paragraphs kept together, lines joined with spaces and the hyphen-broken word joined; no chunk spans both pages.
-  - [ ] A page longer than the maximum length is packed into several chunks through `ChunkPacker`, numbered across the document.
-  - [ ] The image-only fixture throws `InvalidDocumentFile` "The PDF holds no text; scanned PDFs are not supported."; the encrypted fixture and a text file named `.pdf` throw "The file is not a readable PDF."
-  - [ ] A `pdftotext` run that times out (faked through `Process::fake()`) throws "The PDF took too long to read."
+  - [x] `PdfSplitter::split()` on the two-page fixture returns chunks in page order, paragraphs kept together, lines joined with spaces and the hyphen-broken word joined; no chunk spans both pages.
+  - [x] A page longer than the maximum length is packed into several chunks through `ChunkPacker`, numbered across the document.
+  - [x] The image-only fixture throws `InvalidDocumentFile` "The PDF holds no text; scanned PDFs are not supported."; the encrypted fixture and a text file named `.pdf` throw "The file is not a readable PDF."
+  - [x] A `pdftotext` run that times out (faked through `Process::fake()`) throws "The PDF took too long to read."
 - **Files:** `docker/app/Dockerfile`, `app/Imports/Word/PdfSplitter.php`, `tests/Feature/Imports/Word/PdfSplitterTest.php`, `tests/Fixtures/imports/`
 
 ### Phase 3: PDF files in the document import
@@ -150,6 +150,9 @@ Settled at planning (defaults chosen on the user's behalf, back-to-back run):
 | 3 | 4 | Briefing Unstructured route (Word) got one extra sentence on the shared DOCX/PDF upload, chunking per page and the refusal of PDFs without a text layer | docs describe the built behaviour | the phase only named the table row | detail | Builder | |
 | 4 | 4 | ADR-031 tag "stack", index phase "PLAN-012 Phase 4", date 2026-12-06 | fits the other ADRs of this run | none | detail | Builder | |
 | 5 | 4 | No Pest or Vitest run; the phase changed only Markdown, so the lane skipped the setup command and tests | nothing executable changed | none | detail | Builder | |
+| 6 | 2 | Fixtures | generated with tests/Fixtures/imports/generate-pdfs.py (reportlab + pypdf), PDFs committed | reproducible; encrypted one uses user password "secret" | detail | Builder | |
+| 7 | 2 | Hyphen joining | poppler already dehyphenates the real fixture, so a Process::fake test exercises the splitter's own hyphen rule | otherwise the rule would be untested | detail | Builder | |
+| 8 | 2 | Also added a test that the command is an argument array with timeout 60 | review note asks for no shell string |  | detail | Builder | |
 
 ## Amendment Log
 
