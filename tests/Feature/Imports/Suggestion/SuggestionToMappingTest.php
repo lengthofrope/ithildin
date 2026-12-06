@@ -232,3 +232,18 @@ it('refuses a reply of which no valid mapping is left', function () {
     expect(fn () => convertReply(discogsReply(['columns' => [['header' => 'Rating', 'target' => 'skip', 'reason' => 'x']]]), $this->person))
         ->toThrow(InvalidImportMapping::class, 'Map at least one column.');
 });
+
+it('takes a fixed node without id by name and lists it as new, and keeps id and name of a candidate', function () {
+    $suggestion = convertReply(discogsReply(['fixed' => [
+        ['label' => 'Organization', 'name' => 'Rough Trade', 'type' => 'RELEASED', 'direction' => 'in', 'mapped' => 'Work'],
+        ['label' => 'Collection', 'id' => 'collection-vinyl', 'name' => 'Vinyl Collection', 'type' => 'PART_OF', 'direction' => 'out', 'mapped' => 'Work'],
+        ['label' => 'Collection', 'id' => null, 'name' => 'Shelf', 'type' => 'PART_OF', 'direction' => 'out', 'mapped' => 'Work'],
+    ]]), $this->person);
+
+    expect($suggestion['mapping']['constants'])->toBe([
+        ['type' => 'RELEASED', 'from' => ['label' => 'Organization', 'name' => 'Rough Trade'], 'to' => 'Work'],
+        ['type' => 'PART_OF', 'from' => 'Work', 'to' => ['label' => 'Collection', 'id' => 'collection-vinyl', 'name' => 'Vinyl Collection']],
+        ['type' => 'PART_OF', 'from' => 'Work', 'to' => ['label' => 'Collection', 'name' => 'Shelf']],
+    ])->and($suggestion['new_fixed'])->toBe([0, 2])
+        ->and($suggestion['dropped'])->toBe([]);
+});
