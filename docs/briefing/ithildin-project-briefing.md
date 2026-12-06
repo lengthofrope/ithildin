@@ -72,7 +72,7 @@ Raw notes flow one way into the graph through extraction and human review; the g
 The top row is the write path; the bottom row is the read path, where the agent combines graph traversal with vector search over raw notes.
 
 1. **Capture**: free text in via the PWA, stored unchanged as a `Note` (id, author, text, created\_at, embedding). Bulk imports enter here too (see Bulk import).
-2. **Extract**: a queued job sends the note plus the current ontology and candidate existing entities to an LLM, which returns proposed nodes and edges as JSON. Structured imports skip this step and use a column mapping instead.
+2. **Extract**: a queued job sends the note plus the current ontology and candidate existing entities to an LLM, which returns proposed nodes and edges as JSON. Structured imports do not extract rows; their column mapping is recognised from a saved preset or suggested by the extraction model, and I review it before any row is mapped (see Bulk import).
 3. **Review**: proposals appear in a review screen; I approve, edit, merge with an existing node, or reject.
 4. **Write**: approved items are written to Neo4j, each edge pointing back to its source note or import row.
 5. **Enrich**: works with an external ID trigger a job that pulls related entities (directors, cast, labels, genres) from external APIs.
@@ -182,9 +182,9 @@ Files are imported in two ways: structured rows are mapped to the ontology witho
 **Structured route (CSV, Excel)**
 
 1. Upload the file; the app shows the headers and the first rows.
-2. Map columns to the ontology: for a Discogs export, artist to `Artist`, title to `Work` (kind album), label to `Organization`, release id to `external_ids.discogs`, and every row gets `OWNS` and `PART_OF` my vinyl collection.
-3. Save the mapping as a reusable preset ("Discogs collection").
-4. Rows become proposals deterministically; entity resolution still matches artists and labels to existing nodes.
+2. If the headers contain every column a saved preset maps, that preset is applied and the page says "Recognised as preset". Otherwise the extraction model suggests a mapping from the headers, up to 10 sample rows (cells cut to 200 characters), the ontology, the external id sources and the graph candidates (my linked person, my collections, existing nodes that match sample values, only those I may see). The suggestion pre-fills the mapping form with a description and a reason per column; nothing is written from it until I accept it. Mapping a Discogs export by hand works the same way: artist to `Artist`, title to `Work` (kind album), label to `Organization`, release id to `external_ids.discogs`, and every row gets `OWNS` and `PART_OF` my vinyl collection.
+3. I check and change the mapping in the form, or use "Suggest again"; then I save it as a reusable preset ("Discogs collection").
+4. Rows become proposals deterministically, without an LLM; entity resolution still matches artists and labels to existing nodes.
 5. Review per batch, not per row: a summary like "412 new works, 37 matched to existing, 5 conflicts", with only the conflicts and new artists to check by hand.
 
 **Unstructured route (Word)**
