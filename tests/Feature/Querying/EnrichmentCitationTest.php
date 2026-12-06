@@ -96,7 +96,7 @@ it('names the external database on a citation of an enrichment edge and nothing 
 ]);
 
 it('tells the model that enrichment edges come from an external database and must be named', function () {
-    $prompt = app(AgentPrompt::class)->system($this->realm);
+    $prompt = app(AgentPrompt::class)->system($this->context);
 
     expect($prompt)->toContain('origin enrichment come from an external database')
         ->toContain('name that database as its source')

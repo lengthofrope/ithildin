@@ -103,7 +103,7 @@ class AgentLoop
      */
     private function messages(ToolContext $context, string $question, array $history): array
     {
-        $messages = [ChatMessage::system($this->prompt->system($context->realm))];
+        $messages = [ChatMessage::system($this->prompt->system($context))];
         $turns = max(0, (int) config('ithildin.agent.history_turns'));
 
         foreach ($turns === 0 ? [] : array_slice($history, -$turns) as $turn) {
