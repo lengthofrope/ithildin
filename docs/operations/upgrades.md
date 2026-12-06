@@ -4,9 +4,10 @@ Steps an existing install needs beyond `make rebuild` (which runs the new migrat
 
 ## Streamed XLSX imports
 
-XLSX files are now read row by row with OpenSpout, so a large sheet no longer runs out of PHP memory, and uploads may be up to 32 MB (`upload_max_filesize` 32M, `post_max_size` 40M in `docker/app/Caddyfile`). The new Composer package and the Caddyfile are part of the image:
+XLSX files are now read row by row with OpenSpout, so a large sheet no longer runs out of PHP memory, and uploads may be up to 32 MB (`upload_max_filesize` 32M, `post_max_size` 40M in `docker/app/Caddyfile`). Install the new Composer package and rebuild the image for the Caddyfile:
 
 ```sh
+make composer install
 make rebuild
 ```
 
