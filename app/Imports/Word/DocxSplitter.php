@@ -2,7 +2,6 @@
 
 namespace App\Imports\Word;
 
-use Illuminate\Container\Attributes\Config;
 use PhpOffice\PhpWord\Element\AbstractElement;
 use PhpOffice\PhpWord\Element\Cell;
 use PhpOffice\PhpWord\Element\TextBreak;
@@ -16,9 +15,9 @@ use Throwable;
 class DocxSplitter
 {
     /**
-     * @param int $maxChars the longest chunk that may be returned, in characters
+     * @param ChunkPacker $packer breaks the paragraphs of a group into texts within the maximum length
      */
-    public function __construct(#[Config('ithildin.word_import.max_chars')] private readonly int $maxChars)
+    public function __construct(private readonly ChunkPacker $packer)
     {
     }
 
@@ -35,7 +34,7 @@ class DocxSplitter
         $chunks = [];
 
         foreach ($this->groups($blocks) as $group) {
-            foreach ($this->pack($group['paragraphs']) as $text) {
+            foreach ($this->packer->pack($group['paragraphs']) as $text) {
                 $chunks[] = new DocxChunk(count($chunks) + 1, $group['heading'], $text);
             }
         }
@@ -134,71 +133,5 @@ class DocxSplitter
         }
 
         return $groups;
-    }
-
-    /**
-     * Join the paragraphs into texts of at most the maximum length, breaking on paragraph, then sentence, then character boundaries.
-     *
-     * @param list<string> $paragraphs
-     *
-     * @return list<string>
-     */
-    private function pack(array $paragraphs): array
-    {
-        $texts = [];
-        $current = '';
-
-        foreach ($this->units($paragraphs) as $unit) {
-            $candidate = $current === '' ? $unit['text'] : $current.$unit['separator'].$unit['text'];
-
-            if (mb_strlen($candidate) <= $this->maxChars) {
-                $current = $candidate;
-
-                continue;
-            }
-
-            if ($current !== '') {
-                $texts[] = $current;
-            }
-
-            $current = $unit['text'];
-        }
-
-        if ($current !== '') {
-            $texts[] = $current;
-        }
-
-        return $texts;
-    }
-
-    /**
-     * The paragraphs as units that each fit the maximum: whole paragraphs, or the sentences of a long one, or slices of a long sentence.
-     *
-     * @param list<string> $paragraphs
-     *
-     * @return list<array{text: string, separator: string}>
-     */
-    private function units(array $paragraphs): array
-    {
-        $units = [];
-
-        foreach ($paragraphs as $paragraph) {
-            if (mb_strlen($paragraph) <= $this->maxChars) {
-                $units[] = ['text' => $paragraph, 'separator' => "\n\n"];
-
-                continue;
-            }
-
-            $separator = "\n\n";
-
-            foreach (preg_split('/(?<=[.!?])\s+/u', $paragraph, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $sentence) {
-                foreach (mb_str_split($sentence, $this->maxChars) as $slice) {
-                    $units[] = ['text' => $slice, 'separator' => $separator];
-                    $separator = ' ';
-                }
-            }
-        }
-
-        return $units;
     }
 }
